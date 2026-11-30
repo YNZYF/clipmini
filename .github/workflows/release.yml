@@ -25,7 +25,7 @@ jobs:
       - name: Install PyInstaller
         run: pip install pyinstaller
       - name: Build exe
-        run: pyinstaller --onefile --windowed --name clipmini --icon=icon.ico clipmini.py
+        run: pyinstaller --onefile --windowed --name clipmini --icon=icon.ico --add-data "icon.ico;." clipmini.py
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:

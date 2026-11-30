@@ -1039,9 +1039,15 @@ else:
 
 # ---------------------------------------------------------------- 界面（tkinter，标准库自带）
 def preview(text):
-    first_line = text.splitlines()[0].strip() if text.splitlines() else ""
+    """列表里一行显示用的缩略：只取第一行，太长就截断。
+    多行的后面加“（共 N 行）”，不然复制了一大段只看到第一行，
+    还以为只记了一行。"""
+    lines = text.splitlines() if text else []
+    first_line = lines[0].strip() if lines else ""
     if len(first_line) > MAX_PREVIEW_CHARS:
         first_line = first_line[:MAX_PREVIEW_CHARS] + "…"
+    if len(lines) > 1:
+        first_line += f"（共 {len(lines)} 行）"
     return first_line
 
 
@@ -1631,14 +1637,21 @@ def main():
 
     # -- 通用小部件：带细边框的白底列表 ---------------------------------
     def bordered_listbox(parent):
-        """白底列表 + 1px 细边框，比默认的灰底立体边框干净。"""
+        """白底列表 + 1px 细边框，比默认的灰底立体边框干净。
+        字号 12，行比以前高一点，不挤。"""
         wrap = ttk.Frame(parent, style="Border.TFrame")
-        lb = tk.Listbox(wrap, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 11),
+        lb = tk.Listbox(wrap, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 12),
                         bg=UI_CARD, fg=UI_FG, selectbackground=UI_ACCENT,
                         selectforeground="white", relief="flat", bd=0,
                         highlightthickness=0, activestyle="none")
         lb.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
         return wrap, lb
+
+    def stripe_listbox(lb):
+        """斑马纹：奇数行浅灰、偶数行白，行和行分得清，
+        不再是一堵密密麻麻的字墙。选中行的蓝色不受影响。"""
+        for i in range(lb.size()):
+            lb.itemconfigure(i, background=UI_BG if i % 2 else UI_CARD)
 
     # -- 通用小部件：标签筛选行 ---------------------------------------
     def rebuild_filter_row(frame, tags, current, on_click):
@@ -1664,6 +1677,7 @@ def main():
             tags = note.get("tags", [])
             tag_txt = ("  【" + "、".join(tags) + "】") if tags else ""
             notes_listbox.insert(tk.END, f"{note.get('time', '')}  {preview(note.get('text', ''))}{tag_txt}")
+        stripe_listbox(notes_listbox)
         rebuild_filter_row(note_filter_row, note_store.all_tags(today_only=True),
                            state["note_filter"], on_note_filter_click)
         save_all()
@@ -1763,6 +1777,7 @@ def main():
             tags = store.tags_for(text)
             tag_txt = ("  【" + "、".join(tags) + "】") if tags else ""
             listbox.insert(tk.END, mark + preview(text) + tag_txt)
+        stripe_listbox(listbox)
         extra = f" · 筛选：{state['clip_filter']}" if state["clip_filter"] else ""
         status.config(text=f"置顶 {len(store.pinned)} 条 · 历史 {len(store.history)} 条{extra}")
         rebuild_filter_row(clip_filter_row, store.all_clip_tags(),

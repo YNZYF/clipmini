@@ -301,6 +301,21 @@ check("先切焦点再藏窗口（不是先藏再切）",
 check("V 按下抬起之间有停顿（Electron 不漏键）",
       'time.sleep(0.03)' in _src)
 
+print("== 5i. 剪贴板排版（v1.0.12）==")
+# v1.0.12：用户说剪贴板列表的字排版太丑（行挤在一起分不清）。
+# 改三样：斑马纹（奇数行浅灰）、字号 11→12 行高一点、
+# 多行内容显示“（共 N 行）”，不然只看到第一行。
+check("多行内容显示共几行",
+      'f"（共 {len(lines)} 行）"' in _src)
+check("列表用 12 号字（行高一点）",
+      'font=("Microsoft YaHei", 12)' in _src)
+check("斑马纹函数存在，两个列表刷新后都调用",
+      'def stripe_listbox(lb):' in _src
+      and 'stripe_listbox(notes_listbox)' in _src
+      and 'stripe_listbox(listbox)' in _src)
+check("斑马纹奇数行浅灰偶数行白",
+      'background=UI_BG if i % 2 else UI_CARD' in _src)
+
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)
 check("和上次一样的不收", is_new_clip("abc", None, "abc") is False)

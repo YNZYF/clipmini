@@ -21,6 +21,7 @@
 #           pyinstaller --onefile --windowed --name 记事本小工具 clipmini.py
 
 import json
+import re
 import sys
 import threading
 import time
@@ -53,9 +54,22 @@ DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否�
 
 TAB_W = 52                # 贴边后小标签的宽（左右贴边时）
 TAB_H = 52                # 贴边后小标签的高（上下贴边时）
-TAB_COLLAPSED_H = 150     # 贴边后小标签的高（左右贴边时）：只够放「日报」和 ＋ 两个按钮
-TAB_COLLAPSED_W = 150     # 贴边后小标签的宽（上下贴边时）
+TAB_COLLAPSED_H = 100     # 贴边后小标签的高（左右贴边时）：只够放「日报」和 ＋ 两个按钮
+TAB_COLLAPSED_W = 112     # 贴边后小标签的宽（上下贴边时）
 TAB_BG = "#3f3f3f"        # 标签条底色（深灰，跟截图里的样式一样）
+
+# 现代 UI 配色（浅色，替代默认的灰底立体控件）
+UI_BG = "#f7f8fa"         # 主背景
+UI_CARD = "#ffffff"       # 卡片 / 输入框 / 列表背景
+UI_FG = "#1f2430"         # 正文
+UI_MUTED = "#6b7280"      # 次要文字
+UI_ACCENT = "#2563eb"     # 主按钮蓝
+UI_ACCENT_HOVER = "#1d4ed8"
+UI_BORDER = "#d9dee6"     # 细边框
+
+HOVER_DELAY_MS = 350      # 鼠标在贴边小标签上停留这么久才弹出来，路过不触发
+ANIM_STEPS = 16           # 弹出动画的帧数
+ANIM_FRAME_MS = 16        # 每帧约 16ms，总共约 250ms，线性匀速滑出
 
 
 # ---------------------------------------------------------------- 数据层（不依赖界面，可单独测试）
@@ -480,6 +494,29 @@ def is_new_clip(text, ignore_text, last_text):
     return text != last_text
 
 
+def order_selection(sel_order, current_selection):
+    """把当前选中的下标按点选顺序排出来（拼接时用）。
+    sel_order 是之前记录的点选顺序，current_selection 是现在选中的下标。
+    不在点选记录里的（比如 Shift 框选多出来的）按列表顺序补在后面。"""
+    cur = set(current_selection)
+    ordered = [i for i in sel_order if i in cur]
+    for i in sorted(cur):
+        if i not in ordered:
+            ordered.append(i)
+    return ordered
+
+
+def parse_geometry(geom):
+    """把 "692x540+100+100" 解析成 (宽, 高, x, y)；解析失败时用默认 692x540+0+0。"""
+    m = re.match(r"(\d+)x(\d+)(?:([+-]\d+)([+-]\d+))?$", geom or "")
+    if not m:
+        return 692, 540, 0, 0
+    w, h = int(m.group(1)), int(m.group(2))
+    x = int(m.group(3)) if m.group(3) else 0
+    y = int(m.group(4)) if m.group(4) else 0
+    return w, h, x, y
+
+
 def main():
     import tkinter as tk
     from tkinter import messagebox, ttk
@@ -499,19 +536,56 @@ def main():
     root.geometry("692x540")
     root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
 
+    # 现代 UI：clam 主题 + 浅色配色，替代默认的灰底立体控件
+    style = ttk.Style(root)
+    try:
+        style.theme_use("clam")
+    except tk.TclError:
+        pass
+    root.configure(bg=UI_BG)
+    style.configure("TFrame", background=UI_BG)
+    style.configure("Border.TFrame", background=UI_BORDER)
+    style.configure("TLabel", background=UI_BG, foreground=UI_FG,
+                    font=("Microsoft YaHei", 10))
+    style.configure("Muted.TLabel", foreground=UI_MUTED)
+    style.configure("Title.TLabel", font=("Microsoft YaHei", 11, "bold"))
+    style.configure("TButton", font=("Microsoft YaHei", 10), padding=(12, 6),
+                    background=UI_CARD, foreground=UI_FG, borderwidth=1)
+    style.map("TButton",
+              background=[("active", "#eef2f7"), ("disabled", "#f1f3f5")],
+              foreground=[("disabled", "#9aa3af")])
+    style.configure("Accent.TButton", background=UI_ACCENT, foreground="white",
+                    borderwidth=0)
+    style.map("Accent.TButton",
+              background=[("active", UI_ACCENT_HOVER), ("disabled", "#93b4f5")],
+              foreground=[("disabled", "white")])
+    style.configure("FilterActive.TButton", background=UI_ACCENT,
+                    foreground="white", borderwidth=0)
+    style.map("FilterActive.TButton", background=[("active", UI_ACCENT_HOVER)])
+    style.configure("TNotebook", background=UI_BG, borderwidth=0)
+    style.configure("TNotebook.Tab", font=("Microsoft YaHei", 10), padding=(16, 7),
+                    background="#e8ecf1", foreground=UI_FG, borderwidth=0)
+    style.map("TNotebook.Tab",
+              background=[("selected", UI_CARD), ("active", "#dde3ea")])
+    style.configure("TEntry", font=("Microsoft YaHei", 11), padding=5,
+                    fieldbackground=UI_CARD, foreground=UI_FG, borderwidth=1)
+    style.configure("TCombobox", font=("Microsoft YaHei", 10), padding=4,
+                    fieldbackground=UI_CARD, foreground=UI_FG)
+
     app = type("App", (), {})()
     app.ignore_text = None
     app.last_clip_text = None  # 上一次从剪贴板读到的文本，用来判断是不是新复制
     app.last_open_fail_log = 0.0  # 上次把“剪贴板打不开”记进日志的时间
 
-    state = {"clip_filter": None, "note_filter": None}
+    state = {"clip_filter": None, "note_filter": None, "clip_sel_order": []}
     displayed = []        # 剪贴板列表框每一行：(文本, 是否置顶)
     displayed_notes = []  # 今日记录列表框每一行：note dict 本身
 
     dock = {"collapsed": False, "saved_geometry": None, "away_since": None,
-            "programmatic": False, "snap_after_id": None, "edge": "right"}
+            "programmatic": False, "snap_after_id": None, "edge": "right",
+            "hover_after_id": None, "animating": False}
 
-    main_frame = tk.Frame(root)
+    main_frame = ttk.Frame(root)
     main_frame.pack(fill=tk.BOTH, expand=True)
 
     # -- 贴边吸附：窗口边上的「日报」小标签 + ＋ ------------------------
@@ -535,7 +609,7 @@ def main():
             tab_frame.config(width=TAB_W, height=0)
             tab_frame.pack_propagate(False)
             tab_frame.pack(side=tk.LEFT if edge == "right" else tk.RIGHT, fill=tk.Y)
-            tab_btn.pack(side=tk.TOP, padx=4, pady=(56, 6))
+            tab_btn.pack(side=tk.TOP, padx=4, pady=(12, 6))
             plus_btn.pack(side=tk.TOP, padx=4)
         else:
             tab_frame.config(width=0, height=TAB_H)
@@ -588,12 +662,28 @@ def main():
         root.deiconify()
         root.after(200, clear_programmatic)
 
-    def expand_from_edge():
-        if not dock["collapsed"]:
+    def cancel_hover_expand():
+        """鼠标离开小标签：取消还没触发的悬停弹出。"""
+        if dock["hover_after_id"] is not None:
+            root.after_cancel(dock["hover_after_id"])
+            dock["hover_after_id"] = None
+
+    def schedule_hover_expand():
+        """鼠标移到贴边小标签上：先等一等（路过不触发），再线性滑出来。"""
+        if not dock["collapsed"] or dock["hover_after_id"] is not None:
             return
+        dock["hover_after_id"] = root.after(HOVER_DELAY_MS, hover_expand)
+
+    def hover_expand():
+        dock["hover_after_id"] = None
+        if dock["collapsed"]:
+            expand_from_edge()
+
+    def finish_expand_instant():
+        """动画失败时的兜底：直接恢复完整窗口，别卡在半路。"""
         dock["collapsed"] = False
         dock["away_since"] = None
-        # 弹回时恢复标题栏（同样先藏后显），任务栏图标和正常拖动都回来。
+        dock["animating"] = False
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(False)
@@ -604,6 +694,57 @@ def main():
         root.after(200, clear_programmatic)
         root.lift()
         root.focus_force()
+
+    def expand_from_edge():
+        """从贴边小标签线性滑出到完整窗口（约 250ms，匀速），不要一下子弹出来。
+        动画全程无标题栏（不然 Windows 会把窄窗口撑到 130px），
+        到最后一帧再恢复标题栏和最终位置大小。"""
+        if not dock["collapsed"] or dock["animating"]:
+            return
+        dock["animating"] = True
+        dock["collapsed"] = False
+        dock["away_since"] = None
+        cancel_hover_expand()
+        try:
+            target = dock["saved_geometry"] or "692x540"
+            tw, th, tx, ty = parse_geometry(target)
+            sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+            x, y = root.winfo_rootx(), root.winfo_rooty()
+            w, h = root.winfo_width(), root.winfo_height()
+            tx = max(0, min(tx, sw - tw))
+            ty = max(0, min(ty, sh - th))
+            dock["programmatic"] = True
+            main_frame.pack(fill=tk.BOTH, expand=True)
+            root.title("记事本 · 剪贴板小工具")
+            root.geometry(f"{w}x{h}+{x}+{y}")
+
+            def step(i):
+                try:
+                    if i >= ANIM_STEPS:
+                        dock["animating"] = False
+                        dock["programmatic"] = True
+                        root.withdraw()
+                        root.overrideredirect(False)
+                        root.geometry(target)
+                        root.deiconify()
+                        root.after(200, clear_programmatic)
+                        root.lift()
+                        root.focus_force()
+                        return
+                    t = i / ANIM_STEPS  # 线性：匀速滑出
+                    cw = int(round(w + (tw - w) * t))
+                    ch = int(round(h + (th - h) * t))
+                    cx = int(round(x + (tx - x) * t))
+                    cy = int(round(y + (ty - y) * t))
+                    dock["programmatic"] = True
+                    root.geometry(f"{cw}x{ch}+{cx}+{cy}")
+                    root.after(ANIM_FRAME_MS, lambda: step(i + 1))
+                except Exception:
+                    finish_expand_instant()
+
+            root.after(ANIM_FRAME_MS, lambda: step(1))
+        except Exception:
+            finish_expand_instant()
 
     def toggle_dock():
         if dock["collapsed"]:
@@ -686,36 +827,47 @@ def main():
         root.attributes("-topmost", on)
         topmost_btn.config(text="窗口置顶：开" if on else "窗口置顶：关")
 
-    topbar = tk.Frame(main_frame)
-    topbar.pack(fill=tk.X, padx=8, pady=(8, 0))
-    tk.Label(topbar, text="记事本 · 剪贴板", font=("Microsoft YaHei", 11, "bold")).pack(side=tk.LEFT)
-    topmost_btn = tk.Button(topbar, text="窗口置顶：开", font=("Microsoft YaHei", 10),
-                            command=toggle_topmost)
+    topbar = ttk.Frame(main_frame)
+    topbar.pack(fill=tk.X, padx=12, pady=(10, 0))
+    ttk.Label(topbar, text="记事本 · 剪贴板", style="Title.TLabel").pack(side=tk.LEFT)
+    topmost_btn = ttk.Button(topbar, text="窗口置顶：开", command=toggle_topmost)
     topmost_btn.pack(side=tk.RIGHT)
-    tk.Label(topbar, text="Ctrl+Alt+V 呼出 · 失焦 3 秒自动贴边",
-             font=("Microsoft YaHei", 10)).pack(side=tk.RIGHT, padx=(0, 8))
+    ttk.Label(topbar, text="Ctrl+Alt+V 呼出 · 失焦 3 秒自动贴边",
+              style="Muted.TLabel").pack(side=tk.RIGHT, padx=(0, 10))
+    ttk.Separator(main_frame, orient="horizontal").pack(fill=tk.X, padx=12, pady=(8, 0))
 
     notebook = ttk.Notebook(main_frame)
-    notebook.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+    notebook.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
     notes_frame = ttk.Frame(notebook)
     clips_frame = ttk.Frame(notebook)
     notebook.add(notes_frame, text="今日记录")
     notebook.add(clips_frame, text="剪贴板")
 
-    status = tk.Label(main_frame, text="", font=("Microsoft YaHei", 10), anchor=tk.W)
-    status.pack(fill=tk.X, padx=8, pady=(0, 8))
+    status = ttk.Label(main_frame, text="", style="Muted.TLabel", anchor=tk.W)
+    status.pack(fill=tk.X, padx=12, pady=(0, 10))
+
+    # -- 通用小部件：带细边框的白底列表 ---------------------------------
+    def bordered_listbox(parent):
+        """白底列表 + 1px 细边框，比默认的灰底立体边框干净。"""
+        wrap = ttk.Frame(parent, style="Border.TFrame")
+        lb = tk.Listbox(wrap, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 11),
+                        bg=UI_CARD, fg=UI_FG, selectbackground=UI_ACCENT,
+                        selectforeground="white", relief="flat", bd=0,
+                        highlightthickness=0, activestyle="none")
+        lb.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
+        return wrap, lb
 
     # -- 通用小部件：标签筛选行 ---------------------------------------
     def rebuild_filter_row(frame, tags, current, on_click):
         for widget in frame.winfo_children():
             widget.destroy()
-        tk.Button(frame, text="全部", font=("Microsoft YaHei", 10),
-                  relief=tk.SUNKEN if not current else tk.RAISED,
-                  command=lambda: on_click(None)).pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Button(frame, text="全部",
+                   style="FilterActive.TButton" if not current else "TButton",
+                   command=lambda: on_click(None)).pack(side=tk.LEFT, padx=(0, 4))
         for tag in tags:
-            tk.Button(frame, text=tag, font=("Microsoft YaHei", 10),
-                      relief=tk.SUNKEN if current == tag else tk.RAISED,
-                      command=lambda t=tag: on_click(t)).pack(side=tk.LEFT, padx=(0, 4))
+            ttk.Button(frame, text=tag,
+                       style="FilterActive.TButton" if current == tag else "TButton",
+                       command=lambda t=tag: on_click(t)).pack(side=tk.LEFT, padx=(0, 4))
 
     # -- 今日记录 -----------------------------------------------------
     def refresh_notes():
@@ -781,14 +933,17 @@ def main():
         win.title("今日日报")
         win.geometry("560x420")
         win.transient(root)
+        win.configure(bg=UI_BG)
         # 注意：按钮行和提示行必须先 pack（side=BOTTOM），否则 Text
         #（默认 24 行）会占满整个 420px 窗口，按钮会被挤到 0 高度看不见。
-        msg = tk.Label(win, text="", font=("Microsoft YaHei", 10), anchor=tk.W)
-        msg.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 8))
-        btns = tk.Frame(win)
-        btns.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 4))
-        text = tk.Text(win, font=("Microsoft YaHei", 11), wrap=tk.WORD, height=12)
-        text.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+        msg = ttk.Label(win, text="", style="Muted.TLabel", anchor=tk.W)
+        msg.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(0, 10))
+        btns = ttk.Frame(win)
+        btns.pack(side=tk.BOTTOM, fill=tk.X, padx=12, pady=(0, 4))
+        text = tk.Text(win, font=("Microsoft YaHei", 11), wrap=tk.WORD, height=12,
+                       bg=UI_CARD, fg=UI_FG, relief="flat", bd=0,
+                       highlightthickness=1, highlightbackground=UI_BORDER)
+        text.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
         text.insert(tk.END, report)
 
         def copy_report():
@@ -806,14 +961,15 @@ def main():
             except OSError as exc:
                 msg.config(text=f"保存失败：{exc}")
 
-        tk.Button(btns, text="复制日报", font=("Microsoft YaHei", 11),
-                  command=copy_report).pack(side=tk.LEFT, padx=(0, 6))
-        tk.Button(btns, text="保存为 txt", font=("Microsoft YaHei", 11),
-                  command=save_report).pack(side=tk.LEFT)
+        ttk.Button(btns, text="复制日报", style="Accent.TButton",
+                   command=copy_report).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btns, text="保存为 txt",
+                   command=save_report).pack(side=tk.LEFT)
 
     # -- 剪贴板 -------------------------------------------------------
     def refresh():
         displayed.clear()
+        state["clip_sel_order"] = []  # 列表重建后选中就没了，点选顺序也清掉
         listbox.delete(0, tk.END)
         items = store.all_items()
         if state["clip_filter"]:
@@ -834,8 +990,18 @@ def main():
         state["clip_filter"] = None if state["clip_filter"] == tag else tag
         refresh()
 
+    def on_clip_select(event=None):
+        """记录点选顺序：拼接时按你点的顺序排，而不是按列表顺序。"""
+        cur = set(listbox.curselection())
+        state["clip_sel_order"] = [i for i in state["clip_sel_order"] if i in cur]
+        for i in sorted(cur):
+            if i not in state["clip_sel_order"]:
+                state["clip_sel_order"].append(i)
+
     def selected_texts():
-        return [displayed[i][0] for i in listbox.curselection()]
+        """选中的条目，按你点的顺序排（拼接时就按这个顺序拼）。"""
+        order = order_selection(state["clip_sel_order"], listbox.curselection())
+        return [displayed[i][0] for i in order if i < len(displayed)]
 
     def copy_back(event=None):
         texts = selected_texts()
@@ -862,7 +1028,7 @@ def main():
         app.ignore_text = new_text
         write_clipboard_text(new_text)
         refresh()
-        status.config(text=f"已拼接成 1 条，放在最上面，也复制好了（{len(texts)} 条 → 1 条）")
+        status.config(text=f"已拼接成 1 条，放在最上面，也复制好了（{len(texts)} 条 → 1 条，按你点的顺序）")
 
     def do_delete():
         texts = selected_texts()
@@ -887,76 +1053,80 @@ def main():
         status.config(text=f"已给 {len(texts)} 条打上标签【{tag}】")
 
     # -- 今日记录页的控件 ---------------------------------------------
-    note_row = tk.Frame(notes_frame)
-    note_row.pack(fill=tk.X, padx=8, pady=(8, 4))
-    note_input = tk.Entry(note_row, font=("Microsoft YaHei", 11))
+    note_row = ttk.Frame(notes_frame)
+    note_row.pack(fill=tk.X, padx=12, pady=(10, 4))
+    note_input = ttk.Entry(note_row)
     note_input.pack(side=tk.LEFT, fill=tk.X, expand=True)
-    tk.Button(note_row, text="记一笔", font=("Microsoft YaHei", 11),
-              command=do_add_note).pack(side=tk.LEFT, padx=(6, 0))
+    ttk.Button(note_row, text="记一笔", style="Accent.TButton",
+               command=do_add_note).pack(side=tk.LEFT, padx=(8, 0))
 
-    notes_listbox = tk.Listbox(notes_frame, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 11))
-    notes_listbox.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
+    notes_wrap, notes_listbox = bordered_listbox(notes_frame)
+    notes_wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
 
-    note_btns = tk.Frame(notes_frame)
-    note_btns.pack(fill=tk.X, padx=8, pady=4)
-    tk.Button(note_btns, text="删除选中", font=("Microsoft YaHei", 11),
-              command=do_delete_notes).pack(side=tk.LEFT, padx=(0, 6))
-    tk.Button(note_btns, text="生成今日日报", font=("Microsoft YaHei", 11),
-              command=do_report).pack(side=tk.LEFT)
+    note_btns = ttk.Frame(notes_frame)
+    note_btns.pack(fill=tk.X, padx=12, pady=4)
+    ttk.Button(note_btns, text="删除选中",
+               command=do_delete_notes).pack(side=tk.LEFT, padx=(0, 6))
+    ttk.Button(note_btns, text="生成今日日报", style="Accent.TButton",
+               command=do_report).pack(side=tk.LEFT)
 
-    note_tag_row = tk.Frame(notes_frame)
-    note_tag_row.pack(fill=tk.X, padx=8, pady=4)
-    tk.Label(note_tag_row, text="标签：", font=("Microsoft YaHei", 11)).pack(side=tk.LEFT)
-    note_tag_entry = tk.Entry(note_tag_row, font=("Microsoft YaHei", 11), width=12)
+    note_tag_row = ttk.Frame(notes_frame)
+    note_tag_row.pack(fill=tk.X, padx=12, pady=4)
+    ttk.Label(note_tag_row, text="标签：").pack(side=tk.LEFT)
+    note_tag_entry = ttk.Entry(note_tag_row, width=12)
     note_tag_entry.pack(side=tk.LEFT)
-    tk.Button(note_tag_row, text="打标签", font=("Microsoft YaHei", 11),
-              command=do_tag_notes).pack(side=tk.LEFT, padx=(6, 0))
-    tk.Label(note_tag_row, text="打标签会给选中的全部条目加上",
-             font=("Microsoft YaHei", 10)).pack(side=tk.LEFT, padx=(6, 0))
+    ttk.Button(note_tag_row, text="打标签",
+               command=do_tag_notes).pack(side=tk.LEFT, padx=(8, 0))
+    ttk.Label(note_tag_row, text="打标签会给选中的全部条目加上",
+              style="Muted.TLabel").pack(side=tk.LEFT, padx=(8, 0))
 
-    note_filter_row = tk.Frame(notes_frame)
-    note_filter_row.pack(fill=tk.X, padx=8, pady=(0, 4))
+    note_filter_row = ttk.Frame(notes_frame)
+    note_filter_row.pack(fill=tk.X, padx=12, pady=(0, 6))
 
     # -- 剪贴板页的控件 -----------------------------------------------
-    clip_top = tk.Frame(clips_frame)
-    clip_top.pack(fill=tk.X, padx=8, pady=(8, 4))
-    tk.Label(clip_top, text="复制后自动记录 · Ctrl+Alt+V 呼出窗口",
-             font=("Microsoft YaHei", 10)).pack(side=tk.LEFT)
+    clip_top = ttk.Frame(clips_frame)
+    clip_top.pack(fill=tk.X, padx=12, pady=(10, 4))
+    ttk.Label(clip_top, text="复制后自动记录 · Ctrl+Alt+V 呼出窗口 · 拼接按点选顺序",
+              style="Muted.TLabel").pack(side=tk.LEFT)
 
-    listbox = tk.Listbox(clips_frame, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 11))
-    listbox.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
+    clip_wrap, listbox = bordered_listbox(clips_frame)
+    clip_wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
 
     sep_var = tk.StringVar(value="换行")
 
-    btns = tk.Frame(clips_frame)
-    btns.pack(fill=tk.X, padx=8, pady=4)
-    tk.Button(btns, text="📌 置顶 / 取消置顶", font=("Microsoft YaHei", 11),
-              command=do_pin).pack(side=tk.LEFT, padx=(0, 6))
-    tk.Button(btns, text="⧉ 拼接选中项", font=("Microsoft YaHei", 11),
-              command=do_join).pack(side=tk.LEFT, padx=(0, 6))
-    tk.Label(btns, text="分隔符：", font=("Microsoft YaHei", 11)).pack(side=tk.LEFT)
-    tk.OptionMenu(btns, sep_var, *SEPARATORS.keys()).pack(side=tk.LEFT, padx=(0, 6))
-    tk.Button(btns, text="删除", font=("Microsoft YaHei", 11),
-              command=do_delete).pack(side=tk.LEFT)
+    btns = ttk.Frame(clips_frame)
+    btns.pack(fill=tk.X, padx=12, pady=4)
+    ttk.Button(btns, text="📌 置顶 / 取消置顶",
+               command=do_pin).pack(side=tk.LEFT, padx=(0, 6))
+    ttk.Button(btns, text="⧉ 拼接选中项", style="Accent.TButton",
+               command=do_join).pack(side=tk.LEFT, padx=(0, 6))
+    ttk.Label(btns, text="分隔符：").pack(side=tk.LEFT)
+    ttk.Combobox(btns, textvariable=sep_var, values=list(SEPARATORS.keys()),
+                 state="readonly", width=8).pack(side=tk.LEFT, padx=(0, 6))
+    ttk.Button(btns, text="删除",
+               command=do_delete).pack(side=tk.LEFT)
 
-    clip_tag_row = tk.Frame(clips_frame)
-    clip_tag_row.pack(fill=tk.X, padx=8, pady=4)
-    tk.Label(clip_tag_row, text="标签：", font=("Microsoft YaHei", 11)).pack(side=tk.LEFT)
-    clip_tag_entry = tk.Entry(clip_tag_row, font=("Microsoft YaHei", 11), width=12)
+    clip_tag_row = ttk.Frame(clips_frame)
+    clip_tag_row.pack(fill=tk.X, padx=12, pady=4)
+    ttk.Label(clip_tag_row, text="标签：").pack(side=tk.LEFT)
+    clip_tag_entry = ttk.Entry(clip_tag_row, width=12)
     clip_tag_entry.pack(side=tk.LEFT)
-    tk.Button(clip_tag_row, text="打标签", font=("Microsoft YaHei", 11),
-              command=do_tag_clips).pack(side=tk.LEFT, padx=(6, 0))
+    ttk.Button(clip_tag_row, text="打标签",
+               command=do_tag_clips).pack(side=tk.LEFT, padx=(8, 0))
 
-    clip_filter_row = tk.Frame(clips_frame)
-    clip_filter_row.pack(fill=tk.X, padx=8, pady=(0, 4))
+    clip_filter_row = ttk.Frame(clips_frame)
+    clip_filter_row.pack(fill=tk.X, padx=12, pady=(0, 6))
 
     # -- 绑定 ---------------------------------------------------------
     listbox.bind("<Double-Button-1>", copy_back)
     listbox.bind("<Return>", copy_back)
+    listbox.bind("<<ListboxSelect>>", on_clip_select)
     note_input.bind("<Return>", lambda e: do_add_note())
 
     for widget in (tab_frame, tab_btn, plus_btn):
-        widget.bind("<Enter>", lambda e: expand_from_edge())
+        widget.bind("<Enter>", lambda e: schedule_hover_expand())
+    # 鼠标离开整个窗口：取消还没触发的悬停弹出
+    root.bind("<Leave>", lambda e: cancel_hover_expand())
     # 注意：FocusIn/Map 会从所有子控件冒泡到 root，必须只认 e.widget is root，
     # 否则窗口一显示（Map）就会立刻把自己弹回来；
     # 另外贴边/弹回切换标题栏时（withdraw + overrideredirect + deiconify）

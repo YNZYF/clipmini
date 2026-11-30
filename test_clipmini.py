@@ -15,6 +15,7 @@ import clipmini
 from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
+    order_selection, parse_geometry,
     save_data_file, load_data_file,
 )
 
@@ -117,18 +118,27 @@ check("贴右", nearest_edge(640, 140, 640, 520, 1280, 800) == "right")
 check("贴上", nearest_edge(320, 0, 640, 520, 1280, 800) == "top")
 check("贴下", nearest_edge(320, 280, 640, 520, 1280, 800) == "bottom")
 check("左上角按左", nearest_edge(0, 0, 640, 520, 1280, 800) == "left")
-check("贴边后只留小标签在右（52x150，高度不变）",
-      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800) == (52, 150, 1228, 140))
+check("贴边后只留小标签在右（52x100，高度不变）",
+      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800) == (52, 100, 1228, 140))
 check("贴边后只留小标签在左",
-      collapsed_geometry("left", 0, 140, 640, 520, 1280, 800) == (52, 150, 0, 140))
+      collapsed_geometry("left", 0, 140, 640, 520, 1280, 800) == (52, 100, 0, 140))
 check("贴边后只留小标签在上",
-      collapsed_geometry("top", 320, 0, 640, 520, 1280, 800) == (150, 52, 320, 0))
+      collapsed_geometry("top", 320, 0, 640, 520, 1280, 800) == (112, 52, 320, 0))
 check("贴边后只留小标签在下",
-      collapsed_geometry("bottom", 320, 280, 640, 520, 1280, 800) == (150, 52, 320, 748))
+      collapsed_geometry("bottom", 320, 280, 640, 520, 1280, 800) == (112, 52, 320, 748))
 check("贴边后纵坐标 clamp 不出屏幕",
-      collapsed_geometry("right", 320, 700, 640, 520, 1280, 800)[3] == 650)
-check("贴边后小标签不是一整条黑边（左右贴边高只有 150）",
-      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800)[1] == 150)
+      collapsed_geometry("right", 320, 750, 640, 520, 1280, 800)[3] == 700)
+check("贴边后小标签不是一整条黑边（左右贴边高只有 100）",
+      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800)[1] == 100)
+
+print("== 5c. 拼接点选顺序 / 几何解析 ==")
+check("拼接按点选顺序", order_selection([2, 0, 1], {0, 1, 2}) == [2, 0, 1])
+check("点选记录外的按列表顺序补在后面", order_selection([2], {0, 1, 2}) == [2, 0, 1])
+check("没点选记录时按列表顺序", order_selection([], {1, 0}) == [0, 1])
+check("不在选中里的点选记录丢掉", order_selection([5, 1], {1}) == [1])
+check("解析几何字符串", parse_geometry("692x540+100+100") == (692, 540, 100, 100))
+check("解析负坐标", parse_geometry("692x540-10+20") == (692, 540, -10, 20))
+check("解析失败用默认", parse_geometry("不对") == (692, 540, 0, 0))
 
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)

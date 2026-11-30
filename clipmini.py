@@ -804,8 +804,8 @@ if sys.platform == "win32":
     _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     _user32.LoadIconW.restype = wintypes.HICON
     _user32.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR]
-    _user32.GetModuleHandleW.restype = wintypes.HMODULE
-    _user32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
     _user32.CreateIconIndirect.restype = wintypes.HICON
     _user32.CreateIconIndirect.argtypes = [ctypes.c_void_p]
     _user32.DestroyMenu.restype = wintypes.BOOL

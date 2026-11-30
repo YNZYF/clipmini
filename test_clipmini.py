@@ -224,6 +224,48 @@ check("没再用不存在的 WNDPROC/LRESULT/HCURSOR/UINT_PTR",
       not any(a in _src for a in ("wintypes.WNDPROC", "wintypes.LRESULT",
                                    "wintypes.HCURSOR", "wintypes.UINT_PTR")))
 
+print("== 5g. Win32 函数归属回归（v1.0.8 又崩：GetModuleHandleW 不在 user32）==")
+# v1.0.8 一打开又崩：GetModuleHandleW 是 kernel32 的函数，代码却写在了 _user32 上，
+# user32.dll 根本不导出它，ctypes 在模块级就报 function not found。
+# 同样是 Windows 才跑得到的代码，Linux 测不出来，只能静态核对每个函数所在的 DLL。
+_FUNC_DLL = {
+    # kernel32
+    "GetModuleHandleW": "kernel32", "GlobalAlloc": "kernel32",
+    "GlobalFree": "kernel32", "GlobalLock": "kernel32",
+    "GlobalSize": "kernel32", "GlobalUnlock": "kernel32",
+    # user32
+    "AppendMenuW": "user32", "CloseClipboard": "user32",
+    "CreateIconIndirect": "user32", "CreatePopupMenu": "user32",
+    "CreateWindowExW": "user32", "DefWindowProcW": "user32",
+    "DestroyMenu": "user32", "DestroyWindow": "user32",
+    "DispatchMessageW": "user32", "EmptyClipboard": "user32",
+    "FillRect": "user32", "GetClipboardData": "user32",
+    "GetClipboardSequenceNumber": "user32", "GetCursorPos": "user32",
+    "GetDC": "user32", "GetForegroundWindow": "user32",
+    "GetMessageW": "user32", "IsClipboardFormatAvailable": "user32",
+    "LoadIconW": "user32", "OpenClipboard": "user32",
+    "PostQuitMessage": "user32", "PostThreadMessageW": "user32",
+    "RegisterClassW": "user32", "RegisterHotKey": "user32",
+    "ReleaseDC": "user32", "SetClipboardData": "user32",
+    "SetForegroundWindow": "user32", "TrackPopupMenu": "user32",
+    "TranslateMessage": "user32", "UnregisterHotKey": "user32",
+    # shell32
+    "Shell_NotifyIconW": "shell32",
+    # gdi32
+    "CreateBitmap": "gdi32", "CreateCompatibleBitmap": "gdi32",
+    "CreateCompatibleDC": "gdi32", "CreateFontW": "gdi32",
+    "CreateSolidBrush": "gdi32", "DeleteDC": "gdi32",
+    "DeleteObject": "gdi32", "SelectObject": "gdi32",
+    "SetBkMode": "gdi32", "SetTextColor": "gdi32", "TextOutW": "gdi32",
+}
+_wrong = []
+for _dll, _fn in re.findall(r"_([a-z0-9]+)\.([A-Za-z_][A-Za-z0-9_]*)\.(?:restype|argtypes)", _src):
+    if _fn in _FUNC_DLL and _FUNC_DLL[_fn] != _dll:
+        _wrong.append(f"{_fn} 写在 {_dll}，应在 {_FUNC_DLL[_fn]}")
+check("所有 Win32 函数都挂在正确的 DLL 上", not _wrong)
+check("GetModuleHandleW 在 kernel32 上", "_kernel32.GetModuleHandleW" in _src
+      and "_user32.GetModuleHandleW" not in _src)
+
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)
 check("和上次一样的不收", is_new_clip("abc", None, "abc") is False)

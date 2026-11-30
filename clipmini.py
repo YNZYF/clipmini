@@ -1,0 +1,848 @@
+# clipmini.py — 记事本 + 极简剪贴板小工具（Windows 专用）
+#
+# 主功能是桌面悬浮记事本：
+#   (1) 今日记录：随手记一笔（自动打上 HH:MM 时间戳），晚上点一下生成今日日报
+#   (2) 贴边吸附：失焦 + 鼠标离开 3 秒，自动缩成贴边的瘦标签，鼠标一碰就弹回来
+#   (3) 标签：记事和剪贴板条目都能打标签、点标签筛选
+# 附带剪贴板小功能（原来那两个）：
+#   (4) 置顶：把常用的一条固定在最上面
+#   (5) 拼接：Ctrl 点选多条（含已置顶的），按分隔符拼成一条新内容
+#
+# 没有搜索、没有同步、没有设置页。仅用 Python 标准库，不用装任何第三方包。
+# 数据存在脚本同目录的 clipmini.json 里：
+#   pinned / history（字符串列表，和老版本格式一样）、clip_tags（文本 → 标签列表）、
+#   notes（{date: 'YYYY-MM-DD', time: 'HH:MM', text: str, tags: [str]} 的列表，
+#   往日的记录也一直留着，只是今日记录页只显示当天）。
+# 老版本只有 pinned/history 的 clipmini.json 也能直接读，不会报错。
+#
+# 运行：python clipmini.py        （需要 Python 3.11+，官网 python.org，安装时勾选 Add to PATH）
+# 打包 exe：pip install pyinstaller
+#           pyinstaller --onefile --windowed --name 记事本小工具 clipmini.py
+
+import json
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+MAX_HISTORY = 50          # 未置顶的历史最多留 50 条，置顶的不占这个名额，永远不删
+MAX_PREVIEW_CHARS = 100   # 列表里每条只显示第一行，截到 100 字
+DATA_FILE = Path(__file__).resolve().with_name("clipmini.json")
+
+SEPARATORS = {"换行": "\n", "空格": " ", "逗号": "，", "无分隔": ""}
+
+DOCK_IDLE_SECONDS = 3.0   # 失焦 + 鼠标在窗外满 3 秒就贴边
+DOCK_WIDTH = 42           # 贴边瘦标签的宽（左右边）；Windows 上标题栏按钮会把它撑到约 130px
+DOCK_HEIGHT = 150         # 贴边瘦标签的高（左右边）
+SNAP_DIST = 24            # 拖到离屏幕边缘这么近就吸上去
+DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否则默认贴右边
+
+
+# ---------------------------------------------------------------- 数据层（不依赖界面，可单独测试）
+class ClipStore:
+    """只管两份清单：pinned（置顶，最新置顶在前）和 history（未置顶，最新在前）。
+    标签存在 clip_tags 里，以文本为键；条目删了，标签跟着清。"""
+
+    def __init__(self):
+        self.pinned = []
+        self.history = []
+        self.clip_tags = {}
+
+    # -- 写入 ------------------------------------------------------
+    def add(self, text):
+        """新复制进来的文本。返回 True 表示清单真的变了（界面才需要刷新）。"""
+        if not text or not text.strip():
+            return False
+        if text in self.pinned:
+            return False                    # 已置顶的 stays where it is
+        if self.history and self.history[0] == text:
+            return False                    # 和最新一条重复
+        if text in self.history:
+            self.history.remove(text)       # 旧位置删掉，挪到最前面
+        self.history.insert(0, text)
+        del self.history[MAX_HISTORY:]
+        return True
+
+    def toggle_pin(self, text):
+        """置顶 / 取消置顶。返回 True 表示现在是置顶状态，False 表示已取消。"""
+        if text in self.pinned:
+            self.pinned.remove(text)
+            self.history.insert(0, text)
+            del self.history[MAX_HISTORY:]
+            return False
+        if text in self.history:
+            self.history.remove(text)
+        self.pinned.insert(0, text)
+        return True
+
+    def remove(self, text):
+        if text in self.pinned:
+            self.pinned.remove(text)
+        if text in self.history:
+            self.history.remove(text)
+        self.clip_tags.pop(text, None)
+
+    def join(self, texts, sep):
+        """把选中的几条按列表里从上到下的顺序拼成一条新内容，存到历史最前面并返回它。"""
+        new_text = sep.join(texts)
+        if not new_text:
+            return ""
+        if new_text in self.pinned:
+            return new_text
+        if new_text in self.history:
+            self.history.remove(new_text)
+        self.history.insert(0, new_text)
+        del self.history[MAX_HISTORY:]
+        return new_text
+
+    # -- 标签 ------------------------------------------------------
+    def add_tag(self, text, tag):
+        """给一条打标签。返回 True 表示新加上了，False 表示标签为空或已经有了。"""
+        tag = tag.strip() if isinstance(tag, str) else ""
+        if not tag:
+            return False
+        tags = self.clip_tags.setdefault(text, [])
+        if tag in tags:
+            return False
+        tags.append(tag)
+        return True
+
+    def tags_for(self, text):
+        return list(self.clip_tags.get(text, []))
+
+    def all_clip_tags(self):
+        """现在还留着的条目上的全部标签，按出现顺序去重。"""
+        out = []
+        for text, _ in self.all_items():
+            for tag in self.clip_tags.get(text, []):
+                if tag not in out:
+                    out.append(tag)
+        return out
+
+    def items_with_tag(self, tag):
+        """带这个标签的全部条目，按界面显示顺序。"""
+        return [(t, p) for t, p in self.all_items() if tag in self.clip_tags.get(t, [])]
+
+    # -- 读取 ------------------------------------------------------
+    def all_items(self):
+        """界面显示顺序：先全部置顶条，再全部历史条。每项是 (文本, 是否置顶)。"""
+        return [(t, True) for t in self.pinned] + [(t, False) for t in self.history]
+
+    # -- 落盘 ------------------------------------------------------
+    def save_dict(self):
+        """转成能写进 clipmini.json 的 dict（只含剪贴板部分；记事由 NoteStore 另附）。"""
+        alive = {t for t, _ in self.all_items()}
+        clip_tags = {t: tags for t, tags in self.clip_tags.items() if t in alive}
+        return {"pinned": list(self.pinned),
+                "history": list(self.history),
+                "clip_tags": clip_tags}
+
+    def load_dict(self, data):
+        """从 dict 读回。老版本文件只有 pinned/history 也能读，不会报错。"""
+        if not isinstance(data, dict):
+            return
+        self.pinned = [t for t in data.get("pinned", []) if isinstance(t, str)]
+        self.history = [t for t in data.get("history", []) if isinstance(t, str)][:MAX_HISTORY]
+        raw_tags = data.get("clip_tags", {})
+        self.clip_tags = {}
+        if isinstance(raw_tags, dict):
+            for key, value in raw_tags.items():
+                if isinstance(key, str) and isinstance(value, list):
+                    tags = [t for t in value if isinstance(t, str)]
+                    if tags:
+                        self.clip_tags[key] = tags
+
+    def save(self):
+        """只存剪贴板部分（老接口，照常能用；主程序用 save_data_file 存全部数据）。"""
+        try:
+            DATA_FILE.write_text(
+                json.dumps(self.save_dict(), ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
+    def load(self):
+        try:
+            data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        self.load_dict(data)
+
+
+class NoteStore:
+    """今日记录：一行就是一条，{date, time, text, tags}，往日的也一直留着。"""
+
+    def __init__(self):
+        self.notes = []
+
+    def add(self, text, date=None, time=None):
+        """记一笔。没给日期/时间就用现在。返回新记事，没内容返回 None。"""
+        text = text.strip() if isinstance(text, str) else ""
+        if not text:
+            return None
+        now = datetime.now()
+        note = {"date": date or now.strftime("%Y-%m-%d"),
+                "time": time or now.strftime("%H:%M"),
+                "text": text, "tags": []}
+        self.notes.append(note)
+        return note
+
+    def remove(self, note):
+        """按对象本身删（内容相同的两条也不会删错）。"""
+        for i, item in enumerate(self.notes):
+            if item is note:
+                del self.notes[i]
+                return True
+        return False
+
+    def today(self, date=None):
+        """当天的全部记事，按时间先后排。"""
+        day = date or datetime.now().strftime("%Y-%m-%d")
+        return sorted([n for n in self.notes if n.get("date") == day],
+                      key=lambda n: n.get("time", ""))
+
+    def add_tag(self, note, tag):
+        tag = tag.strip() if isinstance(tag, str) else ""
+        if not tag:
+            return False
+        tags = note.setdefault("tags", [])
+        if tag in tags:
+            return False
+        tags.append(tag)
+        return True
+
+    def all_tags(self, today_only=False):
+        """全部标签，按出现顺序去重；today_only 只看当天的。"""
+        items = self.today() if today_only else self.notes
+        out = []
+        for note in items:
+            for tag in note.get("tags", []):
+                if tag not in out:
+                    out.append(tag)
+        return out
+
+    def dump(self):
+        """转成能写进 clipmini.json 的 notes 列表（只留规定好的四个字段）。"""
+        out = []
+        for note in self.notes:
+            tags = note.get("tags", [])
+            out.append({"date": note.get("date", "") if isinstance(note.get("date"), str) else "",
+                        "time": note.get("time", "") if isinstance(note.get("time"), str) else "",
+                        "text": note.get("text", "") if isinstance(note.get("text"), str) else "",
+                        "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []})
+        return out
+
+    def load_data(self, data):
+        """从 dict 读回 notes；缺了或格式不对就当没有，不报错。"""
+        if not isinstance(data, dict):
+            return
+        raw = data.get("notes", [])
+        notes = []
+        if isinstance(raw, list):
+            for item in raw:
+                if not isinstance(item, dict):
+                    continue
+                text = item.get("text")
+                if not isinstance(text, str):
+                    continue
+                tags = item.get("tags", [])
+                notes.append({"date": item.get("date") if isinstance(item.get("date"), str) else "",
+                              "time": item.get("time") if isinstance(item.get("time"), str) else "",
+                              "text": text,
+                              "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []})
+        self.notes = notes
+
+
+def save_data_file(path, store, note_store):
+    """把剪贴板 + 记事一起写进一个 json 文件。"""
+    data = store.save_dict()
+    data["notes"] = note_store.dump()
+    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def load_data_file(path, store, note_store):
+    """从 json 文件读回剪贴板 + 记事；文件没有、坏了、老格式，都不报错。"""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    store.load_dict(data)
+    note_store.load_data(data)
+
+
+def filter_by_tag(items, tag):
+    """从带 tags 的条目列表里筛出含这个标签的；tag 为空就是全部。"""
+    if not tag:
+        return list(items)
+    return [item for item in items if tag in item.get("tags", [])]
+
+
+def build_report(date_str, notes):
+    """拼今日日报。notes 是当天的记事（已按时间排好）。
+    格式：
+        2026年11月30日 工作日报
+        <空行>
+        1. 09:30 做了XXX
+        2. 10:15 跟进了XXX 【标签】"""
+    year, month, day = date_str.split("-")
+    lines = [f"{int(year)}年{int(month)}月{int(day)}日 工作日报", ""]
+    for i, note in enumerate(notes, 1):
+        tags = note.get("tags", [])
+        tag_txt = (" 【" + "、".join(tags) + "】") if tags else ""
+        lines.append(f"{i}. {note.get('time', '')} {note.get('text', '')}{tag_txt}")
+    return "\n".join(lines)
+
+
+def report_path(date_str):
+    """日报 txt 存哪：脚本同目录，今日日报-2026-11-30.txt。"""
+    return Path(__file__).resolve().with_name(f"今日日报-{date_str}.txt")
+
+
+def nearest_edge(x, y, w, h, sw, sh):
+    """窗口该贴哪条边：离哪条边最近就贴哪条；
+    离每条边都超过 DOCK_NEAR_DIST（窗口飘在屏幕中间）就默认贴右边。"""
+    dists = {"left": x, "right": sw - (x + w), "top": y, "bottom": sh - (y + h)}
+    order = {"left": 0, "top": 1, "right": 2, "bottom": 3}
+    edge = min(dists, key=lambda k: (dists[k], order[k]))
+    if dists[edge] > DOCK_NEAR_DIST:
+        return "right"
+    return edge
+
+
+def dock_geometry(edge, x, y, sw, sh):
+    """贴边瘦标签的位置和大小。返回 (宽, 高, 左上角 x, 左上角 y)。"""
+    if edge in ("left", "right"):
+        tw, th = DOCK_WIDTH, DOCK_HEIGHT
+        nx = 0 if edge == "left" else sw - tw
+        ny = max(0, min(y, sh - th))
+    else:
+        tw, th = DOCK_HEIGHT, DOCK_WIDTH
+        nx = max(0, min(x, sw - tw))
+        ny = 0 if edge == "top" else sh - th
+    return tw, th, nx, ny
+
+
+# ---------------------------------------------------------------- Windows 剪贴板（ctypes，标准库自带）
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    _user32 = ctypes.windll.user32
+    _kernel32 = ctypes.windll.kernel32
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+
+    def clipboard_seq():
+        return _user32.GetClipboardSequenceNumber()
+
+    def read_clipboard_text():
+        if not _user32.OpenClipboard(None):
+            return None
+        try:
+            handle = _user32.GetClipboardData(CF_UNICODETEXT)
+            if not handle:
+                return None
+            ptr = _kernel32.GlobalLock(handle)
+            if not ptr:
+                return None
+            try:
+                return ctypes.wstring_at(ptr)
+            finally:
+                _kernel32.GlobalUnlock(handle)
+        finally:
+            _user32.CloseClipboard()
+
+    def write_clipboard_text(text):
+        if not _user32.OpenClipboard(None):
+            return False
+        try:
+            _user32.EmptyClipboard()
+            data = text.encode("utf-16-le") + b"\x00\x00"
+            handle = _kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+            if not handle:
+                return False
+            ptr = _kernel32.GlobalLock(handle)
+            try:
+                ctypes.memmove(ptr, data, len(data))
+            finally:
+                _kernel32.GlobalUnlock(handle)
+            _user32.SetClipboardData(CF_UNICODETEXT, handle)
+            return True  # 所有权交给剪贴板，不要 GlobalFree
+        finally:
+            _user32.CloseClipboard()
+
+    class _MSG(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("message", wintypes.UINT),
+                    ("wParam", wintypes.WPARAM), ("lParam", wintypes.LPARAM),
+                    ("time", wintypes.DWORD), ("pt", wintypes.POINT)]
+
+    def hotkey_loop(on_hotkey):
+        """在后台线程里等 Ctrl+Alt+V。RegisterHotKey(窗口句柄=None) 时消息进本线程队列。"""
+        MOD_ALT = 0x0001
+        MOD_CONTROL = 0x0002
+        WM_HOTKEY = 0x0312
+        if not _user32.RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT, 0x56):  # 0x56 = V
+            return
+        msg = _MSG()
+        while _user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+            if msg.message == WM_HOTKEY:
+                on_hotkey()
+            _user32.TranslateMessage(ctypes.byref(msg))
+            _user32.DispatchMessageW(ctypes.byref(msg))
+else:
+    def clipboard_seq():
+        return 0
+
+    def read_clipboard_text():
+        return None
+
+    def write_clipboard_text(text):
+        return False
+
+    def hotkey_loop(on_hotkey):
+        return
+
+
+# ---------------------------------------------------------------- 界面（tkinter，标准库自带）
+def preview(text):
+    first_line = text.splitlines()[0].strip() if text.splitlines() else ""
+    if len(first_line) > MAX_PREVIEW_CHARS:
+        first_line = first_line[:MAX_PREVIEW_CHARS] + "…"
+    return first_line
+
+
+def main():
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+
+    store = ClipStore()
+    note_store = NoteStore()
+    load_data_file(DATA_FILE, store, note_store)
+
+    def save_all():
+        try:
+            save_data_file(DATA_FILE, store, note_store)
+        except OSError:
+            pass
+
+    root = tk.Tk()
+    root.title("记事本 · 剪贴板小工具")
+    root.geometry("640x540")
+    root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
+
+    app = type("App", (), {})()
+    app.ignore_text = None
+
+    state = {"seq": clipboard_seq(), "clip_filter": None, "note_filter": None}
+    displayed = []        # 剪贴板列表框每一行：(文本, 是否置顶)
+    displayed_notes = []  # 今日记录列表框每一行：note dict 本身
+
+    dock = {"collapsed": False, "saved_geometry": None, "away_since": None,
+            "programmatic": False, "snap_after_id": None}
+
+    main_frame = tk.Frame(root)
+    main_frame.pack(fill=tk.BOTH, expand=True)
+
+    dock_frame = tk.Frame(root, bg="#3a6ea5")
+    dock_label = tk.Label(dock_frame, text="记\n事", font=("Microsoft YaHei", 12, "bold"),
+                          bg="#3a6ea5", fg="white")
+    dock_label.pack(fill=tk.BOTH, expand=True)
+
+    # -- 贴边吸附 -----------------------------------------------------
+    def clear_programmatic():
+        dock["programmatic"] = False
+
+    def collapse_to_edge():
+        if dock["collapsed"]:
+            return
+        dock["saved_geometry"] = root.geometry()
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        x, y = root.winfo_rootx(), root.winfo_rooty()
+        edge = nearest_edge(x, y, root.winfo_width(), root.winfo_height(), sw, sh)
+        tw, th, nx, ny = dock_geometry(edge, x, y, sw, sh)
+        dock["collapsed"] = True
+        dock["away_since"] = None
+        main_frame.pack_forget()
+        dock_label.config(text="记\n事" if edge in ("left", "right") else "记事")
+        dock_frame.pack(fill=tk.BOTH, expand=True)
+        root.title("记事")
+        dock["programmatic"] = True
+        root.geometry(f"{tw}x{th}+{nx}+{ny}")
+        root.after(100, clear_programmatic)
+
+    def expand_from_edge():
+        if not dock["collapsed"]:
+            return
+        dock["collapsed"] = False
+        dock["away_since"] = None
+        dock_frame.pack_forget()
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        root.title("记事本 · 剪贴板小工具")
+        dock["programmatic"] = True
+        root.geometry(dock["saved_geometry"] or "640x540")
+        root.after(100, clear_programmatic)
+        root.deiconify()
+        root.lift()
+        root.focus_force()
+
+    def dock_check():
+        """每 250ms 看一次：失焦 + 鼠标在窗外满 3 秒就贴边。"""
+        if dock["collapsed"] or root.state() == "iconic":
+            dock["away_since"] = None
+            return
+        if root.focus_displayof() is not None:
+            dock["away_since"] = None
+            return
+        px, py = root.winfo_pointerx(), root.winfo_pointery()
+        x, y = root.winfo_rootx(), root.winfo_rooty()
+        w, h = root.winfo_width(), root.winfo_height()
+        if x <= px < x + w and y <= py < y + h:
+            dock["away_since"] = None
+            return
+        now = time.monotonic()
+        if dock["away_since"] is None:
+            dock["away_since"] = now
+        elif now - dock["away_since"] >= DOCK_IDLE_SECONDS:
+            collapse_to_edge()
+
+    def snap_if_near_edge():
+        dock["snap_after_id"] = None
+        if dock["collapsed"] or root.state() in ("iconic", "zoomed"):
+            return
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        x, y = root.winfo_rootx(), root.winfo_rooty()
+        w, h = root.winfo_width(), root.winfo_height()
+        nx, ny = x, y
+        if abs(x) <= SNAP_DIST:
+            nx = 0
+        elif abs(x + w - sw) <= SNAP_DIST:
+            nx = sw - w
+        if abs(y) <= SNAP_DIST:
+            ny = 0
+        elif abs(y + h - sh) <= SNAP_DIST:
+            ny = sh - h
+        if (nx, ny) != (x, y):
+            dock["programmatic"] = True
+            root.geometry(f"+{nx}+{ny}")
+            root.after(100, clear_programmatic)
+
+    def on_configure(event):
+        # 拖窗口时 Configure 会连续触发，等停下 300ms 再吸边，避免拖动中途乱跳
+        if event.widget is not root or dock["collapsed"] or dock["programmatic"]:
+            return
+        if dock["snap_after_id"] is not None:
+            root.after_cancel(dock["snap_after_id"])
+        dock["snap_after_id"] = root.after(300, snap_if_near_edge)
+
+    # -- 顶栏 ---------------------------------------------------------
+    def toggle_topmost():
+        on = not root.attributes("-topmost")
+        root.attributes("-topmost", on)
+        topmost_btn.config(text="窗口置顶：开" if on else "窗口置顶：关")
+
+    topbar = tk.Frame(main_frame)
+    topbar.pack(fill=tk.X, padx=8, pady=(8, 0))
+    tk.Label(topbar, text="记事本 · 剪贴板", font=("Microsoft YaHei", 11, "bold")).pack(side=tk.LEFT)
+    topmost_btn = tk.Button(topbar, text="窗口置顶：开", font=("Microsoft YaHei", 10),
+                            command=toggle_topmost)
+    topmost_btn.pack(side=tk.RIGHT)
+    tk.Label(topbar, text="Ctrl+Alt+V 呼出 · 失焦 3 秒自动贴边",
+             font=("Microsoft YaHei", 10)).pack(side=tk.RIGHT, padx=(0, 8))
+
+    notebook = ttk.Notebook(main_frame)
+    notebook.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+    notes_frame = ttk.Frame(notebook)
+    clips_frame = ttk.Frame(notebook)
+    notebook.add(notes_frame, text="今日记录")
+    notebook.add(clips_frame, text="剪贴板")
+
+    status = tk.Label(main_frame, text="", font=("Microsoft YaHei", 10), anchor=tk.W)
+    status.pack(fill=tk.X, padx=8, pady=(0, 8))
+
+    # -- 通用小部件：标签筛选行 ---------------------------------------
+    def rebuild_filter_row(frame, tags, current, on_click):
+        for widget in frame.winfo_children():
+            widget.destroy()
+        tk.Button(frame, text="全部", font=("Microsoft YaHei", 10),
+                  relief=tk.SUNKEN if not current else tk.RAISED,
+                  command=lambda: on_click(None)).pack(side=tk.LEFT, padx=(0, 4))
+        for tag in tags:
+            tk.Button(frame, text=tag, font=("Microsoft YaHei", 10),
+                      relief=tk.SUNKEN if current == tag else tk.RAISED,
+                      command=lambda t=tag: on_click(t)).pack(side=tk.LEFT, padx=(0, 4))
+
+    # -- 今日记录 -----------------------------------------------------
+    def refresh_notes():
+        displayed_notes.clear()
+        notes_listbox.delete(0, tk.END)
+        items = note_store.today()
+        if state["note_filter"]:
+            items = filter_by_tag(items, state["note_filter"])
+        for note in items:
+            displayed_notes.append(note)
+            tags = note.get("tags", [])
+            tag_txt = ("  【" + "、".join(tags) + "】") if tags else ""
+            notes_listbox.insert(tk.END, f"{note.get('time', '')}  {preview(note.get('text', ''))}{tag_txt}")
+        rebuild_filter_row(note_filter_row, note_store.all_tags(today_only=True),
+                           state["note_filter"], on_note_filter_click)
+        save_all()
+
+    def on_note_filter_click(tag):
+        state["note_filter"] = None if state["note_filter"] == tag else tag
+        refresh_notes()
+
+    def do_add_note():
+        text = note_input.get().strip()
+        if not text:
+            return
+        note_store.add(text)
+        note_input.delete(0, tk.END)
+        refresh_notes()
+        status.config(text="已记一笔")
+
+    def do_delete_notes():
+        sel = [displayed_notes[i] for i in notes_listbox.curselection()]
+        if not sel:
+            status.config(text="先在今日记录里选一条，再点删除。")
+            return
+        for note in sel:
+            note_store.remove(note)
+        refresh_notes()
+        status.config(text=f"已删除 {len(sel)} 条")
+
+    def do_tag_notes():
+        tag = note_tag_entry.get().strip()
+        if not tag:
+            messagebox.showinfo("提示", "先输入一个标签，比如：工作、客户、待办。")
+            return
+        sel = [displayed_notes[i] for i in notes_listbox.curselection()]
+        if not sel:
+            messagebox.showinfo("提示", "先在今日记录里选一条或多条，再点打标签。")
+            return
+        for note in sel:
+            note_store.add_tag(note, tag)
+        refresh_notes()
+        status.config(text=f"已给 {len(sel)} 条记事打上标签【{tag}】")
+
+    def do_report():
+        today = note_store.today()
+        if not today:
+            messagebox.showinfo("提示", "今天还没记任何事，先记一笔再生成日报。")
+            return
+        date_str = datetime.now().strftime("%Y-%m-%d")
+        report = build_report(date_str, today)
+        win = tk.Toplevel(root)
+        win.title("今日日报")
+        win.geometry("560x420")
+        win.transient(root)
+        # 注意：按钮行和提示行必须先 pack（side=BOTTOM），否则 Text
+        #（默认 24 行）会占满整个 420px 窗口，按钮会被挤到 0 高度看不见。
+        msg = tk.Label(win, text="", font=("Microsoft YaHei", 10), anchor=tk.W)
+        msg.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 8))
+        btns = tk.Frame(win)
+        btns.pack(side=tk.BOTTOM, fill=tk.X, padx=8, pady=(0, 4))
+        text = tk.Text(win, font=("Microsoft YaHei", 11), wrap=tk.WORD, height=12)
+        text.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+        text.insert(tk.END, report)
+
+        def copy_report():
+            app.ignore_text = report
+            if write_clipboard_text(report):
+                msg.config(text="已复制日报到剪贴板")
+            else:
+                msg.config(text="复制失败（当前系统不支持写剪贴板）")
+
+        def save_report():
+            path = report_path(date_str)
+            try:
+                path.write_text(report, encoding="utf-8")
+                msg.config(text=f"已保存：{path}")
+            except OSError as exc:
+                msg.config(text=f"保存失败：{exc}")
+
+        tk.Button(btns, text="复制日报", font=("Microsoft YaHei", 11),
+                  command=copy_report).pack(side=tk.LEFT, padx=(0, 6))
+        tk.Button(btns, text="保存为 txt", font=("Microsoft YaHei", 11),
+                  command=save_report).pack(side=tk.LEFT)
+
+    # -- 剪贴板 -------------------------------------------------------
+    def refresh():
+        displayed.clear()
+        listbox.delete(0, tk.END)
+        items = store.all_items()
+        if state["clip_filter"]:
+            items = [(t, p) for t, p in items if state["clip_filter"] in store.tags_for(t)]
+        for text, pinned in items:
+            displayed.append((text, pinned))
+            mark = "📌 " if pinned else "　 "
+            tags = store.tags_for(text)
+            tag_txt = ("  【" + "、".join(tags) + "】") if tags else ""
+            listbox.insert(tk.END, mark + preview(text) + tag_txt)
+        extra = f" · 筛选：{state['clip_filter']}" if state["clip_filter"] else ""
+        status.config(text=f"置顶 {len(store.pinned)} 条 · 历史 {len(store.history)} 条{extra}")
+        rebuild_filter_row(clip_filter_row, store.all_clip_tags(),
+                           state["clip_filter"], on_clip_filter_click)
+        save_all()
+
+    def on_clip_filter_click(tag):
+        state["clip_filter"] = None if state["clip_filter"] == tag else tag
+        refresh()
+
+    def selected_texts():
+        return [displayed[i][0] for i in listbox.curselection()]
+
+    def copy_back(event=None):
+        texts = selected_texts()
+        if not texts:
+            return
+        app.ignore_text = texts[0]
+        write_clipboard_text(texts[0])
+        status.config(text="已复制回剪贴板")
+
+    def do_pin():
+        texts = selected_texts()
+        if not texts:
+            messagebox.showinfo("提示", "先在列表里点一条，再点置顶。")
+            return
+        store.toggle_pin(texts[0])
+        refresh()
+
+    def do_join():
+        texts = selected_texts()
+        if len(texts) < 2:
+            messagebox.showinfo("提示", "拼接要选两条以上：按住 Ctrl 点选要拼的条目。")
+            return
+        new_text = store.join(texts, SEPARATORS[sep_var.get()])
+        app.ignore_text = new_text
+        write_clipboard_text(new_text)
+        refresh()
+        status.config(text=f"已拼接成 1 条，放在最上面，也复制好了（{len(texts)} 条 → 1 条）")
+
+    def do_delete():
+        texts = selected_texts()
+        if not texts:
+            return
+        for t in texts:
+            store.remove(t)
+        refresh()
+
+    def do_tag_clips():
+        tag = clip_tag_entry.get().strip()
+        if not tag:
+            messagebox.showinfo("提示", "先输入一个标签，比如：工作、客户、待办。")
+            return
+        texts = selected_texts()
+        if not texts:
+            messagebox.showinfo("提示", "先在列表里选一条或多条，再点打标签。")
+            return
+        for t in texts:
+            store.add_tag(t, tag)
+        refresh()
+        status.config(text=f"已给 {len(texts)} 条打上标签【{tag}】")
+
+    # -- 今日记录页的控件 ---------------------------------------------
+    note_row = tk.Frame(notes_frame)
+    note_row.pack(fill=tk.X, padx=8, pady=(8, 4))
+    note_input = tk.Entry(note_row, font=("Microsoft YaHei", 11))
+    note_input.pack(side=tk.LEFT, fill=tk.X, expand=True)
+    tk.Button(note_row, text="记一笔", font=("Microsoft YaHei", 11),
+              command=do_add_note).pack(side=tk.LEFT, padx=(6, 0))
+
+    notes_listbox = tk.Listbox(notes_frame, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 11))
+    notes_listbox.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
+
+    note_btns = tk.Frame(notes_frame)
+    note_btns.pack(fill=tk.X, padx=8, pady=4)
+    tk.Button(note_btns, text="删除选中", font=("Microsoft YaHei", 11),
+              command=do_delete_notes).pack(side=tk.LEFT, padx=(0, 6))
+    tk.Button(note_btns, text="生成今日日报", font=("Microsoft YaHei", 11),
+              command=do_report).pack(side=tk.LEFT)
+
+    note_tag_row = tk.Frame(notes_frame)
+    note_tag_row.pack(fill=tk.X, padx=8, pady=4)
+    tk.Label(note_tag_row, text="标签：", font=("Microsoft YaHei", 11)).pack(side=tk.LEFT)
+    note_tag_entry = tk.Entry(note_tag_row, font=("Microsoft YaHei", 11), width=12)
+    note_tag_entry.pack(side=tk.LEFT)
+    tk.Button(note_tag_row, text="打标签", font=("Microsoft YaHei", 11),
+              command=do_tag_notes).pack(side=tk.LEFT, padx=(6, 0))
+    tk.Label(note_tag_row, text="打标签会给选中的全部条目加上",
+             font=("Microsoft YaHei", 10)).pack(side=tk.LEFT, padx=(6, 0))
+
+    note_filter_row = tk.Frame(notes_frame)
+    note_filter_row.pack(fill=tk.X, padx=8, pady=(0, 4))
+
+    # -- 剪贴板页的控件 -----------------------------------------------
+    clip_top = tk.Frame(clips_frame)
+    clip_top.pack(fill=tk.X, padx=8, pady=(8, 4))
+    tk.Label(clip_top, text="复制后自动记录 · Ctrl+Alt+V 呼出窗口",
+             font=("Microsoft YaHei", 10)).pack(side=tk.LEFT)
+
+    listbox = tk.Listbox(clips_frame, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 11))
+    listbox.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
+
+    sep_var = tk.StringVar(value="换行")
+
+    btns = tk.Frame(clips_frame)
+    btns.pack(fill=tk.X, padx=8, pady=4)
+    tk.Button(btns, text="📌 置顶 / 取消置顶", font=("Microsoft YaHei", 11),
+              command=do_pin).pack(side=tk.LEFT, padx=(0, 6))
+    tk.Button(btns, text="⧉ 拼接选中项", font=("Microsoft YaHei", 11),
+              command=do_join).pack(side=tk.LEFT, padx=(0, 6))
+    tk.Label(btns, text="分隔符：", font=("Microsoft YaHei", 11)).pack(side=tk.LEFT)
+    tk.OptionMenu(btns, sep_var, *SEPARATORS.keys()).pack(side=tk.LEFT, padx=(0, 6))
+    tk.Button(btns, text="删除", font=("Microsoft YaHei", 11),
+              command=do_delete).pack(side=tk.LEFT)
+
+    clip_tag_row = tk.Frame(clips_frame)
+    clip_tag_row.pack(fill=tk.X, padx=8, pady=4)
+    tk.Label(clip_tag_row, text="标签：", font=("Microsoft YaHei", 11)).pack(side=tk.LEFT)
+    clip_tag_entry = tk.Entry(clip_tag_row, font=("Microsoft YaHei", 11), width=12)
+    clip_tag_entry.pack(side=tk.LEFT)
+    tk.Button(clip_tag_row, text="打标签", font=("Microsoft YaHei", 11),
+              command=do_tag_clips).pack(side=tk.LEFT, padx=(6, 0))
+
+    clip_filter_row = tk.Frame(clips_frame)
+    clip_filter_row.pack(fill=tk.X, padx=8, pady=(0, 4))
+
+    # -- 绑定 ---------------------------------------------------------
+    listbox.bind("<Double-Button-1>", copy_back)
+    listbox.bind("<Return>", copy_back)
+    note_input.bind("<Return>", lambda e: do_add_note())
+
+    for widget in (dock_frame, dock_label):
+        widget.bind("<Enter>", lambda e: expand_from_edge())
+        widget.bind("<Button-1>", lambda e: expand_from_edge())
+    # 注意：FocusIn/Map 会从所有子控件冒泡到 root，必须只认 e.widget is root，
+    # 否则贴边时 dock_frame 一显示（Map）就会立刻把自己弹回来
+    root.bind("<FocusIn>", lambda e: expand_from_edge() if e.widget is root else None)
+    root.bind("<Map>", lambda e: expand_from_edge() if e.widget is root else None)
+    root.bind("<Configure>", on_configure)
+
+    # -- 后台监听剪贴板 -------------------------------------------------
+    def poll():
+        seq = clipboard_seq()
+        if seq != state["seq"]:
+            state["seq"] = seq
+            text = read_clipboard_text()
+            if text is not None and text != app.ignore_text:
+                if store.add(text):
+                    refresh()
+            app.ignore_text = None
+        dock_check()
+        root.after(250, poll)
+
+    def show_window():
+        root.after(0, lambda: (root.deiconify(), expand_from_edge(), root.lift(), root.focus_force()))
+
+    refresh()
+    refresh_notes()
+    root.after(250, poll)
+    if sys.platform == "win32":
+        threading.Thread(target=hotkey_loop, args=(show_window,), daemon=True).start()
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

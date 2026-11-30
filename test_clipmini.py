@@ -1,0 +1,166 @@
+"""clipmini 纯逻辑测试（不依赖 tkinter、不碰真剪贴板）。
+
+跑：python test_clipmini.py
+覆盖：置顶/拼接（老行为）、记事增删、日报格式、标签+筛选、
+贴边几何计算、老格式 clipmini.json 加载、存盘往返、坏文件不崩。
+"""
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import clipmini
+from clipmini import (
+    ClipStore, NoteStore, build_report, filter_by_tag,
+    nearest_edge, dock_geometry, report_path,
+    save_data_file, load_data_file,
+)
+
+passed = 0
+
+
+def check(name, cond):
+    global passed
+    assert cond, f"FAIL: {name}"
+    passed += 1
+    print(f"  ok - {name}")
+
+
+print("== 1. 置顶 / 拼接（老行为）==")
+s = ClipStore()
+check("add 三条", s.add("第一条") and s.add("第二条") and s.add("第三条"))
+check("空文本不收", not s.add("   ") and not s.add(""))
+check("显示顺序最新在前",
+      [t for t, _ in s.all_items()] == ["第三条", "第二条", "第一条"])
+check("重复的不重复收", not s.add("第三条"))
+check("置顶", s.toggle_pin("第二条") is True)
+check("置顶条排最前",
+      [t for t, _ in s.all_items()] == ["第二条", "第三条", "第一条"])
+check("取消置顶回历史最前", s.toggle_pin("第二条") is False)
+check("取消后顺序",
+      [t for t, _ in s.all_items()] == ["第二条", "第三条", "第一条"])
+check("拼接按显示顺序",
+      s.join(["第三条", "第一条"], "\n") == "第三条\n第一条")
+check("拼好的在最前面", s.all_items()[0][0] == "第三条\n第一条")
+for i in range(60):
+    s.add(f"条{i}")
+check("未置顶历史最多 50 条", len(s.history) == 50)
+s2 = ClipStore()
+s2.add("a")
+s2.toggle_pin("a")
+for i in range(60):
+    s2.add(f"x{i}")
+check("置顶条满 50 也不被清", s2.pinned == ["a"])
+
+print("== 2. 记事增删 ==")
+n = NoteStore()
+a = n.add("开晨会", date="2026-11-30", time="09:30")
+b = n.add("跟进客户报价", date="2026-11-30", time="10:15")
+n.add("昨天的事", date="2026-11-29", time="18:00")
+check("只显示当天", [x["text"] for x in n.today("2026-11-30")] == ["开晨会", "跟进客户报价"])
+check("按时间排", [x["time"] for x in n.today("2026-11-30")] == ["09:30", "10:15"])
+check("空内容不记", n.add("   ") is None)
+check("删一条", n.remove(a) is True)
+check("删后只剩一条", [x["text"] for x in n.today("2026-11-30")] == ["跟进客户报价"])
+check("往日的还留着", len(n.notes) == 2)
+check("删不存在的返回 False", n.remove({"date": "2026-11-30", "time": "09:30",
+                                       "text": "开晨会", "tags": []}) is False)
+
+print("== 3. 日报格式 ==")
+n2 = NoteStore()
+n2.add("做了产品图", date="2026-11-30", time="09:30")
+n2.add("跟进了客户报价", date="2026-11-30", time="10:15")
+n2.add_tag(n2.notes[1], "客户")
+report = build_report("2026-11-30", n2.today("2026-11-30"))
+expected = ("2026年11月30日 工作日报\n\n"
+            "1. 09:30 做了产品图\n"
+            "2. 10:15 跟进了客户报价 【客户】")
+check("日报文本和规定格式一字不差", report == expected)
+print("--- 日报样例 ---")
+print(report)
+print("--- 样例结束 ---")
+check("日报文件名", report_path("2026-11-30").name == "今日日报-2026-11-30.txt")
+check("多标签用顿号", build_report("2026-11-30", [
+    {"date": "2026-11-30", "time": "09:00", "text": "开会", "tags": ["客户", "加急"]}])
+    == "2026年11月30日 工作日报\n\n1. 09:00 开会 【客户、加急】")
+
+print("== 4. 标签 + 筛选 ==")
+s3 = ClipStore()
+s3.add("客户微信号")
+s3.add("报价单链接")
+check("打标签", s3.add_tag("客户微信号", "客户") is True)
+check("同一标签不重复加", s3.add_tag("客户微信号", "客户") is False)
+check("空标签不加", s3.add_tag("客户微信号", "  ") is False)
+s3.add_tag("报价单链接", "客户")
+s3.add_tag("报价单链接", "报价")
+check("查一条的标签", s3.tags_for("报价单链接") == ["客户", "报价"])
+check("按标签筛（显示顺序）",
+      [t for t, _ in s3.items_with_tag("客户")] == ["报价单链接", "客户微信号"])
+check("按标签筛（只有一个）",
+      [t for t, _ in s3.items_with_tag("报价")] == ["报价单链接"])
+check("全部标签去重", s3.all_clip_tags() == ["客户", "报价"])
+check("删条目清掉它的标签", (s3.remove("报价单链接"), s3.tags_for("报价单链接") == [])[1])
+check("记事打标签", n2.add_tag(n2.notes[0], "设计") is True)
+check("记事按标签筛", filter_by_tag(n2.notes, "客户")[0]["text"] == "跟进了客户报价")
+check("筛全部", filter_by_tag(n2.notes, None) == n2.notes)
+check("筛不到是空列表", filter_by_tag(n2.notes, "不存在") == [])
+check("当天标签列表", n2.all_tags(today_only=True) == ["设计", "客户"])
+
+print("== 5. 贴边几何 ==")
+check("屏幕中间默认贴右边",
+      nearest_edge(320, 140, 640, 520, 1280, 800) == "right")
+check("贴左", nearest_edge(0, 140, 640, 520, 1280, 800) == "left")
+check("贴右", nearest_edge(640, 140, 640, 520, 1280, 800) == "right")
+check("贴上", nearest_edge(320, 0, 640, 520, 1280, 800) == "top")
+check("贴下", nearest_edge(320, 280, 640, 520, 1280, 800) == "bottom")
+check("左上角按左", nearest_edge(0, 0, 640, 520, 1280, 800) == "left")
+check("右边瘦标签位置", dock_geometry("right", 320, 140, 1280, 800) == (42, 150, 1238, 140))
+check("左边瘦标签位置", dock_geometry("left", 0, 140, 1280, 800) == (42, 150, 0, 140))
+check("上边横标签位置", dock_geometry("top", 320, 0, 1280, 800) == (150, 42, 320, 0))
+check("下边横标签位置", dock_geometry("bottom", 320, 280, 1280, 800) == (150, 42, 320, 758))
+check("纵坐标 clamp 不出屏幕", dock_geometry("right", 320, 700, 1280, 800)[3] == 650)
+
+print("== 6. 老格式加载 / 存盘往返 / 坏文件 ==")
+with tempfile.TemporaryDirectory() as td:
+    p = Path(td) / "clipmini.json"
+    # 老格式：只有 pinned/history，都是字符串
+    p.write_text(json.dumps({"pinned": ["置顶A"], "history": ["历史1", "历史2"]},
+                           ensure_ascii=False), encoding="utf-8")
+    s4, n4 = ClipStore(), NoteStore()
+    load_data_file(p, s4, n4)
+    check("老文件读出置顶", s4.pinned == ["置顶A"])
+    check("老文件读出历史", s4.history == ["历史1", "历史2"])
+    check("老文件标签为空", s4.clip_tags == {})
+    check("老文件记事为空", n4.notes == [])
+    # 新格式往返
+    s4.add_tag("历史1", "测试")
+    n4.add("写日报", date="2026-11-30", time="17:00")
+    n4.add("旧事", date="2026-11-28", time="09:00")
+    save_data_file(p, s4, n4)
+    s5, n5 = ClipStore(), NoteStore()
+    load_data_file(p, s5, n5)
+    check("往返后标签还在", s5.tags_for("历史1") == ["测试"])
+    check("往返后记事还在", [x["text"] for x in n5.notes] == ["写日报", "旧事"])
+    check("往返后往日记事还在文件里",
+          json.loads(p.read_text(encoding="utf-8"))["notes"][1]["date"] == "2026-11-28")
+    # 坏文件不崩
+    p.write_text("{不是 json", encoding="utf-8")
+    s6, n6 = ClipStore(), NoteStore()
+    load_data_file(p, s6, n6)
+    check("坏文件不报错且为空", s6.pinned == [] and n6.notes == [])
+    # 文件不存在不崩
+    s7, n7 = ClipStore(), NoteStore()
+    load_data_file(Path(td) / "nope.json", s7, n7)
+    check("缺文件不报错且为空", s7.pinned == [] and n7.notes == [])
+    # ClipStore 老接口 save/load 照常
+    s8 = ClipStore()
+    s8.add("x")
+    clipmini.DATA_FILE = p
+    s8.save()
+    s9 = ClipStore()
+    s9.load()
+    check("ClipStore.save/load 老接口照常", s9.history == ["x"])
+
+print(f"\n全部 {passed} 项通过。")

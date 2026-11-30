@@ -33,6 +33,38 @@ from pathlib import Path
 MAX_HISTORY = 50          # 未置顶的历史最多留 50 条，置顶的不占这个名额，永远不删
 MAX_PREVIEW_CHARS = 100   # 列表里每条只显示第一行，截到 100 字
 DATA_FILE = Path(__file__).resolve().with_name("clipmini.json")
+ICON_FILENAME = "icon.ico"  # 应用图标（紫色 LennyCopy 剪贴板），和 clipmini.py 在同一个目录
+
+
+def app_icon_path():
+    """应用图标 icon.ico 的实际路径，找到了返回 str，找不到返回 None。
+
+    打包成 exe（PyInstaller --onefile）后，icon.ico 靠 --add-data 打进包里，
+    运行时解到临时目录 sys._MEIPASS；源码运行时就在脚本旁边。
+    v1.0.21 之前从来没在代码里设过窗口图标，标题栏/任务栏一直是 Tk 默认图标，
+    托盘也是手绘的蓝方块——这就是图标哪都不显示的原因。"""
+    try:
+        if getattr(sys, "frozen", False):
+            base = Path(getattr(sys, "_MEIPASS", "")) or Path(sys.executable).parent
+            p = base / ICON_FILENAME
+            if p.is_file():
+                return str(p)
+        p = Path(__file__).resolve().with_name(ICON_FILENAME)
+        return str(p) if p.is_file() else None
+    except Exception:
+        return None
+
+
+def apply_window_icon(root):
+    """给主窗口设图标（标题栏 + 任务栏都用它）。图标文件丢了也不报错，
+    只是窗口继续用默认图标。注意：贴边/弹回切换 overrideredirect 会重建窗口，
+    图标会被重置，所以每次弹回后都要重新调一次。"""
+    try:
+        path = app_icon_path()
+        if path:
+            root.iconbitmap(path)
+    except Exception:
+        pass
 DEBUG_LOG = Path(__file__).resolve().with_name("clipmini-debug.log")
 
 
@@ -742,6 +774,8 @@ if sys.platform == "win32":
     _TPM_RETURNCMD = 0x0100
     _TPM_RIGHTBUTTON = 0x0002
     _IDI_APPLICATION = 32512
+    _IMAGE_ICON = 1          # LoadImageW 的 uType：加载图标
+    _LR_LOADFROMFILE = 0x10  # LoadImageW 的 fuLoad：从文件加载（而不是从模块资源）
     _TRAY_MENU_SHOW = 1
     _TRAY_MENU_QUIT = 2
     # 单实例：互斥体名字 + 唤醒消息名（两个实例靠它们认出彼此）。
@@ -825,6 +859,10 @@ if sys.platform == "win32":
     _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     _user32.LoadIconW.restype = wintypes.HICON
     _user32.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR]
+    _user32.LoadImageW.restype = wintypes.HICON
+    _user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR,
+                                   wintypes.UINT, ctypes.c_int, ctypes.c_int,
+                                   wintypes.UINT]
     _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
     _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
     _user32.CreateIconIndirect.restype = wintypes.HICON
@@ -886,7 +924,18 @@ if sys.platform == "win32":
     _tray_thread_id = None  # 托盘线程的操作系统线程 id（退出时发 WM_QUIT）
 
     def _make_tray_icon():
-        """做一个 32x32 的托盘图标：蓝底白「记」。画不出来就用系统默认图标。"""
+        """托盘图标：优先用真正的应用图标 icon.ico（紫色 LennyCopy 剪贴板）；
+        图标文件找不到或加载失败，才退回手绘的蓝底白「记」。
+        v1.0.21 之前一直只用手绘蓝方块，托盘里从来没出现过真正的应用图标。"""
+        try:
+            path = app_icon_path()
+            if path:
+                hicon = _user32.LoadImageW(None, path, _IMAGE_ICON,
+                                           32, 32, _LR_LOADFROMFILE)
+                if hicon:
+                    return hicon
+        except Exception:
+            pass
         try:
             hdc_screen = _user32.GetDC(None)
             hdc = _gdi32.CreateCompatibleDC(hdc_screen)
@@ -1215,6 +1264,7 @@ def main():
 
     root = tk.Tk()
     root.title("Lennycopy")
+    apply_window_icon(root)  # 标题栏 + 任务栏显示真正的应用图标（之前一直没设）
     root.geometry("692x540")
     root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
 
@@ -1390,6 +1440,7 @@ def main():
         root.geometry(clamp_geometry_to_screen(
             dock["saved_geometry"] or "692x540", sw, sh))
         root.deiconify()
+        apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
         root.after(200, clear_programmatic)
         root.lift()
         root.focus_force()
@@ -1437,6 +1488,7 @@ def main():
             root.overrideredirect(False)
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
+            apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
             t0 = time.perf_counter()
 
             def step():

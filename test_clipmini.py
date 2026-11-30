@@ -411,6 +411,30 @@ check("小标签不透明（DOCK_ALPHA = 1.0）",
 check("小标签还是 64x28",
       'TAB_COLLAPSED_W = 64' in _src and 'TAB_COLLAPSED_H = 28' in _src)
 
+print("== 5p. 应用图标真正显示（v1.0.21）==")
+# v1.0.21：用户说图标哪都不显示——任务栏、下载的 exe 文件、软件里全都没有。
+# 查到的原因：exe 里其实有图标资源（RT_ICON 7 个 + RT_GROUP_ICON 1 个，icon.ico
+# 本身 7 个尺寸都能解码），但代码从来没设过窗口图标（标题栏/任务栏一直是 Tk
+# 默认图标），托盘也一直是手绘蓝方块。所以三处都要改：
+# (1) 主窗口 iconbitmap（标题栏+任务栏）；(2) 托盘改用真正的 icon.ico；
+# (3) workflow 加 --add-data 把 icon.ico 打进 onefile 包里，运行时才能找到。
+check("有 app_icon_path()（frozen 走 sys._MEIPASS，否则走脚本旁边）",
+      'def app_icon_path():' in _src and '_MEIPASS' in _src
+      and 'ICON_FILENAME = "icon.ico"' in _src)
+check("有 apply_window_icon()（iconbitmap，失败也不报错）",
+      'def apply_window_icon(root):' in _src and 'root.iconbitmap(path)' in _src)
+check("main() 建窗口后立即设图标",
+      'root.title("Lennycopy")\n    apply_window_icon(root)' in _src)
+check("弹回/兜底恢复后重新设图标（overrideredirect 会重建窗口）",
+      _src.count('apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设') == 2)
+check("托盘优先加载真正的 icon.ico（LoadImageW + LR_LOADFROMFILE）",
+      '_LR_LOADFROMFILE = 0x10' in _src and '_IMAGE_ICON = 1' in _src
+      and 'LoadImageW(None, path, _IMAGE_ICON,' in _src)
+check("LoadImageW 声明在正确的 DLL 上（user32，不是 kernel32）",
+      '_user32.LoadImageW.restype = wintypes.HICON' in _src)
+check("托盘加载失败仍退回手绘蓝方块（不丢托盘功能）",
+      'def _make_tray_icon():' in _src and '蓝底白「记」' in _src)
+
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，
 # 屏只有 1920 宽，右边 272px 在屏外）。原来动画滑向夹过的位置，

@@ -1110,6 +1110,18 @@ def clamp_geometry_to_screen(geom, sw, sh):
     return f"{w}x{h}+{x}+{y}"
 
 
+def slide_start_position(edge, tw, th, tx, ty, sw, sh):
+    """只动位置滑出时的起点：完整尺寸，藏在贴边的那条屏外。
+    返回 (sx, sy)。另一条轴直接就是最终位置，不斜着滑。"""
+    if edge == "left":
+        return -tw, ty
+    if edge == "top":
+        return tx, -th
+    if edge == "bottom":
+        return tx, sh
+    return sw, ty  # "right"（默认也是右边）
+
+
 def dib_to_bmp_bytes(dib):
     """把剪贴板里的 DIB（BITMAPINFOHEADER + 像素）转成 BMP 文件字节。
     只处理 24/32 位 BI_RGB（微信截图就是这种，没压缩、没调色板）。
@@ -1404,9 +1416,12 @@ def main():
         root.focus_force()
 
     def expand_from_edge():
-        """从贴边小标签缓出到完整窗口（约 350ms，缓出曲线），不要一下子弹出来。
-        动画按实际耗时推进（time.perf_counter）：每 16ms 约一帧对齐 60Hz，
-        就算某一帧晚了，下一帧也会按真实时间补到该到的位置，不会越跑越慢。
+        """从贴边小标签滑出到完整窗口（约 350ms，缓出曲线），不要一下子弹出来。
+        只动位置、不改大小：窗口先瞬间放到完整尺寸、藏在贴边的那条屏外，
+        再沿着贴边的方向平移滑进来。改大小每帧都要重新排版、重画全部内容，
+        在 Windows 上就是卡的根——匀速、缓出、加帧都救不了；
+        只动位置窗口管理器直接搬已经画好的画面，又快又顺。
+        动画按实际耗时推进（time.perf_counter），每 16ms 约一帧对齐 60Hz。
         动画全程无标题栏（不然 Windows 会把窄窗口撑到 130px），
         到最后一帧再恢复标题栏和最终位置大小。"""
         if not dock["collapsed"] or dock["animating"]:
@@ -1423,21 +1438,22 @@ def main():
                 pass
             layout_tab_strip(dock["edge"])
             target = dock["saved_geometry"] or "692x540"
-            tw, th, tx, ty = parse_geometry(target)
             sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-            x, y = root.winfo_rootx(), root.winfo_rooty()
-            w, h = root.winfo_width(), root.winfo_height()
             # 展开后的最终位置必须夹到屏幕内：贴边前窗口可能被拖到半出屏，
-            # 只夹动画终点不夹最后恢复的位置，最后一帧会跳回半出屏，
-            # 窗口就一半露在外面、一半藏在边缘里。
+            # 不夹回来，窗口就一半露在外面、一半藏在边缘里。
             # 夹好后直接写回 saved_geometry，动画终点和最终位置用同一个。
             target = clamp_geometry_to_screen(target, sw, sh)
             dock["saved_geometry"] = target
             tw, th, tx, ty = parse_geometry(target)
+            # 起点：完整尺寸，藏在贴边的那条屏外，只沿贴边的方向滑进来；
+            # 另一条轴直接就是最终位置，不斜着滑。
+            sx, sy = slide_start_position(dock["edge"], tw, th, tx, ty, sw, sh)
             dock["programmatic"] = True
             main_frame.pack(fill=tk.BOTH, expand=True)
             root.title("Lennycopy")
-            root.geometry(f"{w}x{h}+{x}+{y}")
+            # 先瞬间放到完整尺寸、屏外起点（同步做完，用户看不到中间态），
+            # 再只动位置滑进来。
+            root.geometry(f"{tw}x{th}+{sx}+{sy}")
             t0 = time.perf_counter()
 
             def step():
@@ -1445,20 +1461,14 @@ def main():
                     # 按真实耗时算进度：帧晚了也不拖堂，下一帧直接补到该到的位置。
                     elapsed_ms = (time.perf_counter() - t0) * 1000
                     t = min(elapsed_ms / ANIM_DURATION_MS, 1.0)
-                    # 缓出（ease-out cubic）：开头快、结尾慢收住，
-                    # 比匀速滑出来顺滑得多，不会有“一下子顿住”的感觉。
+                    # 缓出（ease-out cubic）：开头快、结尾慢收住。
                     e = 1 - (1 - t) ** 3
-                    cw = int(round(w + (tw - w) * e))
-                    ch = int(round(h + (th - h) * e))
-                    cx = int(round(x + (tx - x) * e))
-                    cy = int(round(y + (ty - y) * e))
+                    # 只动位置：宽高全程不变，不重新排版、不重画内容。
+                    cx = int(round(sx + (tx - sx) * e))
+                    cy = int(round(sy + (ty - sy) * e))
                     dock["programmatic"] = True
-                    root.geometry(f"{cw}x{ch}+{cx}+{cy}")
-                    # 每帧都强制重绘（update，不只是 update_idletasks）：
-                    # 只处理 idle 任务不画窗口，改了大小也可能不重画，
-                    # 帧就攒在一起一跳一跳的，看着卡。
-                    # update 会处理排队的其他事件，但动画期间 dock["animating"]
-                    # 为真，expand/collapse/dock_check 都会让路，不会重入。
+                    root.geometry(f"{tw}x{th}+{cx}+{cy}")
+                    # 每帧强制重绘：只动位置画起来便宜，窗口管理器直接搬画面。
                     root.update()
                     if t >= 1.0:
                         dock["animating"] = False

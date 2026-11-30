@@ -16,6 +16,7 @@ from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
     order_selection, parse_geometry, clamp_geometry_to_screen,
+    slide_start_position,
     dib_to_bmp_bytes, bmp_to_dib_bytes, is_image_entry,
     image_path_for_entry, save_clipboard_image,
     get_startup_command, is_autostart_enabled, set_autostart,
@@ -357,6 +358,24 @@ check("动画 350ms 总时长、16ms 一帧（对齐 60Hz，约 22 帧）",
       'ANIM_DURATION_MS = 350' in _src and 'ANIM_FRAME_MS = 16' in _src)
 check("动画进行中不贴边、不重入",
       'if dock["collapsed"] or dock["animating"]:' in _src)
+
+print("== 5m. 只动位置滑出（v1.0.18）==")
+# v1.0.18：改大小每帧都要重新排版、重画全部内容，在 Windows 上就是卡的根——
+# 匀速、缓出、加帧、按真实时间推进都救不了。改成只动位置：
+# 窗口先瞬间放到完整尺寸、藏在贴边的那条屏外，再平移滑进来；
+# 只动位置窗口管理器直接搬已经画好的画面，又快又顺。
+check("右贴边起点在屏外右边",
+      slide_start_position("right", 692, 540, 100, 100, 1920, 1080) == (1920, 100))
+check("左贴边起点在屏外左边",
+      slide_start_position("left", 692, 540, 100, 100, 1920, 1080) == (-692, 100))
+check("上贴边起点在屏外上边",
+      slide_start_position("top", 692, 540, 100, 100, 1920, 1080) == (100, -540))
+check("下贴边起点在屏外下边",
+      slide_start_position("bottom", 692, 540, 100, 100, 1920, 1080) == (100, 1080))
+check("展开时宽高全程不变、只动位置",
+      'root.geometry(f"{tw}x{th}+{cx}+{cy}")' in _src
+      and 'cw = int(round(w + (tw - w)' not in _src
+      and 'sx, sy = slide_start_position(dock["edge"], tw, th, tx, ty, sw, sh)' in _src)
 
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，

@@ -288,8 +288,18 @@ check("有“粘贴到当前窗口”按钮",
 check("粘贴用 keybd_event 模拟 Ctrl+V",
       '_send_ctrl_v' in _src and 'keybd_event(0x11' in _src
       and 'keybd_event(0x56' in _src)
-check("poll 里记刚才的前台窗口",
-      'app.last_fg_hwnd' in _src and 'GetForegroundWindow()' in _src)
+check("粘贴前先确认焦点真的切过去了",
+      '_paste_after_focus' in _src
+      and 'GetForegroundWindow()' in _src
+      and 'fg == target' in _src)
+check("等不到焦点就把窗口叫回来",
+      '没能切回刚才的窗口' in _src
+      and '_paste_after_focus' in _src)
+check("先切焦点再藏窗口（不是先藏再切）",
+      _src.index('SetForegroundWindow(target)') < _src.index('root.withdraw()',
+            _src.index('def paste_to_foreground')))
+check("V 按下抬起之间有停顿（Electron 不漏键）",
+      'time.sleep(0.03)' in _src)
 
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)

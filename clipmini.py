@@ -1821,16 +1821,44 @@ def main():
         try:
             _user32.keybd_event(0x11, 0, 0, 0)       # Ctrl 按下
             _user32.keybd_event(0x56, 0, 0, 0)       # V 按下
+            # V 按下和抬起之间留 30 毫秒：有些程序（比如 Electron 做的飞书）
+            # 按键太快会漏掉，什么都没贴上。
+            time.sleep(0.03)
             _user32.keybd_event(0x56, 0, 0x0002, 0)  # V 抬起
             _user32.keybd_event(0x11, 0, 0x0002, 0)  # Ctrl 抬起
         except Exception:
             pass
 
+    def _paste_after_focus(target, tries):
+        """等焦点真的切到目标窗口再按 Ctrl+V（每 100 毫秒查一次，最多等 1 秒）。
+        之前是固定等 150 毫秒就按键：飞书这种 Electron 应用恢复焦点比较慢，
+        按键可能落在半空——什么都没贴上，窗口还藏起来了，
+        看着就像程序自己退出了。
+        等不到焦点就把窗口叫回来，告诉用户手动按 Ctrl+V（内容已经在剪贴板里）。"""
+        try:
+            fg = _user32.GetForegroundWindow()
+        except Exception:
+            fg = None
+        if fg == target:
+            _send_ctrl_v()
+            status.config(text="已粘贴到刚才的窗口")
+            return
+        if tries >= 10:
+            show_window()
+            status.config(text="没能切回刚才的窗口，已复制，按 Ctrl+V 粘贴")
+            return
+        try:
+            _user32.SetForegroundWindow(target)
+        except Exception:
+            pass
+        root.after(100, lambda: _paste_after_focus(target, tries + 1))
+
     def paste_to_foreground(event=None):
         """双击一条：把它直接粘贴到你刚才打开的窗口（比如微信聊天框）里，
         不用你再手动按 Ctrl+V。
-        做法：先把内容放回剪贴板 → 藏起 clipmini → 把焦点还给刚才的窗口
-        → 模拟按一下 Ctrl+V。
+        做法：先把内容放回剪贴板 → 把焦点还给刚才的窗口（趁我们还是
+        前台窗口、刚收到这次点击，这时候最容易成功）→ 藏起 clipmini
+        → 等焦点真的切过去再模拟按一下 Ctrl+V。
         如果不知道刚才的窗口是哪个（比如不是用快捷键呼出的），
         就只复制到剪贴板，等你自己按 Ctrl+V。"""
         if not selected_texts():
@@ -1839,15 +1867,13 @@ def main():
             return
         target = getattr(app, "last_fg_hwnd", None)
         if sys.platform == "win32" and target:
-            root.withdraw()
             try:
                 _user32.SetForegroundWindow(target)
             except Exception:
                 pass
-            # 等 150 毫秒让焦点切回去，再模拟 Ctrl+V，
-            # 不然按键可能还落在 clipmini 自己身上。
-            root.after(150, _send_ctrl_v)
-            status.config(text="已粘贴到刚才的窗口")
+            root.withdraw()
+            status.config(text="正在粘贴到刚才的窗口…")
+            root.after(100, lambda: _paste_after_focus(target, 0))
 
     def do_pin():
         texts = selected_texts()

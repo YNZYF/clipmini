@@ -8,6 +8,10 @@
 
 没有搜索、没有同步、没有设置页。
 
+## 直接下载（不用装 Python）
+
+去 [Releases](https://github.com/YNZYF/clipmini/releases) 下载 `剪贴板小工具.exe`，双击就能用。
+
 ## 安装运行
 
 1. 装 Python 3.11+：去 python.org 下 Windows 安装包，安装时勾选 **Add Python to PATH**。

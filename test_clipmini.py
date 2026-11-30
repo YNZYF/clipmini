@@ -401,6 +401,16 @@ check("滑完不用再开关标题栏（结尾只定位置）",
 check("顶栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
       'quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)' in _src)
 
+print("== 5o. 小标签改成用户圈的那种（v1.0.20）==")
+# v1.0.20：用户圈的下面那种是实色中灰 #696969、白字、不透明；
+# 之前是 #555555 按钮 + 0.8 半透明，在白底上泛成 #777777，看着发虚。
+check("小标签底色是 #696969（用户圈的那种）",
+      'TAB_BG = "#696969"' in _src and 'bg="#696969"' in _src)
+check("小标签不透明（DOCK_ALPHA = 1.0）",
+      'DOCK_ALPHA = 1.0' in _src)
+check("小标签还是 64x28",
+      'TAB_COLLAPSED_W = 64' in _src and 'TAB_COLLAPSED_H = 28' in _src)
+
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，
 # 屏只有 1920 宽，右边 272px 在屏外）。原来动画滑向夹过的位置，

@@ -56,8 +56,8 @@ DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否�
 
 TAB_COLLAPSED_W = 64      # 贴边后小标签的宽：只够放「日报」两个字（按截图里的大小）
 TAB_COLLAPSED_H = 28      # 贴边后小标签的高：截图里就是这么一条细横条
-TAB_BG = "#3f3f3f"        # 贴边小标签底色（深灰，跟截图里的样式一样）
-DOCK_ALPHA = 0.8          # 贴边后小标签的半透明程度（1.0 是不透明）
+TAB_BG = "#696969"        # 贴边小标签底色（中灰，跟用户圈的那种一样，实色不透明）
+DOCK_ALPHA = 1.0          # 贴边后小标签不透明（实色，跟用户圈的那种一样）
 
 # 现代 UI 配色（浅色，替代默认的灰底立体控件）
 UI_BG = "#f7f8fa"         # 主背景
@@ -369,7 +369,7 @@ def nearest_edge(x, y, w, h, sw, sh):
 
 
 def collapsed_geometry(edge, x, y, w, h, sw, sh):
-    """贴边后只留一个「日报」小标签（64x28，半透明），位置跟原来窗口在同一高度/横向位置。
+    """贴边后只留一个「日报」小标签（64x28，实色不透明），位置跟原来窗口在同一高度/横向位置。
     不管贴哪条边，都是这么一条细横条，跟截图里的样式一样。"""
     if edge in ("left", "right"):
         nx = 0 if edge == "left" else sw - TAB_COLLAPSED_W
@@ -1289,8 +1289,8 @@ def main():
     # 贴边以后窗口缩到只剩小标签露在屏幕外，点一下就弹回来。
     tab_frame = tk.Frame(root, bg=TAB_BG)
     tab_btn = tk.Button(tab_frame, text="日报", font=("Microsoft YaHei", 11, "bold"),
-                        bg="#555555", fg="white", relief=tk.FLAT,
-                        activebackground="#666666", activeforeground="white")
+                        bg="#696969", fg="white", relief=tk.FLAT,
+                        activebackground="#7a7a7a", activeforeground="white")
 
     def layout_tab_strip(edge):
         """贴边小标签只在贴边时出现。展开时标签条收起来，内容占满窗口。
@@ -1341,7 +1341,7 @@ def main():
         # 否则 Windows 标题栏会把它撑到约 130px，变成一整条挡视线的黑边。
         # 先藏起来、改完、再显示，否则 Windows 上不生效；
         # 切换期间用 programmatic 挡住 Map/FocusIn，避免自己把自己弹回来。
-        # 小标签半透明（0.8），跟截图里的样式一样。
+        # 小标签实色不透明（1.0），跟用户圈的那种一样。
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(True)

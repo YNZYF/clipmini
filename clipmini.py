@@ -71,8 +71,8 @@ UI_ACCENT_HOVER = "#1d4ed8"
 UI_BORDER = "#d9dee6"     # 细边框
 
 HOVER_DELAY_MS = 350      # 鼠标在贴边小标签上停留这么久才弹出来，路过不触发
-ANIM_STEPS = 12           # 弹出动画的帧数
-ANIM_FRAME_MS = 30        # 每帧约 30ms（对齐 Windows 计时器粒度，不容易掉帧），总共约 360ms
+ANIM_STEPS = 18           # 弹出动画的帧数（18 帧 × 16ms ≈ 290ms，接近 60fps）
+ANIM_FRAME_MS = 16        # 每帧约 16ms；帧多了、间隔短了，滑出来才不一顿一顿的
 
 # 截图/图片剪贴板：图片存到程序旁边的 clipmini-images/，列表里记一条
 # “[图片] 文件名.bmp”；双击这条能把图片再复制回剪贴板。
@@ -243,6 +243,18 @@ class NoteStore:
         day = date or datetime.now().strftime("%Y-%m-%d")
         return sorted([n for n in self.notes if n.get("date") == day],
                       key=lambda n: n.get("time", ""))
+
+    def update_text(self, note, new_text):
+        """改一条记事的内容（打错字不用删了重记）。
+        只改 text，时间、日期、标签都保留；内容为空不改，返回 False。"""
+        text = new_text.strip() if isinstance(new_text, str) else ""
+        if not text:
+            return False
+        for item in self.notes:
+            if item is note:
+                item["text"] = text
+                return True
+        return False
 
     def add_tag(self, note, tag):
         tag = tag.strip() if isinstance(tag, str) else ""
@@ -1238,7 +1250,8 @@ def main():
     app.hotkey_thread = None
     app.tray_thread = None
 
-    state = {"clip_filter": None, "note_filter": None, "clip_sel_order": []}
+    state = {"clip_filter": None, "note_filter": None, "clip_sel_order": [],
+             "editing_note": None}  # 正在改的那条记事（None = 不在改）
     displayed = []        # 剪贴板列表框每一行：(文本, 是否置顶)
     displayed_notes = []  # 今日记录列表框每一行：note dict 本身
 
@@ -1307,7 +1320,7 @@ def main():
         return root.focus_displayof() is not None
 
     def collapse_to_edge():
-        if dock["collapsed"]:
+        if dock["collapsed"] or dock["animating"]:
             return
         dock["saved_geometry"] = root.geometry()
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
@@ -1345,7 +1358,7 @@ def main():
             dock["hover_after_id"] = None
 
     def schedule_hover_expand():
-        """鼠标移到贴边小标签上：先等一等（路过不触发），再线性滑出来。"""
+        """鼠标移到贴边小标签上：先等一等（路过不触发），再缓出滑出来。"""
         if not dock["collapsed"] or dock["hover_after_id"] is not None:
             return
         dock["hover_after_id"] = root.after(HOVER_DELAY_MS, hover_expand)
@@ -1377,7 +1390,7 @@ def main():
         root.focus_force()
 
     def expand_from_edge():
-        """从贴边小标签线性滑出到完整窗口（约 360ms，匀速），不要一下子弹出来。
+        """从贴边小标签缓出到完整窗口（约 290ms，缓出曲线），不要一下子弹出来。
         动画全程无标题栏（不然 Windows 会把窄窗口撑到 130px），
         到最后一帧再恢复标题栏和最终位置大小。"""
         if not dock["collapsed"] or dock["animating"]:
@@ -1418,16 +1431,22 @@ def main():
                         root.lift()
                         root.focus_force()
                         return
-                    t = i / ANIM_STEPS  # 线性：匀速滑出
+                    # 缓出（ease-out cubic）：开头快、结尾慢收住，
+                    # 比匀速滑出来顺滑得多，不会有“一下子顿住”的感觉。
+                    t = i / ANIM_STEPS
+                    t = 1 - (1 - t) ** 3
                     cw = int(round(w + (tw - w) * t))
                     ch = int(round(h + (th - h) * t))
                     cx = int(round(x + (tx - x) * t))
                     cy = int(round(y + (ty - y) * t))
                     dock["programmatic"] = True
                     root.geometry(f"{cw}x{ch}+{cx}+{cy}")
-                    # 每帧都强制把这次改大小画完再约下一帧，不让重绘画在队列里攒着掉帧；
-                    # 帧间隔 30ms 对齐 Windows 计时器粒度，间隔才均匀。
-                    root.update_idletasks()
+                    # 每帧都强制重绘（update，不只是 update_idletasks）：
+                    # 只处理 idle 任务不画窗口，改了大小也可能不重画，
+                    # 帧就攒在一起一跳一跳的，看着卡。
+                    # update 会处理排队的其他事件，但动画期间 dock["animating"]
+                    # 为真，expand/collapse/dock_check 都会让路，不会重入。
+                    root.update()
                     root.after(ANIM_FRAME_MS, lambda: step(i + 1))
                 except Exception:
                     finish_expand_instant()
@@ -1456,8 +1475,9 @@ def main():
 
     def dock_check():
         """每 250ms 看一次：失焦 + 鼠标在窗外满 3 秒就贴边。
-        窗口收在托盘里（看不见）时不贴边，别把藏起来的窗口又弄出来。"""
-        if dock["collapsed"] or root.state() == "iconic":
+        窗口收在托盘里（看不见）时不贴边，别把藏起来的窗口又弄出来。
+        弹出动画进行中也不贴边，等动画跑完再说。"""
+        if dock["collapsed"] or dock["animating"] or root.state() == "iconic":
             dock["away_since"] = None
             return
         if not root.winfo_viewable():
@@ -1693,10 +1713,46 @@ def main():
         text = note_input.get().strip()
         if not text:
             return
+        # 正在改一条旧记事：把改好的内容存回那条（时间、标签不动），
+        # 不再新记一条；改完回到正常记一笔的状态。
+        if state["editing_note"] is not None:
+            note_store.update_text(state["editing_note"], text)
+            state["editing_note"] = None
+            add_note_btn.config(text="记一笔")
+            note_input.delete(0, tk.END)
+            refresh_notes()
+            status.config(text="已保存修改")
+            return
         note_store.add(text)
         note_input.delete(0, tk.END)
         refresh_notes()
         status.config(text="已记一笔")
+
+    def start_edit_note(event=None):
+        """双击一条记事（或点“编辑”）：把它的内容装进上面输入框里改，
+        “记一笔”按钮变成“保存修改”，改完按回车或点按钮就存回去。
+        时间、标签都保留，不用删了重记。"""
+        sel = notes_listbox.curselection()
+        if not sel:
+            messagebox.showinfo("提示", "先在今日记录里点一条，再点编辑。")
+            return
+        note = displayed_notes[sel[0]]
+        state["editing_note"] = note
+        note_input.delete(0, tk.END)
+        note_input.insert(0, note.get("text", ""))
+        add_note_btn.config(text="保存修改")
+        note_input.focus_set()
+        note_input.select_range(0, tk.END)
+        status.config(text="正在改这条：改完按回车或点“保存修改”，按 Esc 取消")
+
+    def cancel_edit_note(event=None):
+        """Esc：不改了，输入框清空，按钮变回“记一笔”。"""
+        if state["editing_note"] is None:
+            return
+        state["editing_note"] = None
+        note_input.delete(0, tk.END)
+        add_note_btn.config(text="记一笔")
+        status.config(text="已取消修改")
 
     def do_delete_notes():
         sel = [displayed_notes[i] for i in notes_listbox.curselection()]
@@ -1942,14 +1998,19 @@ def main():
     note_row.pack(fill=tk.X, padx=12, pady=(10, 4))
     note_input = ttk.Entry(note_row)
     note_input.pack(side=tk.LEFT, fill=tk.X, expand=True)
-    ttk.Button(note_row, text="记一笔", style="Accent.TButton",
-               command=do_add_note).pack(side=tk.LEFT, padx=(8, 0))
+    add_note_btn = ttk.Button(note_row, text="记一笔", style="Accent.TButton",
+                              command=do_add_note)
+    add_note_btn.pack(side=tk.LEFT, padx=(8, 0))
+    note_input.bind("<Escape>", cancel_edit_note)
 
     notes_wrap, notes_listbox = bordered_listbox(notes_frame)
     notes_wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
+    notes_listbox.bind("<Double-Button-1>", start_edit_note)
 
     note_btns = ttk.Frame(notes_frame)
     note_btns.pack(fill=tk.X, padx=12, pady=4)
+    ttk.Button(note_btns, text="✏️ 编辑",
+               command=start_edit_note).pack(side=tk.LEFT, padx=(0, 6))
     ttk.Button(note_btns, text="删除选中",
                command=do_delete_notes).pack(side=tk.LEFT, padx=(0, 6))
     ttk.Button(note_btns, text="生成今日日报", style="Accent.TButton",

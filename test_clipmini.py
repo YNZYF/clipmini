@@ -73,6 +73,13 @@ check("删后只剩一条", [x["text"] for x in n.today("2026-11-30")] == ["跟�
 check("往日的还留着", len(n.notes) == 2)
 check("删不存在的返回 False", n.remove({"date": "2026-11-30", "time": "09:30",
                                        "text": "开晨会", "tags": []}) is False)
+# v1.0.14：改一条记事的内容
+check("改内容成功", n.update_text(b, "跟进客户报价（已改）") is True)
+check("改完内容变了，时间不动", b["text"] == "跟进客户报价（已改）"
+      and b["time"] == "10:15")
+check("改成空内容不改", n.update_text(b, "   ") is False
+      and b["text"] == "跟进客户报价（已改）")
+check("改不存在的返回 False", n.update_text({"text": "x"}, "y") is False)
 
 print("== 3. 日报格式 ==")
 n2 = NoteStore()
@@ -321,6 +328,31 @@ check("斑马纹函数存在，两个列表刷新后都调用",
       and 'stripe_listbox(listbox)' in _src)
 check("斑马纹奇数行浅灰偶数行白",
       'background=UI_BG if i % 2 else UI_CARD' in _src)
+
+print("== 5j. 记事编辑 + 弹出动画（v1.0.14）==")
+# v1.0.14：(1) 今日记录要能改，打错字不用删了重记；
+# (2) 贴边弹出动画卡——原来是匀速 + update_idletasks 不重绘，
+# 帧攒在一起一跳一跳的。改成缓出曲线 + 每帧强制重绘 + 18 帧×16ms。
+check("NoteStore 有改内容的方法，只改 text 不动时间标签",
+      'def update_text(self, note, new_text):' in _src
+      and 'item["text"] = text' in _src)
+check("双击记事或点编辑进改的状态，按钮变“保存修改”",
+      'notes_listbox.bind("<Double-Button-1>", start_edit_note)' in _src
+      and 'add_note_btn.config(text="保存修改")' in _src)
+check("保存修改走 update_text，改完按钮变回“记一笔”",
+      'note_store.update_text(state["editing_note"], text)' in _src
+      and 'add_note_btn.config(text="记一笔")' in _src)
+check("Esc 取消修改",
+      'note_input.bind("<Escape>", cancel_edit_note)' in _src)
+check("弹出动画是缓出曲线不是匀速",
+      't = 1 - (1 - t) ** 3' in _src
+      and 't = i / ANIM_STEPS  # 线性' not in _src)
+check("每帧强制重绘",
+      'root.update()' in _src)
+check("动画 18 帧 × 16ms",
+      'ANIM_STEPS = 18' in _src and 'ANIM_FRAME_MS = 16' in _src)
+check("动画进行中不贴边、不重入",
+      'if dock["collapsed"] or dock["animating"]:' in _src)
 
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)

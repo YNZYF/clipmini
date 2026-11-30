@@ -50,15 +50,13 @@ def debug_log(msg):
 
 SEPARATORS = {"换行": "\n", "空格": " ", "逗号": "，", "无分隔": ""}
 
-DOCK_IDLE_SECONDS = 3.0   # 失焦 + 鼠标在窗外满 3 秒就贴边
+DOCK_IDLE_SECONDS = 1.5   # 失焦 + 鼠标在窗外满 1.5 秒就贴边
 SNAP_DIST = 24            # 拖到离屏幕边缘这么近就吸上去
 DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否则默认贴右边
 
-TAB_W = 52                # 贴边后小标签的宽（左右贴边时）
-TAB_H = 52                # 贴边后小标签的高（上下贴边时）
 TAB_COLLAPSED_W = 64      # 贴边后小标签的宽：只够放「日报」两个字（按截图里的大小）
 TAB_COLLAPSED_H = 28      # 贴边后小标签的高：截图里就是这么一条细横条
-TAB_BG = "#3f3f3f"        # 标签条底色（深灰，跟截图里的样式一样）
+TAB_BG = "#3f3f3f"        # 贴边小标签底色（深灰，跟截图里的样式一样）
 DOCK_ALPHA = 0.8          # 贴边后小标签的半透明程度（1.0 是不透明）
 
 # 现代 UI 配色（浅色，替代默认的灰底立体控件）
@@ -1285,24 +1283,19 @@ def main():
     main_frame = ttk.Frame(root)
     main_frame.pack(fill=tk.BOTH, expand=True)
 
-    # -- 贴边吸附：窗口边上的「日报」小标签 + ＋ ------------------------
-    # 标签条一直在窗口上，放在贴的那条边的对面（朝屏幕里的一边）：
-    # 贴右边时在窗口左边，贴左边时在窗口右边，贴上边时在窗口下边，贴下边时在窗口上边。
-    # 贴边以后窗口缩到只剩标签条露在屏幕外，小标签还在原来那个高度，点一下就弹回来。
+    # -- 贴边吸附：只留一个「日报」小标签 -------------------------------
+    # 小标签只在贴边时出现。展开的窗口里没有标签条，内容占满整个窗口：
+    # 没有黑边，标签条也不会因为贴边方向变了就挪位置、把内容顶得移位。
+    # 贴边以后窗口缩到只剩小标签露在屏幕外，点一下就弹回来。
     tab_frame = tk.Frame(root, bg=TAB_BG)
     tab_btn = tk.Button(tab_frame, text="日报", font=("Microsoft YaHei", 11, "bold"),
                         bg="#555555", fg="white", relief=tk.FLAT,
                         activebackground="#666666", activeforeground="white")
-    plus_btn = tk.Button(tab_frame, text="＋", font=("Microsoft YaHei", 14, "bold"),
-                         bg=TAB_BG, fg="#e0e0e0", relief=tk.FLAT,
-                         activebackground="#555555", activeforeground="white")
 
     def layout_tab_strip(edge):
-        """把标签条放到窗口的对应一边。main_frame 必须后 pack 才能填满剩下的地方。
-        贴边后只留「日报」一个小标签（64x28，半透明），＋ 收起来，跟截图里的样式一样；
-        打开时 ＋ 回来，贴在标签条上。"""
-        for w in (tab_btn, plus_btn):
-            w.pack_forget()
+        """贴边小标签只在贴边时出现。展开时标签条收起来，内容占满窗口。
+        edge 参数留着（贴边方向决定小标签贴哪条边），展开时不用它。"""
+        tab_btn.pack_forget()
         tab_frame.pack_forget()
         if dock["collapsed"]:
             # 贴边后小标签就是整个窗口，日报按钮填满它
@@ -1310,21 +1303,7 @@ def main():
             tab_frame.pack_propagate(False)
             tab_frame.pack(fill=tk.BOTH, expand=True)
             tab_btn.pack(fill=tk.BOTH, expand=True)
-            return  # 贴边时不 pack main_frame（本来就要藏起来）
-        if edge in ("left", "right"):
-            tab_frame.config(width=TAB_W, height=0)
-            tab_frame.pack_propagate(False)
-            tab_frame.pack(side=tk.LEFT if edge == "right" else tk.RIGHT, fill=tk.Y)
-            tab_btn.pack(side=tk.TOP, padx=4, pady=(12, 6))
-            plus_btn.pack(side=tk.TOP, padx=4)
-        else:
-            tab_frame.config(width=0, height=TAB_H)
-            tab_frame.pack_propagate(False)
-            tab_frame.pack(side=tk.BOTTOM if edge == "top" else tk.TOP, fill=tk.X)
-            tab_btn.pack(side=tk.LEFT, padx=(6, 4), pady=4)
-            plus_btn.pack(side=tk.LEFT, padx=4, pady=4)
-        main_frame.pack_forget()
-        main_frame.pack(fill=tk.BOTH, expand=True)
+        # 展开：标签条收起来。main_frame 由调用处负责 pack。
 
     # -- 贴边吸附 -----------------------------------------------------
     def clear_programmatic():
@@ -1403,7 +1382,7 @@ def main():
             root.attributes("-alpha", 1.0)
         except Exception:
             pass
-        layout_tab_strip(dock["edge"])  # ＋ 回来
+        layout_tab_strip(dock["edge"])  # 小标签收起来
         main_frame.pack(fill=tk.BOTH, expand=True)
         root.title("Lennycopy")
         # 兜底恢复也要夹到屏幕内，不然半出屏的保存位置会原样恢复。
@@ -1421,9 +1400,9 @@ def main():
         再沿着贴边的方向平移滑进来。改大小每帧都要重新排版、重画全部内容，
         在 Windows 上就是卡的根——匀速、缓出、加帧都救不了；
         只动位置窗口管理器直接搬已经画好的画面，又快又顺。
-        动画按实际耗时推进（time.perf_counter），每 16ms 约一帧对齐 60Hz。
-        动画全程无标题栏（不然 Windows 会把窄窗口撑到 130px），
-        到最后一帧再恢复标题栏和最终位置大小。"""
+        标题栏在滑出前就恢复（窗口还在屏外，看不见），滑的过程全程带标题栏，
+        结尾不用再开关标题栏，位置不会跳一下。
+        动画按实际耗时推进（time.perf_counter），每 16ms 约一帧对齐 60Hz。"""
         if not dock["collapsed"] or dock["animating"]:
             return
         dock["animating"] = True
@@ -1431,7 +1410,7 @@ def main():
         dock["away_since"] = None
         cancel_hover_expand()
         try:
-            # 弹回时先恢复不透明，＋ 也回来（动画期间就能看到）
+            # 弹回时先恢复不透明
             try:
                 root.attributes("-alpha", 1.0)
             except Exception:
@@ -1451,9 +1430,13 @@ def main():
             dock["programmatic"] = True
             main_frame.pack(fill=tk.BOTH, expand=True)
             root.title("Lennycopy")
-            # 先瞬间放到完整尺寸、屏外起点（同步做完，用户看不到中间态），
-            # 再只动位置滑进来。
+            # 先把标题栏恢复（窗口藏起来改，改完放到屏外起点再显示）：
+            # 标题栏在滑出前就回来，滑的过程全程带标题栏，结尾不用再开关，
+            # 位置不会跳一下。改大小/开关标题栏都要先藏起来才生效。
+            root.withdraw()
+            root.overrideredirect(False)
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
+            root.deiconify()
             t0 = time.perf_counter()
 
             def step():
@@ -1473,10 +1456,8 @@ def main():
                     if t >= 1.0:
                         dock["animating"] = False
                         dock["programmatic"] = True
-                        root.withdraw()
-                        root.overrideredirect(False)
+                        # 标题栏已经在滑出前恢复了，这里不用再开关，直接收尾。
                         root.geometry(target)
-                        root.deiconify()
                         root.after(200, clear_programmatic)
                         root.lift()
                         root.focus_force()
@@ -1505,10 +1486,9 @@ def main():
             pass
 
     tab_btn.config(command=toggle_dock)
-    plus_btn.config(command=quick_add)
 
     def dock_check():
-        """每 250ms 看一次：失焦 + 鼠标在窗外满 3 秒就贴边。
+        """每 250ms 看一次：失焦 + 鼠标在窗外满 1.5 秒就贴边。
         窗口收在托盘里（看不见）时不贴边，别把藏起来的窗口又弄出来。
         弹出动画进行中也不贴边，等动画跑完再说。"""
         if dock["collapsed"] or dock["animating"] or root.state() == "iconic":
@@ -1554,12 +1534,12 @@ def main():
             dock["programmatic"] = True
             root.geometry(f"+{nx}+{ny}")
             root.after(100, clear_programmatic)
-        # 拖到哪条边附近，标签条就挪到窗口的对面一边（贴边时才露在外面）
+        # 拖到哪条边附近，下次贴边就贴那条边（只记方向，不挪标签条——
+        # 展开的窗口里已经没有标签条了，不会再把内容顶得移位）。
         edge = nearest_edge(root.winfo_rootx(), root.winfo_rooty(),
                             root.winfo_width(), root.winfo_height(), sw, sh)
         if edge != dock["edge"]:
             dock["edge"] = edge
-            layout_tab_strip(edge)
 
     def on_configure(event):
         # 拖窗口时 Configure 会连续触发，等停下 300ms 再吸边，避免拖动中途乱跳
@@ -1666,6 +1646,8 @@ def main():
     topbar = ttk.Frame(main_frame)
     topbar.pack(fill=tk.X, padx=12, pady=(10, 0))
     ttk.Label(topbar, text="Lennycopy", style="Title.TLabel").pack(side=tk.LEFT)
+    quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)
+    quick_add_btn.pack(side=tk.RIGHT, padx=(0, 6))
     quit_btn = ttk.Button(topbar, text="退出", command=lambda: do_quit(),
                           style="Topbar.TButton")
     quit_btn.pack(side=tk.RIGHT)
@@ -2107,7 +2089,7 @@ def main():
     listbox.bind("<<ListboxSelect>>", on_clip_select)
     note_input.bind("<Return>", lambda e: do_add_note())
 
-    for widget in (tab_frame, tab_btn, plus_btn):
+    for widget in (tab_frame, tab_btn):
         widget.bind("<Enter>", lambda e: schedule_hover_expand())
     # 鼠标离开整个窗口：取消还没触发的悬停弹出
     root.bind("<Leave>", lambda e: cancel_hover_expand())

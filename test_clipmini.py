@@ -377,6 +377,30 @@ check("展开时宽高全程不变、只动位置",
       and 'cw = int(round(w + (tw - w)' not in _src
       and 'sx, sy = slide_start_position(dock["edge"], tw, th, tx, ty, sw, sh)' in _src)
 
+print("== 5n. 贴边黑边去掉（v1.0.19）==")
+# v1.0.19：展开的窗口里不再留标签条（52px 深灰侧边栏，又丑、又会因为
+# 贴边方向变了就挪位置、把内容顶得移位）。小标签只在贴边时出现。
+# 标题栏也在滑出前就恢复（窗口还在屏外），滑的过程全程带标题栏，
+# 结尾不用再开关标题栏，位置不会跳一下。贴边改成 1.5 秒。
+check("贴边改成 1.5 秒", "DOCK_IDLE_SECONDS = 1.5" in _src)
+check("展开的窗口里不留标签条（不 pack 侧边栏）",
+      'tab_frame.pack(side=tk.LEFT' not in _src
+      and 'tab_frame.pack(side=tk.RIGHT' not in _src
+      and 'tab_frame.pack(side=tk.TOP' not in _src
+      and 'tab_frame.pack(side=tk.BOTTOM' not in _src)
+check("展开时标签条收起来（pack_forget）",
+      'tab_frame.pack_forget()' in _src)
+check("拖窗口换边只记方向，不挪标签条",
+      'layout_tab_strip(edge)' not in _src.split('def snap_if_near_edge')[1].split('def on_configure')[0])
+check("标题栏在滑出前就恢复（不是结尾才恢复）",
+      _src.index('root.overrideredirect(False)\n            root.geometry(f"{tw}x{th}+{sx}+{sy}")')
+      < _src.index('def step():', _src.index('def expand_from_edge')))
+check("滑完不用再开关标题栏（结尾只定位置）",
+      'root.geometry(target)\n                        root.after(200, clear_programmatic)' in _src
+      and 'root.withdraw()\n                        root.overrideredirect(False)' not in _src)
+check("顶栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
+      'quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)' in _src)
+
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，
 # 屏只有 1920 宽，右边 272px 在屏外）。原来动画滑向夹过的位置，

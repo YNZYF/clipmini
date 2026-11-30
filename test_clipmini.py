@@ -379,6 +379,22 @@ check("展开时最终位置和保存位置都用夹过的",
 check("兜底恢复也夹到屏幕内",
       'root.geometry(clamp_geometry_to_screen(' in _src)
 
+print("== 5l. 应用图标（v1.0.17）==")
+# v1.0.17：用户给的 LennyCopy 图标（紫色圆角剪贴板，透明角）。
+# 打包时 PyInstaller 用 --icon=icon.ico 嵌进 exe，任务栏/标题栏就显示它。
+# 工作流文件改不了（GitHub App 没 workflows 权限），--icon 是在网页上改的，
+# 这里只验图标文件本身在仓库里、格式对。
+_icon = Path(__file__).resolve().parent / "icon.ico"
+check("icon.ico 在仓库里", _icon.is_file())
+check("icon.ico 是真 ICO（文件头 00 00 01 00）",
+      _icon.read_bytes()[:4] == b"\x00\x00\x01\x00")
+try:
+    from PIL import Image as _PILImage
+    _sizes = _PILImage.open(_icon).info.get("sizes", set())
+    check("icon.ico 含 16/32/48/256 四档", {(16, 16), (32, 32), (48, 48), (256, 256)} <= set(_sizes))
+except Exception:
+    check("icon.ico 能用 PIL 读出多尺寸", False)
+
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)
 check("和上次一样的不收", is_new_clip("abc", None, "abc") is False)

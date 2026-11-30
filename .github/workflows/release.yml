@@ -1,5 +1,6 @@
 name: Build Windows exe and Release
 
+
 # 手动点 Run workflow（或推送 v* 标签）时，在 Windows 上打包 exe 并发布到 Releases。
 on:
   workflow_dispatch:
@@ -12,8 +13,10 @@ on:
     tags:
       - 'v*'
 
+
 permissions:
   contents: write
+
 
 jobs:
   build:
@@ -26,7 +29,7 @@ jobs:
       - name: Install PyInstaller
         run: pip install pyinstaller
       - name: Build exe
-        run: pyinstaller --onefile --windowed --name 剪贴板小工具 clipmini.py
+        run: pyinstaller --onefile --windowed --name clipmini clipmini.py
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -34,9 +37,3 @@ jobs:
           name: clipmini ${{ inputs.tag || github.ref_name }}
           body: |
             极简剪贴板小工具 + 悬浮记事本（Windows 免安装 exe，下载即用）
-            - 剪贴板：置顶、拼接（多条合成一条新内容）
-            - 悬浮记事本：贴边自动吸附、随时记今天的事
-            - 一键生成今日日报（可复制、可存 txt）
-            - 标签：打标签、点标签筛选
-            仅支持 Windows 10/11，不用装 Python。
-          files: dist/*.exe

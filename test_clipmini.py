@@ -276,8 +276,14 @@ print("== 5h. 单实例 + 双击粘贴（v1.0.10）==")
 # (2) 双击一条要直接粘贴到刚才的窗口里（模拟 Ctrl+V），不是只复制。
 check("main() 开头有单实例检查",
       "_ensure_single_instance()" in _src)
-check("单实例用互斥体 + 按标题找旧版窗口",
-      'CreateMutexW' in _src and 'FindWindowW(None, "记事本 · 剪贴板小工具")' in _src)
+check("单实例用互斥体 + 按标题找窗口（新旧标题都认）",
+      'CreateMutexW' in _src
+      and 'FindWindowW(None, "Lennycopy")' in _src
+      and 'FindWindowW(None, "记事本 · 剪贴板小工具")' in _src)
+check("窗口标题和顶栏、托盘提示都叫 Lennycopy",
+      'root.title("Lennycopy")' in _src
+      and 'text="Lennycopy"' in _src
+      and 'szTip = "Lennycopy"' in _src)
 check("托盘窗口会收单实例唤醒消息",
       '_SHOW_MSG_NAME' in _src and 'RegisterWindowMessageW(_SHOW_MSG_NAME)' in _src)
 check("双击 / 回车走粘贴，不再只复制",

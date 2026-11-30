@@ -935,6 +935,9 @@ if sys.platform == "win32":
         already = (_kernel32.GetLastError() == _ERROR_ALREADY_EXISTS)
         hwnd = _user32.FindWindowW("clipmini_tray", None)
         if not hwnd:
+            hwnd = _user32.FindWindowW(None, "Lennycopy")
+        if not hwnd:
+            # 旧版（v1.0.12 及以前）窗口标题还是老名字，也认出来。
             hwnd = _user32.FindWindowW(None, "记事本 · 剪贴板小工具")
         if already or hwnd:
             if hwnd:
@@ -1009,7 +1012,7 @@ if sys.platform == "win32":
         nid.uFlags = _NIF_MESSAGE | _NIF_ICON | _NIF_TIP
         nid.uCallbackMessage = TRAY_CALLBACK_MSG
         nid.hIcon = _make_tray_icon()
-        nid.szTip = "clipmini（记事本 · 剪贴板）"
+        nid.szTip = "Lennycopy"
         if not _shell32.Shell_NotifyIconW(_NIM_ADD, ctypes.byref(nid)):
             _user32.DestroyWindow(hwnd)
             return
@@ -1178,7 +1181,7 @@ def main():
             pass
 
     root = tk.Tk()
-    root.title("记事本 · 剪贴板小工具")
+    root.title("Lennycopy")
     root.geometry("692x540")
     root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
 
@@ -1318,7 +1321,7 @@ def main():
         layout_tab_strip(edge)
         tw, th, nx, ny = collapsed_geometry(edge, x, y, w, h, sw, sh)
         main_frame.pack_forget()
-        root.title("记事")
+        root.title("Lennycopy")
         # 贴边时去掉标题栏：只有这样窗口才能真正窄到 64px，
         # 否则 Windows 标题栏会把它撑到约 130px，变成一整条挡视线的黑边。
         # 先藏起来、改完、再显示，否则 Windows 上不生效；
@@ -1366,7 +1369,7 @@ def main():
             pass
         layout_tab_strip(dock["edge"])  # ＋ 回来
         main_frame.pack(fill=tk.BOTH, expand=True)
-        root.title("记事本 · 剪贴板小工具")
+        root.title("Lennycopy")
         root.geometry(dock["saved_geometry"] or "692x540")
         root.deiconify()
         root.after(200, clear_programmatic)
@@ -1399,7 +1402,7 @@ def main():
             ty = max(0, min(ty, sh - th))
             dock["programmatic"] = True
             main_frame.pack(fill=tk.BOTH, expand=True)
-            root.title("记事本 · 剪贴板小工具")
+            root.title("Lennycopy")
             root.geometry(f"{w}x{h}+{x}+{y}")
 
             def step(i):
@@ -1608,7 +1611,7 @@ def main():
 
     topbar = ttk.Frame(main_frame)
     topbar.pack(fill=tk.X, padx=12, pady=(10, 0))
-    ttk.Label(topbar, text="记事本 · 剪贴板", style="Title.TLabel").pack(side=tk.LEFT)
+    ttk.Label(topbar, text="Lennycopy", style="Title.TLabel").pack(side=tk.LEFT)
     quit_btn = ttk.Button(topbar, text="退出", command=lambda: do_quit(),
                           style="Topbar.TButton")
     quit_btn.pack(side=tk.RIGHT)

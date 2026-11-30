@@ -1,22 +1,18 @@
 name: Build Windows exe and Release
 
-
-# 手动点 Run workflow（或推送 v* 标签）时，在 Windows 上打包 exe 并发布到 Releases。
 on:
   workflow_dispatch:
     inputs:
       tag:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.2'
   push:
     tags:
       - 'v*'
 
-
 permissions:
   contents: write
-
 
 jobs:
   build:
@@ -35,5 +31,5 @@ jobs:
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: clipmini ${{ inputs.tag || github.ref_name }}
-          body: |
-            极简剪贴板小工具 + 悬浮记事本（Windows 免安装 exe，下载即用）
+          body: Windows exe, download and run. No Python needed.
+          files: dist/clipmini.exe

@@ -20,8 +20,10 @@
 # 打包 exe：pip install pyinstaller
 #           pyinstaller --onefile --windowed --name 记事本小工具 clipmini.py
 
+import hashlib
 import json
 import re
+import struct
 import sys
 import threading
 import time
@@ -54,9 +56,10 @@ DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否�
 
 TAB_W = 52                # 贴边后小标签的宽（左右贴边时）
 TAB_H = 52                # 贴边后小标签的高（上下贴边时）
-TAB_COLLAPSED_H = 100     # 贴边后小标签的高（左右贴边时）：只够放「日报」和 ＋ 两个按钮
-TAB_COLLAPSED_W = 112     # 贴边后小标签的宽（上下贴边时）
+TAB_COLLAPSED_W = 64      # 贴边后小标签的宽：只够放「日报」两个字（按截图里的大小）
+TAB_COLLAPSED_H = 28      # 贴边后小标签的高：截图里就是这么一条细横条
 TAB_BG = "#3f3f3f"        # 标签条底色（深灰，跟截图里的样式一样）
+DOCK_ALPHA = 0.8          # 贴边后小标签的半透明程度（1.0 是不透明）
 
 # 现代 UI 配色（浅色，替代默认的灰底立体控件）
 UI_BG = "#f7f8fa"         # 主背景
@@ -68,8 +71,13 @@ UI_ACCENT_HOVER = "#1d4ed8"
 UI_BORDER = "#d9dee6"     # 细边框
 
 HOVER_DELAY_MS = 350      # 鼠标在贴边小标签上停留这么久才弹出来，路过不触发
-ANIM_STEPS = 16           # 弹出动画的帧数
-ANIM_FRAME_MS = 16        # 每帧约 16ms，总共约 250ms，线性匀速滑出
+ANIM_STEPS = 12           # 弹出动画的帧数
+ANIM_FRAME_MS = 30        # 每帧约 30ms（对齐 Windows 计时器粒度，不容易掉帧），总共约 360ms
+
+# 截图/图片剪贴板：图片存到程序旁边的 clipmini-images/，列表里记一条
+# “[图片] 文件名.bmp”；双击这条能把图片再复制回剪贴板。
+IMAGE_ENTRY_PREFIX = "[图片] "
+IMAGE_DIR = Path(__file__).resolve().parent / "clipmini-images"
 
 
 # ---------------------------------------------------------------- 数据层（不依赖界面，可单独测试）
@@ -345,19 +353,15 @@ def nearest_edge(x, y, w, h, sw, sh):
 
 
 def collapsed_geometry(edge, x, y, w, h, sw, sh):
-    """贴边后窗口的位置和大小：只留「日报」小标签 + ＋ 露在屏幕边上，
-    不是一整条黑边。左右贴边时宽 52px、高 150px（只够放两个按钮），
-    上下贴边时宽 150px、高 52px；小标签留在窗口原来那个高度
-    （上下贴边时留在原来那个横位置），不会跑到别处去。"""
+    """贴边后只留一个「日报」小标签（64x28，半透明），位置跟原来窗口在同一高度/横向位置。
+    不管贴哪条边，都是这么一条细横条，跟截图里的样式一样。"""
     if edge in ("left", "right"):
-        tw, th = TAB_W, TAB_COLLAPSED_H
-        nx = 0 if edge == "left" else sw - tw
-        ny = max(0, min(y, sh - th))
+        nx = 0 if edge == "left" else sw - TAB_COLLAPSED_W
+        ny = max(0, min(y, sh - TAB_COLLAPSED_H))
     else:
-        tw, th = TAB_COLLAPSED_W, TAB_H
-        nx = max(0, min(x, sw - tw))
-        ny = 0 if edge == "top" else sh - th
-    return tw, th, nx, ny
+        nx = max(0, min(x, sw - TAB_COLLAPSED_W))
+        ny = 0 if edge == "top" else sh - TAB_COLLAPSED_H
+    return TAB_COLLAPSED_W, TAB_COLLAPSED_H, nx, ny
 
 
 # ---------------------------------------------------------------- Windows 剪贴板（ctypes，标准库自带）
@@ -368,6 +372,7 @@ if sys.platform == "win32":
     _user32 = ctypes.windll.user32
     _kernel32 = ctypes.windll.kernel32
     CF_UNICODETEXT = 13
+    CF_DIB = 8
     GMEM_MOVEABLE = 0x0002
 
     # 64 位 Windows 上句柄和指针是 64 位，必须显式声明 restype/argtypes。
@@ -379,6 +384,8 @@ if sys.platform == "win32":
     _user32.OpenClipboard.restype = ctypes.c_int
     _user32.OpenClipboard.argtypes = [ctypes.c_void_p]
     _user32.CloseClipboard.restype = ctypes.c_int
+    _user32.IsClipboardFormatAvailable.restype = ctypes.c_int
+    _user32.IsClipboardFormatAvailable.argtypes = [ctypes.c_int]
     _user32.GetClipboardData.restype = ctypes.c_void_p
     _user32.GetClipboardData.argtypes = [ctypes.c_int]
     _user32.SetClipboardData.restype = ctypes.c_void_p
@@ -401,6 +408,10 @@ if sys.platform == "win32":
     _kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
     _kernel32.GlobalUnlock.restype = ctypes.c_int
     _kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    _kernel32.GlobalSize.restype = ctypes.c_size_t
+    _kernel32.GlobalSize.argtypes = [ctypes.c_void_p]
+    _kernel32.GlobalFree.restype = ctypes.c_void_p
+    _kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
 
     def clipboard_seq():
         return _user32.GetClipboardSequenceNumber()
@@ -444,6 +455,49 @@ if sys.platform == "win32":
         finally:
             _user32.CloseClipboard()
 
+    def read_clipboard_dib():
+        """读剪贴板里的图片（DIB 位图），返回原始 DIB 字节；没有图片返回 None。
+        微信截图就是以这种格式进剪贴板的（不是文本，所以只读文本的程序收不到）。"""
+        if not _user32.OpenClipboard(None):
+            return None
+        try:
+            if not _user32.IsClipboardFormatAvailable(CF_DIB):
+                return None
+            handle = _user32.GetClipboardData(CF_DIB)
+            if not handle:
+                return None
+            ptr = _kernel32.GlobalLock(handle)
+            if not ptr:
+                return None
+            try:
+                size = _kernel32.GlobalSize(handle)
+                return ctypes.string_at(ptr, size)
+            finally:
+                _kernel32.GlobalUnlock(handle)
+        finally:
+            _user32.CloseClipboard()
+
+    def write_clipboard_dib(dib):
+        """把 DIB 字节写回剪贴板（让图片能再粘贴出去）。"""
+        if not _user32.OpenClipboard(None):
+            return False
+        try:
+            _user32.EmptyClipboard()
+            handle = _kernel32.GlobalAlloc(GMEM_MOVEABLE, len(dib))
+            if not handle:
+                return False
+            ptr = _kernel32.GlobalLock(handle)
+            if not ptr:
+                _kernel32.GlobalFree(handle)
+                return False
+            try:
+                ctypes.memmove(ptr, dib, len(dib))
+            finally:
+                _kernel32.GlobalUnlock(handle)
+            return bool(_user32.SetClipboardData(CF_DIB, handle))
+        finally:
+            _user32.CloseClipboard()
+
     class _MSG(ctypes.Structure):
         _fields_ = [("hwnd", wintypes.HWND), ("message", wintypes.UINT),
                     ("wParam", wintypes.WPARAM), ("lParam", wintypes.LPARAM),
@@ -472,8 +526,62 @@ else:
     def write_clipboard_text(text):
         return False
 
+    def read_clipboard_dib():
+        return None
+
+    def write_clipboard_dib(dib):
+        return False
+
     def hotkey_loop(on_hotkey):
         return
+
+
+# ---------------------------------------------------------------- 开机自启（Windows 注册表 Run 键，标准库 winreg）
+def get_startup_command():
+    """开机要跑的那条命令。打包成 exe 后就是 exe 自己的路径；
+    源码运行时用 pythonw（不弹黑窗口）+ 脚本路径。"""
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}"'
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    exe = str(pythonw) if pythonw.exists() else sys.executable
+    return f'"{exe}" "{Path(__file__).resolve()}"'
+
+
+def is_autostart_enabled():
+    """开机自启开着没有（读注册表 Run 键）。非 Windows 返回 False。"""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Run",
+                            0, winreg.KEY_READ) as key:
+            value, _ = winreg.QueryValueEx(key, "clipmini")
+            return value == get_startup_command()
+    except OSError:
+        return False
+
+
+def set_autostart(enabled):
+    """开/关开机自启（写注册表 Run 键）。成功返回 True，失败返回 False。"""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Run",
+                            0, winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                winreg.SetValueEx(key, "clipmini", 0, winreg.REG_SZ,
+                                  get_startup_command())
+            else:
+                try:
+                    winreg.DeleteValue(key, "clipmini")
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------- 界面（tkinter，标准库自带）
@@ -515,6 +623,78 @@ def parse_geometry(geom):
     x = int(m.group(3)) if m.group(3) else 0
     y = int(m.group(4)) if m.group(4) else 0
     return w, h, x, y
+
+
+def dib_to_bmp_bytes(dib):
+    """把剪贴板里的 DIB（BITMAPINFOHEADER + 像素）转成 BMP 文件字节。
+    只处理 24/32 位 BI_RGB（微信截图就是这种，没压缩、没调色板）。
+    解析失败返回 None。"""
+    if not dib or len(dib) < 40:
+        return None
+    try:
+        header_size, w, h, planes, bpp, comp = struct.unpack_from("<IiiHHI", dib, 0)
+    except struct.error:
+        return None
+    if header_size < 40 or w <= 0 or h == 0 or bpp not in (24, 32) or comp != 0:
+        return None
+    height = abs(h)
+    row_bytes = ((w * bpp + 31) // 32) * 4
+    need = header_size + row_bytes * height
+    if len(dib) < need:
+        return None
+    pixels = dib[header_size:need]
+    file_size = 54 + len(pixels)
+    file_header = struct.pack("<2sIHHI", b"BM", file_size, 0, 0, 54)
+    info_header = struct.pack("<IiiHHIIiiII", 40, w, h, 1, bpp, 0,
+                              len(pixels), 0, 0, 0, 0)
+    return file_header + info_header + pixels
+
+
+def bmp_to_dib_bytes(bmp):
+    """把 BMP 文件字节转回 DIB（去掉前面 14 字节文件头），用来写回剪贴板。"""
+    if not bmp or len(bmp) < 54 or bmp[:2] != b"BM":
+        return None
+    return bmp[14:]
+
+
+def is_image_entry(text):
+    """这条是不是图片剪贴记录（以 “[图片] ” 开头）。"""
+    return bool(text) and text.startswith(IMAGE_ENTRY_PREFIX)
+
+
+def image_path_for_entry(text):
+    """图片剪贴记录对应的文件路径（clipmini-images/ 下的 bmp）。"""
+    if not is_image_entry(text):
+        return None
+    name = text[len(IMAGE_ENTRY_PREFIX):].strip()
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return None
+    return IMAGE_DIR / name
+
+
+def save_clipboard_image(dib, now=None):
+    """把剪贴板里的图片存成 bmp 文件，返回列表里要记的那条文本；
+    存失败返回 None。文件名按时间起，同名加序号。"""
+    bmp = dib_to_bmp_bytes(dib)
+    if bmp is None:
+        return None
+    try:
+        IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    stamp = (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
+    for i in range(100):
+        name = f"{stamp}.bmp" if i == 0 else f"{stamp}-{i}.bmp"
+        path = IMAGE_DIR / name
+        if not path.exists():
+            break
+    else:
+        return None
+    try:
+        path.write_bytes(bmp)
+    except OSError:
+        return None
+    return f"{IMAGE_ENTRY_PREFIX}{name}"
 
 
 def main():
@@ -575,6 +755,7 @@ def main():
     app = type("App", (), {})()
     app.ignore_text = None
     app.last_clip_text = None  # 上一次从剪贴板读到的文本，用来判断是不是新复制
+    app.last_image_hash = None  # 上一次收录的图片指纹，同一张截图不重复收
     app.last_open_fail_log = 0.0  # 上次把“剪贴板打不开”记进日志的时间
 
     state = {"clip_filter": None, "note_filter": None, "clip_sel_order": []}
@@ -601,10 +782,19 @@ def main():
                          activebackground="#555555", activeforeground="white")
 
     def layout_tab_strip(edge):
-        """把标签条放到窗口的对应一边。main_frame 必须后 pack 才能填满剩下的地方。"""
+        """把标签条放到窗口的对应一边。main_frame 必须后 pack 才能填满剩下的地方。
+        贴边后只留「日报」一个小标签（64x28，半透明），＋ 收起来，跟截图里的样式一样；
+        打开时 ＋ 回来，贴在标签条上。"""
         for w in (tab_btn, plus_btn):
             w.pack_forget()
         tab_frame.pack_forget()
+        if dock["collapsed"]:
+            # 贴边后小标签就是整个窗口，日报按钮填满它
+            tab_frame.config(width=TAB_COLLAPSED_W, height=TAB_COLLAPSED_H)
+            tab_frame.pack_propagate(False)
+            tab_frame.pack(fill=tk.BOTH, expand=True)
+            tab_btn.pack(fill=tk.BOTH, expand=True)
+            return  # 贴边时不 pack main_frame（本来就要藏起来）
         if edge in ("left", "right"):
             tab_frame.config(width=TAB_W, height=0)
             tab_frame.pack_propagate(False)
@@ -645,19 +835,25 @@ def main():
         w, h = root.winfo_width(), root.winfo_height()
         edge = nearest_edge(x, y, w, h, sw, sh)
         dock["edge"] = edge
-        layout_tab_strip(edge)
-        tw, th, nx, ny = collapsed_geometry(edge, x, y, w, h, sw, sh)
+        # 先标 collapsed 再布标签条：贴边后只留「日报」一个小标签，＋ 收起来
         dock["collapsed"] = True
         dock["away_since"] = None
+        layout_tab_strip(edge)
+        tw, th, nx, ny = collapsed_geometry(edge, x, y, w, h, sw, sh)
         main_frame.pack_forget()
         root.title("记事")
-        # 贴边时去掉标题栏：只有这样窗口才能真正窄到 52px，
+        # 贴边时去掉标题栏：只有这样窗口才能真正窄到 64px，
         # 否则 Windows 标题栏会把它撑到约 130px，变成一整条挡视线的黑边。
         # 先藏起来、改完、再显示，否则 Windows 上不生效；
         # 切换期间用 programmatic 挡住 Map/FocusIn，避免自己把自己弹回来。
+        # 小标签半透明（0.8），跟截图里的样式一样。
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(True)
+        try:
+            root.attributes("-alpha", DOCK_ALPHA)
+        except Exception:
+            pass
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
         root.deiconify()
         root.after(200, clear_programmatic)
@@ -687,6 +883,11 @@ def main():
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(False)
+        try:
+            root.attributes("-alpha", 1.0)
+        except Exception:
+            pass
+        layout_tab_strip(dock["edge"])  # ＋ 回来
         main_frame.pack(fill=tk.BOTH, expand=True)
         root.title("记事本 · 剪贴板小工具")
         root.geometry(dock["saved_geometry"] or "692x540")
@@ -696,7 +897,7 @@ def main():
         root.focus_force()
 
     def expand_from_edge():
-        """从贴边小标签线性滑出到完整窗口（约 250ms，匀速），不要一下子弹出来。
+        """从贴边小标签线性滑出到完整窗口（约 360ms，匀速），不要一下子弹出来。
         动画全程无标题栏（不然 Windows 会把窄窗口撑到 130px），
         到最后一帧再恢复标题栏和最终位置大小。"""
         if not dock["collapsed"] or dock["animating"]:
@@ -706,6 +907,12 @@ def main():
         dock["away_since"] = None
         cancel_hover_expand()
         try:
+            # 弹回时先恢复不透明，＋ 也回来（动画期间就能看到）
+            try:
+                root.attributes("-alpha", 1.0)
+            except Exception:
+                pass
+            layout_tab_strip(dock["edge"])
             target = dock["saved_geometry"] or "692x540"
             tw, th, tx, ty = parse_geometry(target)
             sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
@@ -738,6 +945,9 @@ def main():
                     cy = int(round(y + (ty - y) * t))
                     dock["programmatic"] = True
                     root.geometry(f"{cw}x{ch}+{cx}+{cy}")
+                    # 每帧都强制把这次改大小画完再约下一帧，不让重绘画在队列里攒着掉帧；
+                    # 帧间隔 30ms 对齐 Windows 计时器粒度，间隔才均匀。
+                    root.update_idletasks()
                     root.after(ANIM_FRAME_MS, lambda: step(i + 1))
                 except Exception:
                     finish_expand_instant()
@@ -827,11 +1037,24 @@ def main():
         root.attributes("-topmost", on)
         topmost_btn.config(text="窗口置顶：开" if on else "窗口置顶：关")
 
+    def toggle_autostart():
+        """点一下开/关开机自启（写注册表 Run 键），改完把按钮文字同步。"""
+        target = not is_autostart_enabled()
+        if set_autostart(target):
+            autostart_btn.config(text="开机自启：开" if target else "开机自启：关")
+            status.config(text="开机自启已开" if target else "开机自启已关")
+        else:
+            status.config(text="开机自启改不了（注册表写不进去）")
+
     topbar = ttk.Frame(main_frame)
     topbar.pack(fill=tk.X, padx=12, pady=(10, 0))
     ttk.Label(topbar, text="记事本 · 剪贴板", style="Title.TLabel").pack(side=tk.LEFT)
     topmost_btn = ttk.Button(topbar, text="窗口置顶：开", command=toggle_topmost)
     topmost_btn.pack(side=tk.RIGHT)
+    autostart_btn = ttk.Button(
+        topbar, text="开机自启：开" if is_autostart_enabled() else "开机自启：关",
+        command=toggle_autostart)
+    autostart_btn.pack(side=tk.RIGHT, padx=(0, 6))
     ttk.Label(topbar, text="Ctrl+Alt+V 呼出 · 失焦 3 秒自动贴边",
               style="Muted.TLabel").pack(side=tk.RIGHT, padx=(0, 10))
     ttk.Separator(main_frame, orient="horizontal").pack(fill=tk.X, padx=12, pady=(8, 0))
@@ -1007,8 +1230,24 @@ def main():
         texts = selected_texts()
         if not texts:
             return
-        app.ignore_text = texts[0]
-        write_clipboard_text(texts[0])
+        first = texts[0]
+        if is_image_entry(first):
+            # 图片条目：把图片文件再复制回剪贴板（能直接粘贴到微信/聊天框）
+            path = image_path_for_entry(first)
+            dib = None
+            if path is not None:
+                try:
+                    dib = bmp_to_dib_bytes(path.read_bytes())
+                except OSError:
+                    dib = None
+            if dib and write_clipboard_dib(dib):
+                app.last_image_hash = hashlib.md5(dib).hexdigest()
+                status.config(text="图片已复制回剪贴板")
+            else:
+                status.config(text="图片文件找不到了，复制不了")
+            return
+        app.ignore_text = first
+        write_clipboard_text(first)
         status.config(text="已复制回剪贴板")
 
     def do_pin():
@@ -1023,6 +1262,9 @@ def main():
         texts = selected_texts()
         if len(texts) < 2:
             messagebox.showinfo("提示", "拼接要选两条以上：按住 Ctrl 点选要拼的条目。")
+            return
+        if any(is_image_entry(t) for t in texts):
+            messagebox.showinfo("提示", "选中的图片不能拼进文字里：只选文字条目再拼接。")
             return
         new_text = store.join(texts, SEPARATORS[sep_var.get()])
         app.ignore_text = new_text
@@ -1153,6 +1395,7 @@ def main():
             elif text:
                 new = is_new_clip(text, app.ignore_text, app.last_clip_text)
                 app.last_clip_text = text
+                app.last_image_hash = None  # 剪贴板换成文本了，图片指纹清掉
                 if text == app.ignore_text:
                     app.ignore_text = None  # 是我们自己刚写进去的，不收录
                 elif new:
@@ -1161,8 +1404,19 @@ def main():
                         status.config(text=f"剪贴板已记录：{preview(text)}")
                         debug_log(f"收到剪贴板（{len(text)} 字）：{preview(text)}")
             else:
-                # 剪贴板里没有文本（空剪贴板，或图片/文件）
+                # 剪贴板里没有文本：可能是微信截图（图片）——
+                # 截图进剪贴板是位图格式，不是文本，只读文本的程序收不到。
                 app.last_clip_text = ""
+                dib = read_clipboard_dib()
+                if dib:
+                    h = hashlib.md5(dib).hexdigest()
+                    if h != app.last_image_hash:
+                        app.last_image_hash = h
+                        entry = save_clipboard_image(dib)
+                        if entry and store.add(entry):
+                            refresh()
+                            status.config(text=f"剪贴板已记录图片：{entry}")
+                            debug_log(f"收到剪贴板图片：{entry}")
             dock_check()
         except Exception:
             pass

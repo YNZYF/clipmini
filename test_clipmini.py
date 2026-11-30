@@ -16,6 +16,9 @@ from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
     order_selection, parse_geometry,
+    dib_to_bmp_bytes, bmp_to_dib_bytes, is_image_entry,
+    image_path_for_entry, save_clipboard_image,
+    get_startup_command, is_autostart_enabled, set_autostart,
     save_data_file, load_data_file,
 )
 
@@ -118,18 +121,18 @@ check("贴右", nearest_edge(640, 140, 640, 520, 1280, 800) == "right")
 check("贴上", nearest_edge(320, 0, 640, 520, 1280, 800) == "top")
 check("贴下", nearest_edge(320, 280, 640, 520, 1280, 800) == "bottom")
 check("左上角按左", nearest_edge(0, 0, 640, 520, 1280, 800) == "left")
-check("贴边后只留小标签在右（52x100，高度不变）",
-      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800) == (52, 100, 1228, 140))
+check("贴边后只留小标签在右（64x28，高度不变）",
+      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800) == (64, 28, 1216, 140))
 check("贴边后只留小标签在左",
-      collapsed_geometry("left", 0, 140, 640, 520, 1280, 800) == (52, 100, 0, 140))
+      collapsed_geometry("left", 0, 140, 640, 520, 1280, 800) == (64, 28, 0, 140))
 check("贴边后只留小标签在上",
-      collapsed_geometry("top", 320, 0, 640, 520, 1280, 800) == (112, 52, 320, 0))
+      collapsed_geometry("top", 320, 0, 640, 520, 1280, 800) == (64, 28, 320, 0))
 check("贴边后只留小标签在下",
-      collapsed_geometry("bottom", 320, 280, 640, 520, 1280, 800) == (112, 52, 320, 748))
+      collapsed_geometry("bottom", 320, 280, 640, 520, 1280, 800) == (64, 28, 320, 772))
 check("贴边后纵坐标 clamp 不出屏幕",
-      collapsed_geometry("right", 320, 750, 640, 520, 1280, 800)[3] == 700)
-check("贴边后小标签不是一整条黑边（左右贴边高只有 100）",
-      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800)[1] == 100)
+      collapsed_geometry("right", 320, 790, 640, 520, 1280, 800)[3] == 772)
+check("贴边后小标签不是一整条黑边（只有 64x28）",
+      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800)[:2] == (64, 28))
 
 print("== 5c. 拼接点选顺序 / 几何解析 ==")
 check("拼接按点选顺序", order_selection([2, 0, 1], {0, 1, 2}) == [2, 0, 1])
@@ -139,6 +142,45 @@ check("不在选中里的点选记录丢掉", order_selection([5, 1], {1}) == [1
 check("解析几何字符串", parse_geometry("692x540+100+100") == (692, 540, 100, 100))
 check("解析负坐标", parse_geometry("692x540-10+20") == (692, 540, -10, 20))
 check("解析失败用默认", parse_geometry("不对") == (692, 540, 0, 0))
+
+print("== 5d. 图片剪贴板 / 开机自启 ==")
+import struct
+# 造一个 2x2、32 位的 DIB（微信截图就是这种）
+_dib_header = struct.pack("<IiiHHIIiiII", 40, 2, 2, 1, 32, 0, 16, 0, 0, 0, 0)
+_dib_pixels = bytes([0, 0, 255, 255,   # 蓝（BGR）
+                     0, 255, 0, 255,   # 绿
+                     255, 0, 0, 255,   # 红
+                     255, 255, 255, 255])  # 白
+_dib = _dib_header + _dib_pixels
+_bmp = dib_to_bmp_bytes(_dib)
+check("DIB 转 BMP：BM 开头、70 字节", _bmp is not None and _bmp[:2] == b"BM" and len(_bmp) == 70)
+check("DIB 转 BMP：宽高 2x2", _bmp is not None and struct.unpack_from("<ii", _bmp, 18) == (2, 2))
+check("BMP 转回 DIB：和原来一样", bmp_to_dib_bytes(_bmp) == _dib)
+check("DIB 太短返回 None", dib_to_bmp_bytes(b"xx") is None)
+check("非 24/32 位 DIB 返回 None",
+      dib_to_bmp_bytes(struct.pack("<IiiHHIIiiII", 40, 2, 2, 1, 8, 0, 0, 0, 0, 0, 0)) is None)
+check("图片条目能认出来", is_image_entry("[图片] 20261130-143800.bmp"))
+check("普通文本不是图片条目", not is_image_entry("你好"))
+check("图片条目对应文件在 clipmini-images/ 下",
+      image_path_for_entry("[图片] 20261130-143800.bmp") is not None
+      and image_path_for_entry("[图片] 20261130-143800.bmp").name == "20261130-143800.bmp")
+check("带路径的图片条目不认（防目录穿越）",
+      image_path_for_entry("[图片] ../x.bmp") is None)
+# 存一张图到临时目录再读回来（不污染真正的 clipmini-images）
+import clipmini, tempfile
+from pathlib import Path as _P
+_orig_image_dir = clipmini.IMAGE_DIR
+try:
+    with tempfile.TemporaryDirectory() as _d:
+        clipmini.IMAGE_DIR = _P(_d)
+        _entry = save_clipboard_image(_dib)
+        check("存图返回 [图片] 条目", _entry is not None and _entry.startswith("[图片] ") and _entry.endswith(".bmp"))
+        check("存图文件真的在磁盘上", _entry is not None and (_P(_d) / _entry[len("[图片] "):]).exists())
+finally:
+    clipmini.IMAGE_DIR = _orig_image_dir
+check("非 Windows 下开机自启默认关", not is_autostart_enabled())
+check("非 Windows 下改开机自启返回 False", not set_autostart(True))
+check("开机命令不为空", bool(get_startup_command()))
 
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)

@@ -1099,6 +1099,17 @@ def parse_geometry(geom):
     return w, h, x, y
 
 
+def clamp_geometry_to_screen(geom, sw, sh):
+    """把 "692x540+100+100" 夹到屏幕内：展开后窗口必须完整显示，
+    不能一半藏在屏幕边缘外面。贴边前窗口可能被拖到半出屏
+    （比如右边缘 x=1500，窗口 692 宽，屏只有 1920 宽，右边 272px 在屏外），
+    展开时不夹回来，窗口就只露一半。返回夹过的 "宽x高+x+y"。"""
+    w, h, x, y = parse_geometry(geom)
+    x = max(0, min(x, sw - w))
+    y = max(0, min(y, sh - h))
+    return f"{w}x{h}+{x}+{y}"
+
+
 def dib_to_bmp_bytes(dib):
     """把剪贴板里的 DIB（BITMAPINFOHEADER + 像素）转成 BMP 文件字节。
     只处理 24/32 位 BI_RGB（微信截图就是这种，没压缩、没调色板）。
@@ -1383,7 +1394,10 @@ def main():
         layout_tab_strip(dock["edge"])  # ＋ 回来
         main_frame.pack(fill=tk.BOTH, expand=True)
         root.title("Lennycopy")
-        root.geometry(dock["saved_geometry"] or "692x540")
+        # 兜底恢复也要夹到屏幕内，不然半出屏的保存位置会原样恢复。
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.geometry(clamp_geometry_to_screen(
+            dock["saved_geometry"] or "692x540", sw, sh))
         root.deiconify()
         root.after(200, clear_programmatic)
         root.lift()
@@ -1413,8 +1427,13 @@ def main():
             sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
             x, y = root.winfo_rootx(), root.winfo_rooty()
             w, h = root.winfo_width(), root.winfo_height()
-            tx = max(0, min(tx, sw - tw))
-            ty = max(0, min(ty, sh - th))
+            # 展开后的最终位置必须夹到屏幕内：贴边前窗口可能被拖到半出屏，
+            # 只夹动画终点不夹最后恢复的位置，最后一帧会跳回半出屏，
+            # 窗口就一半露在外面、一半藏在边缘里。
+            # 夹好后直接写回 saved_geometry，动画终点和最终位置用同一个。
+            target = clamp_geometry_to_screen(target, sw, sh)
+            dock["saved_geometry"] = target
+            tw, th, tx, ty = parse_geometry(target)
             dock["programmatic"] = True
             main_frame.pack(fill=tk.BOTH, expand=True)
             root.title("Lennycopy")

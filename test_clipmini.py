@@ -15,7 +15,7 @@ import clipmini
 from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
-    order_selection, parse_geometry,
+    order_selection, parse_geometry, clamp_geometry_to_screen,
     dib_to_bmp_bytes, bmp_to_dib_bytes, is_image_entry,
     image_path_for_entry, save_clipboard_image,
     get_startup_command, is_autostart_enabled, set_autostart,
@@ -357,6 +357,27 @@ check("动画 350ms 总时长、16ms 一帧（对齐 60Hz，约 22 帧）",
       'ANIM_DURATION_MS = 350' in _src and 'ANIM_FRAME_MS = 16' in _src)
 check("动画进行中不贴边、不重入",
       'if dock["collapsed"] or dock["animating"]:' in _src)
+
+print("== 5k. 展开后窗口完整显示（v1.0.16）==")
+# v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，
+# 屏只有 1920 宽，右边 272px 在屏外）。原来动画滑向夹过的位置，
+# 但最后一帧 root.geometry(target) 又用回没夹的保存位置，窗口就跳回
+# 半出屏，一半藏在边缘里。修：最终位置和保存位置都用夹过的。
+check("右边缘半出屏夹回屏内",
+      clamp_geometry_to_screen("692x540+1500+300", 1920, 1080) == "692x540+1228+300")
+check("左边缘负坐标夹回 0",
+      clamp_geometry_to_screen("692x540-100+300", 1920, 1080) == "692x540+0+300")
+check("下边缘半出屏夹回屏内",
+      clamp_geometry_to_screen("692x540+100+800", 1920, 1080) == "692x540+100+540")
+check("上边缘负坐标夹回 0",
+      clamp_geometry_to_screen("692x540+100-50", 1920, 1080) == "692x540+100+0")
+check("屏内位置不动",
+      clamp_geometry_to_screen("692x540+100+100", 1920, 1080) == "692x540+100+100")
+check("展开时最终位置和保存位置都用夹过的",
+      'target = clamp_geometry_to_screen(target, sw, sh)' in _src
+      and 'dock["saved_geometry"] = target' in _src)
+check("兜底恢复也夹到屏幕内",
+      'root.geometry(clamp_geometry_to_screen(' in _src)
 
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)

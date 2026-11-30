@@ -748,15 +748,23 @@ if sys.platform == "win32":
             ("hBalloonIcon", wintypes.HICON),
         ]
 
+    # ctypes.wintypes 里没有这三个（Windows 上也没有），自己定义。
+    # LRESULT 是 LONG_PTR（和 LPARAM 一样大），HCURSOR 和 HICON 都是句柄，
+    # WNDPROC 是窗口过程的函数指针类型。
+    _LRESULT = wintypes.LPARAM
+    _HCURSOR = wintypes.HICON
+    _WNDPROC = ctypes.WINFUNCTYPE(_LRESULT, wintypes.HWND, wintypes.UINT,
+                                  wintypes.WPARAM, wintypes.LPARAM)
+
     class _WNDCLASSW(ctypes.Structure):
         _fields_ = [
             ("style", wintypes.UINT),
-            ("lpfnWndProc", wintypes.WNDPROC),
+            ("lpfnWndProc", _WNDPROC),
             ("cbClsExtra", ctypes.c_int),
             ("cbWndExtra", ctypes.c_int),
             ("hInstance", wintypes.HINSTANCE),
             ("hIcon", wintypes.HICON),
-            ("hCursor", wintypes.HCURSOR),
+            ("hCursor", _HCURSOR),
             ("hbrBackground", wintypes.HBRUSH),
             ("lpszMenuName", wintypes.LPCWSTR),
             ("lpszClassName", wintypes.LPCWSTR),
@@ -775,7 +783,7 @@ if sys.platform == "win32":
                                         ctypes.c_int, ctypes.c_int,
                                         wintypes.HWND, wintypes.HMENU,
                                         wintypes.HINSTANCE, wintypes.LPVOID]
-    _user32.DefWindowProcW.restype = wintypes.LRESULT
+    _user32.DefWindowProcW.restype = _LRESULT
     _user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT,
                                        wintypes.WPARAM, wintypes.LPARAM]
     _user32.PostQuitMessage.argtypes = [ctypes.c_int]
@@ -784,7 +792,7 @@ if sys.platform == "win32":
     _user32.CreatePopupMenu.restype = wintypes.HMENU
     _user32.AppendMenuW.restype = wintypes.BOOL
     _user32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT,
-                                    wintypes.UINT_PTR, wintypes.LPCWSTR]
+                                    wintypes.WPARAM, wintypes.LPCWSTR]
     _user32.TrackPopupMenu.restype = ctypes.c_uint
     _user32.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT,
                                        ctypes.c_int, ctypes.c_int,
@@ -890,9 +898,6 @@ if sys.platform == "win32":
         on_show / on_quit 由调用方传进来（它们自己负责切回主线程）。"""
         global _tray_thread_id
         _tray_thread_id = threading.get_native_id()
-        WNDPROC = ctypes.WINFUNCTYPE(wintypes.LRESULT, wintypes.HWND,
-                                     wintypes.UINT, wintypes.WPARAM,
-                                     wintypes.LPARAM)
 
         def wndproc(hwnd, msg, wparam, lparam):
             if msg == TRAY_CALLBACK_MSG:
@@ -919,7 +924,7 @@ if sys.platform == "win32":
                 return 0
             return _user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-        proc = WNDPROC(wndproc)
+        proc = _WNDPROC(wndproc)
         hinst = _kernel32.GetModuleHandleW(None)
         cls = _WNDCLASSW()
         cls.style = 0

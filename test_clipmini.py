@@ -211,6 +211,19 @@ check("单按修饰键不算", capture_event_to_hotkey(_FakeKeyEvent(0x4, "Contr
 check("没带修饰键的字母不算", capture_event_to_hotkey(_FakeKeyEvent(0, "v")) is None)
 check("抓不到的键不算", capture_event_to_hotkey(_FakeKeyEvent(0x4, "space")) is None)
 
+print("== 5f. Windows 类型回归（v1.0.7 崩在 WNDPROC 不存在）==")
+# v1.0.7 一打开就崩：ctypes.wintypes 里根本没有 WNDPROC / LRESULT / HCURSOR / UINT_PTR，
+# 但托盘代码在模块级就用了它们（Linux 上跑不到那段代码，测不出来）。
+# 这里静态检查源码里用到的所有 wintypes.X 都真实存在，免得下次又带崩 Windows 版。
+import re, ctypes.wintypes as _wt
+_src = Path(__file__).with_name("clipmini.py").read_text(encoding="utf-8")
+_used = sorted(set(re.findall(r"wintypes\.([A-Za-z_][A-Za-z0-9_]*)", _src)))
+_missing = [a for a in _used if not hasattr(_wt, a)]
+check("源码里用到的 wintypes 属性都真实存在", not _missing)
+check("没再用不存在的 WNDPROC/LRESULT/HCURSOR/UINT_PTR",
+      not any(a in _src for a in ("wintypes.WNDPROC", "wintypes.LRESULT",
+                                   "wintypes.HCURSOR", "wintypes.UINT_PTR")))
+
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)
 check("和上次一样的不收", is_new_clip("abc", None, "abc") is False)

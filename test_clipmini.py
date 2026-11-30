@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clipmini
 from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag,
-    nearest_edge, dock_geometry, report_path,
+    nearest_edge, dock_geometry, collapsed_geometry, report_path,
     save_data_file, load_data_file,
 )
 
@@ -75,16 +75,17 @@ n2.add("跟进了客户报价", date="2026-11-30", time="10:15")
 n2.add_tag(n2.notes[1], "客户")
 report = build_report("2026-11-30", n2.today("2026-11-30"))
 expected = ("2026年11月30日 工作日报\n\n"
-            "1. 09:30 做了产品图\n"
-            "2. 10:15 跟进了客户报价 【客户】")
+            "1. 做了产品图\n"
+            "2. 跟进了客户报价 【客户】")
 check("日报文本和规定格式一字不差", report == expected)
+check("日报里不带时间", "09:30" not in report and "10:15" not in report)
 print("--- 日报样例 ---")
 print(report)
 print("--- 样例结束 ---")
 check("日报文件名", report_path("2026-11-30").name == "今日日报-2026-11-30.txt")
 check("多标签用顿号", build_report("2026-11-30", [
     {"date": "2026-11-30", "time": "09:00", "text": "开会", "tags": ["客户", "加急"]}])
-    == "2026年11月30日 工作日报\n\n1. 09:00 开会 【客户、加急】")
+    == "2026年11月30日 工作日报\n\n1. 开会 【客户、加急】")
 
 print("== 4. 标签 + 筛选 ==")
 s3 = ClipStore()
@@ -121,6 +122,16 @@ check("左边瘦标签位置", dock_geometry("left", 0, 140, 1280, 800) == (42, 
 check("上边横标签位置", dock_geometry("top", 320, 0, 1280, 800) == (150, 42, 320, 0))
 check("下边横标签位置", dock_geometry("bottom", 320, 280, 1280, 800) == (150, 42, 320, 758))
 check("纵坐标 clamp 不出屏幕", dock_geometry("right", 320, 700, 1280, 800)[3] == 650)
+check("贴边后只留标签条在右（高度不变）",
+      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800) == (56, 520, 1224, 140))
+check("贴边后只留标签条在左",
+      collapsed_geometry("left", 0, 140, 640, 520, 1280, 800) == (56, 520, 0, 140))
+check("贴边后只留标签条在上",
+      collapsed_geometry("top", 320, 0, 640, 520, 1280, 800) == (640, 56, 320, 0))
+check("贴边后只留标签条在下",
+      collapsed_geometry("bottom", 320, 280, 640, 520, 1280, 800) == (640, 56, 320, 744))
+check("贴边后纵坐标 clamp 不出屏幕",
+      collapsed_geometry("right", 320, 700, 640, 520, 1280, 800)[3] == 280)
 
 print("== 6. 老格式加载 / 存盘往返 / 坏文件 ==")
 with tempfile.TemporaryDirectory() as td:

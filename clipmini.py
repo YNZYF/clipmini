@@ -2,7 +2,8 @@
 #
 # 主功能是桌面悬浮记事本：
 #   (1) 今日记录：随手记一笔（自动打上 HH:MM 时间戳），晚上点一下生成今日日报
-#   (2) 贴边吸附：失焦 + 鼠标离开 3 秒，自动缩成贴边的瘦标签，鼠标一碰就弹回来
+#   (2) 贴边吸附：失焦 + 鼠标离开 3 秒，自动缩到屏幕边上，只留一个「日报」小标签和一个 ＋，
+#       点一下就弹回来；小标签留在贴的那条边上，高度不变
 #   (3) 标签：记事和剪贴板条目都能打标签、点标签筛选
 # 附带剪贴板小功能（原来那两个）：
 #   (4) 置顶：把常用的一条固定在最上面
@@ -37,6 +38,11 @@ DOCK_WIDTH = 42           # 贴边瘦标签的宽（左右边）；Windows 上�
 DOCK_HEIGHT = 150         # 贴边瘦标签的高（左右边）
 SNAP_DIST = 24            # 拖到离屏幕边缘这么近就吸上去
 DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否则默认贴右边
+
+TAB_W = 52                # 标签条的宽（左右贴边时）；Windows 标题栏会把贴边后的窗口撑到约 130px
+TAB_H = 52                # 标签条的高（上下贴边时）
+TAB_SLIVER = 4            # 贴边后窗口在屏幕里还露出的那一点点边
+TAB_BG = "#3f3f3f"        # 标签条底色（深灰，跟截图里的样式一样）
 
 
 # ---------------------------------------------------------------- 数据层（不依赖界面，可单独测试）
@@ -281,17 +287,17 @@ def filter_by_tag(items, tag):
 
 def build_report(date_str, notes):
     """拼今日日报。notes 是当天的记事（已按时间排好）。
-    格式：
+    格式（日报里不带时间，只留内容和标签）：
         2026年11月30日 工作日报
         <空行>
-        1. 09:30 做了XXX
-        2. 10:15 跟进了XXX 【标签】"""
+        1. 做了XXX
+        2. 跟进了XXX 【标签】"""
     year, month, day = date_str.split("-")
     lines = [f"{int(year)}年{int(month)}月{int(day)}日 工作日报", ""]
     for i, note in enumerate(notes, 1):
         tags = note.get("tags", [])
         tag_txt = (" 【" + "、".join(tags) + "】") if tags else ""
-        lines.append(f"{i}. {note.get('time', '')} {note.get('text', '')}{tag_txt}")
+        lines.append(f"{i}. {note.get('text', '')}{tag_txt}")
     return "\n".join(lines)
 
 
@@ -324,6 +330,23 @@ def dock_geometry(edge, x, y, sw, sh):
     return tw, th, nx, ny
 
 
+def collapsed_geometry(edge, x, y, w, h, sw, sh):
+    """贴边后窗口的位置和大小：只留标签条（+ 一点点边）露在屏幕外。
+    左右贴边时高度保持原来窗口的高度，上下贴边时宽度保持原来窗口的宽度，
+    所以「日报」小标签贴边后还在原来那个高度，不会跑到别处去。
+    （Windows 标题栏会把窗口实际宽度撑到约 130px，多出来的部分在屏幕外面，
+    露在外面的就是标签条 + 一点点边，跟截图里的样子一样。）"""
+    if edge in ("left", "right"):
+        tw, th = TAB_W + TAB_SLIVER, h
+        nx = 0 if edge == "left" else sw - tw
+        ny = max(0, min(y, sh - th))
+    else:
+        tw, th = w, TAB_H + TAB_SLIVER
+        nx = max(0, min(x, sw - tw))
+        ny = 0 if edge == "top" else sh - th
+    return tw, th, nx, ny
+
+
 # ---------------------------------------------------------------- Windows 剪贴板（ctypes，标准库自带）
 if sys.platform == "win32":
     import ctypes
@@ -338,15 +361,18 @@ if sys.platform == "win32":
         return _user32.GetClipboardSequenceNumber()
 
     def read_clipboard_text():
+        """返回剪贴板里的文本。
+        打不开剪贴板（正被别的程序占用）返回 None，调用方不要推进序号，下次再试；
+        剪贴板里没有文本返回 ""，序号正常推进。"""
         if not _user32.OpenClipboard(None):
             return None
         try:
             handle = _user32.GetClipboardData(CF_UNICODETEXT)
             if not handle:
-                return None
+                return ""
             ptr = _kernel32.GlobalLock(handle)
             if not ptr:
-                return None
+                return ""
             try:
                 return ctypes.wstring_at(ptr)
             finally:
@@ -429,7 +455,7 @@ def main():
 
     root = tk.Tk()
     root.title("记事本 · 剪贴板小工具")
-    root.geometry("640x540")
+    root.geometry("692x540")
     root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
 
     app = type("App", (), {})()
@@ -440,19 +466,58 @@ def main():
     displayed_notes = []  # 今日记录列表框每一行：note dict 本身
 
     dock = {"collapsed": False, "saved_geometry": None, "away_since": None,
-            "programmatic": False, "snap_after_id": None}
+            "programmatic": False, "snap_after_id": None, "edge": "right"}
 
     main_frame = tk.Frame(root)
     main_frame.pack(fill=tk.BOTH, expand=True)
 
-    dock_frame = tk.Frame(root, bg="#3a6ea5")
-    dock_label = tk.Label(dock_frame, text="记\n事", font=("Microsoft YaHei", 12, "bold"),
-                          bg="#3a6ea5", fg="white")
-    dock_label.pack(fill=tk.BOTH, expand=True)
+    # -- 贴边吸附：窗口边上的「日报」小标签 + ＋ ------------------------
+    # 标签条一直在窗口上，放在贴的那条边的对面（朝屏幕里的一边）：
+    # 贴右边时在窗口左边，贴左边时在窗口右边，贴上边时在窗口下边，贴下边时在窗口上边。
+    # 贴边以后窗口缩到只剩标签条露在屏幕外，小标签还在原来那个高度，点一下就弹回来。
+    tab_frame = tk.Frame(root, bg=TAB_BG)
+    tab_btn = tk.Button(tab_frame, text="日报", font=("Microsoft YaHei", 11, "bold"),
+                        bg="#555555", fg="white", relief=tk.FLAT,
+                        activebackground="#666666", activeforeground="white")
+    plus_btn = tk.Button(tab_frame, text="＋", font=("Microsoft YaHei", 14, "bold"),
+                         bg=TAB_BG, fg="#e0e0e0", relief=tk.FLAT,
+                         activebackground="#555555", activeforeground="white")
+
+    def layout_tab_strip(edge):
+        """把标签条放到窗口的对应一边。main_frame 必须后 pack 才能填满剩下的地方。"""
+        for w in (tab_btn, plus_btn):
+            w.pack_forget()
+        tab_frame.pack_forget()
+        if edge in ("left", "right"):
+            tab_frame.config(width=TAB_W, height=0)
+            tab_frame.pack_propagate(False)
+            tab_frame.pack(side=tk.LEFT if edge == "right" else tk.RIGHT, fill=tk.Y)
+            tab_btn.pack(side=tk.TOP, padx=4, pady=(56, 6))
+            plus_btn.pack(side=tk.TOP, padx=4)
+        else:
+            tab_frame.config(width=0, height=TAB_H)
+            tab_frame.pack_propagate(False)
+            tab_frame.pack(side=tk.BOTTOM if edge == "top" else tk.TOP, fill=tk.X)
+            tab_btn.pack(side=tk.LEFT, padx=(6, 4), pady=4)
+            plus_btn.pack(side=tk.LEFT, padx=4, pady=4)
+        main_frame.pack_forget()
+        main_frame.pack(fill=tk.BOTH, expand=True)
 
     # -- 贴边吸附 -----------------------------------------------------
     def clear_programmatic():
         dock["programmatic"] = False
+
+    def window_is_foreground():
+        """本窗口是不是当前前台窗口。
+        注意：不能用 focus_displayof() 判断——窗口被别的程序盖住时，
+        tkinter 里的焦点还在本窗口的控件上，它一直返回非空，贴边永远触发不了。
+        Windows 上直接问系统当前前台窗口的句柄是不是本窗口。"""
+        if sys.platform == "win32":
+            try:
+                return _user32.GetForegroundWindow() == root.winfo_id()
+            except Exception:
+                return True
+        return root.focus_displayof() is not None
 
     def collapse_to_edge():
         if dock["collapsed"]:
@@ -460,13 +525,14 @@ def main():
         dock["saved_geometry"] = root.geometry()
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
         x, y = root.winfo_rootx(), root.winfo_rooty()
-        edge = nearest_edge(x, y, root.winfo_width(), root.winfo_height(), sw, sh)
-        tw, th, nx, ny = dock_geometry(edge, x, y, sw, sh)
+        w, h = root.winfo_width(), root.winfo_height()
+        edge = nearest_edge(x, y, w, h, sw, sh)
+        dock["edge"] = edge
+        layout_tab_strip(edge)
+        tw, th, nx, ny = collapsed_geometry(edge, x, y, w, h, sw, sh)
         dock["collapsed"] = True
         dock["away_since"] = None
         main_frame.pack_forget()
-        dock_label.config(text="记\n事" if edge in ("left", "right") else "记事")
-        dock_frame.pack(fill=tk.BOTH, expand=True)
         root.title("记事")
         dock["programmatic"] = True
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
@@ -477,22 +543,39 @@ def main():
             return
         dock["collapsed"] = False
         dock["away_since"] = None
-        dock_frame.pack_forget()
         main_frame.pack(fill=tk.BOTH, expand=True)
         root.title("记事本 · 剪贴板小工具")
         dock["programmatic"] = True
-        root.geometry(dock["saved_geometry"] or "640x540")
+        root.geometry(dock["saved_geometry"] or "692x540")
         root.after(100, clear_programmatic)
         root.deiconify()
         root.lift()
         root.focus_force()
+
+    def toggle_dock():
+        if dock["collapsed"]:
+            expand_from_edge()
+        else:
+            collapse_to_edge()
+
+    def quick_add():
+        """点 ＋：弹回窗口，跳到今日记录页，光标进输入框，直接就能记一笔。"""
+        expand_from_edge()
+        try:
+            notebook.select(notes_frame)
+            note_input.focus_set()
+        except Exception:
+            pass
+
+    tab_btn.config(command=toggle_dock)
+    plus_btn.config(command=quick_add)
 
     def dock_check():
         """每 250ms 看一次：失焦 + 鼠标在窗外满 3 秒就贴边。"""
         if dock["collapsed"] or root.state() == "iconic":
             dock["away_since"] = None
             return
-        if root.focus_displayof() is not None:
+        if window_is_foreground():
             dock["away_since"] = None
             return
         px, py = root.winfo_pointerx(), root.winfo_pointery()
@@ -506,6 +589,8 @@ def main():
             dock["away_since"] = now
         elif now - dock["away_since"] >= DOCK_IDLE_SECONDS:
             collapse_to_edge()
+
+    layout_tab_strip("right")
 
     def snap_if_near_edge():
         dock["snap_after_id"] = None
@@ -527,6 +612,12 @@ def main():
             dock["programmatic"] = True
             root.geometry(f"+{nx}+{ny}")
             root.after(100, clear_programmatic)
+        # 拖到哪条边附近，标签条就挪到窗口的对面一边（贴边时才露在外面）
+        edge = nearest_edge(root.winfo_rootx(), root.winfo_rooty(),
+                            root.winfo_width(), root.winfo_height(), sw, sh)
+        if edge != dock["edge"]:
+            dock["edge"] = edge
+            layout_tab_strip(edge)
 
     def on_configure(event):
         # 拖窗口时 Configure 会连续触发，等停下 300ms 再吸边，避免拖动中途乱跳
@@ -811,27 +902,38 @@ def main():
     listbox.bind("<Return>", copy_back)
     note_input.bind("<Return>", lambda e: do_add_note())
 
-    for widget in (dock_frame, dock_label):
+    for widget in (tab_frame, tab_btn, plus_btn):
         widget.bind("<Enter>", lambda e: expand_from_edge())
-        widget.bind("<Button-1>", lambda e: expand_from_edge())
     # 注意：FocusIn/Map 会从所有子控件冒泡到 root，必须只认 e.widget is root，
-    # 否则贴边时 dock_frame 一显示（Map）就会立刻把自己弹回来
+    # 否则窗口一显示（Map）就会立刻把自己弹回来
     root.bind("<FocusIn>", lambda e: expand_from_edge() if e.widget is root else None)
     root.bind("<Map>", lambda e: expand_from_edge() if e.widget is root else None)
     root.bind("<Configure>", on_configure)
 
     # -- 后台监听剪贴板 -------------------------------------------------
     def poll():
-        seq = clipboard_seq()
-        if seq != state["seq"]:
-            state["seq"] = seq
-            text = read_clipboard_text()
-            if text is not None and text != app.ignore_text:
-                if store.add(text):
-                    refresh()
-            app.ignore_text = None
-        dock_check()
-        root.after(250, poll)
+        # 不管中间哪一步出什么错，都要把下一次 poll 约好，
+        # 否则剪贴板监听和贴边检查会一起停掉。
+        try:
+            seq = clipboard_seq()
+            if seq != state["seq"]:
+                text = read_clipboard_text()
+                if text is None:
+                    # 剪贴板正被别的程序占用，打不开：序号不推进，下次再试，
+                    # 否则这次复制的内容就永远丢了。
+                    pass
+                else:
+                    state["seq"] = seq
+                    if text and text != app.ignore_text:
+                        if store.add(text):
+                            refresh()
+                            status.config(text=f"剪贴板已记录：{preview(text)}")
+                    app.ignore_text = None
+            dock_check()
+        except Exception:
+            pass
+        finally:
+            root.after(250, poll)
 
     def show_window():
         root.after(0, lambda: (root.deiconify(), expand_from_edge(), root.lift(), root.focus_force()))

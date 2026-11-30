@@ -345,12 +345,16 @@ check("保存修改走 update_text，改完按钮变回“记一笔”",
 check("Esc 取消修改",
       'note_input.bind("<Escape>", cancel_edit_note)' in _src)
 check("弹出动画是缓出曲线不是匀速",
-      't = 1 - (1 - t) ** 3' in _src
+      'e = 1 - (1 - t) ** 3' in _src
       and 't = i / ANIM_STEPS  # 线性' not in _src)
+check("动画按真实耗时推进（perf_counter），不是数步数",
+      't0 = time.perf_counter()' in _src
+      and 'elapsed_ms = (time.perf_counter() - t0) * 1000' in _src
+      and 't = min(elapsed_ms / ANIM_DURATION_MS, 1.0)' in _src)
 check("每帧强制重绘",
       'root.update()' in _src)
-check("动画 18 帧 × 16ms",
-      'ANIM_STEPS = 18' in _src and 'ANIM_FRAME_MS = 16' in _src)
+check("动画 350ms 总时长、16ms 一帧（对齐 60Hz，约 22 帧）",
+      'ANIM_DURATION_MS = 350' in _src and 'ANIM_FRAME_MS = 16' in _src)
 check("动画进行中不贴边、不重入",
       'if dock["collapsed"] or dock["animating"]:' in _src)
 

@@ -71,8 +71,8 @@ UI_ACCENT_HOVER = "#1d4ed8"
 UI_BORDER = "#d9dee6"     # 细边框
 
 HOVER_DELAY_MS = 350      # 鼠标在贴边小标签上停留这么久才弹出来，路过不触发
-ANIM_STEPS = 18           # 弹出动画的帧数（18 帧 × 16ms ≈ 290ms，接近 60fps）
-ANIM_FRAME_MS = 16        # 每帧约 16ms；帧多了、间隔短了，滑出来才不一顿一顿的
+ANIM_DURATION_MS = 350    # 弹出动画总时长（约 350ms，60Hz 下约 22 帧）
+ANIM_FRAME_MS = 16        # 每帧约 16ms，对齐 60Hz 刷新（1000/60 ≈ 16.7ms）
 
 # 截图/图片剪贴板：图片存到程序旁边的 clipmini-images/，列表里记一条
 # “[图片] 文件名.bmp”；双击这条能把图片再复制回剪贴板。
@@ -1390,7 +1390,9 @@ def main():
         root.focus_force()
 
     def expand_from_edge():
-        """从贴边小标签缓出到完整窗口（约 290ms，缓出曲线），不要一下子弹出来。
+        """从贴边小标签缓出到完整窗口（约 350ms，缓出曲线），不要一下子弹出来。
+        动画按实际耗时推进（time.perf_counter）：每 16ms 约一帧对齐 60Hz，
+        就算某一帧晚了，下一帧也会按真实时间补到该到的位置，不会越跑越慢。
         动画全程无标题栏（不然 Windows 会把窄窗口撑到 130px），
         到最后一帧再恢复标题栏和最终位置大小。"""
         if not dock["collapsed"] or dock["animating"]:
@@ -1417,10 +1419,29 @@ def main():
             main_frame.pack(fill=tk.BOTH, expand=True)
             root.title("Lennycopy")
             root.geometry(f"{w}x{h}+{x}+{y}")
+            t0 = time.perf_counter()
 
-            def step(i):
+            def step():
                 try:
-                    if i >= ANIM_STEPS:
+                    # 按真实耗时算进度：帧晚了也不拖堂，下一帧直接补到该到的位置。
+                    elapsed_ms = (time.perf_counter() - t0) * 1000
+                    t = min(elapsed_ms / ANIM_DURATION_MS, 1.0)
+                    # 缓出（ease-out cubic）：开头快、结尾慢收住，
+                    # 比匀速滑出来顺滑得多，不会有“一下子顿住”的感觉。
+                    e = 1 - (1 - t) ** 3
+                    cw = int(round(w + (tw - w) * e))
+                    ch = int(round(h + (th - h) * e))
+                    cx = int(round(x + (tx - x) * e))
+                    cy = int(round(y + (ty - y) * e))
+                    dock["programmatic"] = True
+                    root.geometry(f"{cw}x{ch}+{cx}+{cy}")
+                    # 每帧都强制重绘（update，不只是 update_idletasks）：
+                    # 只处理 idle 任务不画窗口，改了大小也可能不重画，
+                    # 帧就攒在一起一跳一跳的，看着卡。
+                    # update 会处理排队的其他事件，但动画期间 dock["animating"]
+                    # 为真，expand/collapse/dock_check 都会让路，不会重入。
+                    root.update()
+                    if t >= 1.0:
                         dock["animating"] = False
                         dock["programmatic"] = True
                         root.withdraw()
@@ -1431,27 +1452,11 @@ def main():
                         root.lift()
                         root.focus_force()
                         return
-                    # 缓出（ease-out cubic）：开头快、结尾慢收住，
-                    # 比匀速滑出来顺滑得多，不会有“一下子顿住”的感觉。
-                    t = i / ANIM_STEPS
-                    t = 1 - (1 - t) ** 3
-                    cw = int(round(w + (tw - w) * t))
-                    ch = int(round(h + (th - h) * t))
-                    cx = int(round(x + (tx - x) * t))
-                    cy = int(round(y + (ty - y) * t))
-                    dock["programmatic"] = True
-                    root.geometry(f"{cw}x{ch}+{cx}+{cy}")
-                    # 每帧都强制重绘（update，不只是 update_idletasks）：
-                    # 只处理 idle 任务不画窗口，改了大小也可能不重画，
-                    # 帧就攒在一起一跳一跳的，看着卡。
-                    # update 会处理排队的其他事件，但动画期间 dock["animating"]
-                    # 为真，expand/collapse/dock_check 都会让路，不会重入。
-                    root.update()
-                    root.after(ANIM_FRAME_MS, lambda: step(i + 1))
+                    root.after(ANIM_FRAME_MS, step)
                 except Exception:
                     finish_expand_instant()
 
-            root.after(ANIM_FRAME_MS, lambda: step(1))
+            root.after(ANIM_FRAME_MS, step)
         except Exception:
             finish_expand_instant()
 

@@ -30,18 +30,31 @@ from pathlib import Path
 MAX_HISTORY = 50          # 未置顶的历史最多留 50 条，置顶的不占这个名额，永远不删
 MAX_PREVIEW_CHARS = 100   # 列表里每条只显示第一行，截到 100 字
 DATA_FILE = Path(__file__).resolve().with_name("clipmini.json")
+DEBUG_LOG = Path(__file__).resolve().with_name("clipmini-debug.log")
+
+
+def debug_log(msg):
+    """排错日志：只记关键事件（启动、收到剪贴板、打不开剪贴板），
+    文件超过 100KB 时只保留最后 200 行。复制收不到时，把这个文件发给我看。"""
+    try:
+        if DEBUG_LOG.exists() and DEBUG_LOG.stat().st_size > 100 * 1024:
+            lines = DEBUG_LOG.read_text(encoding="utf-8", errors="replace").splitlines()
+            DEBUG_LOG.write_text("\n".join(lines[-200:]) + "\n", encoding="utf-8")
+        with DEBUG_LOG.open("a", encoding="utf-8") as f:
+            f.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+    except OSError:
+        pass
 
 SEPARATORS = {"换行": "\n", "空格": " ", "逗号": "，", "无分隔": ""}
 
 DOCK_IDLE_SECONDS = 3.0   # 失焦 + 鼠标在窗外满 3 秒就贴边
-DOCK_WIDTH = 42           # 贴边瘦标签的宽（左右边）；Windows 上标题栏按钮会把它撑到约 130px
-DOCK_HEIGHT = 150         # 贴边瘦标签的高（左右边）
 SNAP_DIST = 24            # 拖到离屏幕边缘这么近就吸上去
 DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否则默认贴右边
 
-TAB_W = 52                # 标签条的宽（左右贴边时）；Windows 标题栏会把贴边后的窗口撑到约 130px
-TAB_H = 52                # 标签条的高（上下贴边时）
-TAB_SLIVER = 4            # 贴边后窗口在屏幕里还露出的那一点点边
+TAB_W = 52                # 贴边后小标签的宽（左右贴边时）
+TAB_H = 52                # 贴边后小标签的高（上下贴边时）
+TAB_COLLAPSED_H = 150     # 贴边后小标签的高（左右贴边时）：只够放「日报」和 ＋ 两个按钮
+TAB_COLLAPSED_W = 150     # 贴边后小标签的宽（上下贴边时）
 TAB_BG = "#3f3f3f"        # 标签条底色（深灰，跟截图里的样式一样）
 
 
@@ -317,31 +330,17 @@ def nearest_edge(x, y, w, h, sw, sh):
     return edge
 
 
-def dock_geometry(edge, x, y, sw, sh):
-    """贴边瘦标签的位置和大小。返回 (宽, 高, 左上角 x, 左上角 y)。"""
-    if edge in ("left", "right"):
-        tw, th = DOCK_WIDTH, DOCK_HEIGHT
-        nx = 0 if edge == "left" else sw - tw
-        ny = max(0, min(y, sh - th))
-    else:
-        tw, th = DOCK_HEIGHT, DOCK_WIDTH
-        nx = max(0, min(x, sw - tw))
-        ny = 0 if edge == "top" else sh - th
-    return tw, th, nx, ny
-
-
 def collapsed_geometry(edge, x, y, w, h, sw, sh):
-    """贴边后窗口的位置和大小：只留标签条（+ 一点点边）露在屏幕外。
-    左右贴边时高度保持原来窗口的高度，上下贴边时宽度保持原来窗口的宽度，
-    所以「日报」小标签贴边后还在原来那个高度，不会跑到别处去。
-    （Windows 标题栏会把窗口实际宽度撑到约 130px，多出来的部分在屏幕外面，
-    露在外面的就是标签条 + 一点点边，跟截图里的样子一样。）"""
+    """贴边后窗口的位置和大小：只留「日报」小标签 + ＋ 露在屏幕边上，
+    不是一整条黑边。左右贴边时宽 52px、高 150px（只够放两个按钮），
+    上下贴边时宽 150px、高 52px；小标签留在窗口原来那个高度
+    （上下贴边时留在原来那个横位置），不会跑到别处去。"""
     if edge in ("left", "right"):
-        tw, th = TAB_W + TAB_SLIVER, h
+        tw, th = TAB_W, TAB_COLLAPSED_H
         nx = 0 if edge == "left" else sw - tw
         ny = max(0, min(y, sh - th))
     else:
-        tw, th = w, TAB_H + TAB_SLIVER
+        tw, th = TAB_COLLAPSED_W, TAB_H
         nx = max(0, min(x, sw - tw))
         ny = 0 if edge == "top" else sh - th
     return tw, th, nx, ny
@@ -356,6 +355,38 @@ if sys.platform == "win32":
     _kernel32 = ctypes.windll.kernel32
     CF_UNICODETEXT = 13
     GMEM_MOVEABLE = 0x0002
+
+    # 64 位 Windows 上句柄和指针是 64 位，必须显式声明 restype/argtypes。
+    # 不声明的话 ctypes 默认按 32 位 int 截断返回值：GetClipboardData 拿到的
+    # 句柄会被截断，GlobalLock 就锁不住，剪贴板永远读不到东西；
+    # GetForegroundWindow 拿到的句柄被截断，和 winfo_id() 永远对不上，
+    # 前台判断也就永远是错的。这两个毛病都是一直空白 / 贴边不对的根源。
+    _user32.GetClipboardSequenceNumber.restype = ctypes.c_uint32
+    _user32.OpenClipboard.restype = ctypes.c_int
+    _user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    _user32.CloseClipboard.restype = ctypes.c_int
+    _user32.GetClipboardData.restype = ctypes.c_void_p
+    _user32.GetClipboardData.argtypes = [ctypes.c_int]
+    _user32.SetClipboardData.restype = ctypes.c_void_p
+    _user32.SetClipboardData.argtypes = [ctypes.c_int, ctypes.c_void_p]
+    _user32.EmptyClipboard.restype = ctypes.c_int
+    _user32.GetForegroundWindow.restype = ctypes.c_void_p
+    _user32.RegisterHotKey.restype = ctypes.c_int
+    _user32.RegisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                       ctypes.c_int, ctypes.c_int]
+    _user32.GetMessageW.restype = ctypes.c_int
+    _user32.GetMessageW.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                    ctypes.c_uint, ctypes.c_uint]
+    _user32.TranslateMessage.restype = ctypes.c_int
+    _user32.TranslateMessage.argtypes = [ctypes.c_void_p]
+    _user32.DispatchMessageW.restype = ctypes.c_int
+    _user32.DispatchMessageW.argtypes = [ctypes.c_void_p]
+    _kernel32.GlobalAlloc.restype = ctypes.c_void_p
+    _kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+    _kernel32.GlobalLock.restype = ctypes.c_void_p
+    _kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    _kernel32.GlobalUnlock.restype = ctypes.c_int
+    _kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
 
     def clipboard_seq():
         return _user32.GetClipboardSequenceNumber()
@@ -439,6 +470,16 @@ def preview(text):
     return first_line
 
 
+def is_new_clip(text, ignore_text, last_text):
+    """这段剪贴板文本是不是一次新的、该收录的复制。
+    空的不要，自己程序刚写进去的不要，和上次读到的一样的不要。"""
+    if not text:
+        return False
+    if ignore_text is not None and text == ignore_text:
+        return False
+    return text != last_text
+
+
 def main():
     import tkinter as tk
     from tkinter import messagebox, ttk
@@ -460,8 +501,10 @@ def main():
 
     app = type("App", (), {})()
     app.ignore_text = None
+    app.last_clip_text = None  # 上一次从剪贴板读到的文本，用来判断是不是新复制
+    app.last_open_fail_log = 0.0  # 上次把“剪贴板打不开”记进日志的时间
 
-    state = {"seq": clipboard_seq(), "clip_filter": None, "note_filter": None}
+    state = {"clip_filter": None, "note_filter": None}
     displayed = []        # 剪贴板列表框每一行：(文本, 是否置顶)
     displayed_notes = []  # 今日记录列表框每一行：note dict 本身
 
@@ -534,21 +577,31 @@ def main():
         dock["away_since"] = None
         main_frame.pack_forget()
         root.title("记事")
+        # 贴边时去掉标题栏：只有这样窗口才能真正窄到 52px，
+        # 否则 Windows 标题栏会把它撑到约 130px，变成一整条挡视线的黑边。
+        # 先藏起来、改完、再显示，否则 Windows 上不生效；
+        # 切换期间用 programmatic 挡住 Map/FocusIn，避免自己把自己弹回来。
         dock["programmatic"] = True
+        root.withdraw()
+        root.overrideredirect(True)
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
-        root.after(100, clear_programmatic)
+        root.deiconify()
+        root.after(200, clear_programmatic)
 
     def expand_from_edge():
         if not dock["collapsed"]:
             return
         dock["collapsed"] = False
         dock["away_since"] = None
+        # 弹回时恢复标题栏（同样先藏后显），任务栏图标和正常拖动都回来。
+        dock["programmatic"] = True
+        root.withdraw()
+        root.overrideredirect(False)
         main_frame.pack(fill=tk.BOTH, expand=True)
         root.title("记事本 · 剪贴板小工具")
-        dock["programmatic"] = True
         root.geometry(dock["saved_geometry"] or "692x540")
-        root.after(100, clear_programmatic)
         root.deiconify()
+        root.after(200, clear_programmatic)
         root.lift()
         root.focus_force()
 
@@ -905,9 +958,11 @@ def main():
     for widget in (tab_frame, tab_btn, plus_btn):
         widget.bind("<Enter>", lambda e: expand_from_edge())
     # 注意：FocusIn/Map 会从所有子控件冒泡到 root，必须只认 e.widget is root，
-    # 否则窗口一显示（Map）就会立刻把自己弹回来
-    root.bind("<FocusIn>", lambda e: expand_from_edge() if e.widget is root else None)
-    root.bind("<Map>", lambda e: expand_from_edge() if e.widget is root else None)
+    # 否则窗口一显示（Map）就会立刻把自己弹回来；
+    # 另外贴边/弹回切换标题栏时（withdraw + overrideredirect + deiconify）
+    # 也会触发 Map/FocusIn，那段时间 programmatic 为 True，要挡住。
+    root.bind("<FocusIn>", lambda e: expand_from_edge() if e.widget is root and not dock["programmatic"] else None)
+    root.bind("<Map>", lambda e: expand_from_edge() if e.widget is root and not dock["programmatic"] else None)
     root.bind("<Configure>", on_configure)
 
     # -- 后台监听剪贴板 -------------------------------------------------
@@ -915,20 +970,29 @@ def main():
         # 不管中间哪一步出什么错，都要把下一次 poll 约好，
         # 否则剪贴板监听和贴边检查会一起停掉。
         try:
-            seq = clipboard_seq()
-            if seq != state["seq"]:
-                text = read_clipboard_text()
-                if text is None:
-                    # 剪贴板正被别的程序占用，打不开：序号不推进，下次再试，
-                    # 否则这次复制的内容就永远丢了。
-                    pass
-                else:
-                    state["seq"] = seq
-                    if text and text != app.ignore_text:
-                        if store.add(text):
-                            refresh()
-                            status.config(text=f"剪贴板已记录：{preview(text)}")
-                    app.ignore_text = None
+            # 直接读剪贴板、跟上次读到的比：不依赖剪贴板序号，
+            # 序号那套在个别机器上可能一直不变，导致永远收不到。
+            text = read_clipboard_text()
+            if text is None:
+                # 剪贴板正被别的程序占用，打不开：下次再试。
+                # 只记第一次和每隔 10 秒一次，免得日志被刷爆。
+                now = time.monotonic()
+                if now - app.last_open_fail_log > 10:
+                    app.last_open_fail_log = now
+                    debug_log("剪贴板打不开（正被别的程序占用），下次重试")
+            elif text:
+                new = is_new_clip(text, app.ignore_text, app.last_clip_text)
+                app.last_clip_text = text
+                if text == app.ignore_text:
+                    app.ignore_text = None  # 是我们自己刚写进去的，不收录
+                elif new:
+                    if store.add(text):
+                        refresh()
+                        status.config(text=f"剪贴板已记录：{preview(text)}")
+                        debug_log(f"收到剪贴板（{len(text)} 字）：{preview(text)}")
+            else:
+                # 剪贴板里没有文本（空剪贴板，或图片/文件）
+                app.last_clip_text = ""
             dock_check()
         except Exception:
             pass
@@ -940,6 +1004,7 @@ def main():
 
     refresh()
     refresh_notes()
+    debug_log(f"启动 clipmini，平台 {sys.platform}，剪贴板序号初始值 {clipboard_seq()}")
     root.after(250, poll)
     if sys.platform == "win32":
         threading.Thread(target=hotkey_loop, args=(show_window,), daemon=True).start()

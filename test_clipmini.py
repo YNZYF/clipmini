@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clipmini
 from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag,
-    nearest_edge, dock_geometry, collapsed_geometry, report_path,
+    nearest_edge, collapsed_geometry, report_path, is_new_clip,
     save_data_file, load_data_file,
 )
 
@@ -117,21 +117,25 @@ check("贴右", nearest_edge(640, 140, 640, 520, 1280, 800) == "right")
 check("贴上", nearest_edge(320, 0, 640, 520, 1280, 800) == "top")
 check("贴下", nearest_edge(320, 280, 640, 520, 1280, 800) == "bottom")
 check("左上角按左", nearest_edge(0, 0, 640, 520, 1280, 800) == "left")
-check("右边瘦标签位置", dock_geometry("right", 320, 140, 1280, 800) == (42, 150, 1238, 140))
-check("左边瘦标签位置", dock_geometry("left", 0, 140, 1280, 800) == (42, 150, 0, 140))
-check("上边横标签位置", dock_geometry("top", 320, 0, 1280, 800) == (150, 42, 320, 0))
-check("下边横标签位置", dock_geometry("bottom", 320, 280, 1280, 800) == (150, 42, 320, 758))
-check("纵坐标 clamp 不出屏幕", dock_geometry("right", 320, 700, 1280, 800)[3] == 650)
-check("贴边后只留标签条在右（高度不变）",
-      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800) == (56, 520, 1224, 140))
-check("贴边后只留标签条在左",
-      collapsed_geometry("left", 0, 140, 640, 520, 1280, 800) == (56, 520, 0, 140))
-check("贴边后只留标签条在上",
-      collapsed_geometry("top", 320, 0, 640, 520, 1280, 800) == (640, 56, 320, 0))
-check("贴边后只留标签条在下",
-      collapsed_geometry("bottom", 320, 280, 640, 520, 1280, 800) == (640, 56, 320, 744))
+check("贴边后只留小标签在右（52x150，高度不变）",
+      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800) == (52, 150, 1228, 140))
+check("贴边后只留小标签在左",
+      collapsed_geometry("left", 0, 140, 640, 520, 1280, 800) == (52, 150, 0, 140))
+check("贴边后只留小标签在上",
+      collapsed_geometry("top", 320, 0, 640, 520, 1280, 800) == (150, 52, 320, 0))
+check("贴边后只留小标签在下",
+      collapsed_geometry("bottom", 320, 280, 640, 520, 1280, 800) == (150, 52, 320, 748))
 check("贴边后纵坐标 clamp 不出屏幕",
-      collapsed_geometry("right", 320, 700, 640, 520, 1280, 800)[3] == 280)
+      collapsed_geometry("right", 320, 700, 640, 520, 1280, 800)[3] == 650)
+check("贴边后小标签不是一整条黑边（左右贴边高只有 150）",
+      collapsed_geometry("right", 320, 140, 640, 520, 1280, 800)[1] == 150)
+
+print("== 5b. 剪贴板收录判断 ==")
+check("新复制该收录", is_new_clip("abc", None, None) is True)
+check("和上次一样的不收", is_new_clip("abc", None, "abc") is False)
+check("自己写的不收", is_new_clip("abc", "abc", None) is False)
+check("空文本不收", is_new_clip("", None, None) is False)
+check("换了新内容该收", is_new_clip("def", None, "abc") is True)
 
 print("== 6. 老格式加载 / 存盘往返 / 坏文件 ==")
 with tempfile.TemporaryDirectory() as td:

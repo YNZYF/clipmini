@@ -19,6 +19,8 @@ from clipmini import (
     dib_to_bmp_bytes, bmp_to_dib_bytes, is_image_entry,
     image_path_for_entry, save_clipboard_image,
     get_startup_command, is_autostart_enabled, set_autostart,
+    parse_hotkey, hotkey_to_string, format_hotkey, capture_event_to_hotkey,
+    MOD_CONTROL, MOD_ALT, MOD_SHIFT, MOD_WIN,
     save_data_file, load_data_file,
 )
 
@@ -181,6 +183,33 @@ finally:
 check("非 Windows 下开机自启默认关", not is_autostart_enabled())
 check("非 Windows 下改开机自启返回 False", not set_autostart(True))
 check("开机命令不为空", bool(get_startup_command()))
+
+print("== 5e. 自定义快捷键 ==")
+check("默认快捷键 ctrl+alt+v", parse_hotkey("ctrl+alt+v") == (MOD_CONTROL | MOD_ALT, 0x56))
+check("大小写和空格不影响", parse_hotkey(" Ctrl + Alt + V ") == (MOD_CONTROL | MOD_ALT, 0x56))
+check("ctrl+shift+f1", parse_hotkey("ctrl+shift+f1") == (MOD_CONTROL | MOD_SHIFT, 0x70))
+check("alt+1", parse_hotkey("alt+1") == (MOD_ALT, 0x31))
+check("win+x", parse_hotkey("win+x") == (MOD_WIN, 0x58))
+check("没带修饰键不算", parse_hotkey("v") is None)
+check("只有修饰键不算", parse_hotkey("ctrl+alt") is None)
+check("不存在的键不算", parse_hotkey("ctrl+alt+xyz") is None)
+check("空的不算", parse_hotkey("") is None)
+check("转回字符串是规范写法", hotkey_to_string(MOD_CONTROL | MOD_ALT, 0x56) == "ctrl+alt+v")
+check("界面显示是大写开头", format_hotkey(MOD_CONTROL | MOD_ALT, 0x56) == "Ctrl+Alt+V")
+check("F 键显示", format_hotkey(MOD_CONTROL | MOD_SHIFT, 0x70) == "Ctrl+Shift+F1")
+
+
+class _FakeKeyEvent:
+    def __init__(self, state, keysym):
+        self.state = state
+        self.keysym = keysym
+
+
+check("捕获 Ctrl+Alt+V", capture_event_to_hotkey(_FakeKeyEvent(0x4 | 0x8, "v")) == (MOD_CONTROL | MOD_ALT, 0x56))
+check("捕获 Shift 也算修饰键", capture_event_to_hotkey(_FakeKeyEvent(0x1, "F2")) == (MOD_SHIFT, 0x71))
+check("单按修饰键不算", capture_event_to_hotkey(_FakeKeyEvent(0x4, "Control_L")) is None)
+check("没带修饰键的字母不算", capture_event_to_hotkey(_FakeKeyEvent(0, "v")) is None)
+check("抓不到的键不算", capture_event_to_hotkey(_FakeKeyEvent(0x4, "space")) is None)
 
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)

@@ -296,21 +296,27 @@ class NoteStore:
         self.notes = notes
 
 
-def save_data_file(path, store, note_store):
-    """把剪贴板 + 记事一起写进一个 json 文件。"""
+def save_data_file(path, store, note_store, extra=None):
+    """把剪贴板 + 记事一起写进一个 json 文件。extra 是额外要存的设置（比如快捷键）。"""
     data = store.save_dict()
     data["notes"] = note_store.dump()
+    if extra:
+        data.update(extra)
     Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def load_data_file(path, store, note_store):
-    """从 json 文件读回剪贴板 + 记事；文件没有、坏了、老格式，都不报错。"""
+    """从 json 文件读回剪贴板 + 记事；文件没有、坏了、老格式，都不报错。
+    返回读到的整个 dict（主程序从里面拿快捷键之类的设置）。"""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return
+        return {}
+    if not isinstance(data, dict):
+        return {}
     store.load_dict(data)
     note_store.load_data(data)
+    return data
 
 
 def filter_by_tag(items, tag):
@@ -395,6 +401,11 @@ if sys.platform == "win32":
     _user32.RegisterHotKey.restype = ctypes.c_int
     _user32.RegisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int,
                                        ctypes.c_int, ctypes.c_int]
+    _user32.UnregisterHotKey.restype = ctypes.c_int
+    _user32.UnregisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    _user32.PostThreadMessageW.restype = ctypes.c_int
+    _user32.PostThreadMessageW.argtypes = [ctypes.c_uint, ctypes.c_uint,
+                                           ctypes.c_void_p, ctypes.c_void_p]
     _user32.GetMessageW.restype = ctypes.c_int
     _user32.GetMessageW.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
                                     ctypes.c_uint, ctypes.c_uint]
@@ -503,19 +514,32 @@ if sys.platform == "win32":
                     ("wParam", wintypes.WPARAM), ("lParam", wintypes.LPARAM),
                     ("time", wintypes.DWORD), ("pt", wintypes.POINT)]
 
-    def hotkey_loop(on_hotkey):
-        """在后台线程里等 Ctrl+Alt+V。RegisterHotKey(窗口句柄=None) 时消息进本线程队列。"""
-        MOD_ALT = 0x0001
-        MOD_CONTROL = 0x0002
+    _hotkey_thread_id = None  # 快捷键线程的操作系统线程 id（用来发 WM_QUIT 让它停掉）
+
+    def hotkey_loop(on_hotkey, mods, vk):
+        """在后台线程里等全局快捷键。RegisterHotKey(窗口句柄=None) 时消息进本线程队列。
+        注册不上（被别的程序占了）就直接退出，调用方靠线程是否还活着来判断。"""
+        global _hotkey_thread_id
+        _hotkey_thread_id = threading.get_native_id()
         WM_HOTKEY = 0x0312
-        if not _user32.RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT, 0x56):  # 0x56 = V
+        WM_QUIT = 0x0012
+        if not _user32.RegisterHotKey(None, 1, mods, vk):
             return
         msg = _MSG()
-        while _user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
-            if msg.message == WM_HOTKEY:
-                on_hotkey()
-            _user32.TranslateMessage(ctypes.byref(msg))
-            _user32.DispatchMessageW(ctypes.byref(msg))
+        try:
+            while _user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+                if msg.message == WM_HOTKEY:
+                    on_hotkey()
+                _user32.TranslateMessage(ctypes.byref(msg))
+                _user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            _user32.UnregisterHotKey(None, 1)
+
+    def stop_hotkey_thread():
+        """让快捷键线程停掉（发 WM_QUIT）。换快捷键时先停旧的再起新的。"""
+        tid = _hotkey_thread_id
+        if tid:
+            _user32.PostThreadMessageW(tid, 0x0012, None, None)
 else:
     def clipboard_seq():
         return 0
@@ -532,7 +556,10 @@ else:
     def write_clipboard_dib(dib):
         return False
 
-    def hotkey_loop(on_hotkey):
+    def hotkey_loop(on_hotkey, mods, vk):
+        return
+
+    def stop_hotkey_thread():
         return
 
 
@@ -582,6 +609,365 @@ def set_autostart(enabled):
         return True
     except OSError:
         return False
+
+
+# ---------------------------------------------------------------- 全局快捷键（可自定义，默认 Ctrl+Alt+V）
+HOTKEY_DEFAULT = "ctrl+alt+v"
+MOD_ALT = 0x0001
+MOD_CONTROL = 0x0002
+MOD_SHIFT = 0x0004
+MOD_WIN = 0x0008
+_FKEYS = {f"f{i}": 0x70 + i - 1 for i in range(1, 13)}
+
+
+def parse_hotkey(text):
+    """把 "ctrl+alt+v" 这样的快捷键写法律成 (修饰键, 虚拟键码)。
+    修饰键：ctrl/alt/shift/win；主键：字母、数字、F1–F12。
+    至少要一个修饰键 + 一个主键，否则返回 None。"""
+    if not text:
+        return None
+    parts = [p.strip().lower() for p in str(text).split("+") if p.strip()]
+    if len(parts) < 2:
+        return None
+    mods = 0
+    key = None
+    for p in parts:
+        if p == "ctrl":
+            mods |= MOD_CONTROL
+        elif p == "alt":
+            mods |= MOD_ALT
+        elif p == "shift":
+            mods |= MOD_SHIFT
+        elif p in ("win", "windows", "meta"):
+            mods |= MOD_WIN
+        elif len(p) == 1 and (p.isalpha() or p.isdigit()):
+            key = ord(p.upper())
+        elif p in _FKEYS:
+            key = _FKEYS[p]
+        else:
+            return None
+    if not mods or key is None:
+        return None
+    return mods, key
+
+
+def hotkey_to_string(mods, vk):
+    """(修饰键, 虚拟键码) → "ctrl+alt+v"，存进配置文件。"""
+    names = []
+    if mods & MOD_CONTROL:
+        names.append("ctrl")
+    if mods & MOD_ALT:
+        names.append("alt")
+    if mods & MOD_SHIFT:
+        names.append("shift")
+    if mods & MOD_WIN:
+        names.append("win")
+    if 0x41 <= vk <= 0x5A:
+        names.append(chr(vk).lower())
+    elif 0x30 <= vk <= 0x39:
+        names.append(chr(vk))
+    elif 0x70 <= vk <= 0x7B:
+        names.append(f"f{vk - 0x70 + 1}")
+    else:
+        return None
+    return "+".join(names)
+
+
+def format_hotkey(mods, vk):
+    """(修饰键, 虚拟键码) → 界面上显示的 "Ctrl+Alt+V"。"""
+    s = hotkey_to_string(mods, vk)
+    if s is None:
+        return None
+    return "+".join(p.capitalize() for p in s.split("+"))
+
+
+def capture_event_to_hotkey(event):
+    """把 tkinter 的 <KeyPress> 事件转成 (修饰键, 虚拟键码)。
+    只认 Ctrl/Alt/Shift + 字母/数字/F1–F12；单按修饰键、没带修饰键的单个字母
+    都不算（全局快捷键不能跟正常打字抢键）。"""
+    state = getattr(event, "state", 0) or 0
+    mods = 0
+    if state & 0x4:
+        mods |= MOD_CONTROL
+    if state & 0x8:
+        mods |= MOD_ALT
+    if state & 0x1:
+        mods |= MOD_SHIFT
+    keysym = (getattr(event, "keysym", "") or "").lower()
+    if keysym in ("control_l", "control_r", "alt_l", "alt_r",
+                  "shift_l", "shift_r", "meta_l", "meta_r", "super_l", "super_r"):
+        return None
+    if len(keysym) == 1 and (keysym.isalpha() or keysym.isdigit()):
+        vk = ord(keysym.upper())
+    elif keysym in _FKEYS:
+        vk = _FKEYS[keysym]
+    else:
+        return None
+    if not mods:
+        return None
+    return mods, vk
+
+
+# ---------------------------------------------------------------- 系统托盘（点 X 后不退出，留在托盘里）
+# Windows 才有托盘。图标跑在一个后台线程里：建一个隐藏窗口收托盘消息，
+# 双击/单击托盘图标 = 显示窗口；右键 = 菜单（显示 / 退出）。
+if sys.platform == "win32":
+    _WM_USER = 0x0400
+    TRAY_CALLBACK_MSG = _WM_USER + 1
+    _NIM_ADD = 0x00000000
+    _NIM_DELETE = 0x00000002
+    _NIF_MESSAGE = 0x00000001
+    _NIF_ICON = 0x00000002
+    _NIF_TIP = 0x00000004
+    _WM_LBUTTONUP = 0x0202
+    _WM_LBUTTONDBLCLK = 0x0203
+    _WM_RBUTTONUP = 0x0205
+    _WM_DESTROY = 0x0002
+    _TPM_RETURNCMD = 0x0100
+    _TPM_RIGHTBUTTON = 0x0002
+    _IDI_APPLICATION = 32512
+    _TRAY_MENU_SHOW = 1
+    _TRAY_MENU_QUIT = 2
+
+    class _NOTIFYICONDATAW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("hWnd", wintypes.HWND),
+            ("uID", wintypes.UINT),
+            ("uFlags", wintypes.UINT),
+            ("uCallbackMessage", wintypes.UINT),
+            ("hIcon", wintypes.HICON),
+            ("szTip", wintypes.WCHAR * 128),
+            ("dwState", wintypes.DWORD),
+            ("dwStateMask", wintypes.DWORD),
+            ("szInfo", wintypes.WCHAR * 256),
+            ("uVersion", wintypes.UINT),
+            ("szInfoTitle", wintypes.WCHAR * 64),
+            ("dwInfoFlags", wintypes.DWORD),
+            ("guidItem", wintypes.BYTE * 16),
+            ("hBalloonIcon", wintypes.HICON),
+        ]
+
+    class _WNDCLASSW(ctypes.Structure):
+        _fields_ = [
+            ("style", wintypes.UINT),
+            ("lpfnWndProc", wintypes.WNDPROC),
+            ("cbClsExtra", ctypes.c_int),
+            ("cbWndExtra", ctypes.c_int),
+            ("hInstance", wintypes.HINSTANCE),
+            ("hIcon", wintypes.HICON),
+            ("hCursor", wintypes.HCURSOR),
+            ("hbrBackground", wintypes.HBRUSH),
+            ("lpszMenuName", wintypes.LPCWSTR),
+            ("lpszClassName", wintypes.LPCWSTR),
+        ]
+
+    _shell32 = ctypes.windll.shell32
+    _shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+    _shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD,
+                                           ctypes.POINTER(_NOTIFYICONDATAW)]
+    _user32.RegisterClassW.restype = wintypes.ATOM
+    _user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASSW)]
+    _user32.CreateWindowExW.restype = wintypes.HWND
+    _user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR,
+                                        wintypes.LPCWSTR, wintypes.DWORD,
+                                        ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int,
+                                        wintypes.HWND, wintypes.HMENU,
+                                        wintypes.HINSTANCE, wintypes.LPVOID]
+    _user32.DefWindowProcW.restype = wintypes.LRESULT
+    _user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT,
+                                       wintypes.WPARAM, wintypes.LPARAM]
+    _user32.PostQuitMessage.argtypes = [ctypes.c_int]
+    _user32.DestroyWindow.restype = wintypes.BOOL
+    _user32.DestroyWindow.argtypes = [wintypes.HWND]
+    _user32.CreatePopupMenu.restype = wintypes.HMENU
+    _user32.AppendMenuW.restype = wintypes.BOOL
+    _user32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT,
+                                    wintypes.UINT_PTR, wintypes.LPCWSTR]
+    _user32.TrackPopupMenu.restype = ctypes.c_uint
+    _user32.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT,
+                                       ctypes.c_int, ctypes.c_int,
+                                       ctypes.c_int, wintypes.HWND,
+                                       ctypes.POINTER(wintypes.RECT)]
+    _user32.GetCursorPos.restype = wintypes.BOOL
+    _user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+    _user32.SetForegroundWindow.restype = wintypes.BOOL
+    _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    _user32.LoadIconW.restype = wintypes.HICON
+    _user32.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR]
+    _user32.GetModuleHandleW.restype = wintypes.HMODULE
+    _user32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    _user32.CreateIconIndirect.restype = wintypes.HICON
+    _user32.CreateIconIndirect.argtypes = [ctypes.c_void_p]
+    _user32.DestroyMenu.restype = wintypes.BOOL
+    _user32.DestroyMenu.argtypes = [wintypes.HMENU]
+    _user32.GetDC.restype = wintypes.HDC
+    _user32.GetDC.argtypes = [wintypes.HWND]
+    _user32.ReleaseDC.restype = ctypes.c_int
+    _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    _user32.FillRect.restype = ctypes.c_int
+    _user32.FillRect.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT),
+                                 wintypes.HBRUSH]
+    _gdi32 = ctypes.windll.gdi32
+    _gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    _gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    _gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+    _gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int,
+                                              ctypes.c_int]
+    _gdi32.CreateBitmap.restype = wintypes.HBITMAP
+    _gdi32.CreateBitmap.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint,
+                                    ctypes.c_uint, ctypes.c_void_p]
+    _gdi32.SelectObject.restype = wintypes.HGDIOBJ
+    _gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    _gdi32.CreateSolidBrush.restype = wintypes.HBRUSH
+    _gdi32.CreateSolidBrush.argtypes = [ctypes.c_uint32]
+    _gdi32.CreateFontW.restype = wintypes.HFONT
+    _gdi32.CreateFontW.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_int, wintypes.LPCWSTR]
+    _gdi32.SetBkMode.restype = ctypes.c_int
+    _gdi32.SetBkMode.argtypes = [wintypes.HDC, ctypes.c_int]
+    _gdi32.SetTextColor.restype = ctypes.c_uint32
+    _gdi32.SetTextColor.argtypes = [wintypes.HDC, ctypes.c_uint32]
+    _gdi32.TextOutW.restype = wintypes.BOOL
+    _gdi32.TextOutW.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int,
+                                wintypes.LPCWSTR, ctypes.c_int]
+    _gdi32.DeleteObject.restype = wintypes.BOOL
+    _gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    _gdi32.DeleteDC.restype = wintypes.BOOL
+    _gdi32.DeleteDC.argtypes = [wintypes.HDC]
+
+    _tray_thread_id = None  # 托盘线程的操作系统线程 id（退出时发 WM_QUIT）
+
+    def _make_tray_icon():
+        """做一个 32x32 的托盘图标：蓝底白「记」。画不出来就用系统默认图标。"""
+        try:
+            hdc_screen = _user32.GetDC(None)
+            hdc = _gdi32.CreateCompatibleDC(hdc_screen)
+            hbmp = _gdi32.CreateCompatibleBitmap(hdc_screen, 32, 32)
+            hmask = _gdi32.CreateBitmap(32, 32, 1, 1, None)
+            old_bmp = _gdi32.SelectObject(hdc, hbmp)
+            # 蓝底（#2563eb，和界面主按钮一个颜色；COLORREF 是 BGR 顺序）
+            brush = _gdi32.CreateSolidBrush(0xEB6325)
+            rect = wintypes.RECT(0, 0, 32, 32)
+            _user32.FillRect(hdc, ctypes.byref(rect), brush)
+            # 白字「记」
+            hfont = _gdi32.CreateFontW(-20, 0, 0, 0, 700, 0, 0, 0, 0x86,
+                                       0, 0, 0, 0, "Microsoft YaHei")
+            old_font = _gdi32.SelectObject(hdc, hfont)
+            _gdi32.SetBkMode(hdc, 1)  # TRANSPARENT
+            _gdi32.SetTextColor(hdc, 0xFFFFFF)
+            _gdi32.TextOutW(hdc, 5, 4, "记", 1)
+
+            class _ICONINFO(ctypes.Structure):
+                _fields_ = [("fIcon", wintypes.BOOL),
+                            ("xHotspot", wintypes.DWORD),
+                            ("yHotspot", wintypes.DWORD),
+                            ("hbmMask", wintypes.HBITMAP),
+                            ("hbmColor", wintypes.HBITMAP)]
+
+            ii = _ICONINFO(True, 0, 0, hmask, hbmp)
+            hicon = _user32.CreateIconIndirect(ctypes.byref(ii))
+            _gdi32.SelectObject(hdc, old_font)
+            _gdi32.SelectObject(hdc, old_bmp)
+            _gdi32.DeleteObject(hfont)
+            _gdi32.DeleteObject(brush)
+            _gdi32.DeleteObject(hbmp)
+            _gdi32.DeleteObject(hmask)
+            _gdi32.DeleteDC(hdc)
+            _user32.ReleaseDC(None, hdc_screen)
+            if hicon:
+                return hicon
+        except Exception:
+            pass
+        return _user32.LoadIconW(None, _IDI_APPLICATION)
+
+    def tray_icon_thread(on_show, on_quit):
+        """托盘图标线程：建隐藏窗口、加托盘图标、跑消息循环。
+        on_show / on_quit 由调用方传进来（它们自己负责切回主线程）。"""
+        global _tray_thread_id
+        _tray_thread_id = threading.get_native_id()
+        WNDPROC = ctypes.WINFUNCTYPE(wintypes.LRESULT, wintypes.HWND,
+                                     wintypes.UINT, wintypes.WPARAM,
+                                     wintypes.LPARAM)
+
+        def wndproc(hwnd, msg, wparam, lparam):
+            if msg == TRAY_CALLBACK_MSG:
+                if lparam in (_WM_LBUTTONDBLCLK, _WM_LBUTTONUP):
+                    on_show()
+                elif lparam == _WM_RBUTTONUP:
+                    pt = wintypes.POINT()
+                    _user32.GetCursorPos(ctypes.byref(pt))
+                    menu = _user32.CreatePopupMenu()
+                    _user32.AppendMenuW(menu, 0, _TRAY_MENU_SHOW, "显示窗口")
+                    _user32.AppendMenuW(menu, 0, _TRAY_MENU_QUIT, "退出")
+                    _user32.SetForegroundWindow(hwnd)
+                    chosen = _user32.TrackPopupMenu(
+                        menu, _TPM_RETURNCMD | _TPM_RIGHTBUTTON,
+                        pt.x, pt.y, 0, hwnd, None)
+                    _user32.DestroyMenu(menu)
+                    if chosen == _TRAY_MENU_SHOW:
+                        on_show()
+                    elif chosen == _TRAY_MENU_QUIT:
+                        on_quit()
+                return 0
+            if msg == _WM_DESTROY:
+                _user32.PostQuitMessage(0)
+                return 0
+            return _user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        proc = WNDPROC(wndproc)
+        hinst = _kernel32.GetModuleHandleW(None)
+        cls = _WNDCLASSW()
+        cls.style = 0
+        cls.lpfnWndProc = proc
+        cls.cbClsExtra = 0
+        cls.cbWndExtra = 0
+        cls.hInstance = hinst
+        cls.hIcon = None
+        cls.hCursor = None
+        cls.hbrBackground = None
+        cls.lpszMenuName = None
+        cls.lpszClassName = "clipmini_tray"
+        if not _user32.RegisterClassW(ctypes.byref(cls)):
+            return
+        hwnd = _user32.CreateWindowExW(0, "clipmini_tray", "clipmini tray", 0,
+                                       0, 0, 0, 0, None, None, hinst, None)
+        if not hwnd:
+            return
+        nid = _NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(_NOTIFYICONDATAW)
+        nid.hWnd = hwnd
+        nid.uID = 1
+        nid.uFlags = _NIF_MESSAGE | _NIF_ICON | _NIF_TIP
+        nid.uCallbackMessage = TRAY_CALLBACK_MSG
+        nid.hIcon = _make_tray_icon()
+        nid.szTip = "clipmini（记事本 · 剪贴板）"
+        if not _shell32.Shell_NotifyIconW(_NIM_ADD, ctypes.byref(nid)):
+            _user32.DestroyWindow(hwnd)
+            return
+        msg = _MSG()
+        while _user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+            _user32.TranslateMessage(ctypes.byref(msg))
+            _user32.DispatchMessageW(ctypes.byref(msg))
+        nid.uFlags = 0
+        _shell32.Shell_NotifyIconW(_NIM_DELETE, ctypes.byref(nid))
+        _user32.DestroyWindow(hwnd)
+
+    def stop_tray_thread():
+        """让托盘线程停掉（发 WM_QUIT，它会自己删图标再退出）。"""
+        tid = _tray_thread_id
+        if tid:
+            _user32.PostThreadMessageW(tid, 0x0012, None, None)
+else:
+    def tray_icon_thread(on_show, on_quit):
+        return
+
+    def stop_tray_thread():
+        return
 
 
 # ---------------------------------------------------------------- 界面（tkinter，标准库自带）
@@ -703,11 +1089,15 @@ def main():
 
     store = ClipStore()
     note_store = NoteStore()
-    load_data_file(DATA_FILE, store, note_store)
+    saved = load_data_file(DATA_FILE, store, note_store)
+    hotkey_str = saved.get("hotkey") or HOTKEY_DEFAULT
+    if parse_hotkey(hotkey_str) is None:
+        hotkey_str = HOTKEY_DEFAULT
 
     def save_all():
         try:
-            save_data_file(DATA_FILE, store, note_store)
+            save_data_file(DATA_FILE, store, note_store,
+                           {"hotkey": app.hotkey_str})
         except OSError:
             pass
 
@@ -734,6 +1124,13 @@ def main():
     style.map("TButton",
               background=[("active", "#eef2f7"), ("disabled", "#f1f3f5")],
               foreground=[("disabled", "#9aa3af")])
+    # 顶栏按钮用紧凑内边距：四个按钮 + 标题要挤进 692px 宽的窗口，
+    # 默认内边距 (12, 6) 会把「快捷键：Ctrl+Alt+V」挤到显示不全。
+    style.configure("Topbar.TButton", font=("Microsoft YaHei", 10), padding=(4, 2),
+                    background=UI_CARD, foreground=UI_FG, borderwidth=1)
+    style.map("Topbar.TButton",
+              background=[("active", "#eef2f7"), ("disabled", "#f1f3f5")],
+              foreground=[("disabled", "#9aa3af")])
     style.configure("Accent.TButton", background=UI_ACCENT, foreground="white",
                     borderwidth=0)
     style.map("Accent.TButton",
@@ -757,6 +1154,9 @@ def main():
     app.last_clip_text = None  # 上一次从剪贴板读到的文本，用来判断是不是新复制
     app.last_image_hash = None  # 上一次收录的图片指纹，同一张截图不重复收
     app.last_open_fail_log = 0.0  # 上次把“剪贴板打不开”记进日志的时间
+    app.hotkey_str = hotkey_str  # 当前全局快捷键（可自定义，默认 Ctrl+Alt+V）
+    app.hotkey_thread = None
+    app.tray_thread = None
 
     state = {"clip_filter": None, "note_filter": None, "clip_sel_order": []}
     displayed = []        # 剪贴板列表框每一行：(文本, 是否置顶)
@@ -975,8 +1375,12 @@ def main():
     plus_btn.config(command=quick_add)
 
     def dock_check():
-        """每 250ms 看一次：失焦 + 鼠标在窗外满 3 秒就贴边。"""
+        """每 250ms 看一次：失焦 + 鼠标在窗外满 3 秒就贴边。
+        窗口收在托盘里（看不见）时不贴边，别把藏起来的窗口又弄出来。"""
         if dock["collapsed"] or root.state() == "iconic":
+            dock["away_since"] = None
+            return
+        if not root.winfo_viewable():
             dock["away_since"] = None
             return
         if window_is_foreground():
@@ -1046,17 +1450,102 @@ def main():
         else:
             status.config(text="开机自启改不了（注册表写不进去）")
 
+    def start_hotkey_thread(hotkey):
+        """按给定的快捷键起一个后台线程等按键。返回 True/False（注册不上就是被占了）。"""
+        parsed = parse_hotkey(hotkey)
+        if parsed is None:
+            return False
+        if sys.platform != "win32":
+            return False
+        mods, vk = parsed
+        t = threading.Thread(target=hotkey_loop, args=(show_window, mods, vk),
+                             daemon=True)
+        t.start()
+        app.hotkey_thread = t
+        # 注册在线程里立刻发生；等 200ms，看线程还活着没有——
+        # 活着就是注册上了，死了就是被别的程序占了。
+        time.sleep(0.2)
+        return t.is_alive()
+
+    def restart_hotkey(new_hotkey):
+        """换快捷键：先停旧线程，再起新的。成功返回 True。"""
+        if sys.platform != "win32":
+            return False
+        stop_hotkey_thread()
+        if app.hotkey_thread is not None:
+            app.hotkey_thread.join(timeout=1.0)
+        ok = start_hotkey_thread(new_hotkey)
+        if ok:
+            app.hotkey_str = new_hotkey
+            save_all()
+        return ok
+
+    def open_hotkey_popup():
+        """改快捷键的小窗口：点进去，按下新的组合，保存。"""
+        popup = tk.Toplevel(root)
+        popup.title("改快捷键")
+        popup.geometry("380x150")
+        popup.resizable(False, False)
+        popup.transient(root)
+        popup.grab_set()
+        pending = {"combo": None}
+        ttk.Label(popup, text="按下新的快捷键组合（至少一个修饰键 + 字母/数字/F1–F12）",
+                  style="Muted.TLabel").pack(padx=16, pady=(14, 6))
+        entry = ttk.Entry(popup, font=("Microsoft YaHei", 12), justify="center")
+        entry.pack(fill=tk.X, padx=16)
+        entry.insert(0, format_hotkey(*parse_hotkey(app.hotkey_str)))
+        entry.focus_set()
+
+        def on_key(event):
+            combo = capture_event_to_hotkey(event)
+            if combo is None:
+                return "break"
+            pending["combo"] = combo
+            entry.delete(0, tk.END)
+            entry.insert(0, format_hotkey(*combo))
+            return "break"
+
+        def do_save():
+            combo = pending["combo"]
+            if combo is None:
+                messagebox.showinfo("提示", "先按下新的快捷键组合。", parent=popup)
+                return
+            new_str = hotkey_to_string(*combo)
+            if restart_hotkey(new_str):
+                hotkey_btn.config(text=f"{format_hotkey(*combo)}")
+                status.config(text=f"快捷键已改成 {format_hotkey(*combo)}")
+                popup.destroy()
+            else:
+                messagebox.showwarning(
+                    "改不了", "这个快捷键被别的程序占了，换一个试试。", parent=popup)
+
+        entry.bind("<KeyPress>", on_key)
+        popup.bind("<Return>", lambda e: do_save())
+        popup.bind("<Escape>", lambda e: popup.destroy())
+        btn_row = ttk.Frame(popup)
+        btn_row.pack(pady=14)
+        ttk.Button(btn_row, text="保存", command=do_save,
+                   style="Accent.TButton").pack(side=tk.LEFT, padx=6)
+        ttk.Button(btn_row, text="取消",
+                   command=popup.destroy).pack(side=tk.LEFT, padx=6)
+
     topbar = ttk.Frame(main_frame)
     topbar.pack(fill=tk.X, padx=12, pady=(10, 0))
     ttk.Label(topbar, text="记事本 · 剪贴板", style="Title.TLabel").pack(side=tk.LEFT)
-    topmost_btn = ttk.Button(topbar, text="窗口置顶：开", command=toggle_topmost)
-    topmost_btn.pack(side=tk.RIGHT)
+    quit_btn = ttk.Button(topbar, text="退出", command=lambda: do_quit(),
+                          style="Topbar.TButton")
+    quit_btn.pack(side=tk.RIGHT)
+    topmost_btn = ttk.Button(topbar, text="窗口置顶：开", command=toggle_topmost,
+                             style="Topbar.TButton")
+    topmost_btn.pack(side=tk.RIGHT, padx=(0, 6))
     autostart_btn = ttk.Button(
         topbar, text="开机自启：开" if is_autostart_enabled() else "开机自启：关",
-        command=toggle_autostart)
+        command=toggle_autostart, style="Topbar.TButton")
     autostart_btn.pack(side=tk.RIGHT, padx=(0, 6))
-    ttk.Label(topbar, text="Ctrl+Alt+V 呼出 · 失焦 3 秒自动贴边",
-              style="Muted.TLabel").pack(side=tk.RIGHT, padx=(0, 10))
+    hotkey_btn = ttk.Button(
+        topbar, text=f"{format_hotkey(*parse_hotkey(app.hotkey_str))}",
+        command=open_hotkey_popup, style="Topbar.TButton")
+    hotkey_btn.pack(side=tk.RIGHT, padx=(0, 6))
     ttk.Separator(main_frame, orient="horizontal").pack(fill=tk.X, padx=12, pady=(8, 0))
 
     notebook = ttk.Notebook(main_frame)
@@ -1426,12 +1915,48 @@ def main():
     def show_window():
         root.after(0, lambda: (root.deiconify(), expand_from_edge(), root.lift(), root.focus_force()))
 
+    def on_close():
+        """点 X 不退出，藏到托盘里继续跑（托盘图标在任务栏右下角，靠近时钟的地方）。
+        双击托盘图标回来；右键托盘图标 → 退出，才是真的退出。"""
+        root.withdraw()
+
+    def do_quit():
+        """真正退出：先让托盘线程删图标、退出，再关窗口。"""
+        try:
+            stop_tray_thread()
+        except Exception:
+            pass
+        try:
+            stop_hotkey_thread()
+        except Exception:
+            pass
+        root.destroy()
+
+    def tray_show():
+        # 托盘线程里调进来：切回主线程再动窗口
+        root.after(0, lambda: (root.deiconify(), expand_from_edge(),
+                                root.lift(), root.focus_force()))
+
+    def tray_quit():
+        root.after(0, do_quit)
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+
     refresh()
     refresh_notes()
     debug_log(f"启动 clipmini，平台 {sys.platform}，剪贴板序号初始值 {clipboard_seq()}")
     root.after(250, poll)
     if sys.platform == "win32":
-        threading.Thread(target=hotkey_loop, args=(show_window,), daemon=True).start()
+        if not start_hotkey_thread(app.hotkey_str):
+            debug_log(f"快捷键 {app.hotkey_str} 注册不上（被别的程序占了），先用默认的")
+            if app.hotkey_str != HOTKEY_DEFAULT:
+                if start_hotkey_thread(HOTKEY_DEFAULT):
+                    app.hotkey_str = HOTKEY_DEFAULT
+                    save_all()
+        app.tray_thread = threading.Thread(target=tray_icon_thread,
+                                           args=(tray_show, tray_quit),
+                                           daemon=True)
+        app.tray_thread.start()
     root.mainloop()
 
 

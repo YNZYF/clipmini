@@ -423,6 +423,12 @@ if sys.platform == "win32":
     _kernel32.GlobalSize.argtypes = [ctypes.c_void_p]
     _kernel32.GlobalFree.restype = ctypes.c_void_p
     _kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+    # 单实例 + 直接粘贴要用的函数（都在正确的 DLL 上，见测试里的归属表）。
+    _kernel32.CreateMutexW.restype = wintypes.HANDLE
+    _kernel32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL,
+                                       wintypes.LPCWSTR]
+    _kernel32.GetLastError.restype = wintypes.DWORD
+    _kernel32.GetLastError.argtypes = []
 
     def clipboard_seq():
         return _user32.GetClipboardSequenceNumber()
@@ -728,6 +734,11 @@ if sys.platform == "win32":
     _IDI_APPLICATION = 32512
     _TRAY_MENU_SHOW = 1
     _TRAY_MENU_QUIT = 2
+    # 单实例：互斥体名字 + 唤醒消息名（两个实例靠它们认出彼此）。
+    _SINGLE_MUTEX_NAME = "clipmini-single-instance"
+    _SHOW_MSG_NAME = "clipmini-show-window"
+    _ERROR_ALREADY_EXISTS = 183
+    _SW_RESTORE = 9
 
     class _NOTIFYICONDATAW(ctypes.Structure):
         _fields_ = [
@@ -814,6 +825,20 @@ if sys.platform == "win32":
     _user32.GetDC.argtypes = [wintypes.HWND]
     _user32.ReleaseDC.restype = ctypes.c_int
     _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    _user32.FindWindowW.restype = wintypes.HWND
+    _user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    _user32.ShowWindow.restype = wintypes.BOOL
+    _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    _user32.RegisterWindowMessageW.restype = wintypes.UINT
+    _user32.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+    _user32.PostMessageW.restype = wintypes.BOOL
+    _user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT,
+                                     wintypes.WPARAM, wintypes.LPARAM]
+    # keybd_event 用来模拟 Ctrl+V（直接粘贴）。第 4 个参数是 ULONG_PTR，
+    # wintypes 里没有这个名字，用同样是指针大小的 WPARAM 代替。
+    _user32.keybd_event.restype = None
+    _user32.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE,
+                                    wintypes.DWORD, wintypes.WPARAM]
     _user32.FillRect.restype = ctypes.c_int
     _user32.FillRect.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT),
                                  wintypes.HBRUSH]
@@ -893,13 +918,47 @@ if sys.platform == "win32":
             pass
         return _user32.LoadIconW(None, _IDI_APPLICATION)
 
+    _single_instance_mutex = None
+
+    def _ensure_single_instance():
+        """单实例检查：已经在跑就把旧窗口弹出来并返回 True（调用方直接退出）；
+        没在跑就占住互斥体并返回 False。
+
+        为什么需要这个：旧版没关（点 X 只是收到托盘里，不退出）又双击 exe，
+        就会同时跑两个 clipmini，各有各的窗口和快捷键——按一次快捷键出一个窗口，
+        按两次出两个。修好以后，再双击 exe 只会把已经在跑的那个弹出来。
+        互斥体是 Windows 的标准做法；再按窗口标题找一次，是为了认出
+        v1.0.9 及以前的旧版（它们没建互斥体，但主窗口标题是一样的）。"""
+        global _single_instance_mutex
+        _single_instance_mutex = _kernel32.CreateMutexW(
+            None, False, _SINGLE_MUTEX_NAME)
+        already = (_kernel32.GetLastError() == _ERROR_ALREADY_EXISTS)
+        hwnd = _user32.FindWindowW("clipmini_tray", None)
+        if not hwnd:
+            hwnd = _user32.FindWindowW(None, "记事本 · 剪贴板小工具")
+        if already or hwnd:
+            if hwnd:
+                # 先发自定义消息（新版托盘窗口收到会弹主窗口），
+                # 再直接把窗口提到前面（旧版主窗口只认这一招）。
+                show_msg = _user32.RegisterWindowMessageW(_SHOW_MSG_NAME)
+                _user32.PostMessageW(hwnd, show_msg, 0, 0)
+                _user32.ShowWindow(hwnd, _SW_RESTORE)
+                _user32.SetForegroundWindow(hwnd)
+            return True
+        return False
+
     def tray_icon_thread(on_show, on_quit):
         """托盘图标线程：建隐藏窗口、加托盘图标、跑消息循环。
         on_show / on_quit 由调用方传进来（它们自己负责切回主线程）。"""
         global _tray_thread_id
         _tray_thread_id = threading.get_native_id()
+        # 单实例的唤醒消息：另一个 clipmini 双击 exe 时发来，让我们把主窗口弹出来。
+        _show_msg = _user32.RegisterWindowMessageW(_SHOW_MSG_NAME)
 
         def wndproc(hwnd, msg, wparam, lparam):
+            if msg == _show_msg:
+                on_show()
+                return 0
             if msg == TRAY_CALLBACK_MSG:
                 if lparam in (_WM_LBUTTONDBLCLK, _WM_LBUTTONUP):
                     on_show()
@@ -973,6 +1032,9 @@ else:
 
     def stop_tray_thread():
         return
+
+    def _ensure_single_instance():
+        return False
 
 
 # ---------------------------------------------------------------- 界面（tkinter，标准库自带）
@@ -1089,6 +1151,9 @@ def save_clipboard_image(dib, now=None):
 
 
 def main():
+    # 单实例：已经在跑就把旧窗口弹出来，自己直接退出，不再开第二个窗口。
+    if sys.platform == "win32" and _ensure_single_instance():
+        return
     import tkinter as tk
     from tkinter import messagebox, ttk
 
@@ -1159,6 +1224,7 @@ def main():
     app.last_clip_text = None  # 上一次从剪贴板读到的文本，用来判断是不是新复制
     app.last_image_hash = None  # 上一次收录的图片指纹，同一张截图不重复收
     app.last_open_fail_log = 0.0  # 上次把“剪贴板打不开”记进日志的时间
+    app.last_fg_hwnd = None  # 上一次在 clipmini 之外的前台窗口（双击粘贴要贴回它）
     app.hotkey_str = hotkey_str  # 当前全局快捷键（可自定义，默认 Ctrl+Alt+V）
     app.hotkey_thread = None
     app.tray_thread = None
@@ -1721,9 +1787,11 @@ def main():
         return [displayed[i][0] for i in order if i < len(displayed)]
 
     def copy_back(event=None):
+        """把选中的第一条放回剪贴板。成功返回 True，失败返回 False。
+        （双击粘贴会先调它，成功了才继续往当前窗口里粘贴。）"""
         texts = selected_texts()
         if not texts:
-            return
+            return False
         first = texts[0]
         if is_image_entry(first):
             # 图片条目：把图片文件再复制回剪贴板（能直接粘贴到微信/聊天框）
@@ -1737,12 +1805,49 @@ def main():
             if dib and write_clipboard_dib(dib):
                 app.last_image_hash = hashlib.md5(dib).hexdigest()
                 status.config(text="图片已复制回剪贴板")
-            else:
-                status.config(text="图片文件找不到了，复制不了")
-            return
+                return True
+            status.config(text="图片文件找不到了，复制不了")
+            return False
         app.ignore_text = first
         write_clipboard_text(first)
         status.config(text="已复制回剪贴板")
+        return True
+
+    def _send_ctrl_v():
+        """模拟按一下 Ctrl+V（给“双击粘贴”用）。只在 Windows 上干活，
+        别的平台直接返回。"""
+        if sys.platform != "win32":
+            return
+        try:
+            _user32.keybd_event(0x11, 0, 0, 0)       # Ctrl 按下
+            _user32.keybd_event(0x56, 0, 0, 0)       # V 按下
+            _user32.keybd_event(0x56, 0, 0x0002, 0)  # V 抬起
+            _user32.keybd_event(0x11, 0, 0x0002, 0)  # Ctrl 抬起
+        except Exception:
+            pass
+
+    def paste_to_foreground(event=None):
+        """双击一条：把它直接粘贴到你刚才打开的窗口（比如微信聊天框）里，
+        不用你再手动按 Ctrl+V。
+        做法：先把内容放回剪贴板 → 藏起 clipmini → 把焦点还给刚才的窗口
+        → 模拟按一下 Ctrl+V。
+        如果不知道刚才的窗口是哪个（比如不是用快捷键呼出的），
+        就只复制到剪贴板，等你自己按 Ctrl+V。"""
+        if not selected_texts():
+            return
+        if not copy_back():
+            return
+        target = getattr(app, "last_fg_hwnd", None)
+        if sys.platform == "win32" and target:
+            root.withdraw()
+            try:
+                _user32.SetForegroundWindow(target)
+            except Exception:
+                pass
+            # 等 150 毫秒让焦点切回去，再模拟 Ctrl+V，
+            # 不然按键可能还落在 clipmini 自己身上。
+            root.after(150, _send_ctrl_v)
+            status.config(text="已粘贴到刚才的窗口")
 
     def do_pin():
         texts = selected_texts()
@@ -1822,7 +1927,7 @@ def main():
     # -- 剪贴板页的控件 -----------------------------------------------
     clip_top = ttk.Frame(clips_frame)
     clip_top.pack(fill=tk.X, padx=12, pady=(10, 4))
-    ttk.Label(clip_top, text="复制后自动记录 · Ctrl+Alt+V 呼出窗口 · 拼接按点选顺序",
+    ttk.Label(clip_top, text="复制后自动记录 · 双击一条直接粘贴到当前窗口 · 拼接按点选顺序",
               style="Muted.TLabel").pack(side=tk.LEFT)
 
     clip_wrap, listbox = bordered_listbox(clips_frame)
@@ -1836,6 +1941,8 @@ def main():
                command=do_pin).pack(side=tk.LEFT, padx=(0, 6))
     ttk.Button(btns, text="⧉ 拼接选中项", style="Accent.TButton",
                command=do_join).pack(side=tk.LEFT, padx=(0, 6))
+    ttk.Button(btns, text="粘贴到当前窗口",
+               command=paste_to_foreground).pack(side=tk.LEFT, padx=(0, 6))
     ttk.Label(btns, text="分隔符：").pack(side=tk.LEFT)
     ttk.Combobox(btns, textvariable=sep_var, values=list(SEPARATORS.keys()),
                  state="readonly", width=8).pack(side=tk.LEFT, padx=(0, 6))
@@ -1854,8 +1961,10 @@ def main():
     clip_filter_row.pack(fill=tk.X, padx=12, pady=(0, 6))
 
     # -- 绑定 ---------------------------------------------------------
-    listbox.bind("<Double-Button-1>", copy_back)
-    listbox.bind("<Return>", copy_back)
+    # 双击 / 回车 = 直接粘贴到刚才的窗口里（先复制到剪贴板，再模拟 Ctrl+V）。
+    # 单击还是只选中，用来拼接 / 置顶 / 打标签。
+    listbox.bind("<Double-Button-1>", paste_to_foreground)
+    listbox.bind("<Return>", paste_to_foreground)
     listbox.bind("<<ListboxSelect>>", on_clip_select)
     note_input.bind("<Return>", lambda e: do_add_note())
 
@@ -1876,6 +1985,15 @@ def main():
         # 不管中间哪一步出什么错，都要把下一次 poll 约好，
         # 否则剪贴板监听和贴边检查会一起停掉。
         try:
+            # 记一下“刚才在用哪个窗口”：只要前台窗口不是 clipmini 自己，
+            # 就记下来。双击粘贴的时候要把焦点还给它，再模拟 Ctrl+V。
+            if sys.platform == "win32":
+                try:
+                    fg = _user32.GetForegroundWindow()
+                    if fg and fg != root.winfo_id():
+                        app.last_fg_hwnd = fg
+                except Exception:
+                    pass
             # 直接读剪贴板、跟上次读到的比：不依赖剪贴板序号，
             # 序号那套在个别机器上可能一直不变，导致永远收不到。
             text = read_clipboard_text()

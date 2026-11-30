@@ -233,6 +233,7 @@ _FUNC_DLL = {
     "GetModuleHandleW": "kernel32", "GlobalAlloc": "kernel32",
     "GlobalFree": "kernel32", "GlobalLock": "kernel32",
     "GlobalSize": "kernel32", "GlobalUnlock": "kernel32",
+    "CreateMutexW": "kernel32", "GetLastError": "kernel32",
     # user32
     "AppendMenuW": "user32", "CloseClipboard": "user32",
     "CreateIconIndirect": "user32", "CreatePopupMenu": "user32",
@@ -249,6 +250,9 @@ _FUNC_DLL = {
     "ReleaseDC": "user32", "SetClipboardData": "user32",
     "SetForegroundWindow": "user32", "TrackPopupMenu": "user32",
     "TranslateMessage": "user32", "UnregisterHotKey": "user32",
+    "FindWindowW": "user32", "ShowWindow": "user32",
+    "RegisterWindowMessageW": "user32", "PostMessageW": "user32",
+    "keybd_event": "user32",
     # shell32
     "Shell_NotifyIconW": "shell32",
     # gdi32
@@ -265,6 +269,27 @@ for _dll, _fn in re.findall(r"_([a-z0-9]+)\.([A-Za-z_][A-Za-z0-9_]*)\.(?:restype
 check("所有 Win32 函数都挂在正确的 DLL 上", not _wrong)
 check("GetModuleHandleW 在 kernel32 上", "_kernel32.GetModuleHandleW" in _src
       and "_user32.GetModuleHandleW" not in _src)
+
+print("== 5h. 单实例 + 双击粘贴（v1.0.10）==")
+# v1.0.10 修两个用户报的问题：(1) 快捷键按一次出一个窗口——其实是同时跑了两个
+# clipmini（旧版没关又开了新版），新版用互斥体 + 找窗口挡住第二个实例；
+# (2) 双击一条要直接粘贴到刚才的窗口里（模拟 Ctrl+V），不是只复制。
+check("main() 开头有单实例检查",
+      "_ensure_single_instance()" in _src)
+check("单实例用互斥体 + 按标题找旧版窗口",
+      'CreateMutexW' in _src and 'FindWindowW(None, "记事本 · 剪贴板小工具")' in _src)
+check("托盘窗口会收单实例唤醒消息",
+      '_SHOW_MSG_NAME' in _src and 'RegisterWindowMessageW(_SHOW_MSG_NAME)' in _src)
+check("双击 / 回车走粘贴，不再只复制",
+      'listbox.bind("<Double-Button-1>", paste_to_foreground)' in _src
+      and 'listbox.bind("<Return>", paste_to_foreground)' in _src)
+check("有“粘贴到当前窗口”按钮",
+      '"粘贴到当前窗口"' in _src)
+check("粘贴用 keybd_event 模拟 Ctrl+V",
+      '_send_ctrl_v' in _src and 'keybd_event(0x11' in _src
+      and 'keybd_event(0x56' in _src)
+check("poll 里记刚才的前台窗口",
+      'app.last_fg_hwnd' in _src and 'GetForegroundWindow()' in _src)
 
 print("== 5b. 剪贴板收录判断 ==")
 check("新复制该收录", is_new_clip("abc", None, None) is True)

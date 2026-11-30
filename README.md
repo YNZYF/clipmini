@@ -10,7 +10,7 @@
 
 ## 直接下载（不用装 Python）
 
-去 [Releases](https://github.com/YNZYF/clipmini/releases) 下载 `剪贴板小工具.exe`，双击就能用。
+去 [Releases](https://github.com/YNZYF/clipmini/releases) 下载 `clipmini.exe`，双击就能用。
 
 ## 安装运行
 
@@ -21,10 +21,10 @@
 
 ```
 pip install pyinstaller
-pyinstaller --onefile --windowed --name 剪贴板小工具 clipmini.py
+pyinstaller --onefile --windowed --name clipmini clipmini.py
 ```
 
-exe 在 `dist\剪贴板小工具.exe`。数据文件 `clipmini.json` 会自动生成在 exe 同目录，置顶、历史、记事、标签重启不丢。
+exe 在 `dist\clipmini.exe`。数据文件 `clipmini.json` 会自动生成在 exe 同目录，置顶、历史、记事、标签重启不丢。
 
 ## 用法
 

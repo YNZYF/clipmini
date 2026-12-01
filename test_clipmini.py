@@ -462,6 +462,18 @@ check("三个新函数都声明在 user32 上",
       and '_user32.SetWindowLongW.restype = ctypes.c_long' in _src
       and '_user32.SetWindowPos.restype = wintypes.BOOL' in _src)
 
+print("== 5r. 贴边窗口不再自己弹出来（v1.0.24）==")
+# v1.0.24：用户说软件在使用中随时自己弹出。原因：root 上绑了 <FocusIn> 和
+# <Map> 自动弹回，贴边的窗口一拿到焦点（Alt+Tab 切到它、别的窗口关掉后焦点
+# 落回来、窗口被重新显示）就自己弹出来，用户什么都没干。修法：删掉这两个
+# 自动弹回的绑定，弹回只认明确的动作（点小标签、悬停、快捷键、托盘）。
+check("不再绑 <FocusIn>/<Map> 自动弹回",
+      'root.bind("<FocusIn>"' not in _src and 'root.bind("<Map>"' not in _src)
+check("点一下小标签弹出来（明确的动作）",
+      'widget.bind("<Button-1>", lambda e: expand_from_edge())' in _src)
+check("悬停 350ms 弹回还在（原来的鼠标方式）",
+      'widget.bind("<Enter>", lambda e: schedule_hover_expand())' in _src)
+
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，
 # 屏只有 1920 宽，右边 272px 在屏外）。原来动画滑向夹过的位置，

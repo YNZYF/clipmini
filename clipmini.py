@@ -2190,14 +2190,14 @@ def main():
 
     for widget in (tab_frame, tab_btn):
         widget.bind("<Enter>", lambda e: schedule_hover_expand())
+        # 点一下小标签也弹出来：悬停 350ms 才弹容易误触，但点一下是明确的动作。
+        widget.bind("<Button-1>", lambda e: expand_from_edge())
     # 鼠标离开整个窗口：取消还没触发的悬停弹出
     root.bind("<Leave>", lambda e: cancel_hover_expand())
-    # 注意：FocusIn/Map 会从所有子控件冒泡到 root，必须只认 e.widget is root，
-    # 否则窗口一显示（Map）就会立刻把自己弹回来；
-    # 另外贴边/弹回切换标题栏时（withdraw + overrideredirect + deiconify）
-    # 也会触发 Map/FocusIn，那段时间 programmatic 为 True，要挡住。
-    root.bind("<FocusIn>", lambda e: expand_from_edge() if e.widget is root and not dock["programmatic"] else None)
-    root.bind("<Map>", lambda e: expand_from_edge() if e.widget is root and not dock["programmatic"] else None)
+    # 注意：不要再绑 <FocusIn>/<Map> 自动弹回——v1.0.24 之前就是这么绑的，
+    # 贴边的窗口拿到焦点（Alt+Tab 切到它、别的窗口关掉后焦点落回来、窗口
+    # 被重新显示）就会自己弹出来，用户什么都没干，窗口却“随时自己弹出”。
+    # 弹回只认明确的动作：点小标签、悬停 350ms、快捷键、托盘。
     root.bind("<Configure>", on_configure)
 
     # -- 后台监听剪贴板 -------------------------------------------------

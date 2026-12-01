@@ -881,6 +881,15 @@ if sys.platform == "win32":
     _user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND,
                                      ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                      ctypes.c_int, wintypes.UINT]
+    # 圆角：小标签做成药丸形。SetWindowRgn 在 user32，CreateRoundRectRgn 在 gdi32。
+    # HRGN 在 ctypes.wintypes 里没有，用 c_void_p 当句柄。
+    _user32.SetWindowRgn.restype = wintypes.BOOL
+    _user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p,
+                                     wintypes.BOOL]
+    _gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
+    _gdi32.CreateRoundRectRgn.argtypes = [ctypes.c_int, ctypes.c_int,
+                                          ctypes.c_int, ctypes.c_int,
+                                          ctypes.c_int, ctypes.c_int]
     _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
     _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
     _user32.CreateIconIndirect.restype = wintypes.HICON
@@ -1138,6 +1147,42 @@ def set_taskbar_visible(root, visible):
         _user32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
                              _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER
                              | _SWP_NOACTIVATE | _SWP_FRAMECHANGED)
+    except Exception:
+        pass
+
+
+def set_dock_tab_round_corners(root, radius, w=None, h=None):
+    """贴边小标签做成圆角（药丸形）：CreateRoundRectRgn 裁出圆角区域，
+    SetWindowRgn 套到窗口上，四个角就透出桌面了。
+    radius 是圆角半径；小标签高 28，半径 14 就是两头全圆的药丸形。
+    w/h 不传就读窗口当前尺寸；贴边刚 deiconify 时尺寸可能还没刷新，
+    所以 collapse_to_edge 传明确的 tw/th。
+    注意：SetWindowRgn 成功后系统接管这个 region 句柄，不用也不可以再 DeleteObject。
+    只在 Windows 上干活，其他系统直接返回；失败也不报错。"""
+    if sys.platform != "win32":
+        return
+    try:
+        hwnd = root.winfo_id()
+        if w is None:
+            w = root.winfo_width()
+        if h is None:
+            h = root.winfo_height()
+        if w <= 0 or h <= 0:
+            return
+        hrgn = _gdi32.CreateRoundRectRgn(0, 0, w + 1, h + 1,
+                                         radius * 2, radius * 2)
+        if hrgn:
+            _user32.SetWindowRgn(hwnd, hrgn, True)
+    except Exception:
+        pass
+
+
+def clear_window_region(root):
+    """去掉圆角区域，恢复正常矩形窗口（弹回展开时用）。"""
+    if sys.platform != "win32":
+        return
+    try:
+        _user32.SetWindowRgn(root.winfo_id(), None, True)
     except Exception:
         pass
 
@@ -1434,7 +1479,7 @@ def main():
         # 否则 Windows 标题栏会把它撑到约 130px，变成一整条挡视线的黑边。
         # 先藏起来、改完、再显示，否则 Windows 上不生效；
         # 切换期间用 programmatic 挡住 Map/FocusIn，避免自己把自己弹回来。
-        # 小标签实色不透明（1.0），跟用户圈的那种一样。
+        # 小标签是半透明黑底（DOCK_ALPHA 0.7）+ 圆角药丸形。
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(True)
@@ -1446,6 +1491,7 @@ def main():
             pass
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
         root.deiconify()
+        set_dock_tab_round_corners(root, TAB_COLLAPSED_H // 2, tw, th)  # 小标签做成圆角药丸形
         root.after(200, clear_programmatic)
 
     def cancel_hover_expand():
@@ -1474,6 +1520,7 @@ def main():
         root.withdraw()
         root.overrideredirect(False)
         set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
+        clear_window_region(root)  # 弹回前去掉圆角区域，恢复正常矩形窗口
         try:
             root.attributes("-alpha", 1.0)
         except Exception:
@@ -1533,6 +1580,7 @@ def main():
             root.withdraw()
             root.overrideredirect(False)
             set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
+            clear_window_region(root)  # 弹回前去掉圆角区域，恢复正常矩形窗口
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
             apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设

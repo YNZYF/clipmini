@@ -254,7 +254,7 @@ _FUNC_DLL = {
     "GetMessageW": "user32", "IsClipboardFormatAvailable": "user32",
     "LoadIconW": "user32", "LoadImageW": "user32",
     "GetWindowLongW": "user32", "SetWindowLongW": "user32",
-    "SetWindowPos": "user32", "OpenClipboard": "user32",
+    "SetWindowPos": "user32", "SetWindowRgn": "user32", "OpenClipboard": "user32",
     "PostQuitMessage": "user32", "PostThreadMessageW": "user32",
     "RegisterClassW": "user32", "RegisterHotKey": "user32",
     "ReleaseDC": "user32", "SetClipboardData": "user32",
@@ -268,6 +268,7 @@ _FUNC_DLL = {
     # gdi32
     "CreateBitmap": "gdi32", "CreateCompatibleBitmap": "gdi32",
     "CreateCompatibleDC": "gdi32", "CreateFontW": "gdi32",
+    "CreateRoundRectRgn": "gdi32",
     "CreateSolidBrush": "gdi32", "DeleteDC": "gdi32",
     "DeleteObject": "gdi32", "SelectObject": "gdi32",
     "SetBkMode": "gdi32", "SetTextColor": "gdi32", "TextOutW": "gdi32",
@@ -477,6 +478,24 @@ check("点一下小标签弹出来（明确的动作）",
       'widget.bind("<Button-1>", lambda e: expand_from_edge())' in _src)
 check("悬停 350ms 弹回还在（原来的鼠标方式）",
       'widget.bind("<Enter>", lambda e: schedule_hover_expand())' in _src)
+
+print("== 5t. 小标签做成圆角药丸形（v1.0.27）==")
+# v1.0.27：用户发了一张圆角药丸形按钮的图，要求小标签也做成这种圆角。
+# tkinter 自己画不出真圆角（窗口还是方的），用 Win32 region 裁窗口：
+# CreateRoundRectRgn（gdi32）裁出圆角区域，SetWindowRgn（user32）套上，
+# 四个角就透出桌面。半径取高的一半（14），两头全圆就是药丸形。
+# 贴边时套圆角，弹回时去掉（两处：滑出动画 + 兜底恢复），不然展开的窗口
+# 也会被裁成圆角。HRGN 在 ctypes.wintypes 里没有，用 c_void_p。
+check("圆角函数声明在正确的 DLL 上",
+      '_user32.SetWindowRgn.restype = wintypes.BOOL' in _src
+      and '_gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p' in _src)
+check("贴边时套圆角（半径 = 高的一半，药丸形）",
+      'set_dock_tab_round_corners(root, TAB_COLLAPSED_H // 2, tw, th)' in _src)
+check("弹回时去掉圆角区域（两处：滑出动画 + 兜底恢复）",
+      _src.count('clear_window_region(root)  # 弹回前去掉圆角区域，恢复正常矩形窗口') == 2)
+check("圆角函数只在 Windows 上干活，失败不报错",
+      'def set_dock_tab_round_corners(root, radius, w=None, h=None):' in _src
+      and 'def clear_window_region(root):' in _src)
 
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，

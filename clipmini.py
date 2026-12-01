@@ -30,7 +30,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-MAX_HISTORY = 50          # 未置顶的历史最多留 50 条，置顶的不占这个名额，永远不删
+MAX_HISTORY = 200         # 未置顶的历史最多留 200 条，置顶的不占这个名额，永远不删
 MAX_PREVIEW_CHARS = 100   # 列表里每条只显示第一行，截到 100 字
 DATA_FILE = Path(__file__).resolve().with_name("clipmini.json")
 ICON_FILENAME = "icon.ico"  # 应用图标（紫色 LennyCopy 剪贴板），和 clipmini.py 在同一个目录

@@ -51,15 +51,15 @@ check("取消后顺序",
 check("拼接按显示顺序",
       s.join(["第三条", "第一条"], "\n") == "第三条\n第一条")
 check("拼好的在最前面", s.all_items()[0][0] == "第三条\n第一条")
-for i in range(60):
+for i in range(210):
     s.add(f"条{i}")
-check("未置顶历史最多 50 条", len(s.history) == 50)
+check("未置顶历史最多 200 条", len(s.history) == 200)
 s2 = ClipStore()
 s2.add("a")
 s2.toggle_pin("a")
-for i in range(60):
+for i in range(210):
     s2.add(f"x{i}")
-check("置顶条满 50 也不被清", s2.pinned == ["a"])
+check("置顶条满 200 也不被清", s2.pinned == ["a"])
 
 print("== 2. 记事增删 ==")
 n = NoteStore()

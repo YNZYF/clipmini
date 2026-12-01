@@ -254,7 +254,7 @@ _FUNC_DLL = {
     "GetMessageW": "user32", "IsClipboardFormatAvailable": "user32",
     "LoadIconW": "user32", "LoadImageW": "user32",
     "GetWindowLongW": "user32", "SetWindowLongW": "user32",
-    "SetWindowPos": "user32", "SetWindowRgn": "user32", "OpenClipboard": "user32",
+    "SetWindowPos": "user32", "OpenClipboard": "user32",
     "PostQuitMessage": "user32", "PostThreadMessageW": "user32",
     "RegisterClassW": "user32", "RegisterHotKey": "user32",
     "ReleaseDC": "user32", "SetClipboardData": "user32",
@@ -268,7 +268,6 @@ _FUNC_DLL = {
     # gdi32
     "CreateBitmap": "gdi32", "CreateCompatibleBitmap": "gdi32",
     "CreateCompatibleDC": "gdi32", "CreateFontW": "gdi32",
-    "CreateRoundRectRgn": "gdi32",
     "CreateSolidBrush": "gdi32", "DeleteDC": "gdi32",
     "DeleteObject": "gdi32", "SelectObject": "gdi32",
     "SetBkMode": "gdi32", "SetTextColor": "gdi32", "TextOutW": "gdi32",
@@ -422,19 +421,43 @@ check("滑完不用再开关标题栏（结尾只定位置）",
 check("顶栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
       'quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)' in _src)
 
-print("== 5o. 小标签样式（v1.0.20 → v1.0.26）==")
+print("== 5o. 小标签样式（v1.0.20 → v1.0.26 → v1.0.29）==")
 # v1.0.20：用户圈的下面那种是实色中灰 #696969、白字、不透明。
 # v1.0.26：用户要求改成半透明的黑色、字体细一点，不要灰色。
-# 底色 #000000 + DOCK_ALPHA 0.7，按钮字体去掉 bold，悬停底色改成深灰 #333333。
-check("小标签底色是黑色 #000000（v1.0.26，不要灰色）",
-      'TAB_BG = "#000000"' in _src and 'bg=TAB_BG' in _src)
+# v1.0.29：小标签改成预渲染图片（药丸形 + 白字“日报”，PIL 4 倍超采样，
+# 光滑抗锯齿），不再是 Button 文字——Button 的字是系统渲染的，药丸形状
+# 和抗锯齿必须整张图一起做。字是 Noto Sans CJK SC Regular（细体，不加粗）。
+# 底色还是黑色 #000000（药丸本身），DOCK_ALPHA 0.7 半透明。
+check("小标签是图片 Label（不是 Button 文字）",
+      'tab_btn = tk.Label(tab_frame, image=tab_pill_img, bg=_TAB_KEY_COLOR,' in _src
+      and 'tab_btn = tk.Button(tab_frame, text="日报"' not in _src)
+check("小标签底色是黑色 #000000（药丸本身，v1.0.26，不要灰色）",
+      'TAB_BG = "#000000"' in _src)
 check("小标签半透明（DOCK_ALPHA = 0.7）",
       'DOCK_ALPHA = 0.7' in _src)
-check("小标签字体不加粗（细一点）",
-      'tab_btn = tk.Button(tab_frame, text="日报", font=("Microsoft YaHei", 11),' in _src
-      and 'font=("Microsoft YaHei", 11, "bold")' not in _src.split('tab_btn = tk.Button')[1].split('\n')[0])
 check("小标签还是 64x28",
       'TAB_COLLAPSED_W = 64' in _src and 'TAB_COLLAPSED_H = 28' in _src)
+# 图片本身：base64 解出来是 64x28 的 PNG，四个角是 key 色（透明），
+# 两头中点是药丸黑（全圆角药丸形），中间有白字像素。
+try:
+    from PIL import Image as _PILImage
+    import base64 as _b64, io as _io, re as _re2
+    _m = _re2.search(r'_TAB_PILL_B64 = \(\s*"""([A-Za-z0-9+/=\s]+)"""', _src)
+    _img = _PILImage.open(_io.BytesIO(_b64.b64decode("".join(_m.group(1).split()))))
+    check("药丸图是 64x28",
+          _img.size == (64, 28))
+    check("药丸图四个角是 key 色（透明），两头是全圆的药丸形",
+          _img.getpixel((0, 0)) == (1, 1, 1)
+          and _img.getpixel((63, 0)) == (1, 1, 1)
+          and _img.getpixel((0, 27)) == (1, 1, 1)
+          and _img.getpixel((63, 27)) == (1, 1, 1)
+          and _img.getpixel((0, 14)) == (0, 0, 0)
+          and _img.getpixel((63, 14)) == (0, 0, 0))
+    check("药丸图中间有白字像素（“日报”）",
+          any(_img.getpixel((x, y)) == (255, 255, 255)
+              for x in range(20, 44) for y in range(8, 20)))
+except Exception as _e:
+    check(f"药丸图能解码并检查像素（{type(_e).__name__}）", False)
 
 print("== 5p. 应用图标真正显示（v1.0.21）==")
 # v1.0.21：用户说图标哪都不显示——任务栏、下载的 exe 文件、软件里全都没有。
@@ -495,23 +518,26 @@ check("点一下小标签弹出来（明确的动作）",
 check("悬停 350ms 弹回还在（原来的鼠标方式）",
       'widget.bind("<Enter>", lambda e: schedule_hover_expand())' in _src)
 
-print("== 5t. 小标签做成圆角药丸形（v1.0.27）==")
+print("== 5t. 小标签光滑圆角药丸形（v1.0.27 → v1.0.29）==")
 # v1.0.27：用户发了一张圆角药丸形按钮的图，要求小标签也做成这种圆角。
-# tkinter 自己画不出真圆角（窗口还是方的），用 Win32 region 裁窗口：
-# CreateRoundRectRgn（gdi32）裁出圆角区域，SetWindowRgn（user32）套上，
-# 四个角就透出桌面。半径取高的一半（14），两头全圆就是药丸形。
-# 贴边时套圆角，弹回时去掉（两处：滑出动画 + 兜底恢复），不然展开的窗口
-# 也会被裁成圆角。HRGN 在 ctypes.wintypes 里没有，用 c_void_p。
-check("圆角函数声明在正确的 DLL 上",
-      '_user32.SetWindowRgn.restype = wintypes.BOOL' in _src
-      and '_gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p' in _src)
-check("贴边时套圆角（半径 = 高的一半，药丸形）",
-      'set_dock_tab_round_corners(root, TAB_COLLAPSED_H // 2, tw, th)' in _src)
-check("弹回时去掉圆角区域（两处：滑出动画 + 兜底恢复）",
-      _src.count('clear_window_region(root)  # 弹回前去掉圆角区域，恢复正常矩形窗口') == 2)
-check("圆角函数只在 Windows 上干活，失败不报错",
-      'def set_dock_tab_round_corners(root, radius, w=None, h=None):' in _src
-      and 'def clear_window_region(root):' in _src)
+# 当时用 Win32 region（CreateRoundRectRgn + SetWindowRgn）裁窗口，
+# v1.0.28 还修了它启动就崩的 bug（声明写在 _gdi32 定义之前）。
+# 但用户反馈：region 是 1bit 的，边缘全是锯齿，“整个小标签都是锯齿形状
+# 的，需要光滑”。v1.0.29 改成预渲染图片 + transparentcolor：图片是 PIL
+# 4 倍超采样渲染的药丸形，边缘本来就是光滑的；key 色的四个角直接透出
+# 桌面。贴边时开 key 色透明，弹回时关掉（两处：滑出动画 + 兜底恢复）。
+check("贴边时开 key 色透明（deiconify 之后设）",
+      'set_dock_tab_transparent(root, True)' in _src)
+check("弹回时关 key 色透明（两处：滑出动画 + 兜底恢复）",
+      _src.count('set_dock_tab_transparent(root, False)') == 2)
+check("不再用 Win32 region 裁圆角（锯齿的根源）",
+      '_user32.SetWindowRgn' not in _src
+      and '_gdi32.CreateRoundRectRgn' not in _src
+      and 'def set_dock_tab_round_corners' not in _src
+      and 'def clear_window_region' not in _src)
+check("透明函数只在 Windows 上干活，失败不报错",
+      'def set_dock_tab_transparent(root, on):' in _src
+      and 'root.attributes("-transparentcolor", _TAB_KEY_COLOR if on else "")' in _src)
 
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，

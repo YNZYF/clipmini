@@ -280,6 +280,22 @@ for _dll, _fn in re.findall(r"_([a-z0-9]+)\.([A-Za-z_][A-Za-z0-9_]*)\.(?:restype
 check("所有 Win32 函数都挂在正确的 DLL 上", not _wrong)
 check("GetModuleHandleW 在 kernel32 上", "_kernel32.GetModuleHandleW" in _src
       and "_user32.GetModuleHandleW" not in _src)
+# v1.0.28 回归：v1.0.27 启动就崩，NameError: _gdi32 is not defined。
+# 原因：CreateRoundRectRgn 的声明写在了 _gdi32 = ctypes.windll.gdi32 之前，
+# 模块一加载就先执行到它，_gdi32 还没定义。Linux 上 win32 分支根本不跑，
+# 所以测试和冒烟都没抓到——这就是 v1.0.7/v1.0.8 那类启动崩溃的老毛病。
+# 新规则：每个 DLL 句柄（_user32/_kernel32/_shell32/_gdi32）的赋值，
+# 必须在第一次用它声明函数之前。
+_dll_order_bad = []
+for _h in ("_user32", "_kernel32", "_shell32", "_gdi32"):
+    _assign = _src.find(f"{_h} = ctypes.windll.")
+    _uses = [m.start() for m in re.finditer(
+        re.escape(_h) + r"\.[A-Za-z_][A-Za-z0-9_]*\.(?:restype|argtypes)", _src)]
+    if _assign == -1:
+        _dll_order_bad.append(f"{_h} 没找到赋值")
+    elif _uses and min(_uses) < _assign:
+        _dll_order_bad.append(f"{_h} 在赋值之前就被用来声明函数")
+check("DLL 句柄先赋值、后声明函数（v1.0.27 启动崩溃回归）", not _dll_order_bad)
 
 print("== 5h. 单实例 + 双击粘贴（v1.0.10）==")
 # v1.0.10 修两个用户报的问题：(1) 快捷键按一次出一个窗口——其实是同时跑了两个

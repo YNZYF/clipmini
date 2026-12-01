@@ -883,13 +883,12 @@ if sys.platform == "win32":
                                      ctypes.c_int, wintypes.UINT]
     # 圆角：小标签做成药丸形。SetWindowRgn 在 user32，CreateRoundRectRgn 在 gdi32。
     # HRGN 在 ctypes.wintypes 里没有，用 c_void_p 当句柄。
+    # 注意：CreateRoundRectRgn 的声明不能写在这里——_gdi32 要到下面
+    # “_gdi32 = ctypes.windll.gdi32” 那行才定义，写在这启动就报
+    # NameError（v1.0.27 就是这么崩的）。它在下面的 gdi32 声明块里。
     _user32.SetWindowRgn.restype = wintypes.BOOL
     _user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p,
                                      wintypes.BOOL]
-    _gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
-    _gdi32.CreateRoundRectRgn.argtypes = [ctypes.c_int, ctypes.c_int,
-                                          ctypes.c_int, ctypes.c_int,
-                                          ctypes.c_int, ctypes.c_int]
     _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
     _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
     _user32.CreateIconIndirect.restype = wintypes.HICON
@@ -918,6 +917,11 @@ if sys.platform == "win32":
     _user32.FillRect.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT),
                                  wintypes.HBRUSH]
     _gdi32 = ctypes.windll.gdi32
+    # 圆角：CreateRoundRectRgn 在 gdi32，声明必须写在 _gdi32 定义之后。
+    _gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
+    _gdi32.CreateRoundRectRgn.argtypes = [ctypes.c_int, ctypes.c_int,
+                                          ctypes.c_int, ctypes.c_int,
+                                          ctypes.c_int, ctypes.c_int]
     _gdi32.CreateCompatibleDC.restype = wintypes.HDC
     _gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
     _gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP

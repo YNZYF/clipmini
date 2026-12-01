@@ -776,6 +776,15 @@ if sys.platform == "win32":
     _IDI_APPLICATION = 32512
     _IMAGE_ICON = 1          # LoadImageW 的 uType：加载图标
     _LR_LOADFROMFILE = 0x10  # LoadImageW 的 fuLoad：从文件加载（而不是从模块资源）
+    # 任务栏显隐：贴边时把窗口藏到任务栏外面（只留托盘图标），弹回时再显示。
+    _GWL_EXSTYLE = -20
+    _WS_EX_TOOLWINDOW = 0x80     # 工具窗口：不进任务栏、不进 Alt+Tab
+    _WS_EX_APPWINDOW = 0x40000   # 强制进任务栏
+    _SWP_NOMOVE = 0x0002
+    _SWP_NOSIZE = 0x0001
+    _SWP_NOZORDER = 0x0004
+    _SWP_NOACTIVATE = 0x0010
+    _SWP_FRAMECHANGED = 0x0020
     _TRAY_MENU_SHOW = 1
     _TRAY_MENU_QUIT = 2
     # 单实例：互斥体名字 + 唤醒消息名（两个实例靠它们认出彼此）。
@@ -863,6 +872,15 @@ if sys.platform == "win32":
     _user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR,
                                    wintypes.UINT, ctypes.c_int, ctypes.c_int,
                                    wintypes.UINT]
+    _user32.GetWindowLongW.restype = ctypes.c_long
+    _user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    _user32.SetWindowLongW.restype = ctypes.c_long
+    _user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int,
+                                       ctypes.c_long]
+    _user32.SetWindowPos.restype = wintypes.BOOL
+    _user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND,
+                                     ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                     ctypes.c_int, wintypes.UINT]
     _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
     _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
     _user32.CreateIconIndirect.restype = wintypes.HICON
@@ -1097,6 +1115,31 @@ else:
 
     def _ensure_single_instance():
         return False
+
+
+def set_taskbar_visible(root, visible):
+    """贴边时把窗口藏到任务栏外面（只留托盘图标），弹回时再显示出来。
+
+    光靠 overrideredirect(True) 藏不住：Tk 的无边框窗口在 Windows 上还是会
+    留一个任务栏按钮。所以直接改窗口的扩展样式：藏起来就加 WS_EX_TOOLWINDOW
+    （工具窗口不进任务栏、不进 Alt+Tab），显示就去掉它、加 WS_EX_APPWINDOW，
+    再用 SetWindowPos(SWAP_FRAMECHANGED) 让系统重新算一遍。
+    只在 Windows 上干活，其他系统直接返回；改样式失败也不报错。"""
+    if sys.platform != "win32":
+        return
+    try:
+        hwnd = root.winfo_id()
+        ex = _user32.GetWindowLongW(hwnd, _GWL_EXSTYLE)
+        if visible:
+            ex = (ex & ~_WS_EX_TOOLWINDOW) | _WS_EX_APPWINDOW
+        else:
+            ex = (ex & ~_WS_EX_APPWINDOW) | _WS_EX_TOOLWINDOW
+        _user32.SetWindowLongW(hwnd, _GWL_EXSTYLE, ex)
+        _user32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
+                             _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOZORDER
+                             | _SWP_NOACTIVATE | _SWP_FRAMECHANGED)
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- 界面（tkinter，标准库自带）
@@ -1401,6 +1444,7 @@ def main():
             pass
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
         root.deiconify()
+        set_taskbar_visible(root, False)  # 贴边后任务栏不留按钮，只留托盘图标
         root.after(200, clear_programmatic)
 
     def cancel_hover_expand():
@@ -1441,6 +1485,7 @@ def main():
             dock["saved_geometry"] or "692x540", sw, sh))
         root.deiconify()
         apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
+        set_taskbar_visible(root, True)  # 弹回后任务栏恢复显示
         root.after(200, clear_programmatic)
         root.lift()
         root.focus_force()
@@ -1489,6 +1534,7 @@ def main():
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
             apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
+            set_taskbar_visible(root, True)  # 弹回后任务栏恢复显示
             t0 = time.perf_counter()
 
             def step():

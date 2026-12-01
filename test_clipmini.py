@@ -252,7 +252,9 @@ _FUNC_DLL = {
     "GetClipboardSequenceNumber": "user32", "GetCursorPos": "user32",
     "GetDC": "user32", "GetForegroundWindow": "user32",
     "GetMessageW": "user32", "IsClipboardFormatAvailable": "user32",
-    "LoadIconW": "user32", "OpenClipboard": "user32",
+    "LoadIconW": "user32", "LoadImageW": "user32",
+    "GetWindowLongW": "user32", "SetWindowLongW": "user32",
+    "SetWindowPos": "user32", "OpenClipboard": "user32",
     "PostQuitMessage": "user32", "PostThreadMessageW": "user32",
     "RegisterClassW": "user32", "RegisterHotKey": "user32",
     "ReleaseDC": "user32", "SetClipboardData": "user32",
@@ -434,6 +436,29 @@ check("LoadImageW 声明在正确的 DLL 上（user32，不是 kernel32）",
       '_user32.LoadImageW.restype = wintypes.HICON' in _src)
 check("托盘加载失败仍退回手绘蓝方块（不丢托盘功能）",
       'def _make_tray_icon():' in _src and '蓝底白「记」' in _src)
+
+print("== 5q. 贴边后任务栏不显示图标（v1.0.23）==")
+# v1.0.23：用户说贴边后任务栏还留着图标（截图里左边红框），想要贴边时任务栏
+# 不显示、只留托盘图标（右边红框），弹回时再显示。光靠 overrideredirect(True)
+# 藏不住，Tk 的无边框窗口在 Windows 上还是会留任务栏按钮，所以直接改窗口的
+# 扩展样式：贴边加 WS_EX_TOOLWINDOW，弹回去掉它、加 WS_EX_APPWINDOW。
+check("有 set_taskbar_visible()（只在 Windows 上干活，失败不报错）",
+      'def set_taskbar_visible(root, visible):' in _src
+      and 'if sys.platform != "win32":' in _src)
+check("藏：加 TOOLWINDOW、去 APPWINDOW；显：反过来",
+      '(ex & ~_WS_EX_TOOLWINDOW) | _WS_EX_APPWINDOW' in _src
+      and '(ex & ~_WS_EX_APPWINDOW) | _WS_EX_TOOLWINDOW' in _src)
+check("改完样式用 SetWindowPos(SWAP_FRAMECHANGED) 生效",
+      '_SWP_FRAMECHANGED = 0x0020' in _src
+      and '_SWP_NOACTIVATE | _SWP_FRAMECHANGED' in _src)
+check("贴边后藏任务栏",
+      'set_taskbar_visible(root, False)  # 贴边后任务栏不留按钮，只留托盘图标' in _src)
+check("弹回后恢复任务栏（两处：滑出动画 + 兜底恢复）",
+      _src.count('set_taskbar_visible(root, True)  # 弹回后任务栏恢复显示') == 2)
+check("三个新函数都声明在 user32 上",
+      '_user32.GetWindowLongW.restype = ctypes.c_long' in _src
+      and '_user32.SetWindowLongW.restype = ctypes.c_long' in _src
+      and '_user32.SetWindowPos.restype = wintypes.BOOL' in _src)
 
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，

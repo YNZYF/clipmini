@@ -88,8 +88,8 @@ DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否�
 
 TAB_COLLAPSED_W = 64      # 贴边后小标签的宽：只够放「日报」两个字（按截图里的大小）
 TAB_COLLAPSED_H = 28      # 贴边后小标签的高：截图里就是这么一条细横条
-TAB_BG = "#696969"        # 贴边小标签底色（中灰，跟用户圈的那种一样，实色不透明）
-DOCK_ALPHA = 1.0          # 贴边后小标签不透明（实色，跟用户圈的那种一样）
+TAB_BG = "#000000"        # 贴边小标签底色（黑色，半透明，v1.0.26 用户要求：不要灰色）
+DOCK_ALPHA = 0.7           # 贴边后小标签半透明（v1.0.26 用户要求：半透明的黑色）
 
 # 现代 UI 配色（浅色，替代默认的灰底立体控件）
 UI_BG = "#f7f8fa"         # 主背景
@@ -1381,9 +1381,9 @@ def main():
     # 没有黑边，标签条也不会因为贴边方向变了就挪位置、把内容顶得移位。
     # 贴边以后窗口缩到只剩小标签露在屏幕外，点一下就弹回来。
     tab_frame = tk.Frame(root, bg=TAB_BG)
-    tab_btn = tk.Button(tab_frame, text="日报", font=("Microsoft YaHei", 11, "bold"),
-                        bg="#696969", fg="white", relief=tk.FLAT,
-                        activebackground="#7a7a7a", activeforeground="white")
+    tab_btn = tk.Button(tab_frame, text="日报", font=("Microsoft YaHei", 11),
+                        bg=TAB_BG, fg="white", relief=tk.FLAT,
+                        activebackground="#333333", activeforeground="white")
 
     def layout_tab_strip(edge):
         """贴边小标签只在贴边时出现。展开时标签条收起来，内容占满窗口。

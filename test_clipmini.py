@@ -405,13 +405,17 @@ check("滑完不用再开关标题栏（结尾只定位置）",
 check("顶栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
       'quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)' in _src)
 
-print("== 5o. 小标签改成用户圈的那种（v1.0.20）==")
-# v1.0.20：用户圈的下面那种是实色中灰 #696969、白字、不透明；
-# 之前是 #555555 按钮 + 0.8 半透明，在白底上泛成 #777777，看着发虚。
-check("小标签底色是 #696969（用户圈的那种）",
-      'TAB_BG = "#696969"' in _src and 'bg="#696969"' in _src)
-check("小标签不透明（DOCK_ALPHA = 1.0）",
-      'DOCK_ALPHA = 1.0' in _src)
+print("== 5o. 小标签样式（v1.0.20 → v1.0.26）==")
+# v1.0.20：用户圈的下面那种是实色中灰 #696969、白字、不透明。
+# v1.0.26：用户要求改成半透明的黑色、字体细一点，不要灰色。
+# 底色 #000000 + DOCK_ALPHA 0.7，按钮字体去掉 bold，悬停底色改成深灰 #333333。
+check("小标签底色是黑色 #000000（v1.0.26，不要灰色）",
+      'TAB_BG = "#000000"' in _src and 'bg=TAB_BG' in _src)
+check("小标签半透明（DOCK_ALPHA = 0.7）",
+      'DOCK_ALPHA = 0.7' in _src)
+check("小标签字体不加粗（细一点）",
+      'tab_btn = tk.Button(tab_frame, text="日报", font=("Microsoft YaHei", 11),' in _src
+      and 'font=("Microsoft YaHei", 11, "bold")' not in _src.split('tab_btn = tk.Button')[1].split('\n')[0])
 check("小标签还是 64x28",
       'TAB_COLLAPSED_W = 64' in _src and 'TAB_COLLAPSED_H = 28' in _src)
 

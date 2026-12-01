@@ -1438,13 +1438,14 @@ def main():
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(True)
+        set_taskbar_visible(root, False)  # 贴边前先藏任务栏：窗口还藏着，任务栏不会建按钮；
+        # v1.0.23 是 deiconify 之后才改样式，窗口已经显示出来了，任务栏按钮有时撤不掉。
         try:
             root.attributes("-alpha", DOCK_ALPHA)
         except Exception:
             pass
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
         root.deiconify()
-        set_taskbar_visible(root, False)  # 贴边后任务栏不留按钮，只留托盘图标
         root.after(200, clear_programmatic)
 
     def cancel_hover_expand():
@@ -1472,6 +1473,7 @@ def main():
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(False)
+        set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
         try:
             root.attributes("-alpha", 1.0)
         except Exception:
@@ -1485,7 +1487,6 @@ def main():
             dock["saved_geometry"] or "692x540", sw, sh))
         root.deiconify()
         apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
-        set_taskbar_visible(root, True)  # 弹回后任务栏恢复显示
         root.after(200, clear_programmatic)
         root.lift()
         root.focus_force()
@@ -1531,10 +1532,10 @@ def main():
             # 位置不会跳一下。改大小/开关标题栏都要先藏起来才生效。
             root.withdraw()
             root.overrideredirect(False)
+            set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
             apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
-            set_taskbar_visible(root, True)  # 弹回后任务栏恢复显示
             t0 = time.perf_counter()
 
             def step():

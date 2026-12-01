@@ -395,8 +395,10 @@ check("展开时标签条收起来（pack_forget）",
 check("拖窗口换边只记方向，不挪标签条",
       'layout_tab_strip(edge)' not in _src.split('def snap_if_near_edge')[1].split('def on_configure')[0])
 check("标题栏在滑出前就恢复（不是结尾才恢复）",
-      _src.index('root.overrideredirect(False)\n            root.geometry(f"{tw}x{th}+{sx}+{sy}")')
-      < _src.index('def step():', _src.index('def expand_from_edge')))
+      _src.index('root.overrideredirect(False)')
+      < _src.index('def step():', _src.index('def expand_from_edge'))
+      and _src.index('root.overrideredirect(False)')
+      < _src.index('root.geometry(f"{tw}x{th}+{sx}+{sy}")'))
 check("滑完不用再开关标题栏（结尾只定位置）",
       'root.geometry(target)\n                        root.after(200, clear_programmatic)' in _src
       and 'root.withdraw()\n                        root.overrideredirect(False)' not in _src)
@@ -451,10 +453,10 @@ check("藏：加 TOOLWINDOW、去 APPWINDOW；显：反过来",
 check("改完样式用 SetWindowPos(SWAP_FRAMECHANGED) 生效",
       '_SWP_FRAMECHANGED = 0x0020' in _src
       and '_SWP_NOACTIVATE | _SWP_FRAMECHANGED' in _src)
-check("贴边后藏任务栏",
-      'set_taskbar_visible(root, False)  # 贴边后任务栏不留按钮，只留托盘图标' in _src)
-check("弹回后恢复任务栏（两处：滑出动画 + 兜底恢复）",
-      _src.count('set_taskbar_visible(root, True)  # 弹回后任务栏恢复显示') == 2)
+check("贴边前藏任务栏（窗口还藏着时改样式，任务栏不建按钮）",
+      'set_taskbar_visible(root, False)  # 贴边前先藏任务栏：窗口还藏着，任务栏不会建按钮；' in _src)
+check("弹回前恢复任务栏（两处：滑出动画 + 兜底恢复）",
+      _src.count('set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）') == 2)
 check("三个新函数都声明在 user32 上",
       '_user32.GetWindowLongW.restype = ctypes.c_long' in _src
       and '_user32.SetWindowLongW.restype = ctypes.c_long' in _src

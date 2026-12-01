@@ -296,9 +296,9 @@ class NoteStore:
         tags.append(tag)
         return True
 
-    def all_tags(self, today_only=False):
-        """全部标签，按出现顺序去重；today_only 只看当天的。"""
-        items = self.today() if today_only else self.notes
+    def all_tags(self, today_only=False, date=None):
+        """全部标签，按出现顺序去重；today_only 只看当天的（可传 date 指定哪天，默认今天）。"""
+        items = self.today(date) if today_only else self.notes
         out = []
         for note in items:
             for tag in note.get("tags", []):

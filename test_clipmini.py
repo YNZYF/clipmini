@@ -121,7 +121,7 @@ check("记事打标签", n2.add_tag(n2.notes[0], "设计") is True)
 check("记事按标签筛", filter_by_tag(n2.notes, "客户")[0]["text"] == "跟进了客户报价")
 check("筛全部", filter_by_tag(n2.notes, None) == n2.notes)
 check("筛不到是空列表", filter_by_tag(n2.notes, "不存在") == [])
-check("当天标签列表", n2.all_tags(today_only=True) == ["设计", "客户"])
+check("当天标签列表", n2.all_tags(today_only=True, date="2026-11-30") == ["设计", "客户"])
 
 print("== 5. 贴边几何 ==")
 check("屏幕中间默认贴右边",

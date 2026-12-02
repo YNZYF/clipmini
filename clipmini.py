@@ -88,17 +88,20 @@ DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否�
 
 TAB_COLLAPSED_W = 64      # 贴边后小标签的宽：只够放「日报」两个字（按截图里的大小）
 TAB_COLLAPSED_H = 28      # 贴边后小标签的高：截图里就是这么一条细横条
-TAB_BG = "#FED723"        # 贴边小标签底色（v1.0.31：皮卡丘黄，和标签图底色一致）
-DOCK_ALPHA = 1.0           # 贴边后小标签不透明（参照是实色灰，没有半透明）
+TAB_BG = "#010101"        # 贴边小标签底色（v1.0.32：透明色 key 色——只显示皮卡丘本体，背景透出桌面）
+_TAB_KEY_COLOR = "#010101"  # 和 TAB_BG 同一个值：窗口里这个颜色的像素会被透掉（v1.0.29 起就是它）
+DOCK_ALPHA = 1.0           # 贴边后小标签不透明（-alpha 1.0；透明靠 -transparentcolor 抠 key 色，不是半透明）
 
-# 贴边小标签的图：皮卡丘脸（64x28，底色就是 TAB_BG 的皮卡丘黄
-# #FED723，脸在中间，两边留黄）。图由 media.generate_icon 生成的皮卡丘
-# 头像裁剪缩放而来（/tmp/make_pikachu_tab.py），base64 嵌在源码里，
-# 省得改打包 workflow 去加 --add-data。源图存 tab_pikachu.png。
-# 注意：图里没有文字（v1.0.30 的教训：白字做进图片缩小后会出白点），
-# 也不用 key 色/透明色——图本身就是矩形，底色和标签底色一样。
+# 贴边小标签的图：皮卡丘脸（64x28，只有本体，没有背景）。做法：
+# media.generate_icon 生成的皮卡丘头像，先漫水填充把脸外面的黄底/白角
+# 抠掉（黑轮廓是屏障，脸里面的黄、红脸颊、白眼睛都留着），再缩到 28 高，
+# 贴在 key 色 #010101 的画布上（/tmp/make_pikachu_cutout.py）。base64
+# 嵌在源码里，省得改打包 workflow 去加 --add-data。源图存 tab_pikachu.png。
+# 注意：图里没有文字（v1.0.30 的教训：白字做进图片缩小后会出白点）。
+# key 色选 #010101：脸里没有这个颜色（脸的黑是纯黑 0,0,0），边缘向
+# key 色过渡也几乎是黑的，看不见；别换成亮色 key，否则脸边会有一圈亮边。
 _TAB_PIKACHU_B64 = (
-    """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"""
+    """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"""
 )
 
 # 现代 UI 配色（浅色，替代默认的灰底立体控件）
@@ -1153,6 +1156,22 @@ def set_taskbar_visible(root, visible):
 
 
 
+def set_dock_tab_transparent(root, on):
+    """贴边时把小标签窗口里 key 色的像素透掉（只留皮卡丘本体）。
+
+    Windows 层叠窗口的 -transparentcolor：窗口里刚好是 key 色的像素
+    直接透出桌面，点也点不穿（透明的地方点到的是桌面）。图本身底色就
+    是 key 色，脸的边缘向 key 色过渡也几乎是黑的，所以脸边没有亮圈。
+    v1.0.29 的药丸就用的这一招；v1.0.30 改回灰色矩形后删了，v1.0.32
+    用户说不要背景、只留皮卡丘本体，又请回来了。展开时必须关掉，
+    不然主窗口里 key 色的地方也会透。Linux 上这个属性不存在，
+    失败就当没这回事（冒烟测试在 Linux 上跑，别让它崩了）。"""
+    try:
+        root.attributes("-transparentcolor", _TAB_KEY_COLOR if on else "")
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- 界面（tkinter，标准库自带）
 def preview(text):
     """列表里一行显示用的缩略：只取第一行，太长就截断。
@@ -1391,9 +1410,10 @@ def main():
     # 小标签只在贴边时出现。展开的窗口里没有标签条，内容占满整个窗口：
     # 没有黑边，标签条也不会因为贴边方向变了就挪位置、把内容顶得移位。
     # 贴边以后窗口缩到只剩小标签露在屏幕外，点一下就弹回来。
-    # v1.0.31：小标签换成皮卡丘脸图片（64x28，底色皮卡丘黄 #FED723，
-    # 脸在中间），不再是“日报”文字。图是 Label 显示的整张标签图，
-    # 底色和 tab_frame 一样，不用 key 色/透明色。图里没有文字。
+    # v1.0.31：小标签换成皮卡丘脸图片（64x28，黄底，脸在中间），
+    # 不再是“日报”文字。v1.0.32：用户说不要背景只留皮卡丘本体——
+    # 图换成抠图版（只有脸，底色是 key 色 #010101），贴边时窗口开
+    # -transparentcolor 把 key 色透掉，背景就是桌面。图里没有文字。
     # Label 没有 command，点一下弹回靠下面的 <Button-1> 绑定
     # （v1.0.25 起就是这样，避免 command 和绑定双重触发）。
     tab_frame = tk.Frame(root, bg=TAB_BG)
@@ -1440,7 +1460,7 @@ def main():
         w, h = root.winfo_width(), root.winfo_height()
         edge = nearest_edge(x, y, w, h, sw, sh)
         dock["edge"] = edge
-        # 先标 collapsed 再布标签条：贴边后只留「日报」一个小标签，＋ 收起来
+        # 先标 collapsed 再布标签条：贴边后只留皮卡丘一个小标签，＋ 收起来
         dock["collapsed"] = True
         dock["away_since"] = None
         layout_tab_strip(edge)
@@ -1451,7 +1471,7 @@ def main():
         # 否则 Windows 标题栏会把它撑到约 130px，变成一整条挡视线的黑边。
         # 先藏起来、改完、再显示，否则 Windows 上不生效；
         # 切换期间用 programmatic 挡住 Map/FocusIn，避免自己把自己弹回来。
-        # 小标签是实色灰矩形（DOCK_ALPHA 1.0，不透明）。
+        # 小标签只有皮卡丘本体：窗口 key 色透掉，背景就是桌面。
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(True)
@@ -1463,6 +1483,7 @@ def main():
             pass
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
         root.deiconify()
+        set_dock_tab_transparent(root, True)  # 贴边后透掉 key 色，只留皮卡丘本体
         root.after(200, clear_programmatic)
 
     def cancel_hover_expand():
@@ -1495,6 +1516,7 @@ def main():
             root.attributes("-alpha", 1.0)
         except Exception:
             pass
+        set_dock_tab_transparent(root, False)  # 展开了就关透明，主窗口恢复正常
         layout_tab_strip(dock["edge"])  # 小标签收起来
         main_frame.pack(fill=tk.BOTH, expand=True)
         root.title("Lennycopy")
@@ -1529,6 +1551,7 @@ def main():
                 root.attributes("-alpha", 1.0)
             except Exception:
                 pass
+            set_dock_tab_transparent(root, False)  # 展开了就关透明，主窗口恢复正常
             layout_tab_strip(dock["edge"])
             target = dock["saved_geometry"] or "692x540"
             sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()

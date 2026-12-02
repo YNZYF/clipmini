@@ -421,7 +421,7 @@ check("滑完不用再开关标题栏（结尾只定位置）",
 check("顶栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
       'quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)' in _src)
 
-print("== 5o. 小标签样式（v1.0.20 → v1.0.26 → v1.0.29 → v1.0.30 → v1.0.31）==")
+print("== 5o. 小标签样式（v1.0.20 → v1.0.26 → v1.0.29 → v1.0.30 → v1.0.31 → v1.0.32）==")
 # v1.0.20：用户圈的下面那种是实色中灰 #696969、白字、不透明。
 # v1.0.26：用户要求改成半透明的黑色、字体细一点，不要灰色。
 # v1.0.29：小标签改成预渲染图片（药丸形 + 白字“日报”，PIL 4 倍超采样，
@@ -434,11 +434,14 @@ print("== 5o. 小标签样式（v1.0.20 → v1.0.26 → v1.0.29 → v1.0.30 → 
 # v1.0.31：用户说把小标签换成一个皮卡丘。图又回来了，但图里没有文字
 # （v1.0.30 的教训），也不用 key 色/透明色——整张图就是 64x28 的标签，
 # 底色皮卡丘黄 #FED723 和 tab_frame 一样，脸在中间。
+# v1.0.32：用户说不要背景只留皮卡丘本体。图换成抠图版（只有脸，底色是
+# key 色 #010101），贴边时窗口开 -transparentcolor 把 key 色透掉——
+# 透明色开关从 v1.0.29 请回来了。图里还是没有文字。
 check("小标签是皮卡丘图片 Label（不是 Button 文字）",
       'tab_btn = tk.Label(tab_frame, image=tab_pikachu_img, bg=TAB_BG,' in _src
       and 'tab_btn = tk.Button(tab_frame, text="日报"' not in _src)
-check("小标签底色是皮卡丘黄 #FED723",
-      'TAB_BG = "#FED723"' in _src)
+check("小标签底色是透明色 key #010101（只留皮卡丘本体）",
+      'TAB_BG = "#010101"' in _src and '_TAB_KEY_COLOR = "#010101"' in _src)
 check("小标签不透明（DOCK_ALPHA = 1.0）",
       'DOCK_ALPHA = 1.0' in _src)
 check("小标签还是 64x28",
@@ -452,13 +455,13 @@ try:
     _img = _PILImage.open(_io.BytesIO(_b64.b64decode("".join(_m.group(1).split()))))
     check("皮卡丘图是 64x28",
           _img.size == (64, 28))
-    check("皮卡丘图四角和两边是黄底（脸在中间）",
-          _img.getpixel((0, 0)) == (254, 215, 35)
-          and _img.getpixel((63, 0)) == (254, 215, 35)
-          and _img.getpixel((0, 27)) == (254, 215, 35)
-          and _img.getpixel((63, 27)) == (254, 215, 35)
-          and _img.getpixel((0, 14)) == (254, 215, 35)
-          and _img.getpixel((63, 14)) == (254, 215, 35))
+    check("皮卡丘图四角和两边是 key 色（背景透掉）",
+          _img.getpixel((0, 0)) == (1, 1, 1)
+          and _img.getpixel((63, 0)) == (1, 1, 1)
+          and _img.getpixel((0, 27)) == (1, 1, 1)
+          and _img.getpixel((63, 27)) == (1, 1, 1)
+          and _img.getpixel((0, 14)) == (1, 1, 1)
+          and _img.getpixel((63, 14)) == (1, 1, 1))
     check("皮卡丘图里有黑眼睛和红脸颊",
           any(sum(_img.getpixel((x, y))) < 120
               for x in range(64) for y in range(28))
@@ -528,7 +531,7 @@ check("点一下小标签弹出来（明确的动作）",
 check("悬停 350ms 弹回还在（原来的鼠标方式）",
       'widget.bind("<Enter>", lambda e: schedule_hover_expand())' in _src)
 
-print("== 5t. 药丸图片 + 透明色方案全删（v1.0.27 → v1.0.30 废弃；v1.0.31 图片回来了但没有文字和透明色）==")
+print("== 5t. 透明色开关回来了（v1.0.32）；药丸图片 + Win32 region 还是死的 ==")
 # v1.0.27：用户发了一张圆角药丸形按钮的图，要求小标签也做成这种圆角。
 # 当时用 Win32 region（CreateRoundRectRgn + SetWindowRgn）裁窗口，
 # v1.0.28 还修了它启动就崩的 bug（声明写在 _gdi32 定义之前）。
@@ -538,15 +541,16 @@ print("== 5t. 药丸图片 + 透明色方案全删（v1.0.27 → v1.0.30 废弃�
 # v1.0.30：用户说图片里的白字缩小后在“报”字周围出很多白点，给了参照
 # 图要求完全一致——参照是直角矩形灰色标签。所以药丸图片、key 色、透明色
 # 开关全删了，小标签改回普通矩形 Button，字由系统渲染，不再做进图片里。
-# v1.0.31：用户说把小标签换成一个皮卡丘，图片回来了，但图里没有文字，
-# 整张图就是标签本身（底色和 tab_frame 一样），所以还是不用透明色。
-check("皮卡丘图片 base64 在源码里",
-      '_TAB_PIKACHU_B64' in _src)
-check("没有 transparentcolor（图底色就是标签底色，不用抠透明）",
-      '"-transparentcolor"' not in _src
-      and 'set_dock_tab_transparent' not in _src)
-check("没有药丸图片和 key 色",
-      '_TAB_PILL_B64' not in _src and '_TAB_KEY_COLOR' not in _src)
+# v1.0.31：小标签换成皮卡丘黄底图片，不用透明色。
+# v1.0.32：用户说不要背景只留皮卡丘本体——透明色开关请回来了（贴边开，
+# 展开关），图换成抠图版。药丸图片和 Win32 region 还是死的，别复活。
+check("透明色开关函数在源码里",
+      'def set_dock_tab_transparent' in _src)
+check("贴边开透明、两条展开路都关透明（1 开 2 关）",
+      _src.count('set_dock_tab_transparent(root, True)') == 1
+      and _src.count('set_dock_tab_transparent(root, False)') == 2)
+check("没有药丸图片",
+      '_TAB_PILL_B64' not in _src)
 check("不再用 Win32 region 裁圆角（锯齿的根源）",
       '_user32.SetWindowRgn' not in _src
       and '_gdi32.CreateRoundRectRgn' not in _src

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import clipmini
 from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag, split_note_input,
+    hotkey_toggle_action,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
     order_selection, parse_geometry, clamp_geometry_to_screen,
     slide_start_position,
@@ -88,6 +89,11 @@ check("粘贴多行内容按行拆成多条", split_note_input("做了A\n做了B
 check("单行还是一条", split_note_input("只做了一件事") == ["只做了一件事"])
 check("空行跳过，空内容没有条", split_note_input("  \n\n ") == [])
 check("每行首尾空格去掉", split_note_input("  做了A  \n  做了B  ") == ["做了A", "做了B"])
+# v1.0.35：快捷键开关窗口，按一次出来，再按一次藏起来。
+check("快捷键：展开着按一下是藏", hotkey_toggle_action(False, True, False) == "hide")
+check("快捷键：贴边时按一下是出来", hotkey_toggle_action(True, True, False) == "show")
+check("快捷键：藏着/最小化按一下是出来", hotkey_toggle_action(False, False, False) == "show")
+check("快捷键：动画进行中这次忽略", hotkey_toggle_action(False, True, True) is None)
 
 print("== 3. 日报格式 ==")
 n2 = NoteStore()
@@ -255,6 +261,19 @@ _rn = _src[_src.index('def refresh_notes'): _src.index('def on_note_filter_click
 check("今日记录列表不显示时间（只留内容和标签）",
       "note.get('time'" not in _rn
       and 'preview(note.get(' in _rn)
+
+print("== 5f3. 快捷键开关窗口（v1.0.35）==")
+# v1.0.35：用户说按快捷键一次出现窗口，再按一次窗口消失。快捷键线程的回调
+# 从 show_window 换成 toggle_window；show_window 本身留着，粘贴失败兜底
+# （_paste_after_focus）调的还是它——那里只要“出来”，不能跟着开关。
+check("快捷键回调是 toggle_window（不是 show_window）",
+      'args=(toggle_window, mods, vk)' in _src)
+check("toggle_window 藏起来用 withdraw，出来用 deiconify + 展开",
+      'def toggle_window():' in _src
+      and 'root.withdraw()' in _src)
+check("show_window 还在（粘贴失败兜底还要用它把窗口叫回来）",
+      'def show_window():' in _src
+      and 'show_window()' in _src)
 
 print("== 5g. Win32 函数归属回归（v1.0.8 又崩：GetModuleHandleW 不在 user32）==")
 # v1.0.8 一打开又崩：GetModuleHandleW 是 kernel32 的函数，代码却写在了 _user32 上，

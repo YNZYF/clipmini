@@ -381,6 +381,18 @@ def filter_by_tag(items, tag):
     return [item for item in items if tag in item.get("tags", [])]
 
 
+def hotkey_toggle_action(collapsed, viewable, animating):
+    """快捷键按一下该干什么：返回 "hide"、"show" 或 None。
+    展开着（没贴边、看得见、没在动画）就藏起来；其他情况（藏着、贴边、
+    最小化）就弹出来。动画进行中返回 None（这次按键忽略，等动画跑完，
+    不然中途藏窗口会和动画抢窗口状态）。"""
+    if animating:
+        return None
+    if not collapsed and viewable:
+        return "hide"
+    return "show"
+
+
 def split_note_input(text):
     """输入框内容按行拆成多条记事：每行非空的记一条，空行跳过。
     记一笔本来是单行 Entry，粘贴多行内容会被截断；v1.0.34 起输入框
@@ -1730,7 +1742,7 @@ def main():
         if sys.platform != "win32":
             return False
         mods, vk = parsed
-        t = threading.Thread(target=hotkey_loop, args=(show_window, mods, vk),
+        t = threading.Thread(target=hotkey_loop, args=(toggle_window, mods, vk),
                              daemon=True)
         t.start()
         app.hotkey_thread = t
@@ -2331,6 +2343,25 @@ def main():
 
     def show_window():
         root.after(0, lambda: (root.deiconify(), expand_from_edge(), root.lift(), root.focus_force()))
+
+    def toggle_window():
+        """快捷键开关窗口：按一次出来，再按一次藏起来。
+        展开着就藏到托盘（和点 X 一个效果）；藏着、贴边或最小化就弹出来。
+        快捷键线程里调进来，切回主线程再动窗口（Tk 不是线程安全的）。
+        注意：粘贴失败兜底（_paste_after_focus）调的还是 show_window，
+        那里只要“出来”，不能跟着开关——别把两个混了。"""
+        def _toggle():
+            action = hotkey_toggle_action(dock["collapsed"],
+                                          bool(root.winfo_viewable()),
+                                          dock["animating"])
+            if action == "hide":
+                root.withdraw()
+            elif action == "show":
+                root.deiconify()
+                expand_from_edge()
+                root.lift()
+                root.focus_force()
+        root.after(0, _toggle)
 
     def on_close():
         """点 X 不退出，藏到托盘里继续跑（托盘图标在任务栏右下角，靠近时钟的地方）。

@@ -496,11 +496,17 @@ check("LoadImageW 声明在正确的 DLL 上（user32，不是 kernel32）",
 check("托盘加载失败仍退回手绘蓝方块（不丢托盘功能）",
       'def _make_tray_icon():' in _src and '蓝底白「记」' in _src)
 
-print("== 5q. 贴边后任务栏不显示图标（v1.0.23）==")
+print("== 5q. 任务栏永远不显示图标（v1.0.23 → v1.0.33）==")
 # v1.0.23：用户说贴边后任务栏还留着图标（截图里左边红框），想要贴边时任务栏
 # 不显示、只留托盘图标（右边红框），弹回时再显示。光靠 overrideredirect(True)
 # 藏不住，Tk 的无边框窗口在 Windows 上还是会留任务栏按钮，所以直接改窗口的
 # 扩展样式：贴边加 WS_EX_TOOLWINDOW，弹回去掉它、加 WS_EX_APPWINDOW。
+# v1.0.33：用户说点任务栏图标主窗口出不来，要求直接去掉任务栏的图标——
+# 任务栏永远不显示，展开也不恢复，只留托盘图标、快捷键、贴边小标签。
+# 同一天还修了一个真 bug：旧版没退又双击新版 exe 时，单实例唤醒对着托盘
+# 那个隐藏消息窗口（标题 "clipmini tray"）调 ShowWindow，把它变成一个
+# 0x0 的可见窗口跑到屏幕左上角、还多一个任务栏按钮，点它主窗口也出不来。
+# 修法：只给托盘窗口发消息（它收到会弹主窗口），ShowWindow 只对主窗口。
 check("有 set_taskbar_visible()（只在 Windows 上干活，失败不报错）",
       'def set_taskbar_visible(root, visible):' in _src
       and 'if sys.platform != "win32":' in _src)
@@ -512,8 +518,22 @@ check("改完样式用 SetWindowPos(SWAP_FRAMECHANGED) 生效",
       and '_SWP_NOACTIVATE | _SWP_FRAMECHANGED' in _src)
 check("贴边前藏任务栏（窗口还藏着时改样式，任务栏不建按钮）",
       'set_taskbar_visible(root, False)  # 贴边前先藏任务栏：窗口还藏着，任务栏不会建按钮；' in _src)
-check("弹回前恢复任务栏（两处：滑出动画 + 兜底恢复）",
-      _src.count('set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）') == 2)
+check("启动就藏任务栏（任务栏永远不显示）",
+      'set_taskbar_visible(root, False)' in _src
+      and '# v1.0.33：启动就藏任务栏——任务栏永远不显示图标，只留托盘图标。' in _src)
+check("弹回也不恢复任务栏（两处都是 False，没有一处 True）",
+      _src.count('set_taskbar_visible(root, True)') == 0
+      and _src.count('set_taskbar_visible(root, False)  # v1.0.33：任务栏永远不显示，弹回也不恢复') == 2)
+# 只看 _ensure_single_instance 这一段（托盘右键菜单里也有一个合法的
+# SetForegroundWindow(hwnd)，那是弹菜单前必须的，别误伤）。
+_ens = _src[_src.index('def _ensure_single_instance'):_src.index('def tray_icon_thread')]
+check("单实例唤醒不再 ShowWindow/SetForegroundWindow 托盘窗口（幽灵窗口的根源）",
+      '_user32.ShowWindow(hwnd, _SW_RESTORE)' not in _ens
+      and '_user32.SetForegroundWindow(hwnd)' not in _ens
+      and '_user32.PostMessageW(hwnd, show_msg, 0, 0)' in _ens)
+check("单实例唤醒 ShowWindow 的是主窗口（Lennycopy）",
+      '_user32.ShowWindow(main_hwnd, _SW_RESTORE)' in _src
+      and '_user32.SetForegroundWindow(main_hwnd)' in _src)
 check("三个新函数都声明在 user32 上",
       '_user32.GetWindowLongW.restype = ctypes.c_long' in _src
       and '_user32.SetWindowLongW.restype = ctypes.c_long' in _src

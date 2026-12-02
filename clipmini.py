@@ -1031,12 +1031,20 @@ if sys.platform == "win32":
             hwnd = _user32.FindWindowW(None, "记事本 · 剪贴板小工具")
         if already or hwnd:
             if hwnd:
-                # 先发自定义消息（新版托盘窗口收到会弹主窗口），
-                # 再直接把窗口提到前面（旧版主窗口只认这一招）。
+                # 只发自定义消息（新版托盘窗口收到会弹主窗口）。
+                # 千万别对着 hwnd 调 ShowWindow/SetForegroundWindow：
+                # hwnd 可能是托盘那个隐藏的消息窗口（标题 "clipmini tray"），
+                # 对它 ShowWindow 会把它变成一个 0x0 的可见窗口，跑到屏幕
+                # 左上角、还多一个任务栏按钮，点它主窗口也出不来——
+                # 用户 2026-12-02 就是这么撞上的（旧版没退又双击了新版）。
                 show_msg = _user32.RegisterWindowMessageW(_SHOW_MSG_NAME)
                 _user32.PostMessageW(hwnd, show_msg, 0, 0)
-                _user32.ShowWindow(hwnd, _SW_RESTORE)
-                _user32.SetForegroundWindow(hwnd)
+            # 再直接把主窗口提到前面（旧版主窗口只认这一招）。
+            main_hwnd = (_user32.FindWindowW(None, "Lennycopy")
+                         or _user32.FindWindowW(None, "记事本 · 剪贴板小工具"))
+            if main_hwnd:
+                _user32.ShowWindow(main_hwnd, _SW_RESTORE)
+                _user32.SetForegroundWindow(main_hwnd)
             return True
         return False
 
@@ -1511,7 +1519,7 @@ def main():
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(False)
-        set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
+        set_taskbar_visible(root, False)  # v1.0.33：任务栏永远不显示，弹回也不恢复
         try:
             root.attributes("-alpha", 1.0)
         except Exception:
@@ -1572,7 +1580,7 @@ def main():
             # 位置不会跳一下。改大小/开关标题栏都要先藏起来才生效。
             root.withdraw()
             root.overrideredirect(False)
-            set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
+            set_taskbar_visible(root, False)  # v1.0.33：任务栏永远不显示，弹回也不恢复
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
             apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
@@ -2301,7 +2309,8 @@ def main():
 
     def on_close():
         """点 X 不退出，藏到托盘里继续跑（托盘图标在任务栏右下角，靠近时钟的地方）。
-        双击托盘图标回来；右键托盘图标 → 退出，才是真的退出。"""
+        双击托盘图标回来，快捷键 Ctrl+Alt+V 也能叫回来；右键托盘图标 → 退出，才是真的退出。
+        v1.0.33 起任务栏上不再有本软件的图标，回来只能走托盘、快捷键、贴边小标签。"""
         root.withdraw()
 
     def do_quit():
@@ -2341,6 +2350,11 @@ def main():
                                            args=(tray_show, tray_quit),
                                            daemon=True)
         app.tray_thread.start()
+    if sys.platform == "win32":
+        # v1.0.33：启动就藏任务栏——任务栏永远不显示图标，只留托盘图标。
+        # 用户 2026-12-02 说点任务栏图标主窗口出不来，要求直接去掉它。
+        # 回来靠托盘图标双击/右键“显示窗口”、快捷键 Ctrl+Alt+V、点贴边小标签。
+        set_taskbar_visible(root, False)
     root.mainloop()
 
 

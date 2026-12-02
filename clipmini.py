@@ -1,7 +1,7 @@
 # clipmini.py — 记事本 + 极简剪贴板小工具（Windows 专用）
 #
 # 主功能是桌面悬浮记事本：
-#   (1) 今日记录：随手记一笔（自动打上 HH:MM 时间戳），晚上点一下生成今日日报
+#   (1) 今日记录：随手记一笔（时间自动记下，用于当天排序；列表和日报里都不显示时间），晚上点一下生成今日日报
 #   (2) 贴边吸附：失焦 + 鼠标离开 3 秒，自动缩到屏幕边上，只留一个「日报」小标签和一个 ＋，
 #       点一下就弹回来；小标签留在贴的那条边上，高度不变
 #   (3) 标签：记事和剪贴板条目都能打标签、点标签筛选
@@ -379,6 +379,15 @@ def filter_by_tag(items, tag):
     if not tag:
         return list(items)
     return [item for item in items if tag in item.get("tags", [])]
+
+
+def split_note_input(text):
+    """输入框内容按行拆成多条记事：每行非空的记一条，空行跳过。
+    记一笔本来是单行 Entry，粘贴多行内容会被截断；v1.0.34 起输入框
+    换成多行 Text，可以直接粘贴一段内容，每行自动记成一条。"""
+    if not isinstance(text, str):
+        return []
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def build_report(date_str, notes):
@@ -1864,7 +1873,7 @@ def main():
             displayed_notes.append(note)
             tags = note.get("tags", [])
             tag_txt = ("  【" + "、".join(tags) + "】") if tags else ""
-            notes_listbox.insert(tk.END, f"{note.get('time', '')}  {preview(note.get('text', ''))}{tag_txt}")
+            notes_listbox.insert(tk.END, f"{preview(note.get('text', ''))}{tag_txt}")
         stripe_listbox(notes_listbox)
         rebuild_filter_row(note_filter_row, note_store.all_tags(today_only=True),
                            state["note_filter"], on_note_filter_click)
@@ -1875,8 +1884,8 @@ def main():
         refresh_notes()
 
     def do_add_note():
-        text = note_input.get().strip()
-        if not text:
+        text = note_input.get("1.0", "end-1c")
+        if not text.strip():
             return
         # 正在改一条旧记事：把改好的内容存回那条（时间、标签不动），
         # 不再新记一条；改完回到正常记一笔的状态。
@@ -1884,14 +1893,24 @@ def main():
             note_store.update_text(state["editing_note"], text)
             state["editing_note"] = None
             add_note_btn.config(text="记一笔")
-            note_input.delete(0, tk.END)
+            note_input.delete("1.0", tk.END)
             refresh_notes()
             status.config(text="已保存修改")
             return
-        note_store.add(text)
-        note_input.delete(0, tk.END)
+        # 新记：输入框里的内容按行拆，每行非空的记一条
+        #（直接粘贴一段内容时用得上，一行就是一条日报里的行）。
+        lines = split_note_input(text)
+        for line in lines:
+            note_store.add(line)
+        note_input.delete("1.0", tk.END)
         refresh_notes()
-        status.config(text="已记一笔")
+        status.config(text=f"已记 {len(lines)} 笔" if len(lines) > 1 else "已记一笔")
+
+    def on_note_input_return(event):
+        """输入框里按回车：记一笔，不换行（返回 "break" 拦住默认换行）；
+        Shift+回车才换行。"""
+        do_add_note()
+        return "break"
 
     def start_edit_note(event=None):
         """双击一条记事（或点“编辑”）：把它的内容装进上面输入框里改，
@@ -1903,11 +1922,11 @@ def main():
             return
         note = displayed_notes[sel[0]]
         state["editing_note"] = note
-        note_input.delete(0, tk.END)
-        note_input.insert(0, note.get("text", ""))
+        note_input.delete("1.0", tk.END)
+        note_input.insert("1.0", note.get("text", ""))
         add_note_btn.config(text="保存修改")
         note_input.focus_set()
-        note_input.select_range(0, tk.END)
+        note_input.tag_add("sel", "1.0", "end-1c")
         status.config(text="正在改这条：改完按回车或点“保存修改”，按 Esc 取消")
 
     def cancel_edit_note(event=None):
@@ -1915,7 +1934,7 @@ def main():
         if state["editing_note"] is None:
             return
         state["editing_note"] = None
-        note_input.delete(0, tk.END)
+        note_input.delete("1.0", tk.END)
         add_note_btn.config(text="记一笔")
         status.config(text="已取消修改")
 
@@ -2161,12 +2180,17 @@ def main():
     # -- 今日记录页的控件 ---------------------------------------------
     note_row = ttk.Frame(notes_frame)
     note_row.pack(fill=tk.X, padx=12, pady=(10, 4))
-    note_input = ttk.Entry(note_row)
+    # v1.0.34：输入框从单行 Entry 换成多行 Text——用户要直接粘贴一段内容
+    # 进来，单行框粘贴多行会被截断。回车记一笔，Shift+回车换行。
+    note_input = tk.Text(note_row, font=("Microsoft YaHei", 11), wrap=tk.WORD,
+                         height=3)
     note_input.pack(side=tk.LEFT, fill=tk.X, expand=True)
     add_note_btn = ttk.Button(note_row, text="记一笔", style="Accent.TButton",
                               command=do_add_note)
     add_note_btn.pack(side=tk.LEFT, padx=(8, 0))
     note_input.bind("<Escape>", cancel_edit_note)
+    ttk.Label(notes_frame, text="可直接粘贴多行内容，每行记一条；回车记一笔，Shift+回车换行",
+              style="Muted.TLabel").pack(fill=tk.X, padx=12, pady=(0, 2))
 
     notes_wrap, notes_listbox = bordered_listbox(notes_frame)
     notes_wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
@@ -2236,7 +2260,7 @@ def main():
     listbox.bind("<Double-Button-1>", paste_to_foreground)
     listbox.bind("<Return>", paste_to_foreground)
     listbox.bind("<<ListboxSelect>>", on_clip_select)
-    note_input.bind("<Return>", lambda e: do_add_note())
+    note_input.bind("<Return>", on_note_input_return)
 
     for widget in (tab_frame, tab_btn):
         widget.bind("<Enter>", lambda e: schedule_hover_expand())

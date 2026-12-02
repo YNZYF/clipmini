@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import clipmini
 from clipmini import (
-    ClipStore, NoteStore, build_report, filter_by_tag,
+    ClipStore, NoteStore, build_report, filter_by_tag, split_note_input,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
     order_selection, parse_geometry, clamp_geometry_to_screen,
     slide_start_position,
@@ -81,6 +81,13 @@ check("改完内容变了，时间不动", b["text"] == "跟进客户报价（�
 check("改成空内容不改", n.update_text(b, "   ") is False
       and b["text"] == "跟进客户报价（已改）")
 check("改不存在的返回 False", n.update_text({"text": "x"}, "y") is False)
+# v1.0.34：输入框换成多行 Text，可以直接粘贴一段内容，每行记一条；
+# 列表里不再显示时间（时间还记着，只用于当天排序）。
+check("粘贴多行内容按行拆成多条", split_note_input("做了A\n做了B\n\n做了C\n")
+      == ["做了A", "做了B", "做了C"])
+check("单行还是一条", split_note_input("只做了一件事") == ["只做了一件事"])
+check("空行跳过，空内容没有条", split_note_input("  \n\n ") == [])
+check("每行首尾空格去掉", split_note_input("  做了A  \n  做了B  ") == ["做了A", "做了B"])
 
 print("== 3. 日报格式 ==")
 n2 = NoteStore()
@@ -231,6 +238,23 @@ check("源码里用到的 wintypes 属性都真实存在", not _missing)
 check("没再用不存在的 WNDPROC/LRESULT/HCURSOR/UINT_PTR",
       not any(a in _src for a in ("wintypes.WNDPROC", "wintypes.LRESULT",
                                    "wintypes.HCURSOR", "wintypes.UINT_PTR")))
+
+print("== 5f2. 记事输入框多行粘贴 + 列表不显示时间（v1.0.34）==")
+# v1.0.34：用户要直接粘贴一段内容进每日记录框，单行 Entry 粘贴多行会被截断，
+# 所以输入框换成多行 Text；回车记一笔（拦住默认换行），Shift+回车才换行。
+# 同一天用户又说列表前面不要加时间：时间还记着（只用于当天排序），列表里不显示。
+check("记事输入框是多行 Text（不是单行 Entry）",
+      'note_input = tk.Text(note_row' in _src
+      and 'note_input = ttk.Entry(note_row)' not in _src)
+check("回车记一笔不换行（拦住默认换行）",
+      'note_input.bind("<Return>", on_note_input_return)' in _src
+      and 'def on_note_input_return(event):' in _src
+      and 'return "break"' in _src)
+# 只看 refresh_notes 这一段：时间还记着（排序用），列表里不显示。
+_rn = _src[_src.index('def refresh_notes'): _src.index('def on_note_filter_click')]
+check("今日记录列表不显示时间（只留内容和标签）",
+      "note.get('time'" not in _rn
+      and 'preview(note.get(' in _rn)
 
 print("== 5g. Win32 函数归属回归（v1.0.8 又崩：GetModuleHandleW 不在 user32）==")
 # v1.0.8 一打开又崩：GetModuleHandleW 是 kernel32 的函数，代码却写在了 _user32 上，

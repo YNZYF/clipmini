@@ -23,7 +23,8 @@ from clipmini import (
     get_startup_command, is_autostart_enabled, set_autostart,
     parse_hotkey, hotkey_to_string, format_hotkey, capture_event_to_hotkey,
     MOD_CONTROL, MOD_ALT, MOD_SHIFT, MOD_WIN,
-    save_data_file, load_data_file,
+    save_data_file, load_data_file, atomic_write_text, backup_data_file,
+    read_json_with_backup,
 )
 
 passed = 0
@@ -687,11 +688,14 @@ with tempfile.TemporaryDirectory() as td:
     check("往返后记事还在", [x["text"] for x in n5.notes] == ["写日报", "旧事"])
     check("往返后往日记事还在文件里",
           json.loads(p.read_text(encoding="utf-8"))["notes"][1]["date"] == "2026-11-28")
-    # 坏文件不崩
+    # 坏文件不崩：v1.0.36 起从 .bak 备份恢复（前面 save_data_file 存过一次，
+    # 备份里是那次之前的老格式数据：置顶A + 历史1/历史2，没有记事）。
     p.write_text("{不是 json", encoding="utf-8")
     s6, n6 = ClipStore(), NoteStore()
-    load_data_file(p, s6, n6)
-    check("坏文件不报错且为空", s6.pinned == [] and n6.notes == [])
+    data, rec = load_data_file(p, s6, n6)
+    check("坏文件不报错且从备份恢复",
+          rec is True and s6.pinned == ["置顶A"]
+          and s6.history == ["历史1", "历史2"] and n6.notes == [])
     # 文件不存在不崩
     s7, n7 = ClipStore(), NoteStore()
     load_data_file(Path(td) / "nope.json", s7, n7)
@@ -704,5 +708,79 @@ with tempfile.TemporaryDirectory() as td:
     s9 = ClipStore()
     s9.load()
     check("ClipStore.save/load 老接口照常", s9.history == ["x"])
+
+print("== 6b. 防崩溃：原子写 + .bak 备份 + 坏了从备份恢复（v1.0.36）==")
+with tempfile.TemporaryDirectory() as td:
+    p = Path(td) / "clipmini.json"
+    bak = Path(td) / "clipmini.json.bak"
+    good = {"pinned": ["置顶A"], "history": ["历史1"], "notes": []}
+    # 主文件好好的：正常读，不是从备份恢复
+    p.write_text(json.dumps(good, ensure_ascii=False), encoding="utf-8")
+    data, rec = read_json_with_backup(p)
+    check("主文件好就读主文件", data == good and rec is False)
+    # 主文件坏了、备份好好的：从备份恢复
+    p.write_text("{不是 json", encoding="utf-8")
+    bak.write_text(json.dumps(good, ensure_ascii=False), encoding="utf-8")
+    data, rec = read_json_with_backup(p)
+    check("主文件坏了从备份恢复", data == good and rec is True)
+    # 主文件没了、备份还在：从备份恢复
+    p.unlink()
+    data, rec = read_json_with_backup(p)
+    check("主文件没了从备份恢复", data == good and rec is True)
+    # 主文件不是 dict、备份是 dict：跳过主文件读备份
+    p.write_text("[1, 2, 3]", encoding="utf-8")
+    data, rec = read_json_with_backup(p)
+    check("主文件不是 dict 就读备份", data == good and rec is True)
+    # 两个都坏了：返回空，不是从备份恢复
+    bak.write_text("{也坏了", encoding="utf-8")
+    data, rec = read_json_with_backup(p)
+    check("两个都坏了返回空", data is None and rec is False)
+    # 原子写：内容对，没有 .tmp 残留
+    atomic_write_text(p, json.dumps(good, ensure_ascii=False))
+    check("原子写内容对", json.loads(p.read_text(encoding="utf-8")) == good)
+    check("原子写完没有 .tmp 残留",
+          not Path(str(p) + ".tmp").exists())
+    # 保存两次：第二次以后 .bak 留的是第一次的内容，主文件是第二次的。
+    # 先把上面几步留下的文件清掉，从“没有好文件”开始。
+    p.unlink()
+    bak.unlink()
+    s10, n10 = ClipStore(), NoteStore()
+    s10.add("第一次")
+    save_data_file(p, s10, n10)
+    check("第一次保存还没有备份（之前没有好文件）", not bak.exists())
+    s10.add("第二次")
+    save_data_file(p, s10, n10)
+    check("第二次保存后备份留的是第一次的内容",
+          json.loads(bak.read_text(encoding="utf-8"))["history"] == ["第一次"])
+    check("第二次保存后主文件是第二次的内容",
+          json.loads(p.read_text(encoding="utf-8"))["history"] == ["第二次", "第一次"])
+    check("保存完没有 .tmp 残留", not Path(str(p) + ".tmp").exists())
+    # 主文件坏了再保存：坏文件不会盖掉好的备份，主文件写回好的
+    p.write_text("{写一半崩了", encoding="utf-8")
+    s10.add("第三次")
+    save_data_file(p, s10, n10)
+    check("坏主文件不会盖掉好备份",
+          json.loads(bak.read_text(encoding="utf-8"))["history"] == ["第一次"])
+    check("坏主文件保存后被写回好的",
+          json.loads(p.read_text(encoding="utf-8"))["history"]
+          == ["第三次", "第二次", "第一次"])
+    # load_data_file 从备份恢复：返回 (数据, True)，记事和剪贴板都回来
+    p.write_text("{又坏了", encoding="utf-8")
+    bak.write_text(json.dumps({"pinned": ["置顶B"], "history": ["历史9"],
+                               "notes": [{"date": "2026-11-30", "time": "17:00",
+                                          "text": "备份里的记事", "tags": []}]},
+                              ensure_ascii=False), encoding="utf-8")
+    s11, n11 = ClipStore(), NoteStore()
+    data, rec = load_data_file(p, s11, n11)
+    check("load 主文件坏了从备份恢复",
+          rec is True and s11.pinned == ["置顶B"]
+          and [x["text"] for x in n11.notes] == ["备份里的记事"])
+    # 两个都坏了：返回 ({}, False)，不报错
+    p.write_text("{坏", encoding="utf-8")
+    bak.write_text("{也坏", encoding="utf-8")
+    s12, n12 = ClipStore(), NoteStore()
+    data, rec = load_data_file(p, s12, n12)
+    check("load 两个都坏了返回空", data == {} and rec is False
+          and s12.pinned == [] and n12.notes == [])
 
 print(f"\n全部 {passed} 项通过。")

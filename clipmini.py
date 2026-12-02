@@ -15,6 +15,9 @@
 #   notes（{date: 'YYYY-MM-DD', time: 'HH:MM', text: str, tags: [str]} 的列表，
 #   往日的记录也一直留着，只是今日记录页只显示当天）。
 # 老版本只有 pinned/history 的 clipmini.json 也能直接读，不会报错。
+# 防崩溃：每次保存先把上一次好的文件留一份 clipmini.json.bak，再原子写新文件
+#（先写 .tmp 刷盘，再整体替换——写一半崩了，原文件还是完整的）；启动时主文件
+# 读不出来就从 .bak 恢复，不会一崩就全丢。
 #
 # 运行：python clipmini.py        （需要 Python 3.11+，官网 python.org，安装时勾选 Add to PATH）
 # 打包 exe：pip install pyinstaller
@@ -22,6 +25,7 @@
 
 import hashlib
 import json
+import os
 import re
 import struct
 import sys
@@ -240,10 +244,9 @@ class ClipStore:
     def save(self):
         """只存剪贴板部分（老接口，照常能用；主程序用 save_data_file 存全部数据）。"""
         try:
-            DATA_FILE.write_text(
-                json.dumps(self.save_dict(), ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+            backup_data_file(DATA_FILE)
+            atomic_write_text(DATA_FILE,
+                              json.dumps(self.save_dict(), ensure_ascii=False, indent=2))
         except OSError:
             pass
 
@@ -351,27 +354,84 @@ class NoteStore:
         self.notes = notes
 
 
+def atomic_write_text(path, text):
+    """原子写文件：先写同目录的临时文件（写完刷盘），再整体替换目标文件。
+    写一半崩了，目标文件还是完整的——不会留半截文件。
+    临时文件必须和目标文件在同一目录，os.replace 才能原子完成。"""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def backup_data_file(path):
+    """把现在能正常读的旧数据文件留一份 .bak（也是原子写）。
+    下次主文件读不出来，就从这份备份恢复。
+    旧文件本身已经坏了就不备份——别拿坏文件盖掉好的备份。"""
+    path = Path(path)
+    if not path.exists():
+        return
+    try:
+        text = path.read_text(encoding="utf-8")
+        json.loads(text)
+    except (OSError, ValueError):
+        return
+    try:
+        atomic_write_text(path.with_name(path.name + ".bak"), text)
+    except OSError:
+        pass
+
+
+def read_json_with_backup(path):
+    """读 json 文件：主文件读不出来（没有、坏了、不是 dict）就读 .bak 备份。
+    返回 (数据或 None, 是否从备份恢复的)。"""
+    path = Path(path)
+    for candidate, from_backup in ((path, False),
+                                   (path.with_name(path.name + ".bak"), True)):
+        try:
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            return data, from_backup
+    return None, False
+
+
 def save_data_file(path, store, note_store, extra=None):
-    """把剪贴板 + 记事一起写进一个 json 文件。extra 是额外要存的设置（比如快捷键）。"""
+    """把剪贴板 + 记事一起写进一个 json 文件。extra 是额外要存的设置（比如快捷键）。
+    先把上一次好的文件留一份 .bak，再原子写新文件——写一半崩了，
+    原文件还在，下次启动还能从 .bak 恢复。"""
     data = store.save_dict()
     data["notes"] = note_store.dump()
     if extra:
         data.update(extra)
-    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    backup_data_file(path)
+    atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def load_data_file(path, store, note_store):
     """从 json 文件读回剪贴板 + 记事；文件没有、坏了、老格式，都不报错。
-    返回读到的整个 dict（主程序从里面拿快捷键之类的设置）。"""
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(data, dict):
-        return {}
+    主文件坏了就从 .bak 备份恢复。返回 (读到的整个 dict，主程序从里面
+    拿快捷键之类的设置；是否从备份恢复的)。"""
+    data, recovered = read_json_with_backup(path)
+    if data is None:
+        return {}, False
     store.load_dict(data)
     note_store.load_data(data)
-    return data
+    return data, recovered
 
 
 def filter_by_tag(items, tag):
@@ -1353,7 +1413,7 @@ def main():
 
     store = ClipStore()
     note_store = NoteStore()
-    saved = load_data_file(DATA_FILE, store, note_store)
+    saved, recovered = load_data_file(DATA_FILE, store, note_store)
     hotkey_str = saved.get("hotkey") or HOTKEY_DEFAULT
     if parse_hotkey(hotkey_str) is None:
         hotkey_str = HOTKEY_DEFAULT
@@ -2411,6 +2471,12 @@ def main():
         # 用户 2026-12-02 说点任务栏图标主窗口出不来，要求直接去掉它。
         # 回来靠托盘图标双击/右键“显示窗口”、快捷键 Ctrl+Alt+V、点贴边小标签。
         set_taskbar_visible(root, False)
+    if recovered:
+        # 主文件坏了，刚才是从 .bak 备份恢复的：告诉用户一声，别让他以为数据丢过。
+        status.config(text="数据文件损坏，已从备份恢复")
+        root.after(500, lambda: messagebox.showinfo(
+            "Lennycopy",
+            "数据文件损坏，已从备份恢复。\n今天的记录和剪贴板都在，不用担心。"))
     root.mainloop()
 
 

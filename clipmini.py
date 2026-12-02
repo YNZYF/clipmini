@@ -383,17 +383,18 @@ def filter_by_tag(items, tag):
 
 def build_report(date_str, notes):
     """拼今日日报。notes 是当天的记事（已按时间排好）。
-    格式（日报里不带时间，只留内容和标签）：
+    格式（日报里不带时间，只留内容和标签；每条前面不加序号，
+    纯文字，方便用户后期自己加序号）：
         2026年11月30日 工作日报
         <空行>
-        1. 做了XXX
-        2. 跟进了XXX 【标签】"""
+        做了XXX
+        跟进了XXX 【标签】"""
     year, month, day = date_str.split("-")
     lines = [f"{int(year)}年{int(month)}月{int(day)}日 工作日报", ""]
-    for i, note in enumerate(notes, 1):
+    for note in notes:
         tags = note.get("tags", [])
         tag_txt = (" 【" + "、".join(tags) + "】") if tags else ""
-        lines.append(f"{i}. {note.get('text', '')}{tag_txt}")
+        lines.append(f"{note.get('text', '')}{tag_txt}")
     return "\n".join(lines)
 
 

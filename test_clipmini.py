@@ -421,43 +421,31 @@ check("滑完不用再开关标题栏（结尾只定位置）",
 check("顶栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
       'quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)' in _src)
 
-print("== 5o. 小标签样式（v1.0.20 → v1.0.26 → v1.0.29）==")
+print("== 5o. 小标签样式（v1.0.20 → v1.0.26 → v1.0.29 → v1.0.30）==")
 # v1.0.20：用户圈的下面那种是实色中灰 #696969、白字、不透明。
 # v1.0.26：用户要求改成半透明的黑色、字体细一点，不要灰色。
 # v1.0.29：小标签改成预渲染图片（药丸形 + 白字“日报”，PIL 4 倍超采样，
-# 光滑抗锯齿），不再是 Button 文字——Button 的字是系统渲染的，药丸形状
-# 和抗锯齿必须整张图一起做。字是 Noto Sans CJK SC Regular（细体，不加粗）。
-# 底色还是黑色 #000000（药丸本身），DOCK_ALPHA 0.7 半透明。
-check("小标签是图片 Label（不是 Button 文字）",
-      'tab_btn = tk.Label(tab_frame, image=tab_pill_img, bg=_TAB_KEY_COLOR,' in _src
-      and 'tab_btn = tk.Button(tab_frame, text="日报"' not in _src)
-check("小标签底色是黑色 #000000（药丸本身，v1.0.26，不要灰色）",
-      'TAB_BG = "#000000"' in _src)
-check("小标签半透明（DOCK_ALPHA = 0.7）",
-      'DOCK_ALPHA = 0.7' in _src)
+# 光滑抗锯齿），不再是 Button 文字。底色还是黑色 #000000（药丸本身），
+# DOCK_ALPHA 0.7 半透明。
+# v1.0.30：用户说图片里的白字缩小后在“报”字周围出很多白点，给了参照
+# 图要求完全一致——参照就是 v1.0.20 那个矩形 #696969 实色标签 + 系统
+# 渲染的粗体白字。所以药丸图片、key 色、透明色全删了，小标签改回
+# 普通矩形 Button（Microsoft YaHei 11 粗体），字不再做进图片里。
+check("小标签是矩形 Button（系统渲染白字，不是图片 Label）",
+      'tab_btn = tk.Button(tab_frame, text="日报", bg=TAB_BG, fg="white",' in _src
+      and 'tab_btn = tk.Label(tab_frame, image=tab_pill_img' not in _src)
+check("小标签底色是 #696969（用户参照的灰色矩形）",
+      'TAB_BG = "#696969"' in _src)
+check("小标签不透明（DOCK_ALPHA = 1.0）",
+      'DOCK_ALPHA = 1.0' in _src)
 check("小标签还是 64x28",
       'TAB_COLLAPSED_W = 64' in _src and 'TAB_COLLAPSED_H = 28' in _src)
-# 图片本身：base64 解出来是 64x28 的 PNG，四个角是 key 色（透明），
-# 两头中点是药丸黑（全圆角药丸形），中间有白字像素。
-try:
-    from PIL import Image as _PILImage
-    import base64 as _b64, io as _io, re as _re2
-    _m = _re2.search(r'_TAB_PILL_B64 = \(\s*"""([A-Za-z0-9+/=\s]+)"""', _src)
-    _img = _PILImage.open(_io.BytesIO(_b64.b64decode("".join(_m.group(1).split()))))
-    check("药丸图是 64x28",
-          _img.size == (64, 28))
-    check("药丸图四个角是 key 色（透明），两头是全圆的药丸形",
-          _img.getpixel((0, 0)) == (1, 1, 1)
-          and _img.getpixel((63, 0)) == (1, 1, 1)
-          and _img.getpixel((0, 27)) == (1, 1, 1)
-          and _img.getpixel((63, 27)) == (1, 1, 1)
-          and _img.getpixel((0, 14)) == (0, 0, 0)
-          and _img.getpixel((63, 14)) == (0, 0, 0))
-    check("药丸图中间有白字像素（“日报”）",
-          any(_img.getpixel((x, y)) == (255, 255, 255)
-              for x in range(20, 44) for y in range(8, 20)))
-except Exception as _e:
-    check(f"药丸图能解码并检查像素（{type(_e).__name__}）", False)
+check("字体是 Microsoft YaHei 11 粗体（参照的字）",
+      'font=("Microsoft YaHei", 11, "bold")' in _src)
+check("药丸图片 base64 和 key 色全删了",
+      '_TAB_PILL_B64' not in _src and '_TAB_KEY_COLOR' not in _src)
+check("按下时底色 #7a7a7a（v1.0.20 的值）",
+      'activebackground="#7a7a7a"' in _src)
 
 print("== 5p. 应用图标真正显示（v1.0.21）==")
 # v1.0.21：用户说图标哪都不显示——任务栏、下载的 exe 文件、软件里全都没有。
@@ -518,26 +506,27 @@ check("点一下小标签弹出来（明确的动作）",
 check("悬停 350ms 弹回还在（原来的鼠标方式）",
       'widget.bind("<Enter>", lambda e: schedule_hover_expand())' in _src)
 
-print("== 5t. 小标签光滑圆角药丸形（v1.0.27 → v1.0.29）==")
+print("== 5t. 药丸图片 + 透明色方案全删（v1.0.27 → v1.0.29 → v1.0.30 废弃）==")
 # v1.0.27：用户发了一张圆角药丸形按钮的图，要求小标签也做成这种圆角。
 # 当时用 Win32 region（CreateRoundRectRgn + SetWindowRgn）裁窗口，
 # v1.0.28 还修了它启动就崩的 bug（声明写在 _gdi32 定义之前）。
 # 但用户反馈：region 是 1bit 的，边缘全是锯齿，“整个小标签都是锯齿形状
-# 的，需要光滑”。v1.0.29 改成预渲染图片 + transparentcolor：图片是 PIL
-# 4 倍超采样渲染的药丸形，边缘本来就是光滑的；key 色的四个角直接透出
-# 桌面。贴边时开 key 色透明，弹回时关掉（两处：滑出动画 + 兜底恢复）。
-check("贴边时开 key 色透明（deiconify 之后设）",
-      'set_dock_tab_transparent(root, True)' in _src)
-check("弹回时关 key 色透明（两处：滑出动画 + 兜底恢复）",
-      _src.count('set_dock_tab_transparent(root, False)') == 2)
+# 的，需要光滑”。v1.0.29 改成预渲染图片 + 透明色：图片是 PIL 4 倍超采样
+# 渲染的药丸形，边缘本来就是光滑的；key 色的四个角直接透出桌面。
+# v1.0.30：用户说图片里的白字缩小后在“报”字周围出很多白点，给了参照
+# 图要求完全一致——参照是直角矩形灰色标签。所以药丸图片、key 色、透明色
+# 开关全删了，小标签改回普通矩形 Button，字由系统渲染，不再做进图片里。
+check("药丸图片 base64 和 key 色全删了",
+      '_TAB_PILL_B64' not in _src and '_TAB_KEY_COLOR' not in _src)
+check("透明色开关函数和 3 处调用全删了",
+      'set_dock_tab_transparent' not in _src)
+check("源码里没有 -transparentcolor 属性",
+      '"-transparentcolor"' not in _src)
 check("不再用 Win32 region 裁圆角（锯齿的根源）",
       '_user32.SetWindowRgn' not in _src
       and '_gdi32.CreateRoundRectRgn' not in _src
       and 'def set_dock_tab_round_corners' not in _src
       and 'def clear_window_region' not in _src)
-check("透明函数只在 Windows 上干活，失败不报错",
-      'def set_dock_tab_transparent(root, on):' in _src
-      and 'root.attributes("-transparentcolor", _TAB_KEY_COLOR if on else "")' in _src)
 
 print("== 5k. 展开后窗口完整显示（v1.0.16）==")
 # v1.0.16：贴边前窗口可能被拖到半出屏（比如右边缘 x=1500，窗口 692 宽，

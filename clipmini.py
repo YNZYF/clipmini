@@ -88,18 +88,8 @@ DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否�
 
 TAB_COLLAPSED_W = 64      # 贴边后小标签的宽：只够放「日报」两个字（按截图里的大小）
 TAB_COLLAPSED_H = 28      # 贴边后小标签的高：截图里就是这么一条细横条
-TAB_BG = "#000000"        # 贴边小标签底色（黑色，半透明，v1.0.26 用户要求：不要灰色）
-DOCK_ALPHA = 0.7           # 贴边后小标签半透明（v1.0.26 用户要求：半透明的黑色）
-
-# 贴边小标签的图片：半透明黑底药丸形 + 白字“日报”，PIL 4 倍超采样渲染再
-# LANCZOS 缩到 64x28，边缘光滑抗锯齿（Win32 region 是 1bit 的，锯齿没法消）。
-# 背景是 #010101（key 色），窗口用 -transparentcolor 把它变透明，药丸纯黑
-# #000000 靠 -alpha 0.7 半透明。base64 嵌在源码里，省得改打包 workflow
-# 去加 --add-data。图由 /tmp/make_tab.py 生成（Noto Sans CJK SC 细体）。
-_TAB_KEY_COLOR = "#010101"
-_TAB_PILL_B64 = (
-    """iVBORw0KGgoAAAANSUhEUgAAAEAAAAAcCAIAAABeRy4FAAAEVElEQVR4nN2YTUg6TRzHZ2ZdXQtTzA6F9EJFBRnURYs6VIS51wgiKA9dulXQpQgiT+WlF5SIIoqICKK8dQoiopdjQVjUobraRmK0brs7+xzmzz4+lj658n/+8nxP48w48/k6v9+8CCGEILUURUnT+t8oPSFM1ZwL6IlKxfmNgVxDT9RXWpT0OZfpwXd4KH1zDioJ8u8Q+q30CCEIoSzLIEU0Zzq7OsgvA9roEUIIJQehCkRwf58IeVYGfiKEEMbY6XQ6HI61tTWKokwmE03TEEIyqSzLPM/zPJ/pyIRcBzTREyyPx8OyrNFoTFwHjLEgCCcnJ7u7uwghiqIAAK2trV6vd319vbS09PT0lOd5jDFCSBRFq9UaDAZ9Pp9Op5Mk6ecMiqJACHWZoica6Onp6ezsDIVCNE1jjEm9KIput7uysnJ3dxdCKIoiAIDjuEgkgjGmKAoh1NXVxXEc6by1tWUymbRhAAB02QQPxjgUCo2NjSXVT01NNTc3kw5ut9vn8xUVFdlstsvLy9XVVY7jXl5eaJo2m83xeLy+vv7o6EgbgKIoGleACEJoNpsNBoO6+qRgsVjUDLu7u5udnfV4PG1tbXNzc9Fo1Gg0xmIxl8s1MTEBADg/P9/Y2AAAaEv6bA3wPC8IgiAIpIYUPj4+VAOPj4+Pj49Wq7Wqqmp/f7+kpKSgoIBl2VgstrKyAiF8e3srKysLh8PaYiErA9FodGBgoKmpSaf7FYoQQkmSysvLj4+PE3uKosgwjMvlslgsn5+fe3t7HMc9Pz/Lsmy322VZrq2txRhr8JCVAYZhbm5uAoEAwzBqEsfjca/XyzAM6WO3291u9+DgYGNj4+bmZjAYvL+/Pzg46O7u9ng8AAC/319cXCzLcqa7UFbS6XQAgLW1tUAg8LV1Zmbm8PCQlIeHh29vby8uLs7OzmiarqioeHp6MpvNDw8PLMsCAF5fX0nGkw03U31/jv5QGOO8vDyDwZCfn28wGNRCfn4+WRCKojY2NmprawOBgCRJJJAoiopGo9PT036/f35+/urq6vz8HCH0B5KYoqj39/evSRyLxdSfU5IkmqYLCwsBAOT0lWW5qKhoe3u7r69vdHS0rKwM/NurJZ0B9UjXoGg0yrLs8vKy0WhUc4Dn+ZaWlnA4rBoAAHAcRxJdURSMcSQSYVnW4XBcX1+vrq729/dzHKeBBEKYVQiZTCa9Xi8IwnuCBEEgFx4AgKIodXV1S0tLIyMjHMcBAPR6PcMwi4uLOzs74+PjLpcLY3xzc9PQ0ED8ZwwBYcpXZRqRmTo6OpxO59fW6urq9vZ2Ui4pKVlYWJicnCwtLQUA2Gy2oaGh3t7empoatX93d7fFYgEZBhJUBbK7jZIdKVE/3A0RQmRebbP/4zqtbRSyDiT6k+oTny8koTHGGGMIIfkWSQbSn6KoTE+x5AeNZg9/RInMKFVDzioJMjnrc9zDV7z/4x9bicoFG+kJ/wLpNyEN88BFewAAAABJRU5ErkJggg=="""
-)
+TAB_BG = "#696969"        # 贴边小标签底色（v1.0.30：用户给的参照就是这个灰色矩形，完全一致）
+DOCK_ALPHA = 1.0           # 贴边后小标签不透明（参照是实色灰，没有半透明）
 
 # 现代 UI 配色（浅色，替代默认的灰底立体控件）
 UI_BG = "#f7f8fa"         # 主背景
@@ -1152,21 +1142,6 @@ def set_taskbar_visible(root, visible):
         pass
 
 
-def set_dock_tab_transparent(root, on):
-    """贴边小标签的透明：开/关 -transparentcolor（key 色 _TAB_KEY_COLOR）。
-
-    v1.0.27/28 用 Win32 region（CreateRoundRectRgn + SetWindowRgn）裁圆角，
-    但 region 是 1bit 的，边缘全是锯齿，用户说“整个小标签都是锯齿形状的，
-    需要光滑”。改成预渲染图片 + transparentcolor：图片是 PIL 4 倍超采样
-    渲染的药丸形，边缘本来就是光滑的；key 色的四个角直接透出桌面。
-    只在 Windows 上干活，其他系统直接返回；失败也不报错。"""
-    if sys.platform != "win32":
-        return
-    try:
-        root.attributes("-transparentcolor", _TAB_KEY_COLOR if on else "")
-    except Exception:
-        pass
-
 
 # ---------------------------------------------------------------- 界面（tkinter，标准库自带）
 def preview(text):
@@ -1406,15 +1381,17 @@ def main():
     # 小标签只在贴边时出现。展开的窗口里没有标签条，内容占满整个窗口：
     # 没有黑边，标签条也不会因为贴边方向变了就挪位置、把内容顶得移位。
     # 贴边以后窗口缩到只剩小标签露在屏幕外，点一下就弹回来。
-    # 小标签是一张预渲染的图片（半透明黑底药丸形 + 白字“日报”，PIL 4 倍
-    # 超采样，光滑抗锯齿），不用 Button 文字：Button 的字是系统渲染的，
-    # 而药丸形状和抗锯齿必须整张图一起做。tab_frame 背景用 key 色，
-    # collapse 时窗口再把 key 色设成透明，四个角就透出桌面了。
-    tab_frame = tk.Frame(root, bg=_TAB_KEY_COLOR)
-    tab_pill_img = tk.PhotoImage(data=_TAB_PILL_B64)
-    tab_btn = tk.Label(tab_frame, image=tab_pill_img, bg=_TAB_KEY_COLOR,
-                       bd=0, highlightthickness=0)
-    tab_btn.image = tab_pill_img  # 留住引用，别被垃圾回收收掉
+    # v1.0.30：小标签是普通矩形 Button（#696969 实色 + 白字“日报”，
+    # Microsoft YaHei 11 粗体，系统渲染），和用户给的参照完全一致。
+    # v1.0.29 的药丸图片方案废弃了：图片里的白字缩小后在“报”字周围出
+    # 现很多白点。不要再把字做进图片里，也不要用 region 或透明色属性裁圆角
+    # ——参照就是直角矩形。Button 没有 command，点一下弹回靠下面
+    # 的 <Button-1> 绑定（v1.0.25 起就是这样，避免 command 和绑定双重触发）。
+    tab_frame = tk.Frame(root, bg=TAB_BG)
+    tab_btn = tk.Button(tab_frame, text="日报", bg=TAB_BG, fg="white",
+                        activebackground="#7a7a7a", activeforeground="white",
+                        font=("Microsoft YaHei", 11, "bold"),
+                        bd=0, highlightthickness=0, relief=tk.FLAT)
 
     def layout_tab_strip(edge):
         """贴边小标签只在贴边时出现。展开时标签条收起来，内容占满窗口。
@@ -1465,7 +1442,7 @@ def main():
         # 否则 Windows 标题栏会把它撑到约 130px，变成一整条挡视线的黑边。
         # 先藏起来、改完、再显示，否则 Windows 上不生效；
         # 切换期间用 programmatic 挡住 Map/FocusIn，避免自己把自己弹回来。
-        # 小标签是半透明黑底（DOCK_ALPHA 0.7）+ 圆角药丸形。
+        # 小标签是实色灰矩形（DOCK_ALPHA 1.0，不透明）。
         dock["programmatic"] = True
         root.withdraw()
         root.overrideredirect(True)
@@ -1477,11 +1454,6 @@ def main():
             pass
         root.geometry(f"{tw}x{th}+{nx}+{ny}")
         root.deiconify()
-        # 小标签做成光滑圆角药丸形：图片 + transparentcolor（见
-        # set_dock_tab_transparent），key 色的四个角透出桌面。-alpha 0.7
-        # 让药丸半透明。注意：-transparentcolor 必须在 deiconify 之后设，
-        # 藏着的时候设了有时不生效。
-        set_dock_tab_transparent(root, True)
         root.after(200, clear_programmatic)
 
     def cancel_hover_expand():
@@ -1510,7 +1482,6 @@ def main():
         root.withdraw()
         root.overrideredirect(False)
         set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
-        set_dock_tab_transparent(root, False)  # 弹回前关掉 key 色透明，恢复正常矩形窗口
         try:
             root.attributes("-alpha", 1.0)
         except Exception:
@@ -1570,7 +1541,6 @@ def main():
             root.withdraw()
             root.overrideredirect(False)
             set_taskbar_visible(root, True)  # 弹回前先恢复任务栏（窗口还藏着，显示时任务栏会建按钮）
-            set_dock_tab_transparent(root, False)  # 弹回前关掉 key 色透明，恢复正常矩形窗口
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
             apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
@@ -1622,7 +1592,7 @@ def main():
         except Exception:
             pass
 
-    # 小标签是图片 Label，没有 command；点一下弹回靠下面的 <Button-1> 绑定。
+    # 小标签 Button 没有 command；点一下弹回靠下面的 <Button-1> 绑定。
     # toggle_dock 留着备用（点标签展开、点别处贴边是一对操作）。
 
     def dock_check():

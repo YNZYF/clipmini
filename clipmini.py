@@ -88,8 +88,18 @@ DOCK_NEAR_DIST = 120      # 离某条边不到这个距离才贴那条边，否�
 
 TAB_COLLAPSED_W = 64      # 贴边后小标签的宽：只够放「日报」两个字（按截图里的大小）
 TAB_COLLAPSED_H = 28      # 贴边后小标签的高：截图里就是这么一条细横条
-TAB_BG = "#696969"        # 贴边小标签底色（v1.0.30：用户给的参照就是这个灰色矩形，完全一致）
+TAB_BG = "#FED723"        # 贴边小标签底色（v1.0.31：皮卡丘黄，和标签图底色一致）
 DOCK_ALPHA = 1.0           # 贴边后小标签不透明（参照是实色灰，没有半透明）
+
+# 贴边小标签的图：皮卡丘脸（64x28，底色就是 TAB_BG 的皮卡丘黄
+# #FED723，脸在中间，两边留黄）。图由 media.generate_icon 生成的皮卡丘
+# 头像裁剪缩放而来（/tmp/make_pikachu_tab.py），base64 嵌在源码里，
+# 省得改打包 workflow 去加 --add-data。源图存 tab_pikachu.png。
+# 注意：图里没有文字（v1.0.30 的教训：白字做进图片缩小后会出白点），
+# 也不用 key 色/透明色——图本身就是矩形，底色和标签底色一样。
+_TAB_PIKACHU_B64 = (
+    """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"""
+)
 
 # 现代 UI 配色（浅色，替代默认的灰底立体控件）
 UI_BG = "#f7f8fa"         # 主背景
@@ -1381,17 +1391,16 @@ def main():
     # 小标签只在贴边时出现。展开的窗口里没有标签条，内容占满整个窗口：
     # 没有黑边，标签条也不会因为贴边方向变了就挪位置、把内容顶得移位。
     # 贴边以后窗口缩到只剩小标签露在屏幕外，点一下就弹回来。
-    # v1.0.30：小标签是普通矩形 Button（#696969 实色 + 白字“日报”，
-    # Microsoft YaHei 11 粗体，系统渲染），和用户给的参照完全一致。
-    # v1.0.29 的药丸图片方案废弃了：图片里的白字缩小后在“报”字周围出
-    # 现很多白点。不要再把字做进图片里，也不要用 region 或透明色属性裁圆角
-    # ——参照就是直角矩形。Button 没有 command，点一下弹回靠下面
-    # 的 <Button-1> 绑定（v1.0.25 起就是这样，避免 command 和绑定双重触发）。
+    # v1.0.31：小标签换成皮卡丘脸图片（64x28，底色皮卡丘黄 #FED723，
+    # 脸在中间），不再是“日报”文字。图是 Label 显示的整张标签图，
+    # 底色和 tab_frame 一样，不用 key 色/透明色。图里没有文字。
+    # Label 没有 command，点一下弹回靠下面的 <Button-1> 绑定
+    # （v1.0.25 起就是这样，避免 command 和绑定双重触发）。
     tab_frame = tk.Frame(root, bg=TAB_BG)
-    tab_btn = tk.Button(tab_frame, text="日报", bg=TAB_BG, fg="white",
-                        activebackground="#7a7a7a", activeforeground="white",
-                        font=("Microsoft YaHei", 11, "bold"),
-                        bd=0, highlightthickness=0, relief=tk.FLAT)
+    tab_pikachu_img = tk.PhotoImage(data=_TAB_PIKACHU_B64)
+    tab_btn = tk.Label(tab_frame, image=tab_pikachu_img, bg=TAB_BG,
+                       bd=0, highlightthickness=0)
+    tab_btn.image = tab_pikachu_img  # 留住引用，别被垃圾回收收掉
 
     def layout_tab_strip(edge):
         """贴边小标签只在贴边时出现。展开时标签条收起来，内容占满窗口。
@@ -1592,7 +1601,7 @@ def main():
         except Exception:
             pass
 
-    # 小标签 Button 没有 command；点一下弹回靠下面的 <Button-1> 绑定。
+    # 小标签 Label 没有 command；点一下弹回靠下面的 <Button-1> 绑定。
     # toggle_dock 留着备用（点标签展开、点别处贴边是一对操作）。
 
     def dock_check():

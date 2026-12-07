@@ -16,6 +16,7 @@ from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag, split_note_input,
     hotkey_toggle_action,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
+    is_plain_click,
     order_selection, parse_geometry, clamp_geometry_to_screen,
     slide_start_position,
     dib_to_bmp_bytes, bmp_to_dib_bytes, is_image_entry,
@@ -782,5 +783,37 @@ with tempfile.TemporaryDirectory() as td:
     data, rec = load_data_file(p, s12, n12)
     check("load 两个都坏了返回空", data == {} and rec is False
           and s12.pinned == [] and n12.notes == [])
+
+print("== 7. 单击粘贴（v1.0.37）==")
+# v1.0.37：用户嫌“点一条再点粘贴按钮”麻烦，要 Win+V 的用法——光标定好位，
+# 快捷键呼出剪贴板，点一下那条就直接上屏。单击改成粘贴后，置顶 / 拼接 /
+# 打标签的多选改走 Ctrl+单击（拼接本来就是这么选的，提示里写过）。
+check("普通单击认作粘贴（什么修饰键都没按）", is_plain_click(0) is True)
+check("单击时 Button1 位不影响判断", is_plain_click(0x100) is True)
+check("大小写锁定不影响判断", is_plain_click(0x2) is True)
+check("Alt+单击也粘贴（Alt 在列表里没有选区含义）", is_plain_click(0x8) is True)
+check("Shift+单击是多选，不粘贴", is_plain_click(0x1) is False)
+check("Ctrl+单击是多选，不粘贴", is_plain_click(0x4) is False)
+check("Shift+Ctrl+单击也不粘贴", is_plain_click(0x5) is False)
+check("剪贴板列表绑了单击粘贴",
+      'listbox.bind("<Button-1>", on_clip_click)' in _src)
+check("单击处理先判修饰键，再按行号粘贴",
+      'def on_clip_click(event):' in _src
+      and 'is_plain_click(event.state)' in _src
+      and 'listbox.nearest(event.y)' in _src
+      and 'listbox.bbox(idx)' in _src
+      and 'paste_to_foreground()' in _src)
+check("点在空白处不粘贴（bbox 为空或点不在行高内就返回）",
+      'box is None' in _src
+      and 'box[1] <= event.y < box[1] + box[3]' in _src)
+check("单击粘贴前先把点到的行选上（粘贴读的就是当前选中）",
+      'listbox.selection_set(idx)' in _src)
+check("提示语写清了单击粘贴和 Ctrl+单击多选",
+      '单击一条直接粘贴到当前窗口' in _src
+      and 'Ctrl+单击多选' in _src)
+check("双击 / 回车 / 粘贴按钮还在（老用法不断）",
+      'listbox.bind("<Double-Button-1>", paste_to_foreground)' in _src
+      and 'listbox.bind("<Return>", paste_to_foreground)' in _src
+      and 'command=paste_to_foreground' in _src)
 
 print(f"\n全部 {passed} 项通过。")

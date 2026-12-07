@@ -1286,6 +1286,14 @@ def is_new_clip(text, ignore_text, last_text):
     return text != last_text
 
 
+def is_plain_click(state):
+    """这次点击是不是“什么修饰键都没按”的普通单击（单击粘贴只认这种）。
+    tkinter 的 event.state 里 Shift 是 0x1、Control 是 0x4；按住它俩点是多选，
+    留给置顶 / 拼接 / 打标签用，不粘贴。Alt（0x8）和大小写锁定（0x2）在列表
+    里没有选区含义，不拦。"""
+    return not (state & 0x0005)
+
+
 def order_selection(sel_order, current_selection):
     """把当前选中的下标按点选顺序排出来（拼接时用）。
     sel_order 是之前记录的点选顺序，current_selection 是现在选中的下标。
@@ -2184,7 +2192,7 @@ def main():
         root.after(100, lambda: _paste_after_focus(target, tries + 1))
 
     def paste_to_foreground(event=None):
-        """双击一条：把它直接粘贴到你刚才打开的窗口（比如微信聊天框）里，
+        """点一条：把它直接粘贴到你刚才打开的窗口（比如微信聊天框）里，
         不用你再手动按 Ctrl+V。
         做法：先把内容放回剪贴板 → 把焦点还给刚才的窗口（趁我们还是
         前台窗口、刚收到这次点击，这时候最容易成功）→ 藏起 clipmini
@@ -2204,6 +2212,25 @@ def main():
             root.withdraw()
             status.config(text="正在粘贴到刚才的窗口…")
             root.after(100, lambda: _paste_after_focus(target, 0))
+
+    def on_clip_click(event):
+        """单击一条：直接粘贴到刚才的窗口（Win+V 的用法）。
+        光标定好位 → 快捷键呼出剪贴板 → 点一下想要的那条 → 直接上屏，
+        不用再点“粘贴到当前窗口”。
+        按住 Ctrl/Shift 点是多选，留给置顶 / 拼接 / 打标签，不粘贴；
+        点在空白处（没有条目的地方）也不粘贴。
+        注意：这个绑定先于 Listbox 自己的选中处理跑，所以这里先把点到的
+        那行选上，再调粘贴；粘贴函数读的就是当前选中。"""
+        if not is_plain_click(event.state):
+            return
+        idx = listbox.nearest(event.y)
+        box = listbox.bbox(idx)
+        if box is None or not (box[1] <= event.y < box[1] + box[3]):
+            return
+        listbox.selection_clear(0, tk.END)
+        listbox.selection_set(idx)
+        listbox.activate(idx)
+        paste_to_foreground()
 
     def do_pin():
         texts = selected_texts()
@@ -2293,7 +2320,7 @@ def main():
     # -- 剪贴板页的控件 -----------------------------------------------
     clip_top = ttk.Frame(clips_frame)
     clip_top.pack(fill=tk.X, padx=12, pady=(10, 4))
-    ttk.Label(clip_top, text="复制后自动记录 · 双击一条直接粘贴到当前窗口 · 拼接按点选顺序",
+    ttk.Label(clip_top, text="复制后自动记录 · 单击一条直接粘贴到当前窗口 · Ctrl+单击多选（置顶 / 拼接 / 打标签）",
               style="Muted.TLabel").pack(side=tk.LEFT)
 
     clip_wrap, listbox = bordered_listbox(clips_frame)
@@ -2327,8 +2354,9 @@ def main():
     clip_filter_row.pack(fill=tk.X, padx=12, pady=(0, 6))
 
     # -- 绑定 ---------------------------------------------------------
-    # 双击 / 回车 = 直接粘贴到刚才的窗口里（先复制到剪贴板，再模拟 Ctrl+V）。
-    # 单击还是只选中，用来拼接 / 置顶 / 打标签。
+    # 单击 = 直接粘贴到刚才的窗口（Win+V 的用法）；Ctrl/Shift+单击是多选，
+    # 留给置顶 / 拼接 / 打标签。双击 / 回车同样粘贴。
+    listbox.bind("<Button-1>", on_clip_click)
     listbox.bind("<Double-Button-1>", paste_to_foreground)
     listbox.bind("<Return>", paste_to_foreground)
     listbox.bind("<<ListboxSelect>>", on_clip_select)

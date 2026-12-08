@@ -1286,14 +1286,6 @@ def is_new_clip(text, ignore_text, last_text):
     return text != last_text
 
 
-def is_plain_click(state):
-    """这次点击是不是“什么修饰键都没按”的普通单击（单击粘贴只认这种）。
-    tkinter 的 event.state 里 Shift 是 0x1、Control 是 0x4；按住它俩点是多选，
-    留给置顶 / 拼接 / 打标签用，不粘贴。Alt（0x8）和大小写锁定（0x2）在列表
-    里没有选区含义，不拦。"""
-    return not (state & 0x0005)
-
-
 def order_selection(sel_order, current_selection):
     """把当前选中的下标按点选顺序排出来（拼接时用）。
     sel_order 是之前记录的点选顺序，current_selection 是现在选中的下标。
@@ -1487,7 +1479,7 @@ def main():
     app.last_clip_text = None  # 上一次从剪贴板读到的文本，用来判断是不是新复制
     app.last_image_hash = None  # 上一次收录的图片指纹，同一张截图不重复收
     app.last_open_fail_log = 0.0  # 上次把“剪贴板打不开”记进日志的时间
-    app.last_fg_hwnd = None  # 上一次在 clipmini 之外的前台窗口（双击粘贴要贴回它）
+    app.last_fg_hwnd = None  # 上一次在 clipmini 之外的前台窗口（“粘贴到当前窗口”要贴回它）
     app.hotkey_str = hotkey_str  # 当前全局快捷键（可自定义，默认 Ctrl+Alt+V）
     app.hotkey_thread = None
     app.tray_thread = None
@@ -2126,7 +2118,8 @@ def main():
 
     def copy_back(event=None):
         """把选中的第一条放回剪贴板。成功返回 True，失败返回 False。
-        （双击粘贴会先调它，成功了才继续往当前窗口里粘贴。）"""
+        （双击 / 回车调它：只复制，不粘贴，窗口也不藏；“粘贴到当前窗口”
+        按钮调它，成功了才继续往当前窗口里粘贴。）"""
         texts = selected_texts()
         if not texts:
             return False
@@ -2152,7 +2145,7 @@ def main():
         return True
 
     def _send_ctrl_v():
-        """模拟按一下 Ctrl+V（给“双击粘贴”用）。只在 Windows 上干活，
+        """模拟按一下 Ctrl+V（给“粘贴到当前窗口”按钮用）。只在 Windows 上干活，
         别的平台直接返回。"""
         if sys.platform != "win32":
             return
@@ -2192,8 +2185,8 @@ def main():
         root.after(100, lambda: _paste_after_focus(target, tries + 1))
 
     def paste_to_foreground(event=None):
-        """点一条：把它直接粘贴到你刚才打开的窗口（比如微信聊天框）里，
-        不用你再手动按 Ctrl+V。
+        """“粘贴到当前窗口”按钮：把选中的那条直接粘贴到你刚才打开的窗口
+        （比如微信聊天框）里，不用你再手动按 Ctrl+V。
         做法：先把内容放回剪贴板 → 把焦点还给刚才的窗口（趁我们还是
         前台窗口、刚收到这次点击，这时候最容易成功）→ 藏起 clipmini
         → 等焦点真的切过去再模拟按一下 Ctrl+V。
@@ -2213,16 +2206,13 @@ def main():
             status.config(text="正在粘贴到刚才的窗口…")
             root.after(100, lambda: _paste_after_focus(target, 0))
 
-    def on_clip_click(event):
-        """单击一条：直接粘贴到刚才的窗口（Win+V 的用法）。
-        光标定好位 → 快捷键呼出剪贴板 → 点一下想要的那条 → 直接上屏，
-        不用再点“粘贴到当前窗口”。
-        按住 Ctrl/Shift 点是多选，留给置顶 / 拼接 / 打标签，不粘贴；
-        点在空白处（没有条目的地方）也不粘贴。
-        注意：这个绑定先于 Listbox 自己的选中处理跑，所以这里先把点到的
-        那行选上，再调粘贴；粘贴函数读的就是当前选中。"""
-        if not is_plain_click(event.state):
-            return
+    def on_clip_double_click(event):
+        """双击一条：只把它复制回剪贴板，不粘贴，窗口也不藏，
+        由你自己到目标窗口按 Ctrl+V 粘贴。
+        （v1.0.38：v1.0.37 的单击粘贴在用户机器上贴不出去，只剩复制，
+        还把窗口藏了，体验差；改回单击只选中，双击只复制。）
+        点在空白处（没有条目的地方）不复制；先把点到的那行选上，
+        再复制，复制读的就是当前选中。"""
         idx = listbox.nearest(event.y)
         box = listbox.bbox(idx)
         if box is None or not (box[1] <= event.y < box[1] + box[3]):
@@ -2230,7 +2220,7 @@ def main():
         listbox.selection_clear(0, tk.END)
         listbox.selection_set(idx)
         listbox.activate(idx)
-        paste_to_foreground()
+        copy_back()
 
     def do_pin():
         texts = selected_texts()
@@ -2320,7 +2310,7 @@ def main():
     # -- 剪贴板页的控件 -----------------------------------------------
     clip_top = ttk.Frame(clips_frame)
     clip_top.pack(fill=tk.X, padx=12, pady=(10, 4))
-    ttk.Label(clip_top, text="复制后自动记录 · 单击一条直接粘贴到当前窗口 · Ctrl+单击多选（置顶 / 拼接 / 打标签）",
+    ttk.Label(clip_top, text="复制后自动记录 · 双击一条复制到剪贴板（再自己按 Ctrl+V 粘贴） · 单击选中 · Ctrl+单击多选（置顶 / 拼接 / 打标签）",
               style="Muted.TLabel").pack(side=tk.LEFT)
 
     clip_wrap, listbox = bordered_listbox(clips_frame)
@@ -2354,11 +2344,12 @@ def main():
     clip_filter_row.pack(fill=tk.X, padx=12, pady=(0, 6))
 
     # -- 绑定 ---------------------------------------------------------
-    # 单击 = 直接粘贴到刚才的窗口（Win+V 的用法）；Ctrl/Shift+单击是多选，
-    # 留给置顶 / 拼接 / 打标签。双击 / 回车同样粘贴。
-    listbox.bind("<Button-1>", on_clip_click)
-    listbox.bind("<Double-Button-1>", paste_to_foreground)
-    listbox.bind("<Return>", paste_to_foreground)
+    # 单击只选中（Listbox 默认行为，不绑额外处理，不粘贴、不藏窗口）；
+    # Ctrl/Shift+单击是多选，留给置顶 / 拼接 / 打标签。
+    # 双击 / 回车 = 只复制回剪贴板，窗口不藏，由用户自己按 Ctrl+V 粘贴
+    # （v1.0.38）。想直接粘贴就点“粘贴到当前窗口”按钮。
+    listbox.bind("<Double-Button-1>", on_clip_double_click)
+    listbox.bind("<Return>", copy_back)
     listbox.bind("<<ListboxSelect>>", on_clip_select)
     note_input.bind("<Return>", on_note_input_return)
 

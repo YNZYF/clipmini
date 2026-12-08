@@ -16,7 +16,6 @@ from clipmini import (
     ClipStore, NoteStore, build_report, filter_by_tag, split_note_input,
     hotkey_toggle_action,
     nearest_edge, collapsed_geometry, report_path, is_new_clip,
-    is_plain_click,
     order_selection, parse_geometry, clamp_geometry_to_screen,
     slide_start_position,
     dib_to_bmp_bytes, bmp_to_dib_bytes, is_image_entry,
@@ -341,10 +340,12 @@ for _h in ("_user32", "_kernel32", "_shell32", "_gdi32"):
         _dll_order_bad.append(f"{_h} 在赋值之前就被用来声明函数")
 check("DLL 句柄先赋值、后声明函数（v1.0.27 启动崩溃回归）", not _dll_order_bad)
 
-print("== 5h. 单实例 + 双击粘贴（v1.0.10）==")
+print("== 5h. 单实例 + 粘贴按钮（v1.0.10，v1.0.38 起双击只复制）==")
 # v1.0.10 修两个用户报的问题：(1) 快捷键按一次出一个窗口——其实是同时跑了两个
 # clipmini（旧版没关又开了新版），新版用互斥体 + 找窗口挡住第二个实例；
-# (2) 双击一条要直接粘贴到刚才的窗口里（模拟 Ctrl+V），不是只复制。
+# (2) 当时双击一条要直接粘贴到刚才的窗口里（模拟 Ctrl+V），不是只复制。
+# v1.0.38：双击改成只复制回剪贴板——v1.0.37 的单击粘贴在用户机器上贴不出去
+# 只剩复制，还把窗口藏了；粘贴只走“粘贴到当前窗口”按钮。
 check("main() 开头有单实例检查",
       "_ensure_single_instance()" in _src)
 check("单实例用互斥体 + 按标题找窗口（新旧标题都认）",
@@ -357,9 +358,9 @@ check("窗口标题和顶栏、托盘提示都叫 Lennycopy",
       and 'szTip = "Lennycopy"' in _src)
 check("托盘窗口会收单实例唤醒消息",
       '_SHOW_MSG_NAME' in _src and 'RegisterWindowMessageW(_SHOW_MSG_NAME)' in _src)
-check("双击 / 回车走粘贴，不再只复制",
-      'listbox.bind("<Double-Button-1>", paste_to_foreground)' in _src
-      and 'listbox.bind("<Return>", paste_to_foreground)' in _src)
+check("双击 / 回车只复制，不粘贴、不藏窗口（v1.0.38）",
+      'listbox.bind("<Double-Button-1>", on_clip_double_click)' in _src
+      and 'listbox.bind("<Return>", copy_back)' in _src)
 check("有“粘贴到当前窗口”按钮",
       '"粘贴到当前窗口"' in _src)
 check("粘贴用 keybd_event 模拟 Ctrl+V",
@@ -784,36 +785,36 @@ with tempfile.TemporaryDirectory() as td:
     check("load 两个都坏了返回空", data == {} and rec is False
           and s12.pinned == [] and n12.notes == [])
 
-print("== 7. 单击粘贴（v1.0.37）==")
-# v1.0.37：用户嫌“点一条再点粘贴按钮”麻烦，要 Win+V 的用法——光标定好位，
-# 快捷键呼出剪贴板，点一下那条就直接上屏。单击改成粘贴后，置顶 / 拼接 /
-# 打标签的多选改走 Ctrl+单击（拼接本来就是这么选的，提示里写过）。
-check("普通单击认作粘贴（什么修饰键都没按）", is_plain_click(0) is True)
-check("单击时 Button1 位不影响判断", is_plain_click(0x100) is True)
-check("大小写锁定不影响判断", is_plain_click(0x2) is True)
-check("Alt+单击也粘贴（Alt 在列表里没有选区含义）", is_plain_click(0x8) is True)
-check("Shift+单击是多选，不粘贴", is_plain_click(0x1) is False)
-check("Ctrl+单击是多选，不粘贴", is_plain_click(0x4) is False)
-check("Shift+Ctrl+单击也不粘贴", is_plain_click(0x5) is False)
-check("剪贴板列表绑了单击粘贴",
-      'listbox.bind("<Button-1>", on_clip_click)' in _src)
-check("单击处理先判修饰键，再按行号粘贴",
-      'def on_clip_click(event):' in _src
-      and 'is_plain_click(event.state)' in _src
+print("== 7. 双击复制（v1.0.38）==")
+# v1.0.38：v1.0.37 的单击粘贴在用户机器上贴不出去，只剩复制，还把窗口藏了，
+# 体验差。改回 v1.0.36 的底子：单击只选中；新功能是双击 / 回车只复制回剪贴板，
+# 窗口不藏，由用户自己按 Ctrl+V 粘贴；粘贴只走“粘贴到当前窗口”按钮。
+_dbl = _src[_src.index('def on_clip_double_click'):_src.index('def do_pin')]
+check("单击粘贴的辅助函数已删掉", 'def is_plain_click' not in _src)
+check("没有单击粘贴的处理函数和绑定",
+      'def on_clip_click' not in _src
+      and 'listbox.bind("<Button-1>", on_clip_click)' not in _src)
+check("双击绑到复制处理",
+      'listbox.bind("<Double-Button-1>", on_clip_double_click)' in _src)
+check("回车也只复制",
+      'listbox.bind("<Return>", copy_back)' in _src)
+check("双击处理先按行号定位再复制",
+      'def on_clip_double_click(event):' in _src
       and 'listbox.nearest(event.y)' in _src
       and 'listbox.bbox(idx)' in _src
-      and 'paste_to_foreground()' in _src)
-check("点在空白处不粘贴（bbox 为空或点不在行高内就返回）",
+      and 'copy_back()' in _src)
+check("点在空白处不复制（bbox 为空或点不在行高内就返回）",
       'box is None' in _src
       and 'box[1] <= event.y < box[1] + box[3]' in _src)
-check("单击粘贴前先把点到的行选上（粘贴读的就是当前选中）",
+check("双击复制前先把点到的行选上（复制读的就是当前选中）",
       'listbox.selection_set(idx)' in _src)
-check("提示语写清了单击粘贴和 Ctrl+单击多选",
-      '单击一条直接粘贴到当前窗口' in _src
+check("双击处理只复制，不粘贴也不藏窗口",
+      'copy_back()' in _dbl
+      and 'paste_to_foreground' not in _dbl
+      and 'withdraw' not in _dbl)
+check("提示语写清了双击复制、单击选中和 Ctrl+单击多选",
+      '双击一条复制到剪贴板' in _src
+      and '单击选中' in _src
       and 'Ctrl+单击多选' in _src)
-check("双击 / 回车 / 粘贴按钮还在（老用法不断）",
-      'listbox.bind("<Double-Button-1>", paste_to_foreground)' in _src
-      and 'listbox.bind("<Return>", paste_to_foreground)' in _src
-      and 'command=paste_to_foreground' in _src)
 
 print(f"\n全部 {passed} 项通过。")

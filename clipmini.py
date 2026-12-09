@@ -191,7 +191,7 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-APP_VERSION = "1.0.41"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "1.0.42"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
 # 苹果磨砂配色（v1.0.41）：窗口底再压深一点 #e9e9ee，白卡片浮出来才看得出
 # 是磨砂玻璃——v1.0.40 的 #f5f5f7 和旧底色 #f7f8fa 几乎一样，用户说完全没变化。
@@ -1146,6 +1146,9 @@ if sys.platform == "win32":
     _user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
     _user32.FindWindowW.restype = wintypes.HWND
     _user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    _user32.GetClassNameW.restype = ctypes.c_int
+    _user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR,
+                                      ctypes.c_int]
     _user32.ShowWindow.restype = wintypes.BOOL
     _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     _user32.RegisterWindowMessageW.restype = wintypes.UINT
@@ -1250,25 +1253,34 @@ if sys.platform == "win32":
 
     _single_instance_mutex = None
 
+    def _window_is_tk_toplevel(hwnd):
+        """按标题找到的窗口，先验类名再认：必须是 tkinter 主窗口
+        （类 "TkTopLevel"）才算 clipmini 的主窗口。资源管理器打开
+        同名文件夹时标题一样（类 "CabinetWClass"），不能认。"""
+        _buf = ctypes.create_unicode_buffer(256)
+        _user32.GetClassNameW(hwnd, _buf, 256)
+        return _buf.value == "TkTopLevel"
+
     def _ensure_single_instance():
-        """单实例检查：已经在跑就把旧窗口弹出来并返回 True（调用方直接退出）；
+        r"""单实例检查：已经在跑就把旧窗口弹出来并返回 True（调用方直接退出）；
         没在跑就占住互斥体并返回 False。
 
         为什么需要这个：旧版没关（点 X 只是收到托盘里，不退出）又双击 exe，
         就会同时跑两个 clipmini，各有各的窗口和快捷键——按一次快捷键出一个窗口，
         按两次出两个。修好以后，再双击 exe 只会把已经在跑的那个弹出来。
-        互斥体是 Windows 的标准做法；再按窗口标题找一次，是为了认出
-        v1.0.9 及以前的旧版（它们没建互斥体，但主窗口标题是一样的）。"""
+        互斥体是 Windows 的标准做法；托盘窗口的类名 "clipmini_tray" 是本程序
+        独有的，也可以认。千万别再按标题找主窗口（"Lennycopy"）来判断是否
+        已在运行：FindWindow 按标题是大小写不敏感的，资源管理器打开一个名叫
+        lennycopy 的文件夹时，窗口标题正好就是 "lennycopy"，会被误认成已在
+        运行的旧实例——用户 2026-12-09 就是这么撞上的（E:\lennycopy\ 里双击
+        直接被吞掉，任务管理器里又根本没有 clipmini.exe；D 盘根目录能开、
+        文件夹里打不开，也是同一个原因：根目录的资源管理器标题是
+        "本地磁盘 (D:)"，对不上号）。"""
         global _single_instance_mutex
         _single_instance_mutex = _kernel32.CreateMutexW(
             None, False, _SINGLE_MUTEX_NAME)
         already = (_kernel32.GetLastError() == _ERROR_ALREADY_EXISTS)
         hwnd = _user32.FindWindowW("clipmini_tray", None)
-        if not hwnd:
-            hwnd = _user32.FindWindowW(None, "Lennycopy")
-        if not hwnd:
-            # 旧版（v1.0.12 及以前）窗口标题还是老名字，也认出来。
-            hwnd = _user32.FindWindowW(None, "记事本 · 剪贴板小工具")
         if already or hwnd:
             if hwnd:
                 # 只发自定义消息（新版托盘窗口收到会弹主窗口）。
@@ -1280,9 +1292,11 @@ if sys.platform == "win32":
                 show_msg = _user32.RegisterWindowMessageW(_SHOW_MSG_NAME)
                 _user32.PostMessageW(hwnd, show_msg, 0, 0)
             # 再直接把主窗口提到前面（旧版主窗口只认这一招）。
+            # 按标题找到的窗口先验类名再动：资源管理器打开同名文件夹时
+            # 标题一样（见上），把它提到前面就前功尽弃了。
             main_hwnd = (_user32.FindWindowW(None, "Lennycopy")
                          or _user32.FindWindowW(None, "记事本 · 剪贴板小工具"))
-            if main_hwnd:
+            if main_hwnd and _window_is_tk_toplevel(main_hwnd):
                 _user32.ShowWindow(main_hwnd, _SW_RESTORE)
                 _user32.SetForegroundWindow(main_hwnd)
             return True

@@ -4,7 +4,8 @@
 覆盖：置顶/拼接（老行为）、记事增删、日报格式、标签+筛选、
 贴边几何计算、老格式 clipmini.json 加载、存盘往返、坏文件不崩、
 单条删除 + Ctrl+Z 撤回、数据跟 exe 走（v1.0.39）、
-苹果玻璃 Mica + 磨砂配色（v1.0.40）、启动日志 + 顶栏版本号（v1.0.41）。
+苹果玻璃 Mica + 磨砂配色（v1.0.40）、启动日志 + 顶栏版本号（v1.0.41）、
+单实例不再误认资源管理器窗口（v1.0.42）。
 """
 import json
 import sys
@@ -299,6 +300,7 @@ _FUNC_DLL = {
     "DestroyMenu": "user32", "DestroyWindow": "user32",
     "DispatchMessageW": "user32", "EmptyClipboard": "user32",
     "FillRect": "user32", "GetClipboardData": "user32",
+    "GetClassNameW": "user32",
     "GetClipboardSequenceNumber": "user32", "GetCursorPos": "user32",
     "GetDC": "user32", "GetForegroundWindow": "user32",
     "GetMessageW": "user32", "IsClipboardFormatAvailable": "user32",
@@ -356,8 +358,9 @@ print("== 5h. 单实例 + 粘贴按钮（v1.0.10，v1.0.38 起双击只复制）
 # 只剩复制，还把窗口藏了；粘贴只走“粘贴到当前窗口”按钮。
 check("main() 开头有单实例检查",
       "_ensure_single_instance()" in _src)
-check("单实例用互斥体 + 按标题找窗口（新旧标题都认）",
+check("单实例判定用互斥体 + 托盘窗口类名；按标题只找主窗口来唤醒（v1.0.42）",
       'CreateMutexW' in _src
+      and 'FindWindowW("clipmini_tray", None)' in _src
       and 'FindWindowW(None, "Lennycopy")' in _src
       and 'FindWindowW(None, "记事本 · 剪贴板小工具")' in _src)
 check("窗口标题和顶栏、托盘提示都叫 Lennycopy",
@@ -990,9 +993,9 @@ print("== 10. 启动日志 + 顶栏版本号（v1.0.41）==")
 # 顶栏版本号一眼确认跑的是哪个版本；启动日志写进 exe 旁边，文件夹里
 # 打不开时看日志就知道是被单实例拦了、还是 Windows 根本没让它跑起来。
 _main = _src[_src.index("def main():"):]
-check("版本号常量是 1.0.41", APP_VERSION == "1.0.41")
+check("版本号常量是 1.0.42", APP_VERSION == "1.0.42")
 check("顶栏显示版本号", 'text=f"v{APP_VERSION}"' in _src)
-check("窗口标题还是 Lennycopy（单实例靠标题找窗口，别改）",
+check("窗口标题还是 Lennycopy（唤醒主窗口靠标题找，别改）",
       'root.title("Lennycopy")' in _src)
 check("启动日志写在单实例检查之前",
       _main.index('debug_log(f"启动：{sys.executable}")')
@@ -1003,5 +1006,24 @@ check("主窗口创建后也记一行日志",
       'debug_log(f"主窗口已创建，版本 {APP_VERSION}")' in _src)
 check("磨砂底色再压深一档，看得出变化", UI_BG == "#e9e9ee")
 check("未选中标签页再压深一档", '"#dcdce2"' in _src)
+
+print("== 11. 单实例不再误认资源管理器窗口（v1.0.42）==")
+# v1.0.42：用户把 exe 放进 E:\lennycopy\ 后双击没反应，日志说“已有实例在运行”，
+# 但 taskkill 根本找不到 clipmini.exe。根因：_ensure_single_instance 按标题
+# FindWindowW(None, "Lennycopy") 找旧窗口，而 FindWindow 按标题是大小写不敏感的
+# （微软文档原话：This function does not perform a case-sensitive search），
+# 资源管理器打开名叫 lennycopy 的文件夹时窗口标题正好就是 "lennycopy"，被误认成
+# 已在运行的旧实例。这也解释了 D 盘根目录能开、文件夹里打不开：根目录的资源管理器
+# 标题是“本地磁盘 (D:)”，对不上号。修法：是否已在运行只认互斥体 + 托盘窗口类名
+# （"clipmini_tray"，本程序独有）；按标题找到的主窗口先验类名是 TkTopLevel 再动。
+check("GetClassNameW 声明在 user32 上", '_user32.GetClassNameW.restype = ctypes.c_int' in _src
+      and '"GetClassNameW": "user32"' in open(__file__, encoding="utf-8").read())
+_ens42 = _src[_src.index('def _ensure_single_instance'):_src.index('def tray_icon_thread')]
+check("判定之前没有按标题找窗口（误认资源管理器的根源）",
+      'FindWindowW(None, "Lennycopy")' not in _ens42.split('if already or hwnd:')[0]
+      and '记事本 · 剪贴板小工具' not in _ens42.split('if already or hwnd:')[0])
+check("按标题找到的主窗口先验类名再提前面",
+      '_window_is_tk_toplevel(main_hwnd)' in _ens42
+      and '"TkTopLevel"' in _src)
 
 print(f"\n全部 {passed} 项通过。")

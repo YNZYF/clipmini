@@ -11,6 +11,8 @@
 #   (6) 删除能撤回：删记事 / 删剪贴板条目后按 Ctrl+Z 或点“↩ 撤回”恢复；
 #       右键可只删一条，Delete 键删选中；数据存在 exe 旁边，走到哪跟到哪
 #   (7) 苹果玻璃：Win11 上标题栏是真 Mica 毛玻璃 + 圆角，界面是苹果磨砂配色
+#   (8) 排错日志：启动和单实例拦截都写进 exe 旁边的 clipmini-debug.log；
+#       顶栏显示版本号，一眼确认跑的是哪个版本
 #
 # 没有搜索、没有同步、没有设置页。仅用 Python 标准库，不用装任何第三方包。
 # 数据存在 exe 旁边的 clipmini.json 里（源码运行时在脚本旁边），走到哪数据跟到哪：
@@ -189,10 +191,13 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-# 苹果磨砂配色（v1.0.40）：macOS 浅色那套——窗口底 #f5f5f7、主蓝 #007aff、
-# 次要文字 #6e6e73、分隔线 #d2d2d7。Win11 上标题栏再加真 Mica 毛玻璃
-# （见 apply_glass_effect），Win10 上只有这套配色、没有真毛玻璃。
-UI_BG = "#f5f5f7"         # 主背景（苹果系统灰）
+APP_VERSION = "1.0.41"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+
+# 苹果磨砂配色（v1.0.41）：窗口底再压深一点 #e9e9ee，白卡片浮出来才看得出
+# 是磨砂玻璃——v1.0.40 的 #f5f5f7 和旧底色 #f7f8fa 几乎一样，用户说完全没变化。
+# Win11 上标题栏再加真 Mica 毛玻璃（见 apply_glass_effect），
+# Win10 上只有这套配色、没有真毛玻璃。
+UI_BG = "#e9e9ee"         # 主背景（磨砂灰，比 v1.0.40 的 #f5f5f7 再深一点）
 UI_CARD = "#ffffff"       # 卡片 / 输入框 / 列表背景
 UI_FG = "#1d1d1f"         # 正文（苹果近黑）
 UI_MUTED = "#6e6e73"      # 次要文字
@@ -1558,8 +1563,19 @@ def save_clipboard_image(dib, now=None):
 
 
 def main():
+    # 排错日志：双击后到底有没有跑起来、是不是被单实例拦了，看 exe 旁边
+    # 的 clipmini-debug.log 就知道。日志先于单实例检查写——被拦住的那个
+    # 进程也会留下一行，不然“文件夹里打不开”和“旧实例在跑”根本分不出来。
+    try:
+        debug_log(f"启动：{sys.executable}")
+    except Exception:
+        pass
     # 单实例：已经在跑就把旧窗口弹出来，自己直接退出，不再开第二个窗口。
     if sys.platform == "win32" and _ensure_single_instance():
+        try:
+            debug_log("已有实例在运行，已通知旧窗口弹出，本进程退出")
+        except Exception:
+            pass
         return
     import tkinter as tk
     from tkinter import messagebox, ttk
@@ -1592,6 +1608,7 @@ def main():
     apply_window_icon(root)  # 标题栏 + 任务栏显示真正的应用图标（之前一直没设）
     apply_glass_effect(root)  # v1.0.40：Win11 毛玻璃 + 圆角
     root.geometry("692x540")
+    debug_log(f"主窗口已创建，版本 {APP_VERSION}")
     root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
 
     # 现代 UI：clam 主题 + 浅色配色，替代默认的灰底立体控件
@@ -1610,14 +1627,14 @@ def main():
     style.configure("TButton", font=("Microsoft YaHei", 10), padding=(12, 6),
                     background=UI_CARD, foreground=UI_FG, borderwidth=1)
     style.map("TButton",
-              background=[("active", "#e8e8ed"), ("disabled", "#f2f2f7")],
+              background=[("active", "#dcdce2"), ("disabled", "#f2f2f7")],
               foreground=[("disabled", "#9aa3af")])
     # 顶栏按钮用紧凑内边距：四个按钮 + 标题要挤进 692px 宽的窗口，
     # 默认内边距 (12, 6) 会把「快捷键：Ctrl+Alt+V」挤到显示不全。
     style.configure("Topbar.TButton", font=("Microsoft YaHei", 10), padding=(4, 2),
                     background=UI_CARD, foreground=UI_FG, borderwidth=1)
     style.map("Topbar.TButton",
-              background=[("active", "#e8e8ed"), ("disabled", "#f2f2f7")],
+              background=[("active", "#dcdce2"), ("disabled", "#f2f2f7")],
               foreground=[("disabled", "#9aa3af")])
     style.configure("Accent.TButton", background=UI_ACCENT, foreground="white",
                     borderwidth=0)
@@ -1629,9 +1646,9 @@ def main():
     style.map("FilterActive.TButton", background=[("active", UI_ACCENT_HOVER)])
     style.configure("TNotebook", background=UI_BG, borderwidth=0)
     style.configure("TNotebook.Tab", font=("Microsoft YaHei", 10), padding=(16, 7),
-                    background="#e8e8ed", foreground=UI_FG, borderwidth=0)
+                    background="#dcdce2", foreground=UI_FG, borderwidth=0)
     style.map("TNotebook.Tab",
-              background=[("selected", UI_CARD), ("active", "#e5e5ea")])
+              background=[("selected", UI_CARD), ("active", "#d8d8de")])
     style.configure("TEntry", font=("Microsoft YaHei", 11), padding=5,
                     fieldbackground=UI_CARD, foreground=UI_FG, borderwidth=1)
     style.configure("TCombobox", font=("Microsoft YaHei", 10), padding=4,
@@ -2042,6 +2059,9 @@ def main():
     topbar = ttk.Frame(main_frame)
     topbar.pack(fill=tk.X, padx=12, pady=(10, 0))
     ttk.Label(topbar, text="Lennycopy", style="Title.TLabel").pack(side=tk.LEFT)
+    # 顶栏显示版本号（v1.0.41）：一眼就能确认跑的是哪个版本，省得新版旧版分不清。
+    ttk.Label(topbar, text=f"v{APP_VERSION}", style="Muted.TLabel").pack(
+        side=tk.LEFT, padx=(6, 0))
     quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)
     quick_add_btn.pack(side=tk.RIGHT, padx=(0, 6))
     quit_btn = ttk.Button(topbar, text="退出", command=lambda: do_quit(),

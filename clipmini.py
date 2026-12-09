@@ -10,6 +10,7 @@
 #   (5) 拼接：Ctrl 点选多条（含已置顶的），按分隔符拼成一条新内容
 #   (6) 删除能撤回：删记事 / 删剪贴板条目后按 Ctrl+Z 或点“↩ 撤回”恢复；
 #       右键可只删一条，Delete 键删选中；数据存在 exe 旁边，走到哪跟到哪
+#   (7) 苹果玻璃：Win11 上标题栏是真 Mica 毛玻璃 + 圆角，界面是苹果磨砂配色
 #
 # 没有搜索、没有同步、没有设置页。仅用 Python 标准库，不用装任何第三方包。
 # 数据存在 exe 旁边的 clipmini.json 里（源码运行时在脚本旁边），走到哪数据跟到哪：
@@ -127,6 +128,28 @@ def apply_window_icon(root):
             root.iconbitmap(path)
     except Exception:
         pass
+
+
+def apply_glass_effect(root):
+    """苹果式玻璃：Win11 上给展开的主窗口加 Mica 毛玻璃背景 + 圆角。
+    只在展开状态（有标题栏）调用；贴边小标签是 overrideredirect + 透明色抠图，
+    沾 Mica 会花掉，所以贴边时不调。
+    tkinter 的内容区是不透明的，Mica 只会在标题栏和窗口边缘露出来；
+    想让整个窗口都透出毛玻璃得用 -transparentcolor 抠图，那条路太脆
+    （v1.0.29 的教训），不走。玻璃感主要靠 Mica 标题栏 + 圆角 + 磨砂配色。
+    Win10 上 DwmSetWindowAttribute 会失败，静默跳过。"""
+    if sys.platform != "win32":
+        return
+    try:
+        hwnd = root.winfo_id()
+        mica = ctypes.c_int(2)  # DWMSBT_MAINWINDOW = Mica（属性号 20）
+        _dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(mica),
+                                      ctypes.sizeof(mica))
+        corner = ctypes.c_int(2)  # DWMWCP_ROUND = 圆角（属性号 33）
+        _dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner),
+                                      ctypes.sizeof(corner))
+    except Exception:
+        pass
 DEBUG_LOG = app_data_dir() / "clipmini-debug.log"
 
 
@@ -166,14 +189,16 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-# 现代 UI 配色（浅色，替代默认的灰底立体控件）
-UI_BG = "#f7f8fa"         # 主背景
+# 苹果磨砂配色（v1.0.40）：macOS 浅色那套——窗口底 #f5f5f7、主蓝 #007aff、
+# 次要文字 #6e6e73、分隔线 #d2d2d7。Win11 上标题栏再加真 Mica 毛玻璃
+# （见 apply_glass_effect），Win10 上只有这套配色、没有真毛玻璃。
+UI_BG = "#f5f5f7"         # 主背景（苹果系统灰）
 UI_CARD = "#ffffff"       # 卡片 / 输入框 / 列表背景
-UI_FG = "#1f2430"         # 正文
-UI_MUTED = "#6b7280"      # 次要文字
-UI_ACCENT = "#2563eb"     # 主按钮蓝
-UI_ACCENT_HOVER = "#1d4ed8"
-UI_BORDER = "#d9dee6"     # 细边框
+UI_FG = "#1d1d1f"         # 正文（苹果近黑）
+UI_MUTED = "#6e6e73"      # 次要文字
+UI_ACCENT = "#007aff"     # 主按钮蓝（苹果系统蓝）
+UI_ACCENT_HOVER = "#0a84ff"
+UI_BORDER = "#d2d2d7"     # 细边框（苹果分隔线）
 
 HOVER_DELAY_MS = 350      # 鼠标在贴边小标签上停留这么久才弹出来，路过不触发
 ANIM_DURATION_MS = 350    # 弹出动画总时长（约 350ms，60Hz 下约 22 帧）
@@ -182,7 +207,7 @@ ANIM_FRAME_MS = 16        # 每帧约 16ms，对齐 60Hz 刷新（1000/60 ≈ 16
 # 截图/图片剪贴板：图片存到程序旁边的 clipmini-images/，列表里记一条
 # “[图片] 文件名.bmp”；双击这条能把图片再复制回剪贴板。
 IMAGE_ENTRY_PREFIX = "[图片] "
-IMAGE_DIR = Path(__file__).resolve().parent / "clipmini-images"
+IMAGE_DIR = app_data_dir() / "clipmini-images"  # v1.0.40：跟 exe 走，别落临时目录
 
 
 # ---------------------------------------------------------------- 数据层（不依赖界面，可单独测试）
@@ -634,6 +659,14 @@ if sys.platform == "win32":
 
     _user32 = ctypes.windll.user32
     _kernel32 = ctypes.windll.kernel32
+    _dwmapi = ctypes.windll.dwmapi  # v1.0.40：Win11 毛玻璃 + 圆角（dwmapi.dll）
+
+    # DwmSetWindowAttribute(hwnd, 属性号, 值的指针, 值的字节数)：Win11 才认
+    # 属性号 20（Mica 毛玻璃）和 33（圆角），Win10 上调用直接失败，
+    # 由调用方 apply_glass_effect 静默跳过。
+    _dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+    _dwmapi.DwmSetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint,
+                                              ctypes.c_void_p, ctypes.c_uint]
     CF_UNICODETEXT = 13
     CF_DIB = 8
     GMEM_MOVEABLE = 0x0002
@@ -1175,8 +1208,8 @@ if sys.platform == "win32":
             hbmp = _gdi32.CreateCompatibleBitmap(hdc_screen, 32, 32)
             hmask = _gdi32.CreateBitmap(32, 32, 1, 1, None)
             old_bmp = _gdi32.SelectObject(hdc, hbmp)
-            # 蓝底（#2563eb，和界面主按钮一个颜色；COLORREF 是 BGR 顺序）
-            brush = _gdi32.CreateSolidBrush(0xEB6325)
+            # 蓝底（#007aff，苹果系统蓝，和界面主按钮一个颜色；COLORREF 是 BGR 顺序）
+            brush = _gdi32.CreateSolidBrush(0xFF7A00)
             rect = wintypes.RECT(0, 0, 32, 32)
             _user32.FillRect(hdc, ctypes.byref(rect), brush)
             # 白字「记」
@@ -1557,6 +1590,7 @@ def main():
     root = tk.Tk()
     root.title("Lennycopy")
     apply_window_icon(root)  # 标题栏 + 任务栏显示真正的应用图标（之前一直没设）
+    apply_glass_effect(root)  # v1.0.40：Win11 毛玻璃 + 圆角
     root.geometry("692x540")
     root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
 
@@ -1576,28 +1610,28 @@ def main():
     style.configure("TButton", font=("Microsoft YaHei", 10), padding=(12, 6),
                     background=UI_CARD, foreground=UI_FG, borderwidth=1)
     style.map("TButton",
-              background=[("active", "#eef2f7"), ("disabled", "#f1f3f5")],
+              background=[("active", "#e8e8ed"), ("disabled", "#f2f2f7")],
               foreground=[("disabled", "#9aa3af")])
     # 顶栏按钮用紧凑内边距：四个按钮 + 标题要挤进 692px 宽的窗口，
     # 默认内边距 (12, 6) 会把「快捷键：Ctrl+Alt+V」挤到显示不全。
     style.configure("Topbar.TButton", font=("Microsoft YaHei", 10), padding=(4, 2),
                     background=UI_CARD, foreground=UI_FG, borderwidth=1)
     style.map("Topbar.TButton",
-              background=[("active", "#eef2f7"), ("disabled", "#f1f3f5")],
+              background=[("active", "#e8e8ed"), ("disabled", "#f2f2f7")],
               foreground=[("disabled", "#9aa3af")])
     style.configure("Accent.TButton", background=UI_ACCENT, foreground="white",
                     borderwidth=0)
     style.map("Accent.TButton",
-              background=[("active", UI_ACCENT_HOVER), ("disabled", "#93b4f5")],
+              background=[("active", UI_ACCENT_HOVER), ("disabled", "#a9d0ff")],
               foreground=[("disabled", "white")])
     style.configure("FilterActive.TButton", background=UI_ACCENT,
                     foreground="white", borderwidth=0)
     style.map("FilterActive.TButton", background=[("active", UI_ACCENT_HOVER)])
     style.configure("TNotebook", background=UI_BG, borderwidth=0)
     style.configure("TNotebook.Tab", font=("Microsoft YaHei", 10), padding=(16, 7),
-                    background="#e8ecf1", foreground=UI_FG, borderwidth=0)
+                    background="#e8e8ed", foreground=UI_FG, borderwidth=0)
     style.map("TNotebook.Tab",
-              background=[("selected", UI_CARD), ("active", "#dde3ea")])
+              background=[("selected", UI_CARD), ("active", "#e5e5ea")])
     style.configure("TEntry", font=("Microsoft YaHei", 11), padding=5,
                     fieldbackground=UI_CARD, foreground=UI_FG, borderwidth=1)
     style.configure("TCombobox", font=("Microsoft YaHei", 10), padding=4,
@@ -1746,6 +1780,7 @@ def main():
             dock["saved_geometry"] or "692x540", sw, sh))
         root.deiconify()
         apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
+        apply_glass_effect(root)  # v1.0.40：Win11 毛玻璃 + 圆角
         root.after(200, clear_programmatic)
         root.lift()
         root.focus_force()
@@ -1796,6 +1831,7 @@ def main():
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
             apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
+            apply_glass_effect(root)  # v1.0.40：Win11 毛玻璃 + 圆角
             t0 = time.perf_counter()
 
             def step():

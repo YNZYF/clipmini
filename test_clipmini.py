@@ -3,7 +3,8 @@
 跑：python test_clipmini.py
 覆盖：置顶/拼接（老行为）、记事增删、日报格式、标签+筛选、
 贴边几何计算、老格式 clipmini.json 加载、存盘往返、坏文件不崩、
-单条删除 + Ctrl+Z 撤回、数据跟 exe 走（v1.0.39）。
+单条删除 + Ctrl+Z 撤回、数据跟 exe 走（v1.0.39）、
+苹果玻璃 Mica + 磨砂配色（v1.0.40）。
 """
 import json
 import sys
@@ -28,6 +29,8 @@ from clipmini import (
     read_json_with_backup,
     UndoStack, snapshot_notes, restore_notes, snapshot_clips, restore_clips,
     delete_note_at, delete_clip_at, app_data_dir, _newest_legacy_data,
+    UI_BG, UI_CARD, UI_FG, UI_MUTED, UI_ACCENT, UI_ACCENT_HOVER, UI_BORDER,
+    IMAGE_DIR, TAB_BG,
 )
 
 passed = 0
@@ -312,6 +315,8 @@ _FUNC_DLL = {
     "keybd_event": "user32",
     # shell32
     "Shell_NotifyIconW": "shell32",
+    # dwmapi (v1.0.40：Win11 毛玻璃 + 圆角)
+    "DwmSetWindowAttribute": "dwmapi",
     # gdi32
     "CreateBitmap": "gdi32", "CreateCompatibleBitmap": "gdi32",
     "CreateCompatibleDC": "gdi32", "CreateFontW": "gdi32",
@@ -330,10 +335,10 @@ check("GetModuleHandleW 在 kernel32 上", "_kernel32.GetModuleHandleW" in _src
 # 原因：CreateRoundRectRgn 的声明写在了 _gdi32 = ctypes.windll.gdi32 之前，
 # 模块一加载就先执行到它，_gdi32 还没定义。Linux 上 win32 分支根本不跑，
 # 所以测试和冒烟都没抓到——这就是 v1.0.7/v1.0.8 那类启动崩溃的老毛病。
-# 新规则：每个 DLL 句柄（_user32/_kernel32/_shell32/_gdi32）的赋值，
+# 新规则：每个 DLL 句柄（_user32/_kernel32/_shell32/_gdi32/_dwmapi）的赋值，
 # 必须在第一次用它声明函数之前。
 _dll_order_bad = []
-for _h in ("_user32", "_kernel32", "_shell32", "_gdi32"):
+for _h in ("_user32", "_kernel32", "_shell32", "_gdi32", "_dwmapi"):
     _assign = _src.find(f"{_h} = ctypes.windll.")
     _uses = [m.start() for m in re.finditer(
         re.escape(_h) + r"\.[A-Za-z_][A-Za-z0-9_]*\.(?:restype|argtypes)", _src)]
@@ -952,5 +957,31 @@ check("撤回按钮存在，初始灰掉",
       and 'clip_undo_btn = ttk.Button(btns, text="↩ 撤回"' in _src)
 check("删完状态栏告诉用户能 Ctrl+Z 撤回",
       "按 Ctrl+Z 可撤回" in _src)
+
+print("== 9. 苹果玻璃：Mica + 圆角 + 磨砂配色（v1.0.40）==")
+# v1.0.40：用户要苹果一样的玻璃质感。tkinter 做不了整个内容区的真毛玻璃
+# （内容区是不透明的），能做的：Win11 上标题栏真 Mica + 圆角（DWM），
+# 里面换成苹果磨砂配色；Win10 上只有配色。贴边小标签不动（透明色抠图，
+# 沾 Mica 会花）。图片目录也改成跟 exe 走（之前还落在临时目录）。
+check("苹果磨砂配色：主背景 #f5f5f7、主蓝 #007aff",
+      UI_BG == "#f5f5f7" and UI_ACCENT == "#007aff"
+      and UI_ACCENT_HOVER == "#0a84ff" and UI_BORDER == "#d2d2d7"
+      and UI_FG == "#1d1d1f" and UI_MUTED == "#6e6e73")
+check("图片目录跟 exe 走，不落临时目录",
+      IMAGE_DIR == app_data_dir() / "clipmini-images")
+check("贴边小标签的 key 色没动（还是 #010101）", TAB_BG == "#010101")
+check("dwmapi 句柄已赋值", "_dwmapi = ctypes.windll.dwmapi" in _src)
+_glass = _src[_src.index("def apply_glass_effect(root):"):_src.index("def debug_log")]
+check("Mica（属性号 20，值 2）和圆角（属性号 33，值 2）都调了",
+      "DwmSetWindowAttribute(hwnd, 20" in _glass
+      and "DwmSetWindowAttribute(hwnd, 33" in _glass)
+check("玻璃函数先判平台、失败静默跳过",
+      'if sys.platform != "win32":' in _glass
+      and "except Exception:" in _glass)
+check("玻璃只加在展开的窗口：启动 + 两次弹回，共 3 处",
+      _src.count("apply_glass_effect(root)  # v1.0.40") == 3)
+check("托盘图标蓝也换成苹果蓝",
+      "0xFF7A00" in _src and "0xEB6325" not in _src)
+check("旧主蓝 #2563eb 已不在配色里", "#2563eb" not in _src)
 
 print(f"\n全部 {passed} 项通过。")

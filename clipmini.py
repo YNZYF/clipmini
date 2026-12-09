@@ -8,9 +8,11 @@
 # 附带剪贴板小功能（原来那两个）：
 #   (4) 置顶：把常用的一条固定在最上面
 #   (5) 拼接：Ctrl 点选多条（含已置顶的），按分隔符拼成一条新内容
+#   (6) 删除能撤回：删记事 / 删剪贴板条目后按 Ctrl+Z 或点“↩ 撤回”恢复；
+#       右键可只删一条，Delete 键删选中；数据存在 exe 旁边，走到哪跟到哪
 #
 # 没有搜索、没有同步、没有设置页。仅用 Python 标准库，不用装任何第三方包。
-# 数据存在脚本同目录的 clipmini.json 里：
+# 数据存在 exe 旁边的 clipmini.json 里（源码运行时在脚本旁边），走到哪数据跟到哪：
 #   pinned / history（字符串列表，和老版本格式一样）、clip_tags（文本 → 标签列表）、
 #   notes（{date: 'YYYY-MM-DD', time: 'HH:MM', text: str, tags: [str]} 的列表，
 #   往日的记录也一直留着，只是今日记录页只显示当天）。
@@ -36,7 +38,63 @@ from pathlib import Path
 
 MAX_HISTORY = 200         # 未置顶的历史最多留 200 条，置顶的不占这个名额，永远不删
 MAX_PREVIEW_CHARS = 100   # 列表里每条只显示第一行，截到 100 字
-DATA_FILE = Path(__file__).resolve().with_name("clipmini.json")
+def app_data_dir():
+    """数据文件（clipmini.json、debug 日志）放哪个目录。
+
+    打包成 exe（PyInstaller --onefile）后放 exe 旁边：走到哪数据跟到哪，
+    放 D 盘也能打开，数据就存在 D 盘 exe 旁边。
+    以前直接用 __file__ 旁边，打包后 __file__ 在临时解压目录 _MEIPASS 里，
+    数据写进去重启就丢、换盘也带不走——v1.0.39 之前一直是这个毛病。
+    源码运行时放脚本旁边，不变。"""
+    if getattr(sys, "frozen", False):
+        try:
+            return Path(sys.executable).resolve().parent
+        except Exception:
+            return Path(__file__).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def _newest_legacy_data(tmp_path):
+    """在给定的临时目录里找旧版落下的数据文件（_MEI*/clipmini.json），
+    返回最新一份的路径；没有或都读不出来返回 None。
+    只认能解析成 dict 的文件，坏文件直接跳过。"""
+    try:
+        tmp_path = Path(tmp_path)
+        if not tmp_path.is_dir():
+            return None
+        best = None
+        best_mtime = -1.0
+        for cand in tmp_path.glob("_MEI*/clipmini.json"):
+            try:
+                if not cand.is_file():
+                    continue
+                data = json.loads(cand.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    continue
+                mtime = cand.stat().st_mtime
+            except (OSError, ValueError):
+                continue
+            if mtime > best_mtime:
+                best, best_mtime = cand, mtime
+    except OSError:
+        return None
+    return best
+
+
+def find_legacy_temp_data():
+    """找旧版落在 Windows 临时目录里的数据文件，返回最新一份的路径，
+    找不到返回 None。只在 exe 旁边还没有数据文件时用一次：
+    旧版数据写在临时解压目录里，正常退出就被清掉；如果那份还在
+    （比如上次是被任务管理器杀掉的），搬过来，别让用户升级一次丢一次数据。"""
+    if sys.platform != "win32":
+        return None
+    tmp = os.environ.get("TEMP") or os.environ.get("TMP")
+    if not tmp:
+        return None
+    return _newest_legacy_data(tmp)
+
+
+DATA_FILE = app_data_dir() / "clipmini.json"
 ICON_FILENAME = "icon.ico"  # 应用图标（紫色 LennyCopy 剪贴板），和 clipmini.py 在同一个目录
 
 
@@ -69,7 +127,7 @@ def apply_window_icon(root):
             root.iconbitmap(path)
     except Exception:
         pass
-DEBUG_LOG = Path(__file__).resolve().with_name("clipmini-debug.log")
+DEBUG_LOG = app_data_dir() / "clipmini-debug.log"
 
 
 def debug_log(msg):
@@ -352,6 +410,68 @@ class NoteStore:
                               "text": text,
                               "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []})
         self.notes = notes
+
+
+class UndoStack:
+    """删除操作的撤回栈：删之前把数据快照压进来，Ctrl+Z 按快照恢复。
+
+    只记删除（记事、剪贴板两路），不记新增/改字——栈浅，恢复也简单。
+    最多留 20 步，再多就把最早的扔掉。"""
+
+    def __init__(self, limit=20):
+        self._items = []
+        self.limit = limit
+
+    def push(self, kind, snapshot):
+        self._items.append((kind, snapshot))
+        del self._items[:-self.limit]
+
+    def pop(self):
+        return self._items.pop() if self._items else None
+
+    def __len__(self):
+        return len(self._items)
+
+
+def snapshot_notes(note_store):
+    """记事快照：每条都复制一份（含标签列表），恢复时不怕原对象被改过。"""
+    return [dict(n, tags=list(n.get("tags", []))) for n in note_store.notes]
+
+
+def restore_notes(note_store, snapshot):
+    """按快照恢复记事（删之前那一刻的整份数据，删多条也是一次全回来）。"""
+    note_store.notes = [dict(n, tags=list(n.get("tags", []))) for n in snapshot]
+
+
+def snapshot_clips(store):
+    """剪贴板快照：置顶、历史、标签三份一起存，恢复就是原样。"""
+    return (list(store.pinned), list(store.history),
+            {k: list(v) for k, v in store.clip_tags.items()})
+
+
+def restore_clips(store, snapshot):
+    pinned, history, clip_tags = snapshot
+    store.pinned = list(pinned)
+    store.history = list(history)
+    store.clip_tags = {k: list(v) for k, v in clip_tags.items()}
+
+
+def delete_note_at(note_store, displayed_notes, index):
+    """删今日记录里下标 index 的那一条（只删这一条，不管列表里多选了几条）。
+    下标不对返回 None，什么都不删；删成了返回那条记事。"""
+    if index is None or index < 0 or index >= len(displayed_notes):
+        return None
+    note = displayed_notes[index]
+    return note if note_store.remove(note) else None
+
+
+def delete_clip_at(store, displayed, index):
+    """删剪贴板列表里下标 index 的那一条（只删这一条）。下标不对返回 None。"""
+    if index is None or index < 0 or index >= len(displayed):
+        return None
+    text = displayed[index][0]
+    store.remove(text)
+    return text
 
 
 def atomic_write_text(path, text):
@@ -1413,6 +1533,15 @@ def main():
 
     store = ClipStore()
     note_store = NoteStore()
+    # v1.0.39：数据改放 exe 旁边。exe 旁边还没有数据时，把旧版落在临时目录
+    # 里的那份搬过来（如果还在的话），升级不丢记录。
+    if not DATA_FILE.exists():
+        legacy = find_legacy_temp_data()
+        if legacy is not None:
+            try:
+                atomic_write_text(DATA_FILE, legacy.read_text(encoding="utf-8"))
+            except OSError:
+                pass
     saved, recovered = load_data_file(DATA_FILE, store, note_store)
     hotkey_str = saved.get("hotkey") or HOTKEY_DEFAULT
     if parse_hotkey(hotkey_str) is None:
@@ -1486,6 +1615,7 @@ def main():
 
     state = {"clip_filter": None, "note_filter": None, "clip_sel_order": [],
              "editing_note": None}  # 正在改的那条记事（None = 不在改）
+    undo_stack = UndoStack()  # v1.0.39：删记事 / 删剪贴板条目的撤回栈，Ctrl+Z 恢复
     displayed = []        # 剪贴板列表框每一行：(文本, 是否置顶)
     displayed_notes = []  # 今日记录列表框每一行：note dict 本身
 
@@ -1950,6 +2080,7 @@ def main():
         rebuild_filter_row(note_filter_row, note_store.all_tags(today_only=True),
                            state["note_filter"], on_note_filter_click)
         save_all()
+        update_undo_buttons()
 
     def on_note_filter_click(tag):
         state["note_filter"] = None if state["note_filter"] == tag else tag
@@ -2015,10 +2146,12 @@ def main():
         if not sel:
             status.config(text="先在今日记录里选一条，再点删除。")
             return
+        # 删之前先把整份记事压进撤回栈：删错了 Ctrl+Z 一次全回来。
+        undo_stack.push("notes", snapshot_notes(note_store))
         for note in sel:
             note_store.remove(note)
         refresh_notes()
-        status.config(text=f"已删除 {len(sel)} 条")
+        status.config(text=f"已删除 {len(sel)} 条，按 Ctrl+Z 可撤回")
 
     def do_tag_notes():
         tag = note_tag_entry.get().strip()
@@ -2033,6 +2166,57 @@ def main():
             note_store.add_tag(note, tag)
         refresh_notes()
         status.config(text=f"已给 {len(sel)} 条记事打上标签【{tag}】")
+
+    def delete_one_note(index):
+        """右键“删除这条”：只删光标下那一条，不管列表里多选了几条。
+        删之前先压快照，删错了 Ctrl+Z 能回来。"""
+        if index is None or index < 0 or index >= len(displayed_notes):
+            return
+        note = displayed_notes[index]
+        if not any(n is note for n in note_store.notes):
+            return
+        undo_stack.push("notes", snapshot_notes(note_store))
+        note_store.remove(note)
+        refresh_notes()
+        status.config(text="已删除 1 条，按 Ctrl+Z 可撤回")
+
+    def delete_one_clip(index):
+        """右键“删除这条”：只删光标下那一条，不管列表里多选了几条。"""
+        if index is None or index < 0 or index >= len(displayed):
+            return
+        undo_stack.push("clips", snapshot_clips(store))
+        delete_clip_at(store, displayed, index)
+        refresh()
+        status.config(text="已删除 1 条，按 Ctrl+Z 可撤回")
+
+    def update_undo_buttons():
+        """撤回按钮：栈里有东西才能点，没东西就灰掉，别让用户白点。"""
+        state_ = "normal" if len(undo_stack) else "disabled"
+        for btn in (note_undo_btn, clip_undo_btn):
+            btn.config(state=state_)
+
+    def do_undo(event=None):
+        """Ctrl+Z / 点“↩ 撤回”：把最近一次删除恢复回来。
+        光标在输入框里时别动删除栈——那时候 Ctrl+Z 是输入框自己的撤回
+        （note_input 开了 undo=True，打字打错了按 Ctrl+Z 只撤回打字）。
+        快照是删之前那一刻的整份数据，删多条也是一次全恢复。"""
+        focus = root.focus_get()
+        if isinstance(focus, tk.Text):
+            return None  # 让 Text 自带的撤回处理，这里不碰删除栈
+        item = undo_stack.pop()
+        if item is None:
+            status.config(text="没有可撤回的操作")
+            return "break"
+        kind, snapshot = item
+        if kind == "notes":
+            restore_notes(note_store, snapshot)
+            refresh_notes()
+        else:
+            restore_clips(store, snapshot)
+            refresh()
+        update_undo_buttons()
+        status.config(text="已撤回删除")
+        return "break"
 
     def do_report():
         today = note_store.today()
@@ -2098,6 +2282,7 @@ def main():
         rebuild_filter_row(clip_filter_row, store.all_clip_tags(),
                            state["clip_filter"], on_clip_filter_click)
         save_all()
+        update_undo_buttons()
 
     def on_clip_filter_click(tag):
         state["clip_filter"] = None if state["clip_filter"] == tag else tag
@@ -2248,9 +2433,12 @@ def main():
         texts = selected_texts()
         if not texts:
             return
+        # 删之前先把整份剪贴板数据压进撤回栈：删错了 Ctrl+Z 一次全回来。
+        undo_stack.push("clips", snapshot_clips(store))
         for t in texts:
             store.remove(t)
         refresh()
+        status.config(text=f"已删除 {len(texts)} 条，按 Ctrl+Z 可撤回")
 
     def do_tag_clips():
         tag = clip_tag_entry.get().strip()
@@ -2271,14 +2459,15 @@ def main():
     note_row.pack(fill=tk.X, padx=12, pady=(10, 4))
     # v1.0.34：输入框从单行 Entry 换成多行 Text——用户要直接粘贴一段内容
     # 进来，单行框粘贴多行会被截断。回车记一笔，Shift+回车换行。
+    # v1.0.39：undo=True，输入框里打错字按 Ctrl+Z 只撤回打字，不动删除栈。
     note_input = tk.Text(note_row, font=("Microsoft YaHei", 11), wrap=tk.WORD,
-                         height=3)
+                         height=3, undo=True)
     note_input.pack(side=tk.LEFT, fill=tk.X, expand=True)
     add_note_btn = ttk.Button(note_row, text="记一笔", style="Accent.TButton",
                               command=do_add_note)
     add_note_btn.pack(side=tk.LEFT, padx=(8, 0))
     note_input.bind("<Escape>", cancel_edit_note)
-    ttk.Label(notes_frame, text="可直接粘贴多行内容，每行记一条；回车记一笔，Shift+回车换行",
+    ttk.Label(notes_frame, text="可直接粘贴多行内容，每行记一条；回车记一笔，Shift+回车换行；Delete 删选中，右键只删一条，Ctrl+Z 撤回",
               style="Muted.TLabel").pack(fill=tk.X, padx=12, pady=(0, 2))
 
     notes_wrap, notes_listbox = bordered_listbox(notes_frame)
@@ -2291,6 +2480,10 @@ def main():
                command=start_edit_note).pack(side=tk.LEFT, padx=(0, 6))
     ttk.Button(note_btns, text="删除选中",
                command=do_delete_notes).pack(side=tk.LEFT, padx=(0, 6))
+    # v1.0.39：撤回按钮（删错了点一下就回来；栈空时灰掉）。
+    note_undo_btn = ttk.Button(note_btns, text="↩ 撤回",
+                               command=do_undo, state="disabled")
+    note_undo_btn.pack(side=tk.LEFT, padx=(0, 6))
     ttk.Button(note_btns, text="生成今日日报", style="Accent.TButton",
                command=do_report).pack(side=tk.LEFT)
 
@@ -2310,7 +2503,7 @@ def main():
     # -- 剪贴板页的控件 -----------------------------------------------
     clip_top = ttk.Frame(clips_frame)
     clip_top.pack(fill=tk.X, padx=12, pady=(10, 4))
-    ttk.Label(clip_top, text="复制后自动记录 · 双击一条复制到剪贴板（再自己按 Ctrl+V 粘贴） · 单击选中 · Ctrl+单击多选（置顶 / 拼接 / 打标签）",
+    ttk.Label(clip_top, text="复制后自动记录 · 双击一条复制到剪贴板（再自己按 Ctrl+V 粘贴） · 单击选中 · Ctrl+单击多选（置顶 / 拼接 / 打标签） · Delete 删选中，右键只删一条，Ctrl+Z 撤回",
               style="Muted.TLabel").pack(side=tk.LEFT)
 
     clip_wrap, listbox = bordered_listbox(clips_frame)
@@ -2330,7 +2523,11 @@ def main():
     ttk.Combobox(btns, textvariable=sep_var, values=list(SEPARATORS.keys()),
                  state="readonly", width=8).pack(side=tk.LEFT, padx=(0, 6))
     ttk.Button(btns, text="删除",
-               command=do_delete).pack(side=tk.LEFT)
+               command=do_delete).pack(side=tk.LEFT, padx=(0, 6))
+    # v1.0.39：撤回按钮（删错了点一下就回来；栈空时灰掉）。
+    clip_undo_btn = ttk.Button(btns, text="↩ 撤回",
+                               command=do_undo, state="disabled")
+    clip_undo_btn.pack(side=tk.LEFT)
 
     clip_tag_row = ttk.Frame(clips_frame)
     clip_tag_row.pack(fill=tk.X, padx=12, pady=4)
@@ -2352,6 +2549,40 @@ def main():
     listbox.bind("<Return>", copy_back)
     listbox.bind("<<ListboxSelect>>", on_clip_select)
     note_input.bind("<Return>", on_note_input_return)
+
+    # v1.0.39：Delete 键删选中；右键只删光标下那一条（不管多选了几条）；
+    # Ctrl+Z 撤回最近一次删除（光标在输入框里时是输入框自己的打字撤回）。
+    notes_listbox.bind("<Delete>", lambda e: do_delete_notes())
+    listbox.bind("<Delete>", lambda e: do_delete())
+    root.bind("<Control-z>", do_undo)
+
+    notes_menu = tk.Menu(root, tearoff=0)
+    notes_menu.add_command(label="删除这条",
+                           command=lambda: delete_one_note(state.get("notes_rclick")))
+    clips_menu = tk.Menu(root, tearoff=0)
+    clips_menu.add_command(label="删除这条",
+                           command=lambda: delete_one_clip(state.get("clips_rclick")))
+
+    def on_notes_right_click(event):
+        idx = notes_listbox.nearest(event.y)
+        if idx < 0 or idx >= notes_listbox.size():
+            return
+        state["notes_rclick"] = idx
+        notes_listbox.selection_clear(0, tk.END)
+        notes_listbox.selection_set(idx)
+        notes_menu.tk_popup(event.x_root, event.y_root)
+
+    def on_clips_right_click(event):
+        idx = listbox.nearest(event.y)
+        if idx < 0 or idx >= listbox.size():
+            return
+        state["clips_rclick"] = idx
+        listbox.selection_clear(0, tk.END)
+        listbox.selection_set(idx)
+        clips_menu.tk_popup(event.x_root, event.y_root)
+
+    notes_listbox.bind("<Button-3>", on_notes_right_click)
+    listbox.bind("<Button-3>", on_clips_right_click)
 
     for widget in (tab_frame, tab_btn):
         widget.bind("<Enter>", lambda e: schedule_hover_expand())

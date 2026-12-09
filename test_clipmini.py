@@ -2,7 +2,8 @@
 
 跑：python test_clipmini.py
 覆盖：置顶/拼接（老行为）、记事增删、日报格式、标签+筛选、
-贴边几何计算、老格式 clipmini.json 加载、存盘往返、坏文件不崩。
+贴边几何计算、老格式 clipmini.json 加载、存盘往返、坏文件不崩、
+单条删除 + Ctrl+Z 撤回、数据跟 exe 走（v1.0.39）。
 """
 import json
 import sys
@@ -25,6 +26,8 @@ from clipmini import (
     MOD_CONTROL, MOD_ALT, MOD_SHIFT, MOD_WIN,
     save_data_file, load_data_file, atomic_write_text, backup_data_file,
     read_json_with_backup,
+    UndoStack, snapshot_notes, restore_notes, snapshot_clips, restore_clips,
+    delete_note_at, delete_clip_at, app_data_dir, _newest_legacy_data,
 )
 
 passed = 0
@@ -816,5 +819,138 @@ check("提示语写清了双击复制、单击选中和 Ctrl+单击多选",
       '双击一条复制到剪贴板' in _src
       and '单击选中' in _src
       and 'Ctrl+单击多选' in _src)
+
+print("== 8. 单条删除 + Ctrl+Z 撤回 + 数据跟 exe 走（v1.0.39）==")
+# v1.0.39：用户报选一条删了全部、没有撤回；又报换到 D 盘打不开。
+# 查到的真问题：(1) 数据写在 _MEIPASS 临时目录里，重启就丢、换盘带不走；
+# (2) 多选残留时“删除选中”会删掉之前攒下的全部选中，又没法撤回。
+# 修法：数据改放 exe 旁边（启动时把临时目录里那份搬过来）；
+# 右键 / Delete 键只删一条；删之前压快照，Ctrl+Z / “↩ 撤回”一次全回来。
+import os as _os
+
+# -- 撤回栈 --
+_st = UndoStack()
+check("空栈 pop 是 None", _st.pop() is None)
+_st.push("notes", [1, 2])
+check("push 后长度 1", len(_st) == 1)
+check("pop 按后进先出", _st.pop() == ("notes", [1, 2]))
+for _i in range(25):
+    _st.push("clips", _i)
+check("栈最多留 20 步", len(_st) == 20)
+check("最早的被扔掉，只留后 20 个", _st.pop() == ("clips", 24))
+
+# -- 记事快照恢复 --
+_ns = NoteStore()
+_ns.add("甲")
+_ns.add("乙")
+_ns.add("丙")
+_ns.add_tag(_ns.notes[0], "工作")
+_snap = snapshot_notes(_ns)
+_ns.remove(_ns.notes[1])
+check("删一条后剩 2 条", len(_ns.notes) == 2)
+restore_notes(_ns, _snap)
+check("撤回后 3 条全回来", [n["text"] for n in _ns.notes] == ["甲", "乙", "丙"])
+check("撤回后标签也在", _ns.notes[0]["tags"] == ["工作"])
+_ns.remove(_ns.notes[0])
+check("快照是复制的，删了不影响快照", len(_snap) == 3)
+
+# -- 剪贴板快照恢复 --
+_cs = ClipStore()
+_cs.add("A")
+_cs.add("B")
+_cs.add("C")
+_cs.toggle_pin("B")
+_cs.add_tag("A", "常用")
+_csnap = snapshot_clips(_cs)
+_cs.remove("A")
+_cs.remove("B")
+check("删两条后剩 1 条", [t for t, _ in _cs.all_items()] == ["C"])
+restore_clips(_cs, _csnap)
+check("撤回后置顶+历史+标签都回来",
+      [t for t, _ in _cs.all_items()] == ["B", "C", "A"]
+      and _cs.tags_for("A") == ["常用"])
+
+# -- 单条删除（只删下标那一条，不管多选） --
+_ns2 = NoteStore()
+for _t in ("一", "二", "三"):
+    _ns2.add(_t)
+check("记事单删下标 1 只删中间那条",
+      delete_note_at(_ns2, _ns2.today(), 1)["text"] == "二"
+      and [n["text"] for n in _ns2.today()] == ["一", "三"])
+check("记事单删下标越界不删", delete_note_at(_ns2, _ns2.today(), 5) is None
+      and len(_ns2.notes) == 2)
+check("记事单删下标 None 不删", delete_note_at(_ns2, _ns2.today(), None) is None
+      and len(_ns2.notes) == 2)
+_cs2 = ClipStore()
+for _t in ("a", "b", "c"):
+    _cs2.add(_t)
+check("剪贴板单删下标 0 只删最新那条",
+      delete_clip_at(_cs2, _cs2.all_items(), 0) == "c"
+      and [t for t, _ in _cs2.all_items()] == ["b", "a"])
+check("剪贴板单删下标越界不删",
+      delete_clip_at(_cs2, _cs2.all_items(), 9) is None
+      and len(_cs2.all_items()) == 2)
+
+# -- 数据目录 --
+check("源码运行时数据目录就是脚本目录",
+      app_data_dir() == Path(__file__).resolve().parent)
+_old_frozen = getattr(sys, "frozen", None)
+_old_exe = sys.executable
+try:
+    sys.frozen = True
+    sys.executable = "/tmp/fake/D盘/clipmini.exe"
+    check("打包后数据目录是 exe 旁边",
+          app_data_dir() == Path("/tmp/fake/D盘"))
+finally:
+    if _old_frozen is None:
+        delattr(sys, "frozen")
+    else:
+        sys.frozen = _old_frozen
+    sys.executable = _old_exe
+
+# -- 旧临时数据查找 --
+with tempfile.TemporaryDirectory() as _td:
+    _base = Path(_td)
+    check("临时目录里没有 _MEI 数据返回 None",
+          _newest_legacy_data(_base) is None)
+    _old = _base / "_MEI111" / "clipmini.json"
+    _old.parent.mkdir()
+    _old.write_text(json.dumps({"notes": [{"text": "旧"}]}), encoding="utf-8")
+    _bad = _base / "_MEI222" / "clipmini.json"
+    _bad.parent.mkdir()
+    _bad.write_text("{不是 json", encoding="utf-8")
+    _new = _base / "_MEI333" / "clipmini.json"
+    _new.parent.mkdir()
+    _new.write_text(json.dumps({"notes": [{"text": "新"}]}), encoding="utf-8")
+    _os.utime(_new, (2000000000, 2000000000))
+    _os.utime(_old, (1000000000, 1000000000))
+    check("坏文件跳过，返回最新的那份",
+          _newest_legacy_data(_base) == _new)
+
+# -- 源码级检查（嵌套在 main 里的处理函数没法直接调，查源码） --
+check("DATA_FILE 用 exe 旁边的目录",
+      'DATA_FILE = app_data_dir() / "clipmini.json"' in _src)
+check("debug 日志也跟 exe 走",
+      'DEBUG_LOG = app_data_dir() / "clipmini-debug.log"' in _src)
+check("启动时 exe 旁没数据就搬旧临时数据",
+      "find_legacy_temp_data()" in _src
+      and "atomic_write_text(DATA_FILE, legacy.read_text" in _src)
+check("Ctrl+Z 绑到撤回",
+      'root.bind("<Control-z>", do_undo)' in _src)
+check("输入框开了 undo，Ctrl+Z 先撤回打字",
+      "height=3, undo=True" in _src)
+check("四个删除入口删前都压快照",
+      _src.count("undo_stack.push(") >= 4)
+check("右键菜单只删一条",
+      'notes_menu.add_command(label="删除这条"' in _src
+      and 'clips_menu.add_command(label="删除这条"' in _src)
+check("Delete 键删选中",
+      'notes_listbox.bind("<Delete>"' in _src
+      and 'listbox.bind("<Delete>"' in _src)
+check("撤回按钮存在，初始灰掉",
+      'note_undo_btn = ttk.Button(note_btns, text="↩ 撤回"' in _src
+      and 'clip_undo_btn = ttk.Button(btns, text="↩ 撤回"' in _src)
+check("删完状态栏告诉用户能 Ctrl+Z 撤回",
+      "按 Ctrl+Z 可撤回" in _src)
 
 print(f"\n全部 {passed} 项通过。")

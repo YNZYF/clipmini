@@ -297,13 +297,15 @@ class ClipStore:
                         self.clip_tags[key] = tags
 
     def save(self):
-        """只存剪贴板部分（老接口，照常能用；主程序用 save_data_file 存全部数据）。"""
-        try:
-            backup_data_file(DATA_FILE)
-            atomic_write_text(DATA_FILE,
-                              json.dumps(self.save_dict(), ensure_ascii=False, indent=2))
-        except OSError:
-            pass
+        """Legacy clipboard-only saves must preserve journal, tasks and sync metadata."""
+        data, _ = read_json_with_backup(DATA_FILE)
+        if data is None:
+            if DATA_FILE.exists() or Path(str(DATA_FILE) + ".bak").exists():
+                raise ValueError("无法读取已有数据")
+            data = {}
+        data.update(self.save_dict())
+        backup_data_file(DATA_FILE)
+        atomic_write_text(DATA_FILE, json.dumps(data, ensure_ascii=False, indent=2))
 
     def load(self):
         try:
@@ -452,6 +454,23 @@ def restore_clips(store, snapshot):
     store.pinned = list(pinned)
     store.history = list(history)
     store.clip_tags = {k: list(v) for k, v in clip_tags.items()}
+
+
+def deleted_clips(store, selected):
+    wanted = set(selected)
+    return [(pinned, i, text, store.tags_for(text))
+            for pinned, group in ((True, store.pinned), (False, store.history))
+            for i, text in enumerate(group) if text in wanted]
+
+
+def undo_clips(store, removed):
+    for pinned, index, text, tags in removed:
+        if text not in store.pinned and text not in store.history:
+            group = store.pinned if pinned else store.history
+            group.insert(index, text)
+        for tag in tags:
+            store.add_tag(text, tag)
+    del store.history[MAX_HISTORY:]
 
 
 def delete_note_at(note_store, displayed_notes, index):
@@ -2112,7 +2131,7 @@ def main():
         except (ValueError, OSError, KeyError):
             messagebox.showerror("无法配对", "请在 Windows 上选择有效的配对文件。", parent=settings)
             return
-        if not cloud.pair or pair["encryption"] != cloud.pair["encryption"] or pair["url"] != cloud.pair["url"]:
+        if cloud.pair and (pair["encryption"] != cloud.pair["encryption"] or pair["url"] != cloud.pair["url"]):
             cloud.state = {}
         cloud.pair = pair
         cloud.schedule(0)
@@ -2140,7 +2159,6 @@ def main():
         ui.reveal(settings)
 
     settings = tk.Toplevel(root)
-    settings.withdraw()
     settings.title("设置与同步")
     settings.configure(bg=UI_BG)
     settings.transient(root)
@@ -2214,7 +2232,14 @@ def main():
             notes_listbox.insert(tk.END, f"  {i:02}    {preview(note.get('text', ''))}{labels}")
         ui.finish_list(notes_listbox)
         rebuild_filter_row(note_filter_row, tags, state["note_filter"], on_note_filter_click)
-        date_pick["values"] = sorted({journal.today(), day.get(), *(r["date"] for r in note_store.notes if r["date"])}, reverse=True)
+        dates_seen = {journal.today(), day.get()}
+        for record in note_store.notes:
+            try:
+                date.fromisoformat(record["date"])
+            except ValueError:
+                continue
+            dates_seen.add(record["date"])
+        date_pick["values"] = sorted(dates_seen, reverse=True)
         title.config(text="今日记录" if day.get() == journal.today() else "历史记录")
         count.config(text=f"{len(items)} 条")
         update_undo_buttons()
@@ -2237,8 +2262,11 @@ def main():
         refresh_notes()
 
     def changed(before, action, task=False):
+        if before == (tasks if task else note_store.notes):
+            status.config(text="内容未变化")
+            return
         if task:
-            task_changes.remember(before, tasks, action)
+            task_changes.remember(before, tasks, action, mode.get())
             refresh_tasks()
             ui.feedback(task_listbox, action == "删除")
         else:
@@ -2279,6 +2307,8 @@ def main():
         return "break"
 
     def start_edit_note(event=None):
+        if event and not hit(notes_listbox, notes_listbox.nearest(event.y), event.y):
+            return
         sel = notes_listbox.curselection()
         if not sel:
             status.config(text="请先选中一条记录")
@@ -2335,7 +2365,7 @@ def main():
         """右键“删除这条”：只删光标下那一条，不管列表里多选了几条。"""
         if index is None or index < 0 or index >= len(displayed):
             return
-        clip_undo_stack.push("clips", snapshot_clips(store))
+        clip_undo_stack.push("clips", deleted_clips(store, [displayed[index][0]]))
         delete_clip_at(store, displayed, index)
         refresh()
         status.config(text="已删除 1 条，按 Ctrl+Z 可撤回")
@@ -2361,7 +2391,7 @@ def main():
         if page is clips_frame:
             item = clip_undo_stack.pop()
             if item:
-                restore_clips(store, item[1])
+                undo_clips(store, item[1])
                 state["clip_filter"] = None
                 refresh()
                 status.config(text="已撤回删除")
@@ -2379,7 +2409,7 @@ def main():
             return "break"
         if title_:
             if is_task:
-                mode.set("已完成" if title_ == "重新打开" else "待处理")
+                mode.set(previous)
                 refresh_tasks()
                 ui.feedback(task_listbox)
             else:
@@ -2607,8 +2637,8 @@ def main():
         texts = selected_texts()
         if not texts:
             return
-        # 删之前先把整份剪贴板数据压进撤回栈：删错了 Ctrl+Z 一次全回来。
-        clip_undo_stack.push("clips", snapshot_clips(store))
+        # 删之前只保存所选条目：删错了 Ctrl+Z 一次全回来。
+        clip_undo_stack.push("clips", deleted_clips(store, texts))
         for t in texts:
             store.remove(t)
         refresh()

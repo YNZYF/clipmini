@@ -18,6 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,6 +37,26 @@ jobs:
           node --test cloud/test.mjs
       - name: Build exe
         run: pyinstaller --onefile --windowed --name clipmini --icon=icon.ico --add-data "icon.ico;." clipmini.py
+      - name: Verify packaged startup and restart
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $data = Join-Path $PWD 'dist/clipmini.json'
+          '{"notes":[{"date":"2026-12-17","time":"09:30","text":"restart-check","tags":[]}]}' | Set-Content $data -Encoding utf8NoBOM
+          foreach ($iteration in 1..2) {
+            $app = Start-Process -FilePath 'dist/clipmini.exe' -PassThru
+            try {
+              Start-Sleep -Seconds 8
+              if ($app.HasExited) { throw 'Unexpected exit' }
+              $record = (Get-Content $data -Raw | ConvertFrom-Json).notes[0]
+              if (!$record.id -or $record.text -ne 'restart-check') { throw 'Journal lost' }
+              if ($iteration -eq 1) { $firstId = $record.id }
+              if ($firstId -ne $record.id) { throw 'Unstable identity' }
+              if (!(Select-String -Path 'dist/clipmini-debug.log' -Pattern '启动 clipmini' -Quiet)) { throw 'Startup incomplete' }
+            } finally {
+              if (!$app.HasExited) { taskkill.exe /PID $app.Id /T /F }
+            }
+          }
       - name: Create Release
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2

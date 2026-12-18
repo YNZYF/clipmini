@@ -70,6 +70,23 @@ class Journal(unittest.TestCase):
         with self.assertRaises(ValueError):
             stack.undo(rows)
 
+    def test_clipboard_isolation(self):
+        store = app.ClipStore()
+        store.add("first")
+        store.add_tag("first","tag")
+        deleted = app.deleted_clips(store, ["first"])
+        store.remove("first")
+        store.add("later")
+        app.undo_clips(store,deleted)
+        self.assertCountEqual(store.history,["later","first"])
+        self.assertEqual(store.tags_for("first"),["tag"])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DATA_FILE", Path(tmp)/"test.json"):
+            app.save_data_file(app.DATA_FILE, store, self.notes, {"tasks":[self.todo]})
+            store.save()
+            data = json.loads(app.DATA_FILE.read_text())
+            self.assertEqual(data["notes"],[self.row])
+            self.assertEqual(data["tasks"],[self.todo])
+
     def test_private(self):
         self.row["history"] = ["private"]
         snap = document([self.row],[self.todo])

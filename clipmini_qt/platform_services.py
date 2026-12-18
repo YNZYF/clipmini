@@ -1,0 +1,223 @@
+"""Windows integration. Qt calls stay on the application thread."""
+import ctypes
+import sys
+import subprocess
+import threading
+from pathlib import Path
+from PySide6.QtCore import QObject, Signal, Slot, QTimer, QAbstractNativeEventFilter, Property
+from PySide6.QtGui import QGuiApplication, QKeySequence
+import updater
+from .diagnostics import failure
+
+WIN=sys.platform=="win32"
+FROZEN=WIN and getattr(sys,"frozen",False)
+EXE=Path(sys.executable).resolve()
+
+
+class Keys(QAbstractNativeEventFilter):
+    def __init__(self,services):
+        super().__init__()
+        self.services=services
+        self.ident=0
+
+    def nativeEventFilter(self,event,message):
+        from ctypes.wintypes import MSG
+        msg=MSG.from_address(int(message))
+        if msg.message==0x312 and msg.wParam==self.ident:
+            self.services.showRequested.emit()
+            return True,0
+        return False,0
+
+    def register(self,value):
+        seq=QKeySequence.fromString(value.upper())
+        if seq.count()!=1: return False
+        key=seq[0].key().value
+        bits=seq[0].keyboardModifiers().value
+        mods=sum(v for mask,v in [(0x04000000,2),(0x08000000,1),(0x02000000,4),(0x10000000,8)] if bits & mask)
+        if 0x01000030<=key<=0x0100003b: key=112+key-0x01000030
+        elif not (48<=key<=57 or 65<=key<=90): return False
+        ident=2 if self.ident==1 else 1
+        user=ctypes.windll.user32
+        if not mods or not user.RegisterHotKey(None,ident,mods|0x4000,key): return False
+        self.stop()
+        self.ident=ident
+        return True
+
+    def stop(self):
+        if self.ident: ctypes.windll.user32.UnregisterHotKey(None,self.ident)
+        self.ident=0
+
+
+class Services(QObject):
+    showRequested=Signal()
+    changed=Signal()
+    ready=Signal(object)
+    def __init__(self,host):
+        super().__init__(host)
+        self.host=host
+        self.keys=Keys(self)
+        self.pending=None
+        self.busy=False
+        self.label="检查更新"
+        self.ready.connect(self.received)
+        self.timer=QTimer(self,singleShot=True)
+        self.timer.timeout.connect(self.check)
+        self.started=False
+        self.target=None
+        self.focusTimer=QTimer(self,interval=250)
+        self.focusTimer.timeout.connect(self.trackTarget)
+
+    def trackTarget(self):
+        from ctypes import wintypes
+        user=ctypes.windll.user32
+        user.GetForegroundWindow.restype=wintypes.HWND
+        hwnd=user.GetForegroundWindow()
+        pid=wintypes.DWORD()
+        user.GetWindowThreadProcessId(wintypes.HWND(hwnd),ctypes.byref(pid))
+        if hwnd and pid.value not in (0,QGuiApplication.applicationPid()):
+            self.target=(hwnd,pid.value)
+
+    def start(self):
+        if not WIN:return
+        self.started=True
+        self.focusTimer.start()
+        QGuiApplication.instance().installNativeEventFilter(self.keys)
+        if not self.keys.register(self.hotkey): self.host.set_error("快捷键已占用，请在设置中更换")
+        if FROZEN and self.autoUpdate:self.timer.start(12000)
+
+    @Property(bool,constant=True)
+    def windows(self):return WIN
+
+    @Property(str,notify=changed)
+    def hotkey(self):return self.host.work.data.get("hotkey") or "Ctrl+Alt+V"
+
+    @Slot(str)
+    def shortcut(self,value):
+        if value.upper()==self.hotkey.upper():return
+        if not WIN or not self.keys.register(value):
+            self.host.set_error("快捷键无效或已占用")
+            return
+        if self.host.tools.change("shortcut",lambda d:d.update(hotkey=value)):self.changed.emit()
+
+    @Property(bool,notify=changed)
+    def autostart(self):
+        if not WIN:return False
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+                return winreg.QueryValueEx(key,"LennyQt")[0]==self.command()
+        except OSError:return False
+
+    def command(self):
+        if FROZEN: return subprocess.list2cmdline([str(EXE),"--data-dir",str(self.host.folder)])
+        python=EXE.with_name("pythonw.exe")
+        return subprocess.list2cmdline([str(python if python.exists() else EXE),str(Path(__file__).resolve().parent.parent/"run_qt.py"),"--data-dir",str(self.host.folder)])
+
+    @Slot(bool)
+    def startup(self,value):
+        if not WIN:return
+        import winreg
+        try:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run") as key:
+                if value:winreg.SetValueEx(key,"LennyQt",0,winreg.REG_SZ,self.command())
+                elif self.autostart:winreg.DeleteValue(key,"LennyQt")
+        except OSError as exc:self.host.failed("startup.setting",exc)
+        self.changed.emit()
+
+    @Slot(str)
+    def paste(self,text):
+        if not WIN:return
+        from ctypes import wintypes
+        user=ctypes.windll.user32
+        user.GetForegroundWindow.restype=wintypes.HWND
+        window=QGuiApplication.focusWindow()
+        if not window:return
+        self.host.copyClip(text)
+        target=self.target
+        if not target:
+            self.host.tools.message.emit("未找到上一个窗口，仅复制")
+            return
+        window.hide()
+        def send():
+            hwnd=user.GetForegroundWindow()
+            pid=wintypes.DWORD()
+            user.GetWindowThreadProcessId(wintypes.HWND(hwnd),ctypes.byref(pid))
+            if (hwnd,pid.value)!=target or not hwnd or pid.value in (0,QGuiApplication.applicationPid()) or user.GetForegroundWindow()!=hwnd:
+                window.show()
+                self.host.tools.message.emit("目标窗口已变化，仅复制")
+                return
+            for key,flag in ((17,0),(86,0),(86,2),(17,2)):user.keybd_event(key,0,flag,0)
+        QTimer.singleShot(180,send)
+
+    @Property(bool,notify=changed)
+    def autoUpdate(self):return self.host.work.data.get("auto_update",True)
+
+    @Slot(bool)
+    def auto(self,value):
+        self.host.tools.change("updates.auto",lambda d:d.update(auto_update=value))
+        self.timer.stop()
+        if value and FROZEN:self.timer.start(12000)
+        self.changed.emit()
+
+    @Property(str,notify=changed)
+    def updateLabel(self):return self.label
+
+    @Slot()
+    def check(self):
+        if self.busy:return
+        if self.pending:
+            if not self.host.flush():return
+            try:
+                release,stage=self.pending
+                updater.handoff(EXE,stage,release.digest)
+                self.pending=None
+                QGuiApplication.quit()
+            except Exception as exc:self.host.failed("update.install",exc)
+            return
+        self.busy=True
+        self.label="检查中…"
+        self.changed.emit()
+        def run():
+            try:
+                release=updater.latest("3.0.0")
+                if not release: result="没有更高的正式版"
+                elif not FROZEN:result=release.tag+" 可用（源码版）"
+                else:result=(release,updater.prepare(EXE,release,lambda _:None))
+            except Exception as exc:
+                failure(self.host.log,"update.download",exc)
+                result="检查失败，点击重试"
+            self.ready.emit(result)
+        threading.Thread(target=run,daemon=True).start()
+
+    @Slot(object)
+    def received(self,result):
+        self.busy=False
+        if isinstance(result,tuple):
+            self.timer.stop()
+            self.pending=result
+            self.label="立即更新"
+            self.host.notification.emit("新版已下载并校验","请在设置中点「立即更新」重启")
+        else:
+            self.label=result
+            if FROZEN and self.autoUpdate:self.timer.start(12*3600000)
+        self.changed.emit()
+
+    def stop(self):
+        self.keys.stop()
+        if self.started:QGuiApplication.instance().removeNativeEventFilter(self.keys)
+        if self.pending:
+            try:updater.discard(self.pending[1],EXE.name)
+            except OSError:pass
+
+
+def acknowledge(args):
+    if not FROZEN or len(args) not in (2,3) or args[0]!=updater.ACK or not updater.STAGE.fullmatch(args[1]):return
+    stage=EXE.parent/args[1]
+    if stage.resolve()!=stage or not (stage/EXE.name).is_file():return
+    def tidy():
+        try:updater.discard(stage,EXE.name)
+        except OSError:pass
+    def ready():
+        (stage/"ready").touch()
+        QTimer.singleShot(5000,tidy)
+    QTimer.singleShot(1200,ready)

@@ -16,6 +16,7 @@ ColumnLayout {
         Label{text:"已选 "+root.chosen.length;Layout.fillWidth:true}
         ComboBox{id:sep;model:["换行","空格","逗号","无分隔"]}
         GlassButton{text:"拼接复制";onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
+        GlassButton{text:"删除";onClicked:remove.open()}
         GlassButton{text:"取消";onClicked:root.chosen=[]}
     }
     ListView {
@@ -61,6 +62,11 @@ ColumnLayout {
                 GlassButton{text:"关闭";onClicked:preview.close()}
             }
         }
+    }
+    Dialog {
+        id:remove;parent:Overlay.overlay;anchors.centerIn:parent
+        title:"删除选中的剪贴板历史？";standardButtons:Dialog.Ok|Dialog.Cancel
+        onAccepted:if(backend.tools.batch(root.chosen,"删除剪贴"))root.chosen=[]
     }
     FileDialog{id:save;fileMode:FileDialog.SaveFile;defaultSuffix:"png";onAccepted:backend.tools.exportImage(root.current.text,selectedFile)}
 }

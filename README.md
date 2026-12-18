@@ -1,8 +1,17 @@
-# Lennycopy · clipmini 1.1.4
+# Lenny · clipmini 2.0.0
 
 Windows 悬浮工作台。当天记事、跨天待办和本地剪贴板各有独立页面。可离线使用，云同步需自行配对。
 
 [下载 Windows 版本](https://github.com/YNZYF/clipmini/releases/latest/download/clipmini.exe)　·　[版本记录](https://github.com/YNZYF/clipmini/releases)
+
+## 2.0 桌面工作台
+
+- Lenny 轻记：自主设计的液态玻璃风格控件、浅色层次、圆角和过渡动画。在支持的 Windows 11 系统上尝试使用 DWM 原生 Desktop Acrylic 窗框；内容区采用绘制的玻璃风格，非真实桌面折射。
+- 悬浮便签保留直接编辑、自动贴边和待办勾选，新增页面签与全部页面菜单。
+- 剪贴板支持文字、图片、链接、收藏筛选、关键词搜索、图片缩略预览及另存为。
+- 工作台 Ctrl+K 或侧边便签菜单开启统一搜索，搜索历史记录、待办和本地剪贴板，支持“今天”“昨天”“本周”和标签。
+- 日报窗口可汇总本周或本月历史和已完成的待办。所有汇总与搜索在本地进行。
+- 本次保留原 Tk/Win32 技术栈及原加密同步、JSON 数据结构，避免用户数据迁移。富文本、提醒、SQLite、手机端及 Qt Quick 渲染迁移属于后续开发。
 
 ## 自动更新
 

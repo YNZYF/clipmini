@@ -3,17 +3,56 @@ import tkinter as tk
 from tkinter import ttk
 import time
 
-BG = "#f4f6fa"
-PAPER = "#ffffff"
-INK = "#17263a"
-MUTED = "#586b83"
-BLUE = "#3856d6"
-HOVER = "#2d43af"
-LINE = "#dce3ed"
-RAIL = "#14243b"
-MINT = "#80e3cb"
+BG = "#e9eef6"
+PAPER = "#fbfdff"
+INK = "#172a43"
+MUTED = "#60738c"
+BLUE = "#236de0"
+HOVER = "#185ac1"
+LINE = "#cdd9e9"
+RAIL = "#e2eaf5"
+MINT = "#146c66"
 FONT = "Microsoft YaHei UI"
 
+# Render reusable, scalable curved surfaces, with a reflective upper rim.
+def glass_image(root, fill, rim, bottom, w=24, h=24, radius=10):
+    from PIL import Image, ImageDraw, ImageTk
+    factor = 3
+    size = (w*factor, h*factor)
+    def rgb(color):
+        return tuple(int(color[i:i+2],16) for i in (1,3,5))
+    a,b = rgb(fill),rgb(bottom)
+    im = Image.new("RGBA",size)
+    draw = ImageDraw.Draw(im)
+    for y in range(size[1]):
+        k = y/max(1,size[1]-1)
+        c = tuple(round(x+(z-x)*k) for x,z in zip(a,b))
+        draw.line((0,y,size[0],y),fill=(*c,255))
+    mask = Image.new("L",size)
+    ImageDraw.Draw(mask).rounded_rectangle((0,0,size[0]-1,size[1]-1),radius*factor,fill=255)
+    im.putalpha(mask)
+    draw.rounded_rectangle((1,1,size[0]-2,size[1]-2),radius*factor,outline=rim,width=factor)
+    return ImageTk.PhotoImage(im.resize((w,h),Image.Resampling.LANCZOS),master=root)
+
+
+def glass_buttons(root, style):
+    root._glass_images = []
+    for name, colors in {
+        "TButton": (("#ffffff","#ffffff","#e9f1fc"),("#f0f7ff","#ffffff","#d5e6fb")),
+        "Accent.TButton": (("#438ffc","#6fa9fd","#2163d8"),("#4387eb","#9abef8","#184aa5")),
+        "FilterActive.TButton": (("#f5fbff","#ffffff","#c4ddf9"),("#e2f1ff","#ffffff","#b9d6f7")),
+        "Danger.TButton": (("#fff6f7","#ffffff","#f9e4e8"),("#fce4e8","#ffffff","#f5cbd5")),
+        "Topbar.TButton": (("#f3f8fe","#ffffff","#dce7f5"),("#ffffff","#ffffff","#d5e5f9")),
+    }.items():
+        normal,hover = [glass_image(root,*palette) for palette in colors]
+        disabled=glass_image(root,"#e7edf5","#f7fafe","#dfe7f0")
+        root._glass_images.extend((normal,hover,disabled))
+        element = "Glass."+name
+        style.element_create(element,"image",normal,("disabled",disabled),("pressed",hover),
+                             ("active",hover),border=10,sticky="nswe")
+        style.configure(name, width=0, padding=(9,2), background=BG)
+        style.map(name, background=[("active",BG),("pressed",BG),("disabled",BG)])
+        style.layout(name,[(element,{"sticky":"nswe","children":[("Button.label",{"sticky":"nswe"})]})])
 
 def style_app(root):
     s = ttk.Style(root)
@@ -25,9 +64,9 @@ def style_app(root):
     s.configure("Paper.TFrame", background=PAPER)
     s.configure("TLabel", background=BG, foreground=INK)
     s.configure("Muted.TLabel", foreground=MUTED, font=(FONT, 9))
-    s.configure("Title.TLabel", font=(FONT, 16, "bold"))
+    s.configure("Title.TLabel", font=(FONT, 20, "bold"))
     s.configure("Count.TLabel", font=(FONT, 10, "bold"), foreground=BLUE)
-    s.configure("TButton", padding=(9, 6), anchor="center", relief="flat", borderwidth=1,
+    s.configure("TButton", padding=(12, 8), anchor="center", relief="flat", borderwidth=1,
                 background=PAPER, bordercolor=LINE, lightcolor=PAPER, darkcolor=PAPER, focuscolor="")
     s.map("TButton", background=[("pressed", "#dbe4fb"), ("active", "#e8eefc")],
           foreground=[("disabled", "#9faaba")])
@@ -36,14 +75,15 @@ def style_app(root):
                                    ("Danger", "#fcecef", "#fbdce2", "#ae3952"),
                                    ("Topbar", BG, "#e9eff9", MUTED)):
         key = name + ".TButton"
-        s.configure(key, background=color, foreground=fg, borderwidth=0, padding=(10, 6))
+        s.configure(key, background=color, foreground=fg, borderwidth=0, padding=(13, 8))
         s.map(key, background=[("disabled", "#e5ebf3"), ("active", hover)],
               foreground=[("disabled", "#8694ac")])
     for key in ("TEntry", "TCombobox"):
         s.configure(key, padding=6, fieldbackground=PAPER, foreground=INK,
                     bordercolor=LINE, lightcolor=PAPER, darkcolor=PAPER)
         s.map(key, bordercolor=[("focus", BLUE)], fieldbackground=[("readonly", PAPER)])
-    s.configure("Vertical.TScrollbar", arrowsize=12, background=LINE, troughcolor=PAPER, borderwidth=0)
+    glass_buttons(root, s)
+    s.configure("Vertical.TScrollbar", arrowsize=10, background=LINE, troughcolor=PAPER, borderwidth=0)
     s.configure("Horizontal.TProgressbar", background=BLUE, troughcolor="#e2e8f5",
                 borderwidth=0, lightcolor=BLUE, darkcolor=BLUE, thickness=5)
 
@@ -67,7 +107,7 @@ def animate(widget, duration, draw, finish=lambda: None):
 def reveal(win):
     win.configure(bg=BG)
     win.attributes("-alpha", 0.0)
-    win.after_idle(lambda: animate(win, 155, lambda p: win.attributes("-alpha", .55 + p * .45)))
+    win.after_idle(lambda: animate(win, 200, lambda p: win.attributes("-alpha", .55 + p * .45)))
 
 
 def feedback(widget, removed=False):
@@ -81,69 +121,70 @@ def feedback(widget, removed=False):
 class Workspace(tk.Frame):
     def __init__(self, parent, version, settings, quick):
         super().__init__(parent, bg=BG)
-        self.rail = rail = tk.Frame(self, bg=RAIL, width=142)
-        rail.pack(side="left", fill="y")
+        outer = tk.Frame(self, bg=BG)
+        outer.pack(fill="both",expand=True,padx=14,pady=(14,3))
+        self.rail = rail = tk.Frame(outer, bg=RAIL, width=172, highlightbackground="#ffffff",highlightthickness=1)
+        rail.pack(side="left", fill="y", padx=(0,16))
         rail.pack_propagate(False)
-        logo = tk.Canvas(rail, width=42, height=42, bg=RAIL, highlightthickness=0)
-        logo.pack(anchor="w", padx=18, pady=(22, 6))
-        for x, y, c in [(6, 3, BLUE), (1, 8, MINT)]:
-            logo.create_rectangle(x, y, x+27, y+30, outline=c, fill=c)
-        for y, w in [(17, 15), (23, 10), (29, 13)]:
-            logo.create_line(7, y, 7+w, y, fill=RAIL, width=2)
-        tk.Label(rail, text="Lennycopy", font=("Segoe UI", 14, "bold"),
-                 fg=PAPER, bg=RAIL).pack(anchor="w", padx=17)
-        tk.Label(rail, text=version, font=("Segoe UI", 9), bg=RAIL,
-                 fg="#9caec5").pack(anchor="w", padx=19, pady=(0, 26))
+        logo = tk.Canvas(rail,width=55,height=55,bg=RAIL,highlightthickness=0)
+        logo.pack(anchor="w",padx=18,pady=(20,8))
+        self.logo = glass_image(rail,"#63adff","#e8f6ff","#3266df",52,52,16)
+        logo.create_image(1,1,anchor="nw",image=self.logo)
+        for y,w in ((17,25),(26,20),(35,15)):
+            logo.create_line(15,y,15+w,y,fill="white",width=3,capstyle="round")
+        tk.Label(rail,text="Lenny",font=("Segoe UI",19,"bold"),fg=INK,bg=RAIL).pack(anchor="w",padx=17)
+        tk.Label(rail,text="轻记  ·  "+version,font=(FONT,9),fg=MUTED,bg=RAIL).pack(anchor="w",padx=19,pady=(2,26))
         self.nav = []
         self.pages = []
         self.active = None
-        self.area = tk.Frame(self, bg=BG)
-        self.area.pack(side="right", fill="both", expand=True, padx=22, pady=(14, 0))
-        self.button("设置与同步", settings, bottom=True)
+        content = tk.Frame(outer,bg=BG)
+        content.pack(side="right",fill="both",expand=True)
+        toolbar = tk.Frame(content,bg=BG)
+        toolbar.pack(fill="x",pady=(0,14))
+        self.context = tk.Label(toolbar,text="",fg=MUTED,bg=BG,font=(FONT,10))
+        self.context.pack(side="left")
+        self.search_btn = ttk.Button(toolbar,text="⌕  搜索  Ctrl+K",style="Topbar.TButton")
+        self.search_btn.pack(side="right")
+        self.area = tk.Frame(content,bg=BG)
+        self.area.pack(fill="both",expand=True)
+        self.button("设置与同步",settings,bottom=True)
         self.button("＋  记一笔", quick, bottom=True, accent=True)
 
-    def button(self, title, cmd, bottom=False, accent=False):
-        bg = "#24445a" if accent else RAIL
-        btn = tk.Button(self.rail, text=title, bg=bg, fg=MINT if accent else "#d9e4f4",
-                        activebackground="#2c4562", activeforeground=PAPER,
-                        anchor="w", font=(FONT, 10, "bold"), relief="flat",
-                        bd=0, highlightthickness=0, padx=13, pady=10,
-                        command=cmd, cursor="hand2")
-        btn.pack(side="bottom" if bottom else "top", fill="x", padx=10, pady=5)
-        btn.bind("<Enter>", lambda e: btn.config(bg="#2c4562") if btn.cget("bg")==RAIL else None)
-        btn.bind("<Leave>", lambda e: btn.config(bg=bg) if btn.cget("bg")=="#2c4562" else None)
+    def button(self,title,cmd,bottom=False,accent=False):
+        btn=ttk.Button(self.rail,text=title,style="Accent.TButton" if accent else "Topbar.TButton",command=cmd)
+        btn.pack(side="bottom" if bottom else "top",fill="x",padx=10,pady=5,ipady=5)
         return btn
 
-    def add(self, title):
-        page = ttk.Frame(self.area)
+    def add(self,title):
+        page=ttk.Frame(self.area)
         self.pages.append(page)
-        self.nav.append(self.button(title, lambda: self.select(page)))
+        self.nav.append(self.button(title,lambda: self.select(page)))
         if self.active is None:
             self.select(page)
         return page
 
-    def select(self, page=None):
-        old = self.active
+    def select(self,page=None):
+        old=self.active
         if page is None or page is old:
             return old
-        self.active = page
-        for item, btn in zip(self.pages, self.nav):
-            btn.configure(bg=BLUE if page is item else RAIL, fg=PAPER if page is item else "#c1d0e5")
-        page.place(x=0, y=0, relwidth=1, relheight=1)
+        self.active=page
+        for item,btn in zip(self.pages,self.nav):
+            btn.configure(style="Accent.TButton" if page is item else "Topbar.TButton")
+        self.context.configure(text="工作台   /   "+str(self.nav[self.pages.index(page)].cget("text")).split("   ")[0])
+        page.place(x=0,y=0,relwidth=1,relheight=1)
         page.lift()
         if old is not None:
             old.place_forget()
-            offset = 28 if self.pages.index(page) > self.pages.index(old) else -28
-            animate(self.area, 190, lambda p: page.place_configure(x=round(offset*(1-p))))
+            offset=34 if self.pages.index(page)>self.pages.index(old) else -34
+            animate(self.area,220,lambda p:page.place_configure(x=round(offset*(1-p))))
             page.focus_set()
         return page
 
-
 def list_panel(parent, message):
     wrap = ttk.Frame(parent, style="Border.TFrame")
-    box = tk.Listbox(wrap, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 12),
-                     bg=PAPER, fg=INK, selectbackground="#dbe4ff", selectforeground="#1d3596",
-                     relief="flat", exportselection=False, bd=0, height=4, highlightthickness=3,
+    box = tk.Listbox(wrap, selectmode=tk.EXTENDED, font=(FONT, 12),
+                     bg=PAPER, fg=INK, selectbackground="#cbe1ff", selectforeground="#1d3596",
+                     relief="flat", exportselection=False, bd=0, height=4, highlightthickness=2,
                      highlightbackground=LINE, highlightcolor="#c2cffc", activestyle="none")
     scroll = ttk.Scrollbar(wrap, orient="vertical", command=box.yview)
     scroll.pack(side="right", fill="y")

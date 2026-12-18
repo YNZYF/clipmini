@@ -5,6 +5,7 @@ import journal
 import floating
 import image_cache
 import updater
+import search_center
 import workspace_ui as ui
 import cloud_sync
 
@@ -123,9 +124,9 @@ def apply_glass_effect(root):
     if sys.platform != "win32":
         return
     try:
-        hwnd = root.winfo_id()
-        mica = ctypes.c_int(2)  # DWMSBT_MAINWINDOW = Mica（属性号 20）
-        _dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(mica),
+        hwnd = _user32.GetParent(root.winfo_id()) or root.winfo_id()
+        mica = ctypes.c_int(3)  # DWMSBT_TRANSIENTWINDOW（Desktop Acrylic）
+        _dwmapi.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(mica),
                                       ctypes.sizeof(mica))
         corner = ctypes.c_int(2)  # DWMWCP_ROUND = 圆角（属性号 33）
         _dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner),
@@ -171,7 +172,7 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-APP_VERSION = "1.1.4"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "2.0.0"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
 HOVER_DELAY_MS = 350
 UI_BG, UI_CARD, UI_FG, UI_MUTED = ui.BG, ui.PAPER, ui.INK, ui.MUTED
@@ -1634,7 +1635,7 @@ def main():
     root.title("Lennycopy")
     apply_window_icon(root)
     apply_glass_effect(root)
-    root.geometry(f"{min(870, root.winfo_screenwidth())}x{min(620, root.winfo_screenheight()-66)}")
+    root.geometry(f"{min(1040, root.winfo_screenwidth())}x{min(710, root.winfo_screenheight()-66)}")
     debug_log(f"主窗口已创建，版本 {APP_VERSION}")
     root.attributes("-topmost", True)
     ui.style_app(root)
@@ -2209,7 +2210,7 @@ def main():
     settings.configure(bg=UI_BG)
     settings.transient(root)
     settings.withdraw()
-    settings.geometry("575x608")
+    settings.geometry("620x610")
     settings.protocol("WM_DELETE_WINDOW", settings.withdraw)
     settings.bind("<Escape>", lambda e: settings.withdraw())
     panel = ttk.Frame(settings, padding=22)
@@ -2366,6 +2367,9 @@ def main():
     notes_frame = notebook.add("今日记录")
     tasks_frame = notebook.add("待办事项")
     clips_frame = notebook.add("剪贴板")
+    clip_query = tk.StringVar()
+    clip_category = tk.StringVar(value="全部")
+
 
     # -- 通用小部件：标签筛选行 ---------------------------------------
     def rebuild_filter_row(frame, tags, current, on_click):
@@ -2608,6 +2612,26 @@ def main():
                        highlightthickness=1, highlightbackground=UI_BORDER)
         text.pack(fill=tk.BOTH, expand=True, padx=12, pady=10)
         text.insert(tk.END, report)
+        report_kind = "日报"
+        def period_report(period):
+            nonlocal report_kind
+            report_kind = period
+            end = date.fromisoformat(date_str)
+            start = end - timedelta(days=end.weekday()) if period=="周报" else end.replace(day=1)
+            lines = [f"工作{period}  {start.isoformat()} ~ {end.isoformat()}", ""]
+            cursor = start
+            while cursor <= end:
+                records = note_store.today(cursor.isoformat())
+                if records:
+                    lines.append(cursor.isoformat())
+                    lines.extend(n["text"] for n in records)
+                    lines.append("")
+                cursor += timedelta(days=1)
+            done = [t for t in tasks if t["completed"] and start.isoformat() <= t["completed"] <= end.isoformat()]
+            if done:
+                lines += ["已完成待办"] + ["✓ "+t["text"] for t in done]
+            text.delete("1.0","end")
+            text.insert("1.0","\n".join(lines))
 
         def copy_report():
             report = text.get("1.0", "end-1c")
@@ -2618,7 +2642,7 @@ def main():
                 msg.config(text="复制失败（当前系统不支持写剪贴板）")
 
         def save_report():
-            path = report_path(date_str)
+            path = report_path(date_str) if report_kind=="日报" else app_data_dir()/f"工作{report_kind}-{date_str}.txt"
             try:
                 atomic_write_text(path, text.get("1.0", "end-1c"))
                 msg.config(text=f"已保存：{path}")
@@ -2627,17 +2651,21 @@ def main():
 
         ttk.Button(btns, text="复制日报", style="Accent.TButton",
                    command=copy_report).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btns, text="本周",command=lambda:period_report("周报")).pack(side="right",padx=4)
+        ttk.Button(btns, text="本月",command=lambda:period_report("月报")).pack(side="right",padx=4)
         ttk.Button(btns, text="保存为 txt",
                    command=save_report).pack(side=tk.LEFT)
 
     # -- 剪贴板 -------------------------------------------------------
-    def refresh():
+    def refresh(persist=True):
         displayed.clear()
         state["clip_sel_order"] = []  # 列表重建后选中就没了，点选顺序也清掉
         listbox.delete(0, tk.END)
         items = store.all_items()
         if state["clip_filter"]:
             items = [(t, p) for t, p in items if state["clip_filter"] in store.tags_for(t)]
+        items = [(t,p) for t,p in items if search_center.matches_clip(
+                    t,p,clip_category.get(),clip_query.get(),store.tags_for(t))]
         for text, pinned in items:
             displayed.append((text, pinned))
             mark = "📌 " if pinned else "　 "
@@ -2649,8 +2677,10 @@ def main():
         clip_count.config(text=f"置顶 {len(store.pinned)}  ·  历史 {len(store.history)}{extra}")
         rebuild_filter_row(clip_filter_row, store.all_clip_tags(),
                            state["clip_filter"], on_clip_filter_click)
-        save_all()
+        if persist:
+            save_all()
         update_undo_buttons()
+        preview_clip()
 
     def on_clip_filter_click(tag):
         state["clip_filter"] = None if state["clip_filter"] == tag else tag
@@ -2663,6 +2693,7 @@ def main():
         for i in sorted(cur):
             if i not in state["clip_sel_order"]:
                 state["clip_sel_order"].append(i)
+        preview_clip()
 
     def selected_texts():
         """选中的条目，按你点的顺序排（拼接时就按这个顺序拼）。"""
@@ -3017,10 +3048,65 @@ def main():
                "Danger.TButton" if label == "删除" else "TButton")
     task_undo_btn = button(actions, "↩ 撤回", do_undo, side="right")
 
+    def preview_clip():
+        texts = selected_texts()
+        preview_image.configure(image="", text="")
+        preview_image.image = None
+        preview_detail.configure(text="")
+        preview_text.configure(text="选择一条内容进行预览")
+        if not texts:
+            return
+        text = texts[0]
+        if is_image_entry(text):
+            path = image_path_for_entry(text)
+            try:
+                from PIL import Image, ImageTk
+                if not path or not path.is_file() or path.is_symlink():
+                    raise OSError
+                with Image.open(path) as image:
+                    size = image.size
+                    if size[0]*size[1] > 40_000_000:
+                        raise ValueError("image too large")
+                    image.thumbnail((216, 132))
+                    photo = ImageTk.PhotoImage(image)
+                preview_image.image = photo
+                preview_image.configure(image=photo)
+                preview_text.configure(text=path.name)
+                preview_detail.configure(text=f"{size[0]} × {size[1]} px  ·  {path.stat().st_size/1024:.0f} KB")
+            except (OSError, ValueError, Image.DecompressionBombError):
+                preview_text.configure(text="图片文件不可用")
+        else:
+            preview_text.configure(text=text[:1200])
+            preview_detail.configure(text=f"{len(text)} 字  ·  {search_center.clip_kind(text)}")
+
+    def export_picture():
+        texts = selected_texts()
+        if not texts or not is_image_entry(texts[0]):
+            return
+        path = image_path_for_entry(texts[0])
+        if not path or not path.is_file():
+            return
+        from tkinter import filedialog
+        name = filedialog.asksaveasfilename(parent=root, defaultextension=".bmp",
+                    initialfile=path.name,filetypes=[("BMP 图片","*.bmp")])
+        if name:
+            try:
+                import shutil
+                shutil.copyfile(path,name)
+                status.config(text="图片已另存")
+            except OSError:
+                status.config(text="另存失败，请检查目录权限")
+
     clip_top = ui.title_line(clips_frame, "剪贴板")
     clip_count = ttk.Label(clip_top, style="Count.TLabel")
     clip_count.pack(side="right")
     hint(clips_frame, "仅保存在本机   /   双击复制   /   按住 Ctrl 多选，按选择顺序拼接")
+    filter_bar = row(clips_frame)
+    ttk.Combobox(filter_bar,textvariable=clip_category,values=search_center.CATEGORIES,
+                 width=8,state="readonly").pack(side="left",padx=(0,8))
+    ttk.Entry(filter_bar,textvariable=clip_query).pack(side="left",fill="x",expand=True)
+    ttk.Label(filter_bar,text="筛选内容",style="Muted.TLabel").pack(side="left",padx=6)
+    button(filter_bar,"清除",lambda:clip_query.set(""),side="right")
     btns = row(clips_frame)
     button(btns, "置顶 / 取消", do_pin)
     button(btns, "粘贴到窗口", paste_to_foreground)
@@ -3033,9 +3119,111 @@ def main():
     ttk.Combobox(combine, textvariable=sep_var, values=list(SEPARATORS.keys()),
                  state="readonly", width=9).pack(side="left", padx=(0, 8))
     button(combine, "拼接并复制", do_join, "Accent.TButton")
-    clip_wrap, listbox = ui.list_panel(clips_frame, "复制文字或截图后会出现在这里")
-    clip_wrap.pack(fill="both", expand=True, pady=6)
+    clip_split = ttk.Frame(clips_frame)
+    clip_split.pack(fill="both",expand=True,pady=8)
+    clip_wrap, listbox = ui.list_panel(clip_split, "复制文字或截图后会出现在这里")
+    clip_wrap.pack(side="left",fill="both",expand=True)
+    preview_panel = ttk.Frame(clip_split,style="Paper.TFrame",padding=12,width=245)
+    preview_panel.pack(side="right",fill="y",padx=(10,0))
+    preview_panel.pack_propagate(False)
+    ttk.Button(preview_panel,text="图片另存为",command=export_picture).pack(side="bottom",fill="x")
+    ttk.Button(preview_panel,text="复制内容",style="Accent.TButton",command=copy_back).pack(side="bottom",fill="x",pady=6)
+    ttk.Label(preview_panel,text="内容预览",style="Count.TLabel",background=UI_CARD).pack(anchor="w")
+    preview_image = ttk.Label(preview_panel,background=UI_CARD)
+    preview_image.pack(pady=(10,0))
+    preview_text = ttk.Label(preview_panel,background=UI_CARD,wraplength=220,justify="left")
+    preview_text.pack(fill="x",pady=8)
+    preview_detail = ttk.Label(preview_panel,style="Muted.TLabel",background=UI_CARD,wraplength=220)
+    preview_detail.pack(anchor="w")
     clip_filter_row, clip_tag_entry = tag_field(clips_frame, do_tag_clips)
+    clip_category.trace_add("write",lambda *_:refresh(False))
+    clip_query.trace_add("write",lambda *_:refresh(False))
+
+    def open_search(event=None):
+        if state["editing_note"] is not None or task_edit is not None:
+            status.config(text="请先保存当前修改")
+            return "break"
+        win = tk.Toplevel(root)
+        win.title("搜索工作台")
+        win.transient(root)
+        win.geometry("690x460")
+        win.attributes("-topmost", True)
+        ui.reveal(win)
+        shell = ttk.Frame(win,padding=20)
+        shell.pack(fill="both",expand=True)
+        query = tk.StringVar()
+        ttk.Label(shell,text="搜索全部内容",style="Title.TLabel").pack(anchor="w",pady=(0,10))
+        field = ttk.Entry(shell,textvariable=query,font=(ui.FONT,14))
+        field.pack(fill="x",pady=(0,8))
+        ttk.Label(shell,text="关键词、日期、#标签  ·  ↑ ↓ 选择，Enter 打开",style="Muted.TLabel").pack(anchor="w")
+        wrap, results_box = ui.list_panel(shell,"找不到匹配内容")
+        wrap.pack(fill="both",expand=True,pady=10)
+        results = []
+        def find(*_):
+            results[:] = search_center.search(query.get(),note_store.notes,tasks,store.all_items(),store.tags_for,pages=pages)
+            results_box.delete(0,"end")
+            for hit_ in results:
+                results_box.insert("end",f"  {hit_.kind}   {preview(hit_.title)}   ·   {hit_.detail}")
+            ui.finish_list(results_box)
+            if results:
+                results_box.selection_set(0)
+        def move(delta):
+            if results:
+                index = max(0,min(len(results)-1,(results_box.curselection() or (0,))[0]+delta))
+                results_box.selection_clear(0,"end")
+                results_box.selection_set(index)
+                results_box.see(index)
+            return "break"
+        def choose(event=None):
+            selection = results_box.curselection()
+            if not selection:
+                return "break"
+            hit_ = results[selection[0]]
+            win.destroy()
+            if hit_.kind=="记录":
+                n=next((n for n in note_store.notes if n["id"]==hit_.value),None)
+                if n:
+                    notebook.select(notes_frame)
+                    show_day(n["date"])
+                    if n in displayed_notes:
+                        index=displayed_notes.index(n)
+                        notes_listbox.selection_set(index)
+                        notes_listbox.see(index)
+            elif hit_.kind=="待办":
+                t=next((t for t in tasks if t["id"]==hit_.value),None)
+                if t:
+                    notebook.select(tasks_frame)
+                    mode.set("已完成" if t["completed"] else "待处理")
+                    refresh_tasks()
+                    if t in visible_tasks:
+                        index=visible_tasks.index(t)
+                        task_listbox.selection_set(index)
+                        task_listbox.see(index)
+            else:
+                notebook.select(clips_frame)
+                state["clip_filter"]=None
+                clip_category.set("全部")
+                clip_query.set("")
+                refresh()
+                index=next((i for i,(t,p) in enumerate(displayed) if t==hit_.value),None)
+                if index is not None:
+                    listbox.selection_set(index)
+                    listbox.see(index)
+                    preview_clip()
+            return "break"
+        query.trace_add("write",find)
+        find()
+        field.bind("<Down>",lambda e:move(1))
+        field.bind("<Up>",lambda e:move(-1))
+        win.bind("<Escape>",lambda e:win.destroy())
+        win.bind("<Return>",choose)
+        results_box.bind("<Double-Button-1>",choose)
+        ttk.Button(shell,text="打开选中",style="Accent.TButton",command=choose).pack(side="right")
+        field.focus_force()
+        return "break"
+
+    notebook.search_btn.configure(command=open_search)
+    root.bind("<Control-k>",open_search)
 
     # -- 绑定 ---------------------------------------------------------
     # 单击只选中（Listbox 默认行为，不绑额外处理，不粘贴、不藏窗口）；
@@ -3194,6 +3382,8 @@ def main():
             open_settings()
         elif view == "notes":
             quick_add()
+        elif view == "search":
+            open_search()
         elif view:
             notebook.select(tasks_frame if view == "tasks" else clips_frame)
 

@@ -5,7 +5,7 @@ from ctypes import wintypes as w
 from urllib.parse import urlsplit
 from urllib.error import HTTPError
 
-AGENT = "Lennycopy/1.1.4 (Windows; Clipmini)"
+AGENT = "Lennycopy/2.0.0 (Windows; Clipmini)"
 MAX_RESPONSE = 2_000_000
 
 

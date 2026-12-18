@@ -6,11 +6,11 @@ import journal
 import time
 import tkinter as tk
 
-from workspace_ui import animate, FONT
+from workspace_ui import animate, FONT, glass_image, BG, PAPER, INK, BLUE, MUTED as SUBTLE
 
-GRAY = "#666666"
-WHITE = "#fafafa"
-MUTED = "#e0e0e0"
+GRAY = "#e8f0fb"
+WHITE = "#203651"
+MUTED = "#58728e"
 TAB_W, TAB_H = 56, 26
 HOVER_MS = 320
 IDLE = 1.25
@@ -91,16 +91,19 @@ class FloatingJournal:
         self.handle = tk.Canvas(self.tab, width=TAB_W, height=TAB_H, bg=GRAY,
                                 bd=0, highlightthickness=0, cursor="hand2")
         self.handle.pack()
+        self.handle.configure(bg="#010101" if sys.platform=="win32" else GRAY)
+        self.tab_glass = glass_image(self.tab,"#f9fcff","#ffffff","#bfd7f6",56,26,10)
+        self.handle.create_image(0,0,anchor="nw",image=self.tab_glass)
         self.handle.create_text(19, 13, text="日报", fill=WHITE, tags="label", font=(FONT, -12))
         self.arrow = self.handle.create_line(44, 9, 40, 13, 44, 17, fill=MUTED, width=1)
         self.handle.bind("<Enter>", self._enter)
         self.handle.bind("<Leave>", self._cancel)
         self.handle.bind("<Button-1>", lambda e: self.expand() if self.state=="folded" else self.fold())
         self.handle.bind("<Button-3>", self.menu)
-        self.add_tab = tk.Canvas(self.tab, width=24, height=25, bg="#f6f6f6",
+        self.add_tab = tk.Canvas(self.tab, width=24, height=25, bg="#e8f0fb",
                                  bd=0, highlightthickness=0, cursor="hand2")
-        self.add_tab.create_line(6,12,18,12,fill="#888888",width=1)
-        self.add_tab.create_line(12,6,12,18,fill="#888888",width=1)
+        self.add_tab.create_line(6,12,18,12,fill="#346fc0",width=1)
+        self.add_tab.create_line(12,6,12,18,fill="#346fc0",width=1)
         self.add_tab.bind("<Button-1>", self.create_menu)
 
         self.bar = tk.Frame(self.panel, bg=GRAY, height=30)
@@ -125,7 +128,7 @@ class FloatingJournal:
                              padx=4, cursor="hand2")
             label.pack(side="left", fill="y")
             label.bind("<Button-1>", lambda e: command())
-            label.bind("<Enter>", lambda e: label.configure(bg="#777777"))
+            label.bind("<Enter>", lambda e: label.configure(bg="#cbdff9"))
             label.bind("<Leave>", lambda e: label.configure(bg=GRAY))
             return label
         navigator("〈", lambda: self.step(-1))
@@ -150,12 +153,15 @@ class FloatingJournal:
                                 cursor="hand2")
         self.checks.bind("<Button-1>", self.check_click)
         self.body = tk.Text(self.panel, wrap="char", bd=0, highlightthickness=0, padx=8,
-                            pady=3, font=(FONT,-14), bg=GRAY, fg=WHITE, spacing1=4,
+                            pady=3, font=(FONT,-14), bg=PAPER, fg=WHITE, spacing1=4,
                             spacing2=7, spacing3=4, cursor="xterm", selectbackground="#3978bf",
-                            selectforeground=WHITE, insertbackground=WHITE, undo=True,
+                            selectforeground="#ffffff", insertbackground=BLUE, undo=True,
                             maxundo=100, width=1, height=1)
-        self.body.pack(fill="both", expand=True)
-        self.body.tag_configure("done", foreground="#c7d8d1", overstrike=True)
+        self.pagebar = tk.Frame(self.panel,bg=GRAY,height=32)
+        self.pagebar.pack(fill="x",pady=(1,4))
+        self.pagebar.pack_propagate(False)
+        self.body.pack(fill="both", expand=True,padx=6,pady=(0,5))
+        self.body.tag_configure("done", foreground="#638878", overstrike=True)
         self.body.bind("<Button-1>", lambda e: self.body.focus_force())
         self.body.bind("<FocusOut>", lambda e: self.flush())
         self.body.bind("<Button-3>", self.menu)
@@ -188,7 +194,7 @@ class FloatingJournal:
                       bd=0, cursor="hand2")
         c.pack(side="right", padx=1)
         c.bind("<Button-1>", lambda e: callback())
-        c.bind("<Enter>", lambda e: c.configure(bg="#777777"))
+        c.bind("<Enter>", lambda e: c.configure(bg="#cbdff9"))
         c.bind("<Leave>", lambda e: c.configure(bg=GRAY))
         def line(*points):
             c.create_line(*points, fill=MUTED, width=1.25)
@@ -220,7 +226,7 @@ class FloatingJournal:
         elif text == "连接云端":
             text = "仅本机"
         warn = any(k in text for k in ("失败", "异常", "HTTP", "重试", "失效"))
-        self.sync.config(text=text, fg="#ffe2ad" if warn else MUTED)
+        self.sync.config(text=text, fg="#a05a16" if warn else MUTED)
 
     def choices(self):
         pages = [self.daily]
@@ -327,6 +333,19 @@ class FloatingJournal:
             self.page = None
             return
         choices = self.choices()
+        for child in self.pagebar.winfo_children():
+            child.destroy()
+        idx=choices.index(page)
+        subset=choices[max(0,idx-1):max(0,idx-1)+3]
+        for p in subset:
+            caption=p["title"][:5]
+            b=tk.Label(self.pagebar,text=caption,font=(FONT,-12),
+                       padx=7,pady=5,cursor="hand2",bg="#ffffff" if p==page else "#d8e7f9",
+                       fg=BLUE if p==page else MUTED)
+            b.pack(side="left",padx=(4,0))
+            b.bind("<Button-1>",lambda e,target=p:self.switch(target))
+        tk.Label(self.pagebar,text="⋯",bg=GRAY,fg=BLUE,cursor="hand2",padx=6).pack(side="right")
+        self.pagebar.winfo_children()[-1].bind("<Button-1>",lambda e:self.page_menu())
         self.index.config(text=f"{choices.index(page)+1} / {len(choices)}")
         title = page["title"]
         self.title.config(text="⠿  " + (title if len(title) <= 7 else title[:6]+"…"))
@@ -395,7 +414,7 @@ class FloatingJournal:
             if not info:
                 continue
             y = info[1] + info[3]//2
-            color = "#a9e1cd" if task["completed"] else MUTED
+            color = "#16866b" if task["completed"] else MUTED
             self.checks.create_rectangle(8,y-6,20,y+6,outline=color)
             if task["completed"]:
                 self.checks.create_line(10,y,13,y+3,18,y-3,fill=color,width=2)
@@ -477,6 +496,7 @@ class FloatingJournal:
         options.extend([("打开今日记录", lambda: self.full("notes")),
                         ("待办事项", lambda: self.full("tasks")),
                         ("剪贴板", lambda: self.full("clips")),
+                        ("搜索全部", lambda: self.full("search")),
                         ("设置与同步", lambda: self.full("settings")),
                         ("收起到屏幕边缘", self.fold)])
         self.popup_menu(options)
@@ -578,7 +598,7 @@ class FloatingJournal:
                 self.place_tab(*attached, plus=True)
             else:
                 self.show()
-        animate(self.panel, 195 if opening else 155, render, finish)
+        animate(self.panel, 220 if opening else 180, render, finish)
         if opening:
             self.panel.deiconify()
             self.panel.lift()

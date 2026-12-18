@@ -1,0 +1,58 @@
+"""Local search across records, tasks and clipboard."""
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+CATEGORIES = ("全部", "文字", "图片", "链接", "收藏")
+
+
+def clip_kind(text):
+    if text.startswith("[图片] "):
+        return "图片"
+    if text.strip().lower().startswith(("https://","http://")):
+        return "链接"
+    return "文字"
+
+
+def matches_clip(text, pinned, category, query, tags=()):
+    return (category=="全部" or category=="收藏" and pinned or clip_kind(text)==category) and all(
+        part.casefold() in (text+" "+" ".join(tags)).casefold() for part in query.split())
+
+
+@dataclass(frozen=True)
+class Result:
+    kind: str
+    title: str
+    detail: str
+    value: object
+
+
+def search(query, notes, tasks, clips, tags_for, limit=200, pages=()):
+    day=date.today()
+    terms=query.casefold().split()
+    dates=set()
+    for token,when in (("今天",day),("昨天",day-timedelta(days=1))):
+        if token in terms:
+            dates.add(when.isoformat())
+            terms.remove(token)
+    if "本周" in terms:
+        terms.remove("本周")
+        dates.update((day-timedelta(days=i)).isoformat() for i in range(day.weekday()+1))
+    page_names={p["id"]:p["title"] for p in pages}
+    def match(value, when=""):
+        return (not dates or when in dates) and all(t in value.casefold() for t in terms)
+    result=[]
+    for n in sorted(notes,key=lambda n:(n["date"],n["time"]),reverse=True):
+        tags=" ".join("#"+t for t in n["tags"])
+        page=page_names.get(n.get("page",""),"今日记录")
+        detail=f'{n["date"]}  {page}  {tags}'
+        if match(n["text"]+" "+detail,n["date"]):
+            result.append(Result("记录",n["text"],detail,n["id"]))
+    for t in tasks:
+        detail=(("已完成  " + t["completed"]) if t["completed"] else ("待处理  "+ t["due"]))
+        if match(t["text"]+" "+detail+" "+page_names.get(t.get("page",""),""), t["completed"] or t["created"]):
+            result.append(Result("待办",t["text"],detail,t["id"]))
+    for text,pinned in clips:
+        detail=("收藏  " if pinned else "")+clip_kind(text)+" "+" ".join("#"+t for t in tags_for(text))
+        if match(text+" "+detail):
+            result.append(Result("剪贴板",text,detail,text))
+    return result[:limit]

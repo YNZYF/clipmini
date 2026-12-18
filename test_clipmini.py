@@ -368,7 +368,7 @@ check("单实例判定用互斥体 + 托盘窗口类名；按标题只找主窗�
       and 'FindWindowW(None, "记事本 · 剪贴板小工具")' in _src)
 check("窗口标题和顶栏、托盘提示都叫 Lennycopy",
       'root.title("Lennycopy")' in _src
-      and 'text="Lennycopy"' in _ui
+      and 'text="Lenny"' in _ui
       and 'szTip = "Lennycopy"' in _src)
 check("托盘窗口会收单实例唤醒消息",
       '_SHOW_MSG_NAME' in _src and 'RegisterWindowMessageW(_SHOW_MSG_NAME)' in _src)
@@ -970,16 +970,16 @@ print("== 9. 苹果玻璃：Mica + 圆角 + 磨砂配色（v1.0.40）==")
 # （内容区是不透明的），能做的：Win11 上标题栏真 Mica + 圆角（DWM），
 # 里面换成苹果磨砂配色；Win10 上只有配色。贴边小标签不动（透明色抠图，
 # 沾 Mica 会花）。图片目录也改成跟 exe 走（之前还落在临时目录）。
-check("浅色背景与深色导航", UI_BG == "#f4f6fa" and UI_ACCENT == "#3856d6"
-      and UI_ACCENT_HOVER == "#2d43af" and UI_BORDER == "#dce3ed"
-      and UI_FG == "#17263a" and UI_MUTED == "#586b83")
+check("浅色背景与深色导航", UI_BG == "#e9eef6" and UI_ACCENT == "#236de0"
+      and UI_ACCENT_HOVER == "#185ac1" and UI_BORDER == "#cdd9e9"
+      and UI_FG == "#172a43" and UI_MUTED == "#60738c")
 check("图片目录跟 exe 走，不落临时目录",
       IMAGE_DIR == app_data_dir() / "clipmini-images")
 check("贴边小标签的 key 色没动（还是 #010101）", TAB_BG == "#010101")
 check("dwmapi 句柄已赋值", "_dwmapi = ctypes.windll.dwmapi" in _src)
 _glass = _src[_src.index("def apply_glass_effect(root):"):_src.index("def debug_log")]
 check("Mica（属性号 20，值 2）和圆角（属性号 33，值 2）都调了",
-      "DwmSetWindowAttribute(hwnd, 20" in _glass
+      "DwmSetWindowAttribute(hwnd, 38" in _glass
       and "DwmSetWindowAttribute(hwnd, 33" in _glass)
 check("玻璃函数先判平台、失败静默跳过",
       'if sys.platform != "win32":' in _glass
@@ -996,7 +996,7 @@ print("== 10. 启动日志 + 顶栏版本号（v1.0.41）==")
 # 顶栏版本号一眼确认跑的是哪个版本；启动日志写进 exe 旁边，文件夹里
 # 打不开时看日志就知道是被单实例拦了、还是 Windows 根本没让它跑起来。
 _main = _src[_src.index("def main():"):]
-check("版本号常量是 1.1.4", APP_VERSION == "1.1.4")
+check("版本号常量是 2.0.0", APP_VERSION == "2.0.0")
 check("侧栏显示版本号", 'f"v{APP_VERSION}"' in _src)
 check("窗口标题还是 Lennycopy（唤醒主窗口靠标题找，别改）",
       'root.title("Lennycopy")' in _src)

@@ -1,5 +1,5 @@
 """Local productivity data, reporting, and portable journal backups."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 import json
 import os
@@ -23,14 +23,29 @@ def snippets(rows):
     return result
 
 
-def option(priority="普通", reminder="", delivered=""):
+def option(priority="普通", reminder="", delivered="", lead_minutes=0, snooze_until=""):
     if priority not in PRIORITIES:
         raise ValueError("优先级不正确")
     if not isinstance(delivered, str):
         raise ValueError("提醒状态不正确")
     if reminder and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", reminder):
-        raise ValueError("提醒时间请填写 HH:MM（24 小时制）")
-    return dict(priority=priority, reminder=reminder, delivered=delivered)
+        raise ValueError("截止时间请填写 HH:MM（24 小时制）")
+    if type(lead_minutes) is not int or not 0 <= lead_minutes <= 43200:
+        raise ValueError("提前时间须为 0–43200 分钟（最多 30 天）")
+    if snooze_until:
+        try:
+            when = datetime.fromisoformat(snooze_until)
+            if when.tzinfo is not None or when.strftime("%Y-%m-%dT%H:%M") != snooze_until:
+                raise ValueError
+        except (ValueError, TypeError):
+            raise ValueError("稍后提醒时间无效")
+    result = dict(priority=priority, reminder=reminder, delivered=delivered)
+    # Preserve compatibility with existing backups / older local preferences.
+    if lead_minutes:
+        result["lead_minutes"] = lead_minutes
+    if snooze_until:
+        result["snooze_until"] = snooze_until
+    return result
 
 
 def options(raw):
@@ -39,19 +54,51 @@ def options(raw):
         for key, value in raw.items():
             try:
                 if isinstance(key, str) and isinstance(value, dict):
-                    result[key] = option(value.get("priority", "普通"), value.get("reminder", ""), value.get("delivered", ""))
+                    result[key] = option(value.get("priority", "普通"), value.get("reminder", ""),
+                                         value.get("delivered", ""), value.get("lead_minutes", 0),
+                                         value.get("snooze_until", ""))
             except (TypeError, ValueError):
                 pass
     return result
 
 
+def occurrence(task, opt):
+    if not task.get("due") or not opt.get("reminder"):
+        return ""
+    try:
+        when = datetime.fromisoformat(task["due"] + "T" + opt["reminder"])
+        when -= timedelta(minutes=opt.get("lead_minutes", 0))
+        return opt.get("snooze_until") or when.strftime("%Y-%m-%dT%H:%M")
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
+def schedule_option(task, old, due, priority, clock, lead):
+    value = option(priority, clock, lead_minutes=lead)
+    if clock and not due:
+        raise ValueError("请先填写截止日期")
+    if due == task.get("due") and clock == old.get("reminder","") and lead == old.get("lead_minutes",0):
+        value = option(priority, clock, old.get("delivered",""), lead, old.get("snooze_until",""))
+    return value
+
+
+def snooze(opt, now, minutes):
+    # Round UP to the minute so a snooze is never shorter than requested.
+    start=now.replace(second=0,microsecond=0)
+    if now != start:
+        start += timedelta(minutes=1)
+    stamp=(start+timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M")
+    return option(opt.get("priority","普通"),opt.get("reminder",""),"",
+                  opt.get("lead_minutes",0),stamp)
+
+
 def reminders(tasks, prefs, now):
     for task in tasks:
         opt = prefs.get(task["id"], {})
-        if task["completed"] or not task["due"] or not opt.get("reminder"):
+        if task["completed"]:
             continue
-        stamp = task["due"] + "T" + opt["reminder"]
-        if stamp <= now.strftime("%Y-%m-%dT%H:%M") and opt.get("delivered") != stamp:
+        stamp = occurrence(task,opt)
+        if stamp and stamp <= now.strftime("%Y-%m-%dT%H:%M") and opt.get("delivered") != stamp:
             yield task, stamp
 
 

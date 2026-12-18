@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import journal
 import productivity
 import floating
+import glass_ui
 import image_cache
 import updater
 import search_center
@@ -1626,8 +1627,7 @@ def main():
 
     root = tk.Tk()
     prefs = saved.get("floating", {})
-    if not isinstance(prefs, dict):
-        prefs = {}
+    prefs = glass_ui.floating_preferences(prefs)
     cleanup = image_cache.settings(saved.get("image_cleanup"))
     auto_update = tk.BooleanVar(value=saved.get("auto_update", True))
     capture = productivity.CaptureGate(saved.get("capture_paused", False), clipboard_seq())
@@ -1760,6 +1760,13 @@ def main():
     def apply_remote(doc, changed, conflicts):
         if changed:
             note_store.notes[:] = doc["notes"]
+            old_dates={t["id"]:t["due"] for t in tasks}
+            for t in doc["tasks"]:
+                ident=t["id"]
+                if ident in old_dates and old_dates[ident]!=t["due"] and ident in task_options:
+                    opt=task_options[ident]
+                    task_options[ident]=productivity.option(opt.get("priority","普通"),opt.get("reminder",""),
+                                                               lead_minutes=opt.get("lead_minutes",0))
             tasks[:] = doc["tasks"]
             pages[:] = doc.get("pages", [])
             refresh_notes()
@@ -2283,6 +2290,8 @@ def main():
         sync_text.set("连接云端")
 
     def open_settings():
+        for key,(var,mapping) in float_values.items():
+            var.set(next(k for k,v in mapping.items() if v==prefs[key]))
         settings.deiconify()
         settings.lift()
         ui.reveal(settings)
@@ -2332,6 +2341,34 @@ def main():
 
     ttk.Checkbutton(panel, text="启动和收起时只显示「日报」侧签",
                     variable=use_float, command=set_float_mode).pack(anchor="w", pady=(14, 0))
+    ttk.Separator(panel).pack(fill="x",pady=12)
+    ui.title_line(panel,"悬浮窗外观与交互")
+    floating_controls=ttk.Frame(panel)
+    floating_controls.pack(fill="x",pady=(0,8))
+    float_values={}
+    def change_float_settings(*_):
+        values={key: mapping[var.get()] for key,(var,mapping) in float_values.items()}
+        values["reduced_motion"]=reduce_float_motion.get()
+        values["keep_editing"]=protect_float_edit.get()
+        mini.configure_preferences(**values)
+    def float_choice(index,label,key,mapping):
+        ttk.Label(floating_controls,text=label).grid(row=index,column=0,sticky="w",pady=4)
+        var=tk.StringVar(value=next(k for k,v in mapping.items() if v==prefs[key]))
+        field=ttk.Combobox(floating_controls,textvariable=var,values=list(mapping),state="readonly",width=20)
+        field.grid(row=index,column=1,sticky="w",padx=(12,0))
+        field.bind("<<ComboboxSelected>>",change_float_settings)
+        float_values[key]=(var,mapping)
+    float_choice(0,"玻璃配色","appearance",{x:x for x in glass_ui.PALETTES})
+    float_choice(1,"贴边方向","edge",glass_ui.EDGE_CHOICES)
+    float_choice(2,"展开方式","activation",{x:x for x in ("悬停或点击","仅点击")})
+    float_choice(3,"悬停灵敏度","hover_ms",glass_ui.HOVER_CHOICES)
+    float_choice(4,"自动收起延时","hide_ms",glass_ui.HIDE_CHOICES)
+    float_choice(5,"展开透明度","opacity",glass_ui.ALPHA_CHOICES)
+    reduce_float_motion=tk.BooleanVar(value=prefs["reduced_motion"])
+    protect_float_edit=tk.BooleanVar(value=prefs["keep_editing"])
+    ttk.Checkbutton(panel,text="减少悬浮窗动态效果",variable=reduce_float_motion,command=change_float_settings).pack(anchor="w")
+    ttk.Checkbutton(panel,text="编辑时保持展开，切换到其他软件后自动收起",variable=protect_float_edit,command=change_float_settings).pack(anchor="w",pady=(4,0))
+    ttk.Separator(panel).pack(fill="x",pady=12)
     retention = tk.StringVar(value=next(k for k,v in image_cache.OPTIONS.items() if v == cleanup["days"]))
     cleanup_info = tk.StringVar()
     active_scan = None
@@ -3028,32 +3065,174 @@ def main():
     due = tk.StringVar()
     priority = tk.StringVar(value="普通")
     reminder = tk.StringVar()
+    lead_value = tk.StringVar(value="0")
+    lead_unit = tk.StringVar(value="分钟")
+
+    def to_minutes(value, unit):
+        try:
+            amount=int(value.strip() or "0")
+            minutes=amount*{"分钟":1,"小时":60,"天":1440}[unit]
+            if not 0<=minutes<=43200:
+                raise ValueError
+            return minutes
+        except (ValueError,KeyError):
+            raise ValueError("提前量请填 0 到 30 天内的整数")
+
+    def set_lead(value_var, unit_var, minutes):
+        unit,scale=("天",1440) if minutes and minutes%1440==0 else ("小时",60) if minutes and minutes%60==0 else ("分钟",1)
+        value_var.set(str(minutes//scale))
+        unit_var.set(unit)
+
     reminder_popup = None
-    reminder_at = -15
+    reminder_at = -10
     def check_reminders():
         nonlocal reminder_popup, reminder_at
         now = time.monotonic()
-        if root.grab_current() or now - reminder_at < 15 or (reminder_popup is not None and reminder_popup.winfo_exists()):
+        if root.grab_current() or now - reminder_at < 5 or (reminder_popup is not None and reminder_popup.winfo_exists()):
             return
         reminder_at = now
-        pending = list(productivity.reminders(tasks, task_options, datetime.now()))
+        pending = [(task["id"], stamp) for task,stamp in productivity.reminders(tasks,task_options,datetime.now())]
         if not pending:
             return
         reminder_popup = win = tk.Toplevel(root)
         win.title("待办提醒")
-        win.geometry("440x280")
+        win.geometry("480x350")
         win.attributes("-topmost", True)
-        shell = ttk.Frame(win, padding=16)
-        shell.pack(fill="both", expand=True)
-        ui.title_line(shell, "到期提醒")
-        wrap, box = ui.list_panel(shell, "")
-        wrap.pack(fill="both", expand=True)
-        for task, stamp in pending:
-            box.insert("end", task["text"].replace("\n", " "))
-            task_options[task["id"]]["delivered"] = stamp
-        ui.finish_list(box)
-        save_all()
-        ttk.Button(shell,text="知道了",command=win.destroy).pack(side="right",pady=(8,0))
+        shell = ttk.Frame(win,padding=18)
+        shell.pack(fill="both",expand=True)
+        ui.title_line(shell,"待办提醒")
+        ttk.Label(shell,text="到期或达到提前提醒时间的事项",style="Muted.TLabel").pack(anchor="w")
+        wrap,box=ui.list_panel(shell,"")
+        wrap.pack(fill="both",expand=True,pady=10)
+        info=ttk.Label(shell,text="",style="Muted.TLabel",wraplength=440)
+        info.pack(fill="x")
+        def current(ident,stamp):
+            task=next((t for t in tasks if t["id"]==ident),None)
+            opt=task_options.get(ident,{})
+            if task and not task["completed"] and productivity.occurrence(task,opt)==stamp:
+                return task,opt
+            return None
+        def redraw():
+            box.delete(0,"end")
+            pending[:]=[(ident,stamp) for ident,stamp in pending if current(ident,stamp)]
+            if not pending:
+                win.destroy()
+                return
+            for ident,stamp in pending:
+                task,opt=current(ident,stamp)
+                box.insert("end",f"{task['due']} {opt['reminder']}  ·  {preview(task['text'])}")
+            ui.finish_list(box)
+            box.selection_set(0)
+        def act(action,all_items=False):
+            indices=list(range(len(pending))) if all_items else list(box.curselection())
+            if not indices:
+                info.config(text="请先选中一项")
+                return
+            if action=="done" and task_edit is not None:
+                info.config(text="请先保存主窗口中的待办修改")
+                return
+            if action=="done":
+                mini.flush()
+            before=deepcopy(tasks)
+            for i in reversed(indices):
+                ident,stamp=pending.pop(i)
+                pair=current(ident,stamp)
+                if not pair:
+                    continue
+                task,opt=pair
+                if action=="done":
+                    task["completed"]=journal.today()
+                    opt["delivered"]=stamp
+                elif action=="ack":
+                    opt["delivered"]=stamp
+                else:
+                    task_options[ident]=productivity.snooze(opt,datetime.now(),int(action))
+            if before!=tasks:
+                changed(before,"完成",True)
+                mini.refresh()
+            else:
+                save_all()
+            redraw()
+        actions=ttk.Frame(shell)
+        actions.pack(fill="x")
+        ttk.Button(actions,text="完成",style="Accent.TButton",command=lambda:act("done")).pack(side="left")
+        ttk.Button(actions,text="知道了",command=lambda:act("ack")).pack(side="left",padx=4)
+        delay=tk.StringVar(value="10")
+        ttk.Combobox(actions,textvariable=delay,values=("5","10","30","60"),width=4,state="readonly").pack(side="left",padx=(6,3))
+        ttk.Button(actions,text="分钟后提醒",command=lambda:act(delay.get())).pack(side="left")
+        ttk.Button(shell,text="全部知道了",command=lambda:act("ack",True)).pack(anchor="e",pady=(8,0))
+        win.protocol("WM_DELETE_WINDOW",lambda:act("10",True))
+        redraw()
+        if win.winfo_exists():
+            win.bell()
+
+    def edit_task_reminder(ident, parent=None):
+        task=next((t for t in tasks if t["id"]==ident),None)
+        if not task or task["completed"] or task_edit is not None:
+            messagebox.showinfo("提醒设置","请选择未完成的事项，并先结束主窗口中的编辑。",parent=parent or root)
+            return
+        old=task_options.get(ident,{})
+        win=tk.Toplevel(parent or root)
+        win.title("设置待办提醒")
+        win.geometry("418x350")
+        win.attributes("-topmost",True)
+        shell=ttk.Frame(win,padding=18)
+        shell.pack(fill="both",expand=True)
+        ui.title_line(shell,"设置提醒")
+        ttk.Label(shell,text=task["text"],wraplength=370).pack(anchor="w",pady=(0,12))
+        when=tk.StringVar(value=task["due"] or journal.today())
+        clock=tk.StringVar(value=old.get("reminder") or "09:00")
+        amount,unit=tk.StringVar(),tk.StringVar()
+        set_lead(amount,unit,old.get("lead_minutes",0))
+        enabled=tk.BooleanVar(value=True)
+        ttk.Checkbutton(shell,text="启用本机提醒",variable=enabled).pack(anchor="w")
+        fields=ttk.Frame(shell)
+        fields.pack(fill="x",pady=8)
+        for i,(label,var,width) in enumerate((("截止日期",when,14),("截止时间",clock,9))):
+            ttk.Label(fields,text=label).grid(row=i,column=0,sticky="w",pady=4)
+            ttk.Entry(fields,textvariable=var,width=width).grid(row=i,column=1,sticky="w",padx=8)
+        ttk.Label(fields,text="提前").grid(row=2,column=0,sticky="w",pady=4)
+        ttk.Entry(fields,textvariable=amount,width=8).grid(row=2,column=1,sticky="w",padx=8)
+        ttk.Combobox(fields,textvariable=unit,values=("分钟","小时","天"),state="readonly",width=5).grid(row=2,column=2,sticky="w")
+        summary=ttk.Label(shell,text="",style="Muted.TLabel",wraplength=370)
+        summary.pack(fill="x",pady=8)
+        def values():
+            end=journal.parse_due(when.get())
+            time_=clock.get().strip() if enabled.get() else ""
+            lead=to_minutes(amount.get(),unit.get()) if time_ else 0
+            return end,productivity.schedule_option(task,old,end,old.get("priority","普通"),time_,lead)
+        def preview_time(*_):
+            try:
+                end,opt=values()
+                stamp=productivity.occurrence({"due":end},opt)
+                summary.config(text=("实际提醒："+stamp.replace("T"," ") if stamp else "关闭提醒，仍保留截止日期"))
+            except ValueError as exc:
+                summary.config(text=str(exc))
+        def commit():
+            try:
+                end,opt=values()
+            except ValueError as exc:
+                summary.config(text=str(exc))
+                return
+            before=deepcopy(tasks)
+            task["due"]=end
+            task_options[ident]=opt
+            if before!=tasks:
+                changed(before,"修改提醒",True)
+            else:
+                refresh_tasks()
+                save_all()
+            win.destroy()
+        row_=ttk.Frame(shell)
+        row_.pack(side="bottom",fill="x")
+        ttk.Button(row_,text="取消",command=win.destroy).pack(side="right",padx=5)
+        ttk.Button(row_,text="保存提醒",style="Accent.TButton",command=commit).pack(side="right")
+        for var in (when,clock,amount,unit,enabled):
+            var.trace_add("write",preview_time)
+        preview_time()
+        win.bind("<Escape>",lambda e:win.destroy())
+        win.grab_set()
+        win.wait_window()
 
     def refresh_tasks():
         visible_tasks[:] = [t for t in journal.task_list(tasks, mode.get(), journal.today())
@@ -3071,7 +3250,10 @@ def main():
             opt = task_options.get(task["id"], {})
             flag = opt.get("priority", "普通")
             alarm = opt.get("reminder", "")
-            task_listbox.insert("end", f"  {mark}    {label}  {flag}{' · '+alarm if alarm else ''}    {preview(task['text'])}")
+            lead=opt.get("lead_minutes",0)
+            lead_text=(f"{lead//1440}天" if lead%1440==0 else f"{lead//60}小时" if lead%60==0 else f"{lead}分") if lead else ""
+            notice=(" · "+alarm+ (" 前"+lead_text if lead_text else "")) if alarm and end else ""
+            task_listbox.insert("end", f"  {mark}    {label}  {flag}{notice}    {preview(task['text'])}")
             if late or done:
                 task_listbox.itemconfigure(i, fg="#ae3952" if late else UI_MUTED)
         ui.finish_list(task_listbox)
@@ -3090,6 +3272,8 @@ def main():
         due.set("")
         priority.set("普通")
         reminder.set("")
+        lead_value.set("0")
+        lead_unit.set("分钟")
 
     def save_task():
         text = task_input.get("1.0", "end-1c").strip()
@@ -3103,17 +3287,15 @@ def main():
             status.config(text="日期请用 2026-12-18 这样的格式，或留空")
             return "break"
         try:
-            opt = productivity.option(priority.get(), reminder.get().strip())
-            if opt["reminder"] and not row_["due"]:
-                raise ValueError("请先填写截止日期")
+            clock=reminder.get().strip()
+            lead=to_minutes(lead_value.get(),lead_unit.get()) if clock else 0
+            opt=productivity.schedule_option(task_edit or {},task_options.get(task_edit["id"],{}) if task_edit else {},
+                                             row_["due"],priority.get(),clock,lead)
         except ValueError as exc:
             status.config(text=str(exc))
             return "break"
         if task_edit is not None:
-            key = task_edit["id"]
-            old_opt = task_options.get(key, {})
-            if task_edit["due"] == row_["due"] and old_opt.get("reminder") == opt["reminder"]:
-                opt["delivered"] = old_opt.get("delivered", "")
+            key=task_edit["id"]
             task_edit.update(text=text, due=row_["due"])
             action = "修改"
         else:
@@ -3152,6 +3334,7 @@ def main():
             opt = task_options.get(item["id"], {})
             priority.set(opt.get("priority", "普通"))
             reminder.set(opt.get("reminder", ""))
+            set_lead(lead_value,lead_unit,opt.get("lead_minutes",0))
             task_save.config(text="保存修改")
             status.config(text="修改事项或日期，Esc 取消")
             return
@@ -3206,8 +3389,11 @@ def main():
     planning = row(tasks_frame)
     ttk.Label(planning,text="优先级").pack(side="left",padx=(0,6))
     ttk.Combobox(planning,textvariable=priority,values=productivity.PRIORITIES,state="readonly",width=7).pack(side="left")
-    ttk.Label(planning,text="本机提醒 HH:MM").pack(side="left",padx=(12,6))
+    ttk.Label(planning,text="截止时间 HH:MM").pack(side="left",padx=(12,6))
     ttk.Entry(planning,textvariable=reminder,width=8).pack(side="left")
+    ttk.Label(planning,text="提前").pack(side="left",padx=(8,4))
+    ttk.Entry(planning,textvariable=lead_value,width=4).pack(side="left")
+    ttk.Combobox(planning,textvariable=lead_unit,values=("分钟","小时","天"),state="readonly",width=5).pack(side="left",padx=3)
     modes = row(tasks_frame)
     for label in ("待处理", "今天", "未来7天", "未排期", "已完成"):
         ttk.Radiobutton(modes, text=label, variable=mode, value=label,
@@ -3237,7 +3423,11 @@ def main():
             return
         before = deepcopy(tasks)
         for item in chosen:
-            item["due"] = when
+            if item["due"]!=when:
+                opt=task_options.get(item["id"],{})
+                task_options[item["id"]]=productivity.option(opt.get("priority","普通"),opt.get("reminder",""),
+                                                               lead_minutes=opt.get("lead_minutes",0))
+                item["due"] = when
         changed(before,"改期",True)
 
     task_menu = tk.Menu(root,tearoff=0)
@@ -3246,6 +3436,13 @@ def main():
     task_menu.add_command(label="取消排期",command=lambda:reschedule_tasks(""))
     task_menu.add_separator()
     task_menu.add_command(label="编辑详情",command=lambda:task_action("编辑"))
+    def remind_main_selected():
+        sel=task_listbox.curselection()
+        if len(sel)==1:
+            edit_task_reminder(visible_tasks[sel[0]]["id"],root)
+        else:
+            status.config(text="请选中一项待办")
+    task_menu.add_command(label="设置提前提醒",command=remind_main_selected)
     def task_context(event):
         index = task_listbox.nearest(event.y)
         if hit(task_listbox,index,event.y):
@@ -3762,6 +3959,10 @@ def main():
             open_settings()
         elif view == "notes":
             quick_add()
+        elif view and view.startswith("notes:"):
+            notebook.select(notes_frame)
+            show_day(view.split(":",1)[1])
+            note_input.focus_set()
         elif view == "search":
             open_search()
         elif view:
@@ -3785,7 +3986,7 @@ def main():
         if expand or use_float.get():
             mini.show()
             if expand:
-                mini.expand()
+                mini.expand(focus=True)
 
     def show_window():
         root.after(0, open_main)
@@ -3834,12 +4035,13 @@ def main():
 
     mini = floating.FloatingJournal(root, prefs, pages, mini_rows, mini_commit,
                                     pages_changed, open_main, save_all, sync_text, disk_text,
-                                    toggle_capture=toggle_capture, capture_label=capture_label)
+                                    toggle_capture=toggle_capture, capture_label=capture_label,
+                                    edit_reminder=edit_task_reminder,task_details=lambda ident:task_options.get(ident,{}))
     def update_blocked():
         if cloud.busy or root.grab_current() or mini.popup:
             return "等待当前操作完成"
         if (state["editing_note"] is not None or task_edit is not None or
-                note_input.get("1.0", "end-1c") or task_input.get("1.0", "end-1c") or due.get() or reminder.get()):
+                note_input.get("1.0", "end-1c") or task_input.get("1.0", "end-1c") or due.get() or reminder.get() or lead_value.get() not in ("0","")):
             return "请先保存或取消正在编辑的内容"
         if any(isinstance(w, tk.Toplevel) and w not in (mini.panel, mini.tab, settings)
                for w in root.winfo_children()):

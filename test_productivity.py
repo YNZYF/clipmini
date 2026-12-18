@@ -25,6 +25,42 @@ class ProductivityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.option("高","25:10")
 
+    def test_advance_and_snooze(self):
+        task,_,_=self.fixtures()
+        key=task["id"]
+        opt=p.option("普通","00:15",lead_minutes=60)
+        self.assertEqual(p.occurrence(task,opt),"2026-12-17T23:15")
+        self.assertFalse(list(p.reminders([task],{key:opt},datetime(2026,12,17,23,14))))
+        self.assertEqual(list(p.reminders([task],{key:opt},datetime(2026,12,17,23,15)))[0][1],"2026-12-17T23:15")
+        later=p.snooze(opt,datetime(2026,12,17,23,15,30),10)
+        self.assertEqual(p.occurrence(task,later),"2026-12-17T23:26")
+        self.assertFalse(list(p.reminders([task],{key:later},datetime(2026,12,17,23,25))))
+        self.assertEqual(len(list(p.reminders([task],{key:later},datetime(2026,12,17,23,26)))),1)
+        later["delivered"]="2026-12-17T23:26"
+        self.assertFalse(list(p.reminders([task],{key:later},datetime(2026,12,18,10))))
+        self.assertEqual(p.options({key:later})[key],later)
+        self.assertEqual(p.schedule_option(task,later,task["due"],"高","00:15",60)["delivered"],"2026-12-17T23:26")
+        changed=p.schedule_option(task,later,"2026-12-19","高","00:15",60)
+        self.assertNotIn("snooze_until",changed)
+        self.assertEqual(changed["delivered"],"")
+        with self.assertRaises(ValueError):
+            p.option("普通","08:30",lead_minutes=-1)
+        with self.assertRaises(ValueError):
+            p.option("普通","08:30",lead_minutes=43201)
+
+    def test_glass_preferences(self):
+        import glass_ui
+        opts=glass_ui.floating_preferences({"appearance":[],"width":-5,"height":"huge","opacity":0,"current":"notes:p"})
+        self.assertEqual(opts["appearance"],"浅色")
+        self.assertEqual(opts["width"],282)
+        self.assertEqual(opts["height"],380)
+        self.assertEqual(opts["opacity"],100)
+        self.assertEqual(opts["current"],"notes:p")
+        for palette in glass_ui.PALETTES.values():
+            img=glass_ui.material_image(48,36,palette,12,"#010101")
+            self.assertEqual(img.getpixel((0,0)),(1,1,1))
+            self.assertNotEqual(img.getpixel((24,18)),(1,1,1))
+
     def test_report(self):
         task,note,_ = self.fixtures()
         task["completed"]="2026-12-18"

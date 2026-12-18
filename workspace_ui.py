@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 import time
+from glass_ui import PALETTES, photo
 
 BG = "#e9eef6"
 PAPER = "#fbfdff"
@@ -46,11 +47,13 @@ def glass_buttons(root, style):
     }.items():
         normal,hover = [glass_image(root,*palette) for palette in colors]
         disabled=glass_image(root,"#e7edf5","#f7fafe","#dfe7f0")
-        root._glass_images.extend((normal,hover,disabled))
+        focus=glass_image(root,colors[0][0],"#528ce6",colors[0][2])
+        pressed=glass_image(root,colors[1][2],colors[1][1],colors[1][0])
+        root._glass_images.extend((normal,hover,disabled,focus,pressed))
         element = "Glass."+name
-        style.element_create(element,"image",normal,("disabled",disabled),("pressed",hover),
-                             ("active",hover),border=10,sticky="nswe")
-        style.configure(name, width=0, padding=(9,2), background=BG)
+        style.element_create(element,"image",normal,("disabled",disabled),("pressed",pressed),
+                             ("focus",focus),("active",hover),border=10,sticky="nswe")
+        style.configure(name, width=0, padding=(10,5), background=BG)
         style.map(name, background=[("active",BG),("pressed",BG),("disabled",BG)])
         style.layout(name,[(element,{"sticky":"nswe","children":[("Button.label",{"sticky":"nswe"})]})])
 
@@ -69,7 +72,7 @@ def style_app(root):
     s.configure("TButton", padding=(12, 8), anchor="center", relief="flat", borderwidth=1,
                 background=PAPER, bordercolor=LINE, lightcolor=PAPER, darkcolor=PAPER, focuscolor="")
     s.map("TButton", background=[("pressed", "#dbe4fb"), ("active", "#e8eefc")],
-          foreground=[("disabled", "#9faaba")])
+          foreground=[("disabled", "#758398")])
     for name, color, hover, fg in (("Accent", BLUE, HOVER, PAPER),
                                    ("FilterActive", "#e3e9ff", "#d7e0ff", BLUE),
                                    ("Danger", "#fcecef", "#fbdce2", "#ae3952"),
@@ -77,7 +80,7 @@ def style_app(root):
         key = name + ".TButton"
         s.configure(key, background=color, foreground=fg, borderwidth=0, padding=(13, 8))
         s.map(key, background=[("disabled", "#e5ebf3"), ("active", hover)],
-              foreground=[("disabled", "#8694ac")])
+              foreground=[("disabled", "#6b7a91")])
     for key in ("TEntry", "TCombobox"):
         s.configure(key, padding=6, fieldbackground=PAPER, foreground=INK,
                     bordercolor=LINE, lightcolor=PAPER, darkcolor=PAPER)
@@ -123,17 +126,29 @@ class Workspace(tk.Frame):
         super().__init__(parent, bg=BG)
         outer = tk.Frame(self, bg=BG)
         outer.pack(fill="both",expand=True,padx=14,pady=(14,3))
-        self.rail = rail = tk.Frame(outer, bg=RAIL, width=172, highlightbackground="#ffffff",highlightthickness=1)
-        rail.pack(side="left", fill="y", padx=(0,16))
-        rail.pack_propagate(False)
-        logo = tk.Canvas(rail,width=55,height=55,bg=RAIL,highlightthickness=0)
+        # Original glass sidebar: a diffuse gradient with a bright inset rim,
+        # opaque navigation for legibility, and no expensive per-frame blur.
+        material=PALETTES["浅色"]
+        rail_shell=tk.Canvas(outer,bg=BG,width=188,highlightthickness=0,bd=0)
+        rail_shell.pack(side="left",fill="y",padx=(0,18))
+        rail_shell.pack_propagate(False)
+        art=rail_shell.create_image(0,0,anchor="nw")
+        self.rail=rail=tk.Frame(rail_shell,bg=material.surface)
+        rail.place(x=9,y=9,relwidth=1,relheight=1,width=-18,height=-18)
+        def paint(event=None):
+            w,h=rail_shell.winfo_width(),rail_shell.winfo_height()
+            if w>1 and h>1:
+                rail_shell.art=photo(rail_shell,w,h,material,22,BG)
+                rail_shell.itemconfigure(art,image=rail_shell.art)
+        rail_shell.bind("<Configure>",paint)
+        logo = tk.Canvas(rail,width=55,height=55,bg=material.surface,highlightthickness=0)
         logo.pack(anchor="w",padx=18,pady=(20,8))
         self.logo = glass_image(rail,"#63adff","#e8f6ff","#3266df",52,52,16)
         logo.create_image(1,1,anchor="nw",image=self.logo)
         for y,w in ((17,25),(26,20),(35,15)):
             logo.create_line(15,y,15+w,y,fill="white",width=3,capstyle="round")
-        tk.Label(rail,text="Lenny",font=("Segoe UI",19,"bold"),fg=INK,bg=RAIL).pack(anchor="w",padx=17)
-        tk.Label(rail,text="轻记  ·  "+version,font=(FONT,9),fg=MUTED,bg=RAIL).pack(anchor="w",padx=19,pady=(2,26))
+        tk.Label(rail,text="Lenny",font=("Segoe UI",19,"bold"),fg=INK,bg=material.surface).pack(anchor="w",padx=17)
+        tk.Label(rail,text="轻记  ·  "+version,font=(FONT,9),fg=MUTED,bg=material.surface).pack(anchor="w",padx=19,pady=(2,26))
         self.nav = []
         self.pages = []
         self.active = None
@@ -142,7 +157,7 @@ class Workspace(tk.Frame):
         toolbar = tk.Frame(content,bg=BG)
         toolbar.pack(fill="x",pady=(0,14))
         self.context = tk.Label(toolbar,text="",fg=MUTED,bg=BG,font=(FONT,10))
-        self.context.pack(side="left")
+        # Each page already has a clear heading; no duplicate toolbar label.
         self.search_btn = ttk.Button(toolbar,text="⌕  搜索  Ctrl+K",style="Topbar.TButton")
         self.search_btn.pack(side="right")
         self.update_btn = ttk.Button(toolbar,text="检查更新",style="Topbar.TButton")
@@ -172,7 +187,7 @@ class Workspace(tk.Frame):
         self.active=page
         for item,btn in zip(self.pages,self.nav):
             btn.configure(style="Accent.TButton" if page is item else "Topbar.TButton")
-        self.context.configure(text="工作台   /   "+str(self.nav[self.pages.index(page)].cget("text")).split("   ")[0])
+        self.context.configure(text=str(self.nav[self.pages.index(page)].cget("text")).split("   ")[0])
         page.place(x=0,y=0,relwidth=1,relheight=1)
         page.lift()
         if old is not None:
@@ -183,12 +198,23 @@ class Workspace(tk.Frame):
         return page
 
 def list_panel(parent, message):
-    wrap = ttk.Frame(parent, style="Border.TFrame")
-    box = tk.Listbox(wrap, selectmode=tk.EXTENDED, font=(FONT, 12),
+    wrap = tk.Frame(parent,bg=BG)
+    shell=tk.Canvas(wrap,bg=BG,bd=0,highlightthickness=0,width=80,height=120)
+    shell.pack(fill="both",expand=True)
+    panel=PALETTES["浅色"]
+    art=shell.create_image(0,0,anchor="nw")
+    inset=tk.Frame(shell,bg=PAPER)
+    inset.place(x=6,y=6,relwidth=1,relheight=1,width=-12,height=-12)
+    def paint(e):
+        if e.width>1 and e.height>1:
+            shell.art=photo(shell,e.width,e.height,panel,15,BG)
+            shell.itemconfigure(art,image=shell.art)
+    shell.bind("<Configure>",paint)
+    box = tk.Listbox(inset, selectmode=tk.EXTENDED, font=(FONT, 12),
                      bg=PAPER, fg=INK, selectbackground="#cbe1ff", selectforeground="#1d3596",
-                     relief="flat", exportselection=False, bd=0, height=4, highlightthickness=2,
-                     highlightbackground=LINE, highlightcolor="#c2cffc", activestyle="none")
-    scroll = ttk.Scrollbar(wrap, orient="vertical", command=box.yview)
+                     relief="flat", exportselection=False, bd=0, height=4, highlightthickness=1,
+                     highlightbackground=PAPER, highlightcolor="#c2cffc", activestyle="none")
+    scroll = ttk.Scrollbar(inset, orient="vertical", command=box.yview)
     scroll.pack(side="right", fill="y")
     box.configure(yscrollcommand=scroll.set)
     box.pack(fill="both", expand=True)

@@ -1,5 +1,6 @@
-import journal
 """Exercise the actual Tk buttons and bindings against a temporary profile."""
+import journal
+import productivity
 from pathlib import Path
 import json
 import os
@@ -129,6 +130,34 @@ class Desktop(unittest.TestCase):
                 self.assertEqual(denied.exception.code, 401)
             server.shutdown()
 
+    @unittest.skipUnless(sys.platform=="win32","Windows tool-window style")
+    def test_native_hover_no_activate(self):
+        import ctypes as c
+        from ctypes import wintypes as w
+        import floating
+        root=tk.Tk()
+        try:
+            root.withdraw()
+            win=tk.Toplevel(root)
+            win.overrideredirect(True)
+            win.attributes("-toolwindow",True)
+            win.geometry("180x100+80+80")
+            root.update()
+            lib=c.WinDLL("user32")
+            lib.GetAncestor.argtypes=[w.HWND,w.UINT]
+            lib.GetAncestor.restype=w.HWND
+            hwnd=lib.GetAncestor(win.winfo_id(),2)
+            get=getattr(lib,"GetWindowLongPtrW",lib.GetWindowLongW)
+            get.argtypes=[w.HWND,c.c_int]
+            get.restype=c.c_ssize_t
+            self.assertTrue(hwnd)
+            floating.FloatingJournal.no_activate(win,True)
+            self.assertTrue(get(hwnd,-20)&0x08000000)
+            floating.FloatingJournal.no_activate(win,False)
+            self.assertFalse(get(hwnd,-20)&0x08000000)
+        finally:
+            root.destroy()
+
     @unittest.skipUnless(sys.platform == "win32" or os.getenv("DISPLAY"), "requires desktop")
     def test_inputs(self):
         def run(root):
@@ -151,6 +180,19 @@ class Desktop(unittest.TestCase):
                 self.assertFalse(root.winfo_viewable())
                 self.assertTrue(mini.tab.winfo_viewable())
                 self.assertFalse(mini.panel.winfo_viewable())
+                # Click-only opening, dark theme and reduced-motion still map
+                # the tool window and preserve the explicit focus path.
+                mini.configure_preferences(appearance="深色",activation="仅点击",reduced_motion=True)
+                mini._enter(None)
+                spin(400)
+                self.assertEqual(mini.state,"folded")
+                mini.handle_click()
+                until(lambda:mini.state=="open")
+                self.assertTrue(mini.panel.winfo_viewable())
+                self.assertEqual(mini.body.cget("bg"),"#202e40")
+                mini.fold()
+                until(lambda:mini.state=="folded")
+                mini.configure_preferences(appearance="浅色",activation="悬停或点击",reduced_motion=False)
                 mini.tab.withdraw()
                 mini.ensure_visible(time.monotonic())
                 root.update()
@@ -197,6 +239,22 @@ class Desktop(unittest.TestCase):
                 mini.flush()
                 self.assertFalse(ui["note_store"].today())
                 self.assertEqual(json.loads(clipmini.DATA_FILE.read_text(encoding="utf-8"))["notes"], [])
+                # Historic days edit only the selected date.
+                mini.move_day(-1)
+                historic=mini.day
+                self.assertNotEqual(historic,journal.today())
+                body.insert("1.0","history sample")
+                mini.flush()
+                self.assertEqual(ui["note_store"].today(historic)[0]["text"],"history sample")
+                self.assertFalse(ui["note_store"].today())
+                mini.goto_today()
+                self.assertEqual(mini.text(),"")
+                mini.move_day(-1)
+                self.assertEqual(mini.text(),"history sample")
+                body.delete("1.0","end")
+                mini.flush()
+                mini.goto_today()
+                self.assertFalse(ui["note_store"].today(historic))
                 # Both plus controls present the same choice, without creating an entry.
                 with patch.object(mini, "popup_menu") as popup:
                     mini.add_tab.event_generate("<Button-1>", x=10, y=10)
@@ -215,6 +273,43 @@ class Desktop(unittest.TestCase):
                 mini.flush()
                 root.update()
                 self.assertEqual(len(ui["tasks"]), 2)
+                # Configure an advance reminder directly from the floating
+                # task row, without opening the full workspace.
+                def configure_reminder_dialog():
+                    dialog=next(w for w in mini.panel.winfo_children()
+                                if isinstance(w,tk.Toplevel) and w.title()=="设置待办提醒")
+                    def descendants(w):
+                        for child in w.winfo_children():
+                            yield child
+                            yield from descendants(child)
+                    entries=[w for w in descendants(dialog) if isinstance(w,tk.ttk.Entry) and not isinstance(w,tk.ttk.Combobox)]
+                    for widget,value in zip(entries,("2099-01-01","10:00","30")):
+                        widget.delete(0,"end")
+                        widget.insert(0,value)
+                    button=next(w for w in descendants(dialog) if isinstance(w,tk.ttk.Button) and w.cget("text")=="保存提醒")
+                    button.invoke()
+                body.mark_set("insert","1.0")
+                root.after(180,configure_reminder_dialog)
+                mini.remind_selected()
+                ident=mini.items[0]["id"]
+                self.assertEqual(ui["task_options"][ident]["lead_minutes"],30)
+                self.assertEqual(ui["tasks"][0]["due"],"2099-01-01")
+                self.assertEqual(ui["task_options"][ident]["reminder"],"10:00")
+                # Simulate a due reminder and snooze it from the real alert UI.
+                ui["tasks"][0]["due"]=journal.today()
+                ui["task_options"][ident]=productivity.option("普通","00:00",lead_minutes=5)
+                mini.refresh()
+                with patch("clipmini.time.monotonic",return_value=time.monotonic()+30):
+                    ui["check_reminders"]()
+                alert=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel) and w.title()=="待办提醒")
+                def find_button(w,label):
+                    if isinstance(w,tk.ttk.Button) and w.cget("text")==label:
+                        return w
+                    return next((found for child in w.winfo_children() if (found:=find_button(child,label))),None)
+                find_button(alert,"分钟后提醒").invoke()
+                self.assertFalse(alert.winfo_exists())
+                self.assertTrue(ui["task_options"][ident].get("snooze_until"))
+                self.assertFalse(ui["tasks"][0]["completed"])
                 info = body.dlineinfo("1.0")
                 mini.checks.event_generate("<Button-1>", x=14, y=info[1]+info[3]//2)
                 root.update()
@@ -224,7 +319,21 @@ class Desktop(unittest.TestCase):
                 self.assertEqual(mini.text(), "")
                 mini.new_page("notes")
                 self.assertEqual(mini.text(), "")
-                self.assertEqual(len(mini.choices()), 5)
+                self.assertEqual(len(mini.choices()), 6)
+                mini.page_menu()
+                root.update()
+                picker=mini.page_picker
+                self.assertTrue(picker.winfo_viewable())
+                picker_frame=picker.winfo_children()[0]
+                picker_field=next(w for w in picker_frame.winfo_children() if isinstance(w,tk.Entry))
+                picker_list=next(w for w in picker_frame.winfo_children() if isinstance(w,tk.Listbox))
+                picker_field.insert(0,"待办")
+                root.update()
+                self.assertEqual(picker_list.size(),3)
+                next(
+                    w for row_ in picker_frame.winfo_children() if isinstance(row_,tk.Frame)
+                    for w in row_.winfo_children() if isinstance(w,tk.Button) and w.cget("text")=="关闭").invoke()
+                self.assertFalse(picker.winfo_exists())
                 mini.switch(note_page)
                 self.assertEqual(mini.text(), "新的日报\n第二行")
                 key("<Control-a>")
@@ -238,7 +347,7 @@ class Desktop(unittest.TestCase):
                 self.assertFalse(ui["note_store"].today())
                 body.insert("1.0","pending")
                 root.update()
-                with patch("floating.inside", return_value=False):
+                with patch("floating.inside", return_value=False), patch.object(mini,"focus_inside",return_value=False):
                     mini.pin()
                     spin(1850)
                     self.assertEqual(mini.state, "open")

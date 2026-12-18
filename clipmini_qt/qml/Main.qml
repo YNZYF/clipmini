@@ -67,7 +67,7 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Label { text: backend.syncStatus; font.pixelSize: 11; color:"#56718e" }
             }
-            PageBar { visible:main.section==="workspace"; Layout.fillWidth:true; onChangedPage: editor.resetForm() }
+            PageBar { visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
             Preferences { visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }

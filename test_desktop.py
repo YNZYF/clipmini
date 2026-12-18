@@ -339,7 +339,27 @@ class Desktop(unittest.TestCase):
                 self.assertEqual(ui["cleanup"]["count"], 2)
                 ui["retention"].set("不自动清理")
                 ui["change_retention"]()
+                # Verify the actual two actions without downloading or exiting this test process.
+                updates = ui["manager"]
+                self.assertFalse(ui["update_blocked"]())
+                def click_update(label):
+                    def click():
+                        def visit(w):
+                            if isinstance(w, tk.ttk.Button) and w.cget("text") == label:
+                                w.invoke()
+                                return True
+                            return any(visit(c) for c in w.winfo_children())
+                        for win in root.winfo_children():
+                            if isinstance(win,tk.Toplevel) and win.title()=="Clipmini 更新":
+                                if not visit(win):
+                                    win.destroy()
+                                break
+                    root.after(200, click)
+                    return updates.prompt("v2.0.0")
+                self.assertFalse(click_update("稍后"))
+                self.assertTrue(click_update("立即更新"))
                 ui["do_report"]()
+                self.assertTrue(ui["update_blocked"]())
                 ui["open_settings"]()
                 root.update()
                 self.assertEqual(failures, [])

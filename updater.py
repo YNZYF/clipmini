@@ -210,10 +210,10 @@ def acknowledge(root, exe, args):
 
 class Controller:
     """Workers only touch the network, staging files and queue. Tk owns installation."""
-    def __init__(self, root, current, enabled, note, button, blocked, finish, parent, stop):
+    def __init__(self, root, current, enabled, note, button, blocked, finish, stop):
         from queue import SimpleQueue
         self.root, self.current, self.enabled = root, current, enabled
-        self.note, self.button, self.blocked, self.finish, self.parent = note, button, blocked, finish, parent
+        self.note, self.button, self.blocked, self.finish = note, button, blocked, finish
         self.stop = stop
         self.events = SimpleQueue()
         self.exe = Path(sys.executable).resolve()
@@ -303,8 +303,45 @@ class Controller:
             return
         self.root.after(150, self.receive)
 
+    def prompt(self, tag):
+        import tkinter as tk
+        from tkinter import ttk
+        win = tk.Toplevel(self.root)
+        win.withdraw()
+        win.title("Clipmini 更新")
+        win.resizable(False, False)
+        win.attributes("-topmost", True)
+        box = ttk.Frame(win, padding=(24, 20))
+        box.pack(fill="both", expand=True)
+        ttk.Label(box, text=f"新版 {tag} 已就绪", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(box, text=f"当前版本 v{self.current}    ·    已通过 SHA-256 校验",
+                  style="Muted.TLabel").pack(anchor="w", pady=(5,14))
+        ttk.Label(box, text="更新将保存当前记录，替换程序并自动重启。").pack(anchor="w")
+        ttk.Label(box, text="选择稍后，可在「设置与同步」中继续更新。").pack(anchor="w")
+        actions = ttk.Frame(box)
+        actions.pack(fill="x", pady=(20,0))
+        accepted = False
+
+        def accept():
+            nonlocal accepted
+            accepted = True
+            win.destroy()
+
+        ttk.Button(actions, text="立即更新", command=accept,
+                   style="Accent.TButton").pack(side="right")
+        ttk.Button(actions, text="稍后", command=win.destroy).pack(side="right", padx=8)
+        win.bind("<Escape>", lambda _:win.destroy())
+        win.update_idletasks()
+        x = max(0,(win.winfo_screenwidth()-win.winfo_reqwidth())//2)
+        y = max(0,(win.winfo_screenheight()-win.winfo_reqheight())//2)
+        win.geometry(f"+{x}+{y}")
+        win.deiconify()
+        win.lift()
+        win.grab_set()
+        self.root.wait_window(win)
+        return accepted
+
     def offer(self, manual=False):
-        from tkinter import messagebox
         reason = self.blocked()
         if reason:
             self.note.set(reason)
@@ -315,9 +352,7 @@ class Controller:
         if not manual:
             self.notified = True
             self.note.set(release.tag + " 已就绪")
-            if not messagebox.askyesno("Clipmini 更新", f"新版 {release.tag} 已下载并校验。\n"
-                                       "现在保存并重启更新吗？也可稍后在设置里安装。",
-                                       parent=self.parent()):
+            if not self.prompt(release.tag) or self.closed:
                 return
         reason = self.blocked()
         if reason:

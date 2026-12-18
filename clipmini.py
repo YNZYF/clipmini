@@ -3280,11 +3280,8 @@ def main():
         mini.flush()
         return save_all()
 
-    def prompt_owner():
-        return next((w for w in (settings, root, mini.panel, mini.tab) if w.winfo_viewable()), root)
-
     manager = updater.Controller(root, APP_VERSION, auto_update, update_text, update_btn,
-                                 update_blocked, save_for_update, prompt_owner, stop_app)
+                                 update_blocked, save_for_update, stop_app)
     root.protocol("WM_DELETE_WINDOW", on_close)
 
     refresh_notes()

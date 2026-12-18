@@ -1,10 +1,16 @@
-# Lennycopy · clipmini 1.1.3
+# Lennycopy · clipmini 1.1.4
 
 Windows 悬浮工作台。当天记事、跨天待办和本地剪贴板各有独立页面。可离线使用，云同步需自行配对。
 
 [下载 Windows 版本](https://github.com/YNZYF/clipmini/releases/latest/download/clipmini.exe)　·　[版本记录](https://github.com/YNZYF/clipmini/releases)
 
-## 升级与找回昨天的记录
+## 自动更新
+
+从 v1.1.4 开始，Windows 正式版启动约 12 秒后检查本仓库最新的 GitHub 正式版，持续运行时每 12 小时检查一次。只下载版本号更高的 clipmini.exe，核对文件长度和 GitHub 提供的 SHA-256 后弹窗。点击「立即更新」自动保存、替换原程序并重新启动。「稍后」保留本次运行中下载的文件，可在「设置与同步」继续安装。也可以关闭自动检查或手动检查。网络失败会在一小时后重试。
+
+有未提交的记录、待办或日报窗口时会暂缓更新。请在可写的本地目录运行。更新不向 GitHub 发送个人记录、配对密钥或剪贴板。新版无法运行或启动时提前退出会尝试恢复备份。若启动超时，旧版备份保留在程序目录的 .clipmini-update- 子目录内。恢复时请先退出应用，只将备份的 exe 复制回原目录。
+
+## 首次升级与找回昨天的记录
 
 1. 右键系统托盘图标选择退出。点窗口右上角的 × 只会隐藏窗口。
 2. 备份整个旧目录，保留里面的 `clipmini.json`、`clipmini.json.bak` 和 `clipmini-images`。把新版 exe 放回旧目录替换旧 exe，在可写目录运行。

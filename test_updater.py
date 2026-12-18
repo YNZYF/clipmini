@@ -30,7 +30,7 @@ class Update(unittest.TestCase):
 
     def test_download(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exe = Path(tmp)/"截图 工具.exe"
+            exe = Path(tmp).resolve()/"截图 工具.exe"
             exe.write_bytes(b"old")
             release = u.parse(META, "1.0.0")
             for body in (b"", DATA[:-1], DATA+b"x", b"x"*len(DATA)):
@@ -47,9 +47,9 @@ class Update(unittest.TestCase):
 
     def test_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exe = Path(tmp)/"clipmini.exe"
+            exe = Path(tmp).resolve()/"clipmini.exe"
             exe.write_bytes(b"old")
-            stage = Path(tempfile.mkdtemp(prefix=".clipmini-update-",dir=tmp))
+            stage = Path(tempfile.mkdtemp(prefix=".clipmini-update-",dir=exe.parent))
             helper = stage/exe.name
             helper.write_bytes(b"old")
             (stage/"release.bin").write_bytes(DATA)
@@ -63,7 +63,7 @@ class Update(unittest.TestCase):
     def test_defer_on_unsaved_changes(self):
         widget = Mock()
         manager = u.Controller(widget, "1.0.0", widget, widget, widget, lambda:"请先保存",
-                               widget, widget, widget)
+                               widget, widget)
         manager.pending = u.parse(META,"1.0.0"), Path("unused")
         with patch.object(u,"handoff") as replace:
             manager.offer(manual=True)

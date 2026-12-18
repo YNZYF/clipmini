@@ -7,6 +7,9 @@ ColumnLayout {
     property bool compact: false
     property bool popupOpen: confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
+    property var drafts: ({})
+    property string previousPage: backend.pageId
+    Component.onCompleted: previousPage=backend.pageId
     property bool taskFormOpen: false
     spacing: 10
     function resetForm() { taskFormOpen = false; taskId = ""; taskTitle.text = ""; due.text = ""; clock.text = ""; lead.value = 10 }
@@ -25,7 +28,13 @@ ColumnLayout {
             }
         }
         function onChanged() {
-            if (view.taskFormOpen && view.pageAtOpen !== backend.pageId) view.resetForm()
+            if(view.previousPage!==backend.pageId){
+                view.drafts[view.previousPage]=quick.text
+                quick.text=view.drafts[backend.pageId]||""
+                view.previousPage=backend.pageId
+                if(view.taskFormOpen) view.resetForm()
+                mode.currentIndex=0
+            }
         }
     }
     property string pageAtOpen: ""
@@ -87,7 +96,7 @@ ColumnLayout {
     }
     RowLayout {
         visible:backend.kind==="tasks" && !view.taskFormOpen
-        ComboBox {background:Rectangle{radius:14;color:"#beffffff"} id:mode;Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级"]}
+        GlassChoice {id:mode;Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级"]}
         GlassButton{text:"撤回";onClicked:backend.undoAction()}
     }
     ListView {
@@ -122,6 +131,11 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#26394e"; font.strikeout: !!modelData.completed; font.pixelSize: 15 }
+                    Label {
+                        property var opt:modelData.options
+                        visible:!!text; font.pixelSize:11; color:"#38649a"
+                        text:[opt.priority==="高"?"高优先级":"",opt.repeat||"",opt.checklist?opt.checklist.filter(c=>c.done).length+"/"+opt.checklist.length+" 项":""].filter(Boolean).join(" · ")
+                    }
                     Label { visible: !!modelData.due; text: modelData.due + (modelData.clock ? "  " + modelData.clock + " · 提前 " + modelData.lead + " 分钟" : ""); color: "#637d95"; font.pixelSize: 11 }
                 }
                 GlassButton {text:"•••";onClicked:taskPanel.load(modelData)}

@@ -21,6 +21,69 @@ class Desktop(unittest.TestCase):
             self.assertEqual(cloud_sync.load_pair(), test)
             self.assertNotIn(test["token"].encode(), cloud_sync.credential_file().read_bytes())
 
+    @unittest.skipUnless(sys.platform == "win32", "WinINet integration")
+    def test_wininet_transfer(self):
+        """Run the real native request lifecycle against a disposable loopback server."""
+        import ctypes
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from urllib.error import HTTPError
+        import system_http
+
+        token = "test-only"
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.headers.get("Authorization") != "Bearer " + token:
+                    self.send_error(401)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(self.server.body)
+
+            def do_PUT(self):
+                self.server.body = self.rfile.read(int(self.headers["Content-Length"]))
+                self.do_GET()
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            server.body = b"{}"
+            threading.Thread(target=server.serve_forever,daemon=True).start()
+            self.addCleanup(server.shutdown)
+            native = ctypes.WinDLL("wininet", use_last_error=True)
+            # Only the test fixture uses plaintext loopback. Production always uses HTTPS.
+            class LocalLibrary:
+                def __getattr__(self, name):
+                    if name not in ("InternetConnectW", "HttpOpenRequestW", "InternetOpenW"):
+                        return getattr(native,name)
+                    original = getattr(native,name)
+                    def call(*args):
+                        original.argtypes, original.restype = call.argtypes,call.restype
+                        args = list(args)
+                        if name == "InternetConnectW":
+                            assert args[1] == "127.0.0.1" and args[2] == 443
+                            args[2] = server.server_port
+                        elif name == "InternetOpenW":
+                            assert args[1] == 0
+                            args[1] = 1
+                        else:
+                            assert args[6] & 0x00800000 and args[6] & 0x00200000
+                            args[6] &= ~0x00800000
+                        return original(*args)
+                    return call
+            with patch.object(ctypes, "WinDLL", return_value=LocalLibrary()):
+                url = "https://127.0.0.1/v1/notes"
+                self.assertEqual(system_http.exchange(url, token, None), b"{}")
+                data = b"x" * 150000
+                self.assertEqual(system_http.exchange(url, token, data), data)
+                self.assertEqual(system_http.exchange(url, token, None), data)
+                with self.assertRaises(HTTPError) as denied:
+                    system_http.exchange(url, "wrong", None)
+                self.assertEqual(denied.exception.code, 401)
+            server.shutdown()
+
     @unittest.skipUnless(sys.platform == "win32" or os.getenv("DISPLAY"), "requires desktop")
     def test_inputs(self):
         def run(root):
@@ -61,10 +124,13 @@ class Desktop(unittest.TestCase):
                 self.assertFalse(mini.items)
                 mini.edit()
                 mini.input.insert("1.0","pending")
-                mini.last_input = 0
-                mini.away = 0.001
+                root.update()
                 with patch("floating.inside", return_value=False):
-                    spin(500)
+                    mini.pin()
+                    spin(1850)
+                    self.assertEqual(mini.state, "open")
+                    mini.pin()
+                    spin(2300)
                 self.assertEqual(mini.state, "folded")
                 self.assertEqual(ui["prefs"]["draft"]["text"],"pending")
                 mini.expand()

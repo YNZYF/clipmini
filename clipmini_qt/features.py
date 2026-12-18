@@ -1,0 +1,231 @@
+"""Qt bindings for the shared journal, portable backups and local-only tools."""
+import base64
+from copy import deepcopy
+from datetime import date, datetime, timedelta
+from pathlib import Path
+import tempfile
+from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
+from PySide6.QtGui import QDesktopServices, QGuiApplication
+import journal
+import productivity as prod
+import search_center
+
+DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
+                activation="悬停或点击", opacity=100, glass=True, strength=16,
+                width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
+
+
+class Features(QObject):
+    changed = Signal()
+    message = Signal(str)
+    def __init__(self, host):
+        super().__init__(host)
+        self.host = host
+        self.folder = host.folder/"lenny-backups"/"qt"
+        self._temp = tempfile.TemporaryDirectory()
+        lens = Path(self._temp.name)/"lens.frag.qsb"
+        lens.write_bytes(base64.b64decode((Path(__file__).parent/"qml/lens.qsb.b64").read_bytes()))
+        self._shader = QUrl.fromLocalFile(str(lens))
+        self.removed = []
+        self.last_backup = None
+        host.changed.connect(self.changed)
+
+    @Property(QUrl, constant=True)
+    def shader(self): return self._shader
+
+    @property
+    def data(self): return self.host.work.data
+
+    @Property("QVariantMap", notify=changed)
+    def prefs(self):
+        raw=self.data.get("floating",{})
+        return {k:raw.get(k,v) if isinstance(raw,dict) and type(raw.get(k)) is type(v) else v
+                for k,v in DEFAULTS.items()}
+
+    def change(self,event,fn,cloud=False):
+        def perform():
+            data=deepcopy(self.data)
+            fn(data)
+            self.host.work.store.commit(data)
+        return self.host.mutate(event,perform,cloud)
+
+    @Slot("QVariantMap")
+    def configure(self,values):
+        self.change("panel.preferences",lambda d:d.update(floating={**self.prefs,**values}))
+
+    @Slot(int,int,result="QVariantMap")
+    def screenAt(self,x,y):
+        from PySide6.QtCore import QPoint
+        screen=QGuiApplication.screenAt(QPoint(x,y)) if x!=-99999 else None
+        if not screen:
+            screen=next((s for s in QGuiApplication.screens() if s.name()==self.prefs["screen"]),QGuiApplication.primaryScreen())
+        r=screen.availableGeometry()
+        return dict(x=r.x(),y=r.y(),w=r.width(),h=r.height(),name=screen.name())
+
+    @Slot(str,int)
+    def page(self,title,step):
+        def apply(d):
+            rows=d["pages"]
+            i=next(i for i,p in enumerate(rows) if p["id"]==self.host.pageId)
+            if title.strip(): rows[i]["title"]=title.strip()
+            rows.insert(max(0,min(len(rows)-1,i+step)),rows.pop(i))
+        self.change("page.modify",apply,True)
+
+    @Slot(str,result="QVariantList")
+    def search(self,query):
+        d=self.data
+        clips=[(s,k=="pinned") for k in ("pinned","history") for s in d[k]]
+        result=search_center.search(query,d["notes"],d["tasks"],clips,
+            lambda t:d.get("clip_tags",{}).get(t,[]),pages=d["pages"],snippets=prod.snippets(d.get("snippets")))
+        return [vars(row) for row in result]
+
+    @Slot(str,str)
+    def jump(self,kind,key):
+        if kind=="剪贴板": self.host.copyClip(key); return
+        if kind=="常用":
+            for r in self.snippets:
+                if r["id"]==key: self.host.copyClip(r["text"])
+            return
+        def select():
+            task=kind=="待办"
+            row=next(r for r in self.data["tasks" if task else "notes"] if r["id"]==key)
+            self.host.work.select(row.get("page") or ("@tasks" if task else ""))
+            if not task: self.host.work.day=row["date"]
+        self.host.mutate("search.open",select,False)
+
+    @Property("QVariantList",notify=changed)
+    def snippets(self): return prod.snippets(self.data.get("snippets"))
+
+    @Slot(str,str,str,str,result=bool)
+    def snippet(self,key,title,group,text):
+        def apply(d):
+            rows=[r for r in self.snippets if r["id"]!=key]
+            if text.strip():
+                rows.insert(0,dict(id=key or journal.identifier(),title=title.strip() or text[:24],group=group,text=text))
+            d["snippets"]=rows
+        return self.change("snippets.edit",apply)
+
+    @Slot(str,str,str)
+    def tag(self,kind,key,tag):
+        def apply(d):
+            tags=list(dict.fromkeys(tag.replace("，",",").split(",")))
+            tags=[v.strip() for v in tags if v.strip()]
+            if kind=="clip": d.setdefault("clip_tags",{})[key]=tags
+            else: next(n for n in d["notes"] if n["id"]==key)["tags"]=tags
+        self.change("tags.edit",apply,kind!="clip")
+
+    @Slot(int,result="QVariantMap")
+    def line(self,index):
+        if not self.host.flush(): return {}
+        return next((r for i,r in reversed(list(journal.page_lines(self.host.work.rows()))) if i<=index),{})
+
+    @Slot(str,str)
+    def transfer(self,kind,text):
+        if not text.strip(): return
+        def apply(d):
+            if kind=="tasks": d["tasks"].append(journal.new_task(text))
+            else: d["notes"].append(dict(id=journal.identifier(),date=journal.today(),time=datetime.now().strftime("%H:%M"),text=text,tags=[]))
+        if self.change("transfer",apply,True): self.message.emit("已添加至待办" if kind=="tasks" else "已添加至今日记录")
+
+    @Slot("QVariantList",str)
+    def join(self,values,sep):
+        text=sep.join(values)
+        if not text: return
+        def apply(d):
+            if text not in d["pinned"]: d["history"]=[text]+[s for s in d["history"] if s!=text][:199]
+        if self.change("clip.join",apply): self.host.copyClip(text)
+
+    @Slot(str,QUrl)
+    def exportImage(self,key,url):
+        from PySide6.QtGui import QImage
+        path=self.host.image_path(key)
+        if path and QImage(str(path)).save(url.toLocalFile(),"PNG"): self.message.emit("图片已导出")
+        else: self.message.emit("图片导出失败")
+
+    @Slot(str,int)
+    def snooze(self,key,minutes):
+        def apply(d):
+            d["task_options"][key]=prod.snooze(d["task_options"][key],datetime.now(),minutes)
+        if self.change("task.snooze",apply): self.message.emit(f"{minutes} 分钟后提醒")
+
+    @Slot(str,str,str,"QVariantList",result=bool)
+    def details(self,key,priority,repeat,children):
+        def apply(d):
+            task=next(t for t in d["tasks"] if t["id"]==key)
+            opt=prod.configure_repeat(d["task_options"].get(key,prod.option()),repeat,task["due"])
+            opt.update(priority=priority,checklist=children)
+            d["task_options"][key]=prod.option(**opt)
+        return self.change("task.details",apply)
+
+    @Slot(str,str)
+    def moveDue(self,key,day):
+        def apply(d):
+            t=next(t for t in d["tasks"] if t["id"]==key)
+            t["due"]=journal.parse_due(day)
+            d["task_options"][key]=prod.reset_schedule(d["task_options"].get(key,{}),day)
+        self.change("task.date",apply,True)
+
+    @Slot(str,result="QVariantList")
+    def calendar(self,day):
+        v=date.fromisoformat(day)
+        _,cells=prod.calendar_days(v.year,v.month,self.data["notes"],self.data["tasks"])
+        return [dict(day=k,count=len(c["notes"]),tasks=len(c["tasks"])) for k,c in cells.items()]
+
+    @Slot(str)
+    def goDay(self,day):
+        self.host.mutate("calendar.select",lambda:setattr(self.host.work,"day",date.fromisoformat(day).isoformat()),False)
+
+    @Slot(str,result=str)
+    def report(self,mode):
+        self.host.flush()
+        day=date.fromisoformat(self.host.day)
+        start=day-timedelta(days=day.weekday()) if mode=="周报" else day.replace(day=1) if mode=="月报" else day
+        end=start+timedelta(days=6) if mode=="周报" else (start+timedelta(days=32)).replace(day=1)-timedelta(days=1) if mode=="月报" else day
+        a,b=map(str,(start,end))
+        rows=sorted([r for r in self.data["notes"] if a<=r["date"]<=b],key=lambda r:(r["date"],r.get("position",999999),r["time"]))
+        done=prod.completed_for_report(self.data["tasks"],rows,a,b)
+        lines=[a+(" 至 "+b if a!=b else "")+"  工作"+mode]
+        for n in rows: lines.append(n["text"]+"".join(" #"+tag for tag in n["tags"]))
+        if done: lines+=["","已完成"]+[t["text"] for t in done]
+        return "\n".join(lines)
+
+    @Slot(QUrl,str)
+    def exportReport(self,url,text):
+        try: Path(url.toLocalFile()).write_text(text,encoding="utf-8-sig")
+        except OSError: self.message.emit("导出失败"); return
+        self.message.emit("报表已导出")
+
+    def payload(self):
+        return prod.payload(self.host.work.snapshot(),self.snippets,self.data["task_options"])
+
+    def automatic(self):
+        key=(journal.today(),journal.digest(self.payload()))
+        if self.last_backup!=key:
+            prod.write_backup(self.folder,self.payload())
+            self.last_backup=key
+
+    @Slot()
+    def backup(self):
+        if not self.host.flush(): return
+        try:
+            prod.write_backup(self.folder,self.payload(),manual=True)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder)))
+        except OSError: self.message.emit("备份写入失败")
+
+    @Slot(QUrl)
+    def restore(self,url):
+        def apply(d):
+            backup=prod.read_backup(url.toLocalFile())
+            prod.write_backup(self.folder,self.payload(),manual=True)
+            result=prod.merge_missing(self.payload(),backup)
+            d.update(result["journal"],snippets=result["snippets"],task_options=result["task_options"])
+        if self.change("backup.restore",apply,True): self.message.emit("已补回缺失数据，保留现有修改")
+
+    @Slot()
+    def disconnectSync(self):
+        if self.host.cloud.busy:
+            self.message.emit("正在同步，请稍后重试")
+            return
+        if self.change("sync.pause",lambda d:d.update(qt_sync_enabled=False)):
+            self.host.cloud.pair=None
+            self.host.sync_status("同步已暂停")

@@ -26,7 +26,7 @@ class Result:
     value: object
 
 
-def search(query, notes, tasks, clips, tags_for, limit=200, pages=()):
+def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=()):
     day=date.today()
     terms=query.casefold().split()
     dates=set()
@@ -51,6 +51,10 @@ def search(query, notes, tasks, clips, tags_for, limit=200, pages=()):
         detail=(("已完成  " + t["completed"]) if t["completed"] else ("待处理  "+ t["due"]))
         if match(t["text"]+" "+detail+" "+page_names.get(t.get("page",""),""), t["completed"] or t["created"]):
             result.append(Result("待办",t["text"],detail,t["id"]))
+    for item in snippets:
+        detail = item["group"] or "未分类"
+        if match(item["title"]+" "+item["text"]+" "+detail):
+            result.append(Result("常用",item["title"],detail,item["id"]))
     for text,pinned in clips:
         detail=("收藏  " if pinned else "")+clip_kind(text)+" "+" ".join("#"+t for t in tags_for(text))
         if match(text+" "+detail):

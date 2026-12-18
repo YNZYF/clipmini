@@ -496,6 +496,7 @@ class FloatingJournal:
         options.extend([("打开今日记录", lambda: self.full("notes")),
                         ("待办事项", lambda: self.full("tasks")),
                         ("剪贴板", lambda: self.full("clips")),
+                        ("常用内容", lambda: self.full("snippets")),
                         ("搜索全部", lambda: self.full("search")),
                         ("设置与同步", lambda: self.full("settings")),
                         ("收起到屏幕边缘", self.fold)])

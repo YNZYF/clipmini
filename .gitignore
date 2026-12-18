@@ -13,3 +13,7 @@ clipmini.json.*
 .env*
 .dev.vars*
 .wrangler/
+
+lenny-backups/
+工作周报-*.txt
+工作月报-*.txt

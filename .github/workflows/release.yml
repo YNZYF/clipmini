@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v2.0.0'
+        default: 'v2.1.0'
       worker_host:
         description: 'Optional public Worker hostname for anonymous connectivity check. No secrets.'
         required: false
@@ -41,7 +41,7 @@ jobs:
         run: |
           python test_clipmini.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m unittest -v test_journal test_desktop test_updater
+          python -m unittest -v test_journal test_desktop test_updater test_productivity
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --test cloud/test.mjs
       - name: Build exe
@@ -97,7 +97,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: clipmini ${{ inputs.tag || github.ref_name }}
           body: |
-            Lenny 轻记 2.0 · 浅色玻璃风格桌面工作台与悬浮便签，圆角、渐变与平滑过渡。
-            页面签切换、剪贴板分类及预览、统一搜索（Ctrl+K）、周报月报。
+            Lenny 轻记 2.1 · 独立常用内容库、待办优先级及本机提醒、日报自动纳入已完成待办。
+            30 天本地快照、手动备份及合并恢复、主界面检查更新入口。
             原有数据、云同步、自动更新和七天截图清理机制保持兼容。v1.1.4 可通过自动更新安装。
           files: dist/clipmini.exe

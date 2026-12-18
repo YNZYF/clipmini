@@ -145,6 +145,8 @@ class Workspace(tk.Frame):
         self.context.pack(side="left")
         self.search_btn = ttk.Button(toolbar,text="⌕  搜索  Ctrl+K",style="Topbar.TButton")
         self.search_btn.pack(side="right")
+        self.update_btn = ttk.Button(toolbar,text="检查更新",style="Topbar.TButton")
+        self.update_btn.pack(side="right",padx=5)
         self.area = tk.Frame(content,bg=BG)
         self.area.pack(fill="both",expand=True)
         self.button("设置与同步",settings,bottom=True)

@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import date, timedelta
 import journal
+import productivity
 import floating
 import image_cache
 import updater
@@ -172,7 +173,7 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-APP_VERSION = "2.0.0"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "2.1.0"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
 HOVER_DELAY_MS = 350
 UI_BG, UI_CARD, UI_FG, UI_MUTED = ui.BG, ui.PAPER, ui.INK, ui.MUTED
@@ -1647,6 +1648,11 @@ def main():
         return
     tasks = journal.migrate([journal.check_task(t) for t in saved.get("tasks", [])])
     pages = journal.check_pages(saved.get("pages", []))
+    snippets = productivity.snippets(saved.get("snippets"))
+    task_options = productivity.options(saved.get("task_options"))
+    backup_folder = DATA_FILE.parent / "lenny-backups"
+    backup_mark = None
+    backup_at = -900
     disk_text = tk.StringVar(value="本机已保存")
     sync_text = tk.StringVar(value="连接云端")
 
@@ -1662,7 +1668,8 @@ def main():
             save_data_file(DATA_FILE, store, note_store,
                            {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state,
                             "floating": prefs, "pages": pages, "image_cleanup": cleanup,
-                            "auto_update": auto_update.get()})
+                            "auto_update": auto_update.get(), "snippets": snippets,
+                            "task_options": task_options})
         except OSError as exc:
             disk_text.set("本机写入失败")
             if not disk_error:
@@ -1672,10 +1679,72 @@ def main():
             return False
         disk_error = False
         disk_text.set("本机已保存")
+        automatic_backup()
         return True
 
     def snapshot():
         return journal.document(note_store.dump(), tasks, pages)
+
+    def backup_payload():
+        return productivity.payload(snapshot(), snippets, task_options)
+
+    def automatic_backup(force=False):
+        nonlocal backup_mark, backup_at
+        now = time.monotonic()
+        if not force and now - backup_at < 900:
+            return
+        backup_at = now
+        try:
+            data = backup_payload()
+            marker = (journal.today(), journal.digest(data))
+            if marker != backup_mark:
+                productivity.write_backup(backup_folder, data)
+                backup_mark = marker
+        except (OSError, ValueError) as exc:
+            debug_log("自动备份失败：" + str(exc))
+
+    def manual_backup():
+        mini.flush()
+        try:
+            path = productivity.write_backup(backup_folder, backup_payload(), manual=True)
+            messagebox.showinfo("备份完成", f"已保存到：{path}", parent=settings)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("备份失败", str(exc), parent=settings)
+
+    def restore_backup():
+        from tkinter import filedialog
+        if update_blocked():
+            messagebox.showwarning("暂时不能恢复", update_blocked(), parent=settings)
+            return
+        name = filedialog.askopenfilename(parent=settings, initialdir=backup_folder,
+                                          filetypes=[("Lenny 备份","*.json")])
+        if not name:
+            return
+        try:
+            incoming = productivity.read_backup(name)
+            before = backup_payload()
+            merged = productivity.merge_missing(before, incoming)
+            count = sum(len(merged["journal"].get(k, []))-len(before["journal"].get(k, []))
+                        for k in ("notes", "tasks", "pages")) + len(merged["snippets"])-len(snippets)
+            if not messagebox.askyesno("合并恢复", f"将补回 {count} 项缺失内容。同 ID 保留本机版本，恢复的记录会同步云端。继续？", parent=settings):
+                return
+            productivity.write_backup(backup_folder, before, manual=True)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            messagebox.showerror("无法恢复", str(exc), parent=settings)
+            return
+        note_store.notes[:] = merged["journal"]["notes"]
+        tasks[:] = merged["journal"]["tasks"]
+        pages[:] = merged["journal"].get("pages", [])
+        snippets[:] = merged["snippets"]
+        task_options.clear()
+        task_options.update(merged["task_options"])
+        refresh_notes()
+        refresh_tasks()
+        refresh_snippets()
+        mini.refresh()
+        if save_all():
+            cloud.schedule()
+            messagebox.showinfo("恢复完成", "已合并到本机记录。", parent=settings)
 
     def apply_remote(doc, changed, conflicts):
         if changed:
@@ -1714,6 +1783,8 @@ def main():
                 refresh_tasks()
                 mini.refresh()
             restore_minimized()
+            automatic_backup()
+            check_reminders()
             if disk_error:
                 save_all()
             if state["editing_note"] is None and task_edit is None and not root.grab_current():
@@ -2213,8 +2284,27 @@ def main():
     settings.geometry("620x610")
     settings.protocol("WM_DELETE_WINDOW", settings.withdraw)
     settings.bind("<Escape>", lambda e: settings.withdraw())
-    panel = ttk.Frame(settings, padding=22)
-    panel.pack(fill="both", expand=True)
+    updates = ttk.Frame(settings, padding=(18,12))
+    updates.pack(fill="x")
+    update_text = tk.StringVar(value="GitHub 正式版")
+    def configure_updates():
+        save_all()
+        manager.schedule(1500)
+    ttk.Checkbutton(updates, text="自动检查更新", variable=auto_update,
+                    command=configure_updates).pack(side="left")
+    update_btn = ttk.Button(updates, text="检查更新")
+    update_btn.pack(side="right")
+    ttk.Label(updates, textvariable=update_text, style="Muted.TLabel", wraplength=220).pack(side="left", padx=6)
+    scroll = ttk.Scrollbar(settings, orient="vertical")
+    scroll.pack(side="right", fill="y")
+    settings_canvas = tk.Canvas(settings, bg=UI_BG, highlightthickness=0, yscrollcommand=scroll.set)
+    settings_canvas.pack(fill="both", expand=True)
+    scroll.configure(command=settings_canvas.yview)
+    panel = ttk.Frame(settings_canvas, padding=22)
+    panel_window = settings_canvas.create_window(0,0,window=panel,anchor="nw")
+    panel.bind("<Configure>", lambda e: settings_canvas.configure(scrollregion=settings_canvas.bbox("all")))
+    settings_canvas.bind("<Configure>", lambda e: settings_canvas.itemconfigure(panel_window,width=e.width))
+    settings.bind("<MouseWheel>", lambda e: settings_canvas.yview_scroll(-int(e.delta/120), "units"))
     ui.title_line(panel, "桌面偏好")
     topbar = ttk.Frame(panel)
     topbar.pack(fill="x")
@@ -2337,21 +2427,17 @@ def main():
     ttk.Button(links, text="立即同步", command=lambda: cloud.schedule(0) if cloud.pair else import_pair()).pack(side="left", padx=8)
     ttk.Button(links, text="断开", command=disconnect).pack(side="left")
     ttk.Separator(panel).pack(fill="x", pady=10)
-    updates = ttk.Frame(panel)
-    updates.pack(fill="x")
-    update_text = tk.StringVar(value="GitHub 正式版")
-    def configure_updates():
-        save_all()
-        manager.schedule(1500)
-
-    ttk.Checkbutton(updates, text="自动检查更新", variable=auto_update,
-                    command=configure_updates).pack(side="left")
-    update_btn = ttk.Button(updates, text="检查更新")
-    update_btn.pack(side="right")
-    ttk.Label(updates, textvariable=update_text, style="Muted.TLabel").pack(side="left", padx=8)
-    ttk.Label(panel, text=f"Clipmini  v{APP_VERSION}", style="Muted.TLabel").pack(side="left")
+    ui.title_line(panel, "本地备份")
+    ttk.Label(panel, text="每日保留最近 30 份记录、待办、页面和常用内容快照。明文保存在本机，不含配对密钥、剪贴板或截图。",
+              style="Muted.TLabel", wraplength=480).pack(anchor="w", pady=(0,8))
+    backup_actions = ttk.Frame(panel)
+    backup_actions.pack(fill="x")
+    ttk.Button(backup_actions, text="立即备份", command=manual_backup).pack(side="left")
+    ttk.Button(backup_actions, text="合并恢复", command=restore_backup).pack(side="left", padx=8)
+    ttk.Label(panel,text=str(backup_folder),style="Muted.TLabel",wraplength=480).pack(anchor="w",pady=8)
+    ttk.Label(panel, text=f"Lenny  v{APP_VERSION}", style="Muted.TLabel").pack(side="left")
     ttk.Button(panel, text="退出程序", style="Danger.TButton",
-               command=lambda: do_quit()).pack(side="bottom", anchor="e")
+               command=lambda: do_quit()).pack(side="right")
 
     footer = ttk.Frame(main_frame)
     footer.pack(side="bottom", fill="x", padx=14, pady=(4, 7))
@@ -2367,6 +2453,7 @@ def main():
     notes_frame = notebook.add("今日记录")
     tasks_frame = notebook.add("待办事项")
     clips_frame = notebook.add("剪贴板")
+    snippets_frame = notebook.add("常用内容")
     clip_query = tk.StringVar()
     clip_category = tk.StringVar(value="全部")
 
@@ -2591,10 +2678,10 @@ def main():
     def do_report():
         date_str = day.get()
         today = note_store.today(date_str)
-        if not today:
-            status.config(text="这一天还没有记录")
-            return
-        report = build_report(date_str, today)
+        def daily_report():
+            done = productivity.completed_for_report(tasks, today, date_str, date_str)
+            return build_report(date_str, today) + ("\n\n已完成待办\n" + "\n".join("✓ "+t["text"] for t in done) if done else "")
+        report = daily_report()
         win = tk.Toplevel(root)
         win.title("工作日报  ·  " + date_str)
         ui.reveal(win)
@@ -2627,7 +2714,7 @@ def main():
                     lines.extend(n["text"] for n in records)
                     lines.append("")
                 cursor += timedelta(days=1)
-            done = [t for t in tasks if t["completed"] and start.isoformat() <= t["completed"] <= end.isoformat()]
+            done = productivity.completed_for_report(tasks, note_store.notes, start.isoformat(), end.isoformat())
             if done:
                 lines += ["已完成待办"] + ["✓ "+t["text"] for t in done]
             text.delete("1.0","end")
@@ -2649,8 +2736,14 @@ def main():
             except OSError as exc:
                 msg.config(text=f"保存失败：{exc}")
 
-        ttk.Button(btns, text="复制日报", style="Accent.TButton",
+        def reset_report():
+            nonlocal report_kind
+            report_kind = "日报"
+            text.delete("1.0", "end")
+            text.insert("1.0", daily_report())
+        ttk.Button(btns, text="复制", style="Accent.TButton",
                    command=copy_report).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btns, text="当天",command=reset_report).pack(side="right",padx=4)
         ttk.Button(btns, text="本周",command=lambda:period_report("周报")).pack(side="right",padx=4)
         ttk.Button(btns, text="本月",command=lambda:period_report("月报")).pack(side="right",padx=4)
         ttk.Button(btns, text="保存为 txt",
@@ -2917,8 +3010,39 @@ def main():
 
     visible_tasks = []
     due = tk.StringVar()
+    priority = tk.StringVar(value="普通")
+    reminder = tk.StringVar()
+    reminder_popup = None
+    reminder_at = -15
+    def check_reminders():
+        nonlocal reminder_popup, reminder_at
+        now = time.monotonic()
+        if root.grab_current() or now - reminder_at < 15 or (reminder_popup is not None and reminder_popup.winfo_exists()):
+            return
+        reminder_at = now
+        pending = list(productivity.reminders(tasks, task_options, datetime.now()))
+        if not pending:
+            return
+        reminder_popup = win = tk.Toplevel(root)
+        win.title("待办提醒")
+        win.geometry("440x280")
+        win.attributes("-topmost", True)
+        shell = ttk.Frame(win, padding=16)
+        shell.pack(fill="both", expand=True)
+        ui.title_line(shell, "到期提醒")
+        wrap, box = ui.list_panel(shell, "")
+        wrap.pack(fill="both", expand=True)
+        for task, stamp in pending:
+            box.insert("end", task["text"].replace("\n", " "))
+            task_options[task["id"]]["delivered"] = stamp
+        ui.finish_list(box)
+        save_all()
+        ttk.Button(shell,text="知道了",command=win.destroy).pack(side="right",pady=(8,0))
+
     def refresh_tasks():
         visible_tasks[:] = journal.task_list(tasks, mode.get(), journal.today())
+        if mode.get() != "已完成":
+            visible_tasks.sort(key=lambda t: productivity.PRIORITIES.index(task_options.get(t["id"], {}).get("priority","普通")))
         task_listbox.delete(0, "end")
         for i, task in enumerate(visible_tasks):
             done, end = task["completed"], task["due"]
@@ -2927,7 +3051,10 @@ def main():
             late = not done and end and end < journal.today()
             if late:
                 label = "逾期 " + label
-            task_listbox.insert("end", f"  {mark}    {label}     {preview(task['text'])}")
+            opt = task_options.get(task["id"], {})
+            flag = opt.get("priority", "普通")
+            alarm = opt.get("reminder", "")
+            task_listbox.insert("end", f"  {mark}    {label}  {flag}{' · '+alarm if alarm else ''}    {preview(task['text'])}")
             if late or done:
                 task_listbox.itemconfigure(i, fg="#ae3952" if late else UI_MUTED)
         ui.finish_list(task_listbox)
@@ -2944,6 +3071,8 @@ def main():
         clear_input(task_input)
         task_save.config(text="添加待办")
         due.set("")
+        priority.set("普通")
+        reminder.set("")
 
     def save_task():
         text = task_input.get("1.0", "end-1c").strip()
@@ -2956,15 +3085,33 @@ def main():
         except ValueError:
             status.config(text="日期请用 2026-12-18 这样的格式，或留空")
             return "break"
+        try:
+            opt = productivity.option(priority.get(), reminder.get().strip())
+            if opt["reminder"] and not row_["due"]:
+                raise ValueError("请先填写截止日期")
+        except ValueError as exc:
+            status.config(text=str(exc))
+            return "break"
         if task_edit is not None:
+            key = task_edit["id"]
+            old_opt = task_options.get(key, {})
+            if task_edit["due"] == row_["due"] and old_opt.get("reminder") == opt["reminder"]:
+                opt["delivered"] = old_opt.get("delivered", "")
             task_edit.update(text=text, due=row_["due"])
             action = "修改"
         else:
             tasks.append(row_)
+            key = row_["id"]
             mode.set("待处理")
             action = "新增"
+        task_options[key] = opt
         reset_task()
-        changed(before, action, True)
+        if before == tasks:
+            refresh_tasks()
+            save_all()
+            status.config(text="已保存优先级和提醒")
+        else:
+            changed(before, action, True)
         return "break"
 
     def task_action(action, index=None):
@@ -2984,17 +3131,24 @@ def main():
             task_input.edit_reset()
             task_input.focus_set()
             due.set(item["due"])
+            opt = task_options.get(item["id"], {})
+            priority.set(opt.get("priority", "普通"))
+            reminder.set(opt.get("reminder", ""))
             task_save.config(text="保存修改")
             status.config(text="修改事项或日期，Esc 取消")
             return
         if action == "记入日报":
-            if not item["completed"] or state["editing_note"] is not None:
+            if not all(t["completed"] for t in chosen) or state["editing_note"] is not None:
                 status.config(text="请结束记录编辑，并选择已完成事项")
                 return
             before = deepcopy(note_store.notes)
             show_day(journal.today())
+            existing = {" ".join(n["text"].split()).casefold() for n in note_store.today(journal.today())}
             for task in chosen:
-                note_store.add(task["text"])
+                key = " ".join(task["text"].split()).casefold()
+                if key not in existing:
+                    note_store.add(task["text"])
+                    existing.add(key)
             changed(before, "记入日报")
             notebook.select(notes_frame)
             return
@@ -3031,6 +3185,11 @@ def main():
     button(dates, "今天", lambda: due.set(journal.today()))
     button(dates, "明天", lambda: due.set((date.today() + timedelta(days=1)).isoformat()))
     button(dates, "不限", lambda: due.set(""))
+    planning = row(tasks_frame)
+    ttk.Label(planning,text="优先级").pack(side="left",padx=(0,6))
+    ttk.Combobox(planning,textvariable=priority,values=productivity.PRIORITIES,state="readonly",width=7).pack(side="left")
+    ttk.Label(planning,text="本机提醒 HH:MM").pack(side="left",padx=(12,6))
+    ttk.Entry(planning,textvariable=reminder,width=8).pack(side="left")
     modes = row(tasks_frame)
     for label in ("待处理", "今天", "已完成"):
         ttk.Radiobutton(modes, text=label, variable=mode, value=label,
@@ -3139,6 +3298,122 @@ def main():
     clip_category.trace_add("write",lambda *_:refresh(False))
     clip_query.trace_add("write",lambda *_:refresh(False))
 
+    snippet_query = tk.StringVar()
+    visible_snippets = []
+    sh = ui.title_line(snippets_frame, "常用内容")
+    snippet_count = ttk.Label(sh, style="Count.TLabel")
+    snippet_count.pack(side="right")
+    hint(snippets_frame, "保存常用话术、地址、链接与模板 · 不受剪贴板历史清理影响 · 仅存本机")
+    tools_row = row(snippets_frame)
+    ttk.Entry(tools_row,textvariable=snippet_query).pack(side="left",fill="x",expand=True)
+    button(tools_row, "清除搜索", lambda:snippet_query.set(""),side="right")
+    wrap, snippet_list = ui.list_panel(snippets_frame, "还没有常用内容")
+    wrap.pack(fill="both",expand=True,pady=8)
+    snippet_preview = tk.Text(snippets_frame,height=5,font=(ui.FONT,11),wrap="word",
+                              bg=UI_CARD,fg=UI_FG,relief="flat",padx=10,pady=10,state="disabled")
+    snippet_preview.pack(fill="x")
+    def selected_snippet():
+        sel = snippet_list.curselection()
+        return visible_snippets[sel[0]] if sel else None
+
+    def preview_snippet(event=None):
+        item = selected_snippet()
+        snippet_preview.config(state="normal")
+        snippet_preview.delete("1.0","end")
+        if item:
+            snippet_preview.insert("1.0",item["text"])
+        snippet_preview.config(state="disabled")
+
+    def refresh_snippets(*_):
+        terms = snippet_query.get().casefold().split()
+        visible_snippets[:] = [x for x in snippets if all(
+            t in (x["title"]+" "+x["group"]+" "+x["text"]).casefold() for t in terms)]
+        snippet_list.delete(0,"end")
+        for item in visible_snippets:
+            snippet_list.insert("end", f"  {item['group'] or '未分类'}   ·   {item['title']}")
+        ui.finish_list(snippet_list)
+        snippet_count.config(text=f"{len(snippets)} 项")
+        preview_snippet()
+
+    def edit_snippet(item=None, initial=""):
+        win = tk.Toplevel(root)
+        win.title("编辑常用内容" if item else "新增常用内容")
+        win.geometry("520x420")
+        win.transient(root)
+        ui.reveal(win)
+        panel = ttk.Frame(win,padding=18)
+        panel.pack(fill="both",expand=True)
+        title = tk.StringVar(value=item["title"] if item else preview(initial)[:60])
+        group = tk.StringVar(value=item["group"] if item else "")
+        ttk.Label(panel,text="名称").pack(anchor="w")
+        ttk.Entry(panel,textvariable=title).pack(fill="x",pady=(2,8))
+        ttk.Label(panel,text="分类（可自定义）").pack(anchor="w")
+        ttk.Entry(panel,textvariable=group).pack(fill="x",pady=(2,8))
+        editor = tk.Text(panel, wrap="word",font=(ui.FONT,11),undo=True,height=7)
+        editor.insert("1.0",item["text"] if item else initial)
+        editor.pack(fill="both",expand=True)
+        def commit():
+            body = editor.get("1.0","end-1c")
+            if not body.strip() or not title.get().strip():
+                messagebox.showwarning("内容不完整","请输入名称和内容。",parent=win)
+                return
+            value = dict(id=item["id"] if item else journal.identifier(),
+                         title=title.get().strip(),group=group.get().strip(),text=body)
+            if item:
+                if item not in snippets:
+                    return
+                item.update(value)
+            else:
+                snippets.append(value)
+            refresh_snippets()
+            save_all()
+            win.destroy()
+        ttk.Button(panel,text="保存",style="Accent.TButton",command=commit).pack(side="right",pady=10)
+        ttk.Button(panel,text="取消",command=win.destroy).pack(side="right",pady=10,padx=8)
+        win.grab_set()
+
+    def edit_selected_snippet():
+        item = selected_snippet()
+        if item:
+            edit_snippet(item)
+        else:
+            status.config(text="请先选择常用内容")
+
+    def copy_snippet(event=None):
+        item = selected_snippet()
+        if item:
+            app.ignore_text = item["text"]
+            if write_clipboard_text(item["text"]):
+                status.config(text="已复制常用内容")
+            else:
+                status.config(text="复制失败")
+        return "break"
+
+    def delete_snippet():
+        item = selected_snippet()
+        if item and messagebox.askyesno("删除常用内容", f"删除「{item['title']}」？",parent=root):
+            snippets.remove(item)
+            refresh_snippets()
+            save_all()
+
+    def collect_clip():
+        sel = selected_texts()
+        if len(sel) != 1 or is_image_entry(sel[0]):
+            status.config(text="请选择一条文字内容")
+            return
+        edit_snippet(initial=sel[0])
+
+    snippet_actions = row(snippets_frame)
+    button(snippet_actions,"新增",edit_snippet,"Accent.TButton")
+    button(snippet_actions,"编辑",edit_selected_snippet)
+    button(snippet_actions,"删除",delete_snippet,"Danger.TButton")
+    button(snippet_actions,"复制内容",copy_snippet,"Accent.TButton","right")
+    snippet_query.trace_add("write",refresh_snippets)
+    snippet_list.bind("<<ListboxSelect>>",preview_snippet)
+    snippet_list.bind("<Double-Button-1>",copy_snippet)
+    snippet_list.bind("<Return>",copy_snippet)
+    ttk.Button(preview_panel,text="存入常用内容",command=collect_clip).pack(side="bottom",fill="x")
+
     def open_search(event=None):
         if state["editing_note"] is not None or task_edit is not None:
             status.config(text="请先保存当前修改")
@@ -3160,7 +3435,7 @@ def main():
         wrap.pack(fill="both",expand=True,pady=10)
         results = []
         def find(*_):
-            results[:] = search_center.search(query.get(),note_store.notes,tasks,store.all_items(),store.tags_for,pages=pages)
+            results[:] = search_center.search(query.get(),note_store.notes,tasks,store.all_items(),store.tags_for,pages=pages,snippets=snippets)
             results_box.delete(0,"end")
             for hit_ in results:
                 results_box.insert("end",f"  {hit_.kind}   {preview(hit_.title)}   ·   {hit_.detail}")
@@ -3199,6 +3474,15 @@ def main():
                         index=visible_tasks.index(t)
                         task_listbox.selection_set(index)
                         task_listbox.see(index)
+            elif hit_.kind=="常用":
+                notebook.select(snippets_frame)
+                snippet_query.set("")
+                for index,item in enumerate(visible_snippets):
+                    if item["id"] == hit_.value:
+                        snippet_list.selection_set(index)
+                        snippet_list.see(index)
+                        preview_snippet()
+                        break
             else:
                 notebook.select(clips_frame)
                 state["clip_filter"]=None
@@ -3385,7 +3669,7 @@ def main():
         elif view == "search":
             open_search()
         elif view:
-            notebook.select(tasks_frame if view == "tasks" else clips_frame)
+            notebook.select({"tasks":tasks_frame,"clips":clips_frame,"snippets":snippets_frame}.get(view,clips_frame))
 
     def leave_main(expand=False):
         if task_edit is not None:
@@ -3429,6 +3713,7 @@ def main():
         mini.flush()
         if not save_all() and not messagebox.askyesno("尚未保存", "写入失败，退出可能丢失修改。仍要退出吗？"):
             return
+        automatic_backup(force=True)
         manager.closed = True
         manager.clear()
         stop_app()
@@ -3457,7 +3742,7 @@ def main():
         if cloud.busy or root.grab_current() or mini.popup:
             return "等待当前操作完成"
         if (state["editing_note"] is not None or task_edit is not None or
-                note_input.get("1.0", "end-1c") or task_input.get("1.0", "end-1c") or due.get()):
+                note_input.get("1.0", "end-1c") or task_input.get("1.0", "end-1c") or due.get() or reminder.get()):
             return "请先保存或取消正在编辑的内容"
         if any(isinstance(w, tk.Toplevel) and w not in (mini.panel, mini.tab, settings)
                for w in root.winfo_children()):
@@ -3468,14 +3753,22 @@ def main():
 
     def save_for_update():
         mini.flush()
-        return save_all()
+        ok = save_all()
+        if ok:
+            automatic_backup(force=True)
+        return ok
 
     manager = updater.Controller(root, APP_VERSION, auto_update, update_text, update_btn,
                                  update_blocked, save_for_update, stop_app)
+    def check_updates_main():
+        open_settings()
+        manager.click()
+    notebook.update_btn.configure(command=check_updates_main)
     root.protocol("WM_DELETE_WINDOW", on_close)
 
     refresh_notes()
     refresh_tasks()
+    refresh_snippets()
     refresh()
     if use_float.get():
         mini.show()

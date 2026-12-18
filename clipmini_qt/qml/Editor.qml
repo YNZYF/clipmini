@@ -5,9 +5,10 @@ import QtQuick.Layouts
 ColumnLayout {
     id: view
     property bool compact: false
-    property bool popupOpen: confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool popupOpen: mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property var drafts: ({})
+    property var formDrafts: ({})
     property string previousPage: backend.pageId
     Component.onCompleted: previousPage=backend.pageId
     property bool taskFormOpen: false
@@ -32,7 +33,16 @@ ColumnLayout {
                 view.drafts[view.previousPage]=quick.text
                 quick.text=view.drafts[backend.pageId]||""
                 view.previousPage=backend.pageId
-                if(view.taskFormOpen) view.resetForm()
+                if(view.taskFormOpen){
+                    view.formDrafts[view.pageAtOpen]={id:view.taskId,text:taskTitle.text,due:due.text,clock:clock.text,lead:lead.value}
+                    view.resetForm()
+                }
+                let saved=view.formDrafts[backend.pageId]
+                if(saved && (!saved.id || backend.tasks.some(t=>t.id===saved.id))){
+                    view.pageAtOpen=backend.pageId
+                    view.editTask(saved)
+                }
+                delete view.formDrafts[backend.pageId]
                 mode.currentIndex=0
             }
         }

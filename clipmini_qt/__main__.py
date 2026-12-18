@@ -1,0 +1,117 @@
+import argparse
+from pathlib import Path
+import sys
+import os
+import shutil
+import image_cache
+
+from PySide6.QtCore import Qt, QMetaObject, QLockFile, QTimer, QUrl, qInstallMessageHandler
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtQml import QQmlApplicationEngine
+
+from .controller import Controller
+from .diagnostics import configure, failure, watch
+from .store import Store, Workspace
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--smoke", action="store_true")
+    args=parser.parse_args()
+    root=Path(__file__).resolve().parent
+    folder=(args.data_dir or (Path(sys.executable).resolve().parent if getattr(sys,"frozen",False) else root.parent)).resolve()
+    folder.mkdir(parents=True,exist_ok=True)
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE","Basic")
+    app=QApplication([sys.argv[0]])
+    app.setApplicationName("Lenny 轻记")
+    app.setQuitOnLastWindowClosed(False)
+    log=configure(folder)
+    log.info("v3 preview startup")
+    lock=QLockFile(str(folder/"clipmini-v3.lock"))
+    if not lock.tryLock(0):
+        if not args.smoke: QMessageBox.information(None,"Lenny","轻记已在运行，请使用系统托盘。")
+        return 2
+    def qt_message(mode, context, message):
+        # Raw QML errors can include text values and filesystem paths.
+        log.warning("Qt diagnostic type=%s line=%s",mode,context.line)
+        if args.smoke: print(message,file=sys.stderr)
+    qInstallMessageHandler(qt_message)
+    store=None
+    try:
+        store=Store(folder/"clipmini-v3.sqlite",folder/"clipmini.json")
+        # Copy referenced legacy images exactly once, leaving the old cache untouched.
+        if not store.data.get("qt_images_imported"):
+            source=folder/"clipmini-images"
+            dest=folder/"clipmini-v3-images"
+            for entry in store.data["history"]+store.data["pinned"]:
+                if not entry.startswith("[图片] "): continue
+                name=entry[5:]
+                if not image_cache.NAME.fullmatch(name): continue
+                original=source/name
+                if original.is_file() and not original.is_symlink():
+                    dest.mkdir(exist_ok=True)
+                    if not (dest/name).exists(): shutil.copy2(original,dest/name)
+            data=store.data.copy(); data["qt_images_imported"]=True
+            store.commit(data)
+        backend=Controller(Workspace(store),folder,log)
+        if args.smoke:
+            backend.poll.stop()
+        engine=QQmlApplicationEngine()
+        engine.rootContext().setContextProperty("backend",backend)
+        engine.load(QUrl.fromLocalFile(str(root/"qml"/"Main.qml")))
+        if not engine.rootObjects():
+            raise RuntimeError("QML failed to create root")
+        window=engine.rootObjects()[0]
+        icon=QIcon(str(root.parent/"icon.ico"))
+        app.setWindowIcon(icon)
+        tray=QSystemTrayIcon(icon,app)
+        menu=QMenu()
+        show=menu.addAction("打开轻记")
+        def show_main():
+            QMetaObject.invokeMethod(window,"restoreMain")
+        show.triggered.connect(show_main)
+        quit_action=menu.addAction("退出")
+        def quit_app():
+            if backend.flush(): app.quit()
+        quit_action.triggered.connect(quit_app)
+        tray.setContextMenu(menu)
+        tray.setToolTip("Lenny 轻记")
+        tray.activated.connect(lambda reason:show.trigger() if reason==QSystemTrayIcon.ActivationReason.Trigger else None)
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            tray.show()
+        def remind(title,text):
+            if tray.isVisible() and tray.supportsMessages():
+                tray.showMessage(title,text,QSystemTrayIcon.MessageIcon.Information,12000)
+            else:
+                notice=QMessageBox(QMessageBox.Icon.Information,title,text)
+                notice.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+                notice.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+                notices.append(notice)
+                notice.destroyed.connect(lambda: notices.remove(notice) if notice in notices else None)
+                notice.show()
+        notices=[]
+        backend.notification.connect(remind)
+        if args.smoke:
+            QTimer.singleShot(650,app.quit)
+        heartbeat=QTimer(interval=1000)
+        beat,stop=watch(log)
+        heartbeat.timeout.connect(beat)
+        heartbeat.start()
+        result=app.exec()
+        stop()
+        backend.poll.stop()
+        log.info("shutdown code=%d",result)
+        return result
+    except Exception as exc:
+        failure(log,"startup",exc)
+        if not args.smoke:
+            QMessageBox.critical(None,"轻记启动失败","无法打开数据或界面。旧版文件保持原样，请查看运行日志。")
+        return 1
+    finally:
+        if store: store.close()
+        lock.unlock()
+
+if __name__=="__main__":
+    sys.exit(main())

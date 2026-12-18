@@ -13,7 +13,7 @@ ScrollView {
         Label {text:"悬浮窗与玻璃";font.bold:true;font.pixelSize:17}
         RowLayout {
             Label{text:"关闭主窗后显示悬浮窗";Layout.fillWidth:true}
-            Switch {checked:root.prefs.enabled;onClicked:backend.tools.configure({enabled:checked})}
+            GlassSwitch {checked:root.prefs.enabled;onClicked:backend.tools.configure({enabled:checked})}
         }
         Repeater {
             model:[
@@ -29,7 +29,7 @@ ScrollView {
                 required property var modelData
                 Layout.fillWidth:true
                 Label{text:modelData[0];Layout.fillWidth:true}
-                ComboBox{
+                GlassChoice{
                     property var values:modelData[3]||modelData[2]
                     model:modelData[2];Layout.preferredWidth:155
                     currentIndex:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
@@ -43,7 +43,7 @@ ScrollView {
         RowLayout {
             Label{text:"边缘折射";Layout.fillWidth:true}
             Slider {from:1;to:28;stepSize:1;value:root.prefs.strength;enabled:root.prefs.glass;onPressedChanged:if(!pressed)backend.tools.configure({strength:Math.round(value)})}
-            Switch {checked:root.prefs.glass;onClicked:backend.tools.configure({glass:checked})}
+            GlassSwitch {checked:root.prefs.glass;onClicked:backend.tools.configure({glass:checked})}
         }
         Label {text:"本机与云端";font.bold:true;font.pixelSize:17}
         Flow {
@@ -55,10 +55,10 @@ ScrollView {
             GlassButton{text:"合并备份";onClicked:restore.open()}
             GlassButton{text:"打开日志";onClicked:backend.openLogs()}
         }
-        RowLayout{Label{text:"自动记录剪贴板";Layout.fillWidth:true} Switch{checked:!backend.paused;onClicked:backend.pauseCapture()}}
-        RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} Switch{checked:root.service.autostart;onClicked:root.service.startup(checked)}}
+        RowLayout{Label{text:"自动记录剪贴板";Layout.fillWidth:true} GlassSwitch {checked:!backend.paused;onClicked:backend.pauseCapture()}}
+        RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} GlassSwitch {checked:root.service.autostart;onClicked:root.service.startup(checked)}}
         RowLayout{visible:root.service.windows;Label{text:"唤起快捷键";Layout.fillWidth:true} TextField{id:shortcut;text:root.service.hotkey;Layout.preferredWidth:140} GlassButton{text:"应用";onClicked:root.service.shortcut(shortcut.text)}}
-        RowLayout{Label{text:"正式版自动更新";Layout.fillWidth:true} Switch{checked:root.service.autoUpdate;onClicked:root.service.auto(checked)} GlassButton{text:root.service.updateLabel;onClicked:root.service.check()}}
+        RowLayout{Label{text:"正式版自动更新";Layout.fillWidth:true} GlassSwitch {checked:root.service.autoUpdate;onClicked:root.service.auto(checked)} GlassButton{text:root.service.updateLabel;onClicked:root.service.check()}}
         Label{text:backend.errorText;visible:!!text;color:"#ac4248"}
     }
     FileDialog{id:pair;title:"选择配对文件";nameFilters:["JSON (*.json)"];onAccepted:backend.pairFile(selectedFile)}

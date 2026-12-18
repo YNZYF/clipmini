@@ -229,3 +229,42 @@ class Features(QObject):
         if self.change("sync.pause",lambda d:d.update(qt_sync_enabled=False)):
             self.host.cloud.pair=None
             self.host.sync_status("同步已暂停")
+
+    @Slot("QVariantList",str,result=bool)
+    def batch(self,keys,action):
+        if not keys:return False
+        ids=set(keys)
+        def apply(d):
+            if action=="删除剪贴":
+                for k in ("history","pinned"): d[k]=[s for s in d[k] if s not in ids]
+                for key in ids:d.get("clip_tags",{}).pop(key,None)
+                return
+            tasks=[t for t in d["tasks"] if t["id"] in ids]
+            if action=="删除":
+                d["tasks"]=[t for t in d["tasks"] if t["id"] not in ids]
+                for key in ids:d["task_options"].pop(key,None)
+            elif action=="记入日报":
+                if any(not t["completed"] for t in tasks):raise ValueError
+                seen={" ".join(n["text"].split()).casefold() for n in d["notes"] if n["date"]==journal.today()}
+                for t in tasks:
+                    key=" ".join(t["text"].split()).casefold()
+                    if key not in seen:
+                        d["notes"].append(dict(id=journal.identifier(),date=journal.today(),time=datetime.now().strftime("%H:%M"),text=t["text"],tags=[]))
+                        seen.add(key)
+            elif action in ("完成","重新打开"):
+                old=deepcopy(d["tasks"])
+                for t in tasks:t["completed"]=journal.today() if action=="完成" else ""
+                prod.advance_repeating(old,d["tasks"],d["task_options"])
+            else:
+                day={"今天":journal.today(),"明天":str(date.today()+timedelta(days=1)),"取消排期":""}[action]
+                for t in tasks:
+                    if t["completed"] or t["due"]==day:continue
+                    t["due"]=day
+                    key=t["id"]
+                    d["task_options"][key]=prod.reset_schedule(d["task_options"].get(key,{}),day)
+        event={"删除剪贴":"clipboard.delete","记入日报":"note.transfer"}.get(action,"task.date")
+        ok=self.change(event,apply,action!="删除剪贴")
+        if action=="记入日报":
+            if ok:self.message.emit("已记入今日记录")
+            else:self.host.set_error("请只选择已完成的待办")
+        return ok

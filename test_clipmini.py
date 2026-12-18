@@ -209,8 +209,10 @@ try:
         check("存图文件真的在磁盘上", _entry is not None and (_P(_d) / _entry[len("[图片] "):]).exists())
 finally:
     clipmini.IMAGE_DIR = _orig_image_dir
-check("非 Windows 下开机自启默认关", not is_autostart_enabled())
-check("非 Windows 下改开机自启返回 False", not set_autostart(True))
+from unittest.mock import patch
+with patch.object(sys, "platform", "linux"):
+    check("非 Windows 下开机自启默认关", not is_autostart_enabled())
+    check("非 Windows 下改开机自启返回 False", not set_autostart(True))
 check("开机命令不为空", bool(get_startup_command()))
 
 print("== 5e. 自定义快捷键 ==")
@@ -246,6 +248,7 @@ print("== 5f. Windows 类型回归（v1.0.7 崩在 WNDPROC 不存在）==")
 # 这里静态检查源码里用到的所有 wintypes.X 都真实存在，免得下次又带崩 Windows 版。
 import re, ctypes.wintypes as _wt
 _src = Path(__file__).with_name("clipmini.py").read_text(encoding="utf-8")
+_ui = Path(__file__).with_name("workspace_ui.py").read_text(encoding="utf-8")
 _used = sorted(set(re.findall(r"wintypes\.([A-Za-z_][A-Za-z0-9_]*)", _src)))
 _missing = [a for a in _used if not hasattr(_wt, a)]
 check("源码里用到的 wintypes 属性都真实存在", not _missing)
@@ -365,7 +368,7 @@ check("单实例判定用互斥体 + 托盘窗口类名；按标题只找主窗�
       and 'FindWindowW(None, "记事本 · 剪贴板小工具")' in _src)
 check("窗口标题和顶栏、托盘提示都叫 Lennycopy",
       'root.title("Lennycopy")' in _src
-      and 'text="Lennycopy"' in _src
+      and 'text="Lennycopy"' in _ui
       and 'szTip = "Lennycopy"' in _src)
 check("托盘窗口会收单实例唤醒消息",
       '_SHOW_MSG_NAME' in _src and 'RegisterWindowMessageW(_SHOW_MSG_NAME)' in _src)
@@ -373,7 +376,7 @@ check("双击 / 回车只复制，不粘贴、不藏窗口（v1.0.38）",
       'listbox.bind("<Double-Button-1>", on_clip_double_click)' in _src
       and 'listbox.bind("<Return>", copy_back)' in _src)
 check("有“粘贴到当前窗口”按钮",
-      '"粘贴到当前窗口"' in _src)
+      '"粘贴到窗口"' in _src)
 check("粘贴用 keybd_event 模拟 Ctrl+V",
       '_send_ctrl_v' in _src and 'keybd_event(0x11' in _src
       and 'keybd_event(0x56' in _src)
@@ -399,16 +402,16 @@ check("多行内容显示共几行",
 check("列表用 12 号字（行高一点）",
       'font=("Microsoft YaHei", 12)' in _src)
 check("斑马纹函数存在，两个列表刷新后都调用",
-      'def stripe_listbox(lb):' in _src
-      and 'stripe_listbox(notes_listbox)' in _src
-      and 'stripe_listbox(listbox)' in _src)
+      'def finish_list(box):' in _ui
+      and 'ui.finish_list(notes_listbox)' in _src
+      and 'ui.finish_list(listbox)' in _src)
 check("斑马纹奇数行浅灰偶数行白",
-      'background=UI_BG if i % 2 else UI_CARD' in _src)
+      'range(1, box.size(), 2)' in _ui and '#f6f9fd' in _ui)
 
 print("== 5j. 记事编辑 + 弹出动画（v1.0.14）==")
 # v1.0.14：(1) 今日记录要能改，打错字不用删了重记；
 # (2) 贴边弹出动画卡——原来是匀速 + update_idletasks 不重绘，
-# 帧攒在一起一跳一跳的。改成缓出曲线 + 每帧强制重绘 + 18 帧×16ms。
+# 帧攒在一起一跳一跳的。改成缓出曲线 + 帧间由 Tk 调度，避免重入 + 18 帧×16ms。
 check("NoteStore 有改内容的方法，只改 text 不动时间标签",
       'def update_text(self, note, new_text):' in _src
       and 'item["text"] = text' in _src)
@@ -427,10 +430,10 @@ check("动画按真实耗时推进（perf_counter），不是数步数",
       't0 = time.perf_counter()' in _src
       and 'elapsed_ms = (time.perf_counter() - t0) * 1000' in _src
       and 't = min(elapsed_ms / ANIM_DURATION_MS, 1.0)' in _src)
-check("每帧强制重绘",
-      'root.update()' in _src)
-check("动画 350ms 总时长、16ms 一帧（对齐 60Hz，约 22 帧）",
-      'ANIM_DURATION_MS = 350' in _src and 'ANIM_FRAME_MS = 16' in _src)
+check("帧间由 Tk 调度，避免重入",
+      'root.update()' not in _src and 'root.after(ANIM_FRAME_MS, step)' in _src)
+check("动画 245ms 总时长、16ms 一帧",
+      'ANIM_DURATION_MS = 245' in _src and 'ANIM_FRAME_MS = 16' in _src)
 check("动画进行中不贴边、不重入",
       'if dock["collapsed"] or dock["animating"]:' in _src)
 
@@ -475,8 +478,8 @@ check("标题栏在滑出前就恢复（不是结尾才恢复）",
 check("滑完不用再开关标题栏（结尾只定位置）",
       'root.geometry(target)\n                        root.after(200, clear_programmatic)' in _src
       and 'root.withdraw()\n                        root.overrideredirect(False)' not in _src)
-check("顶栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
-      'quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)' in _src)
+check("侧栏有 ＋ 记一笔（quick_add 还在，不丢功能）",
+      'self.button("＋  记一笔", quick' in _ui and 'open_settings, quick_add)' in _src)
 
 print("== 5o. 小标签样式（v1.0.20 → v1.0.26 → v1.0.29 → v1.0.30 → v1.0.31 → v1.0.32）==")
 # v1.0.20：用户圈的下面那种是实色中灰 #696969、白字、不透明。
@@ -823,10 +826,10 @@ check("双击处理只复制，不粘贴也不藏窗口",
       'copy_back()' in _dbl
       and 'paste_to_foreground' not in _dbl
       and 'withdraw' not in _dbl)
-check("提示语写清了双击复制、单击选中和 Ctrl+单击多选",
-      '双击一条复制到剪贴板' in _src
-      and '单击选中' in _src
-      and 'Ctrl+单击多选' in _src)
+check("提示语写清了双击复制、本机保存和 Ctrl 多选",
+      '双击复制' in _src
+      and '仅保存在本机' in _src
+      and '按住 Ctrl 多选' in _src)
 
 print("== 8. 单条删除 + Ctrl+Z 撤回 + 数据跟 exe 走（v1.0.39）==")
 # v1.0.39：用户报选一条删了全部、没有撤回；又报换到 D 盘打不开。
@@ -947,8 +950,8 @@ check("Ctrl+Z 绑到撤回",
       'root.bind("<Control-z>", do_undo)' in _src)
 check("输入框开了 undo，Ctrl+Z 先撤回打字",
       "height=3, undo=True" in _src)
-check("四个删除入口删前都压快照",
-      _src.count("undo_stack.push(") >= 4)
+check("两个记录删除入口共用增量撤回，剪贴板独立",
+      _src.count("clip_undo_stack.push(") == 2 and _src.count("delete_notes([") == 2 and "note_changes.remember" in _src)
 check("右键菜单只删一条",
       'notes_menu.add_command(label="删除这条"' in _src
       and 'clips_menu.add_command(label="删除这条"' in _src)
@@ -966,10 +969,9 @@ print("== 9. 苹果玻璃：Mica + 圆角 + 磨砂配色（v1.0.40）==")
 # （内容区是不透明的），能做的：Win11 上标题栏真 Mica + 圆角（DWM），
 # 里面换成苹果磨砂配色；Win10 上只有配色。贴边小标签不动（透明色抠图，
 # 沾 Mica 会花）。图片目录也改成跟 exe 走（之前还落在临时目录）。
-check("苹果磨砂配色：主背景 #e9e9ee、主蓝 #007aff",
-      UI_BG == "#e9e9ee" and UI_ACCENT == "#007aff"
-      and UI_ACCENT_HOVER == "#0a84ff" and UI_BORDER == "#d2d2d7"
-      and UI_FG == "#1d1d1f" and UI_MUTED == "#6e6e73")
+check("浅色背景与深色导航", UI_BG == "#f4f6fa" and UI_ACCENT == "#3856d6"
+      and UI_ACCENT_HOVER == "#2d43af" and UI_BORDER == "#dce3ed"
+      and UI_FG == "#17263a" and UI_MUTED == "#586b83")
 check("图片目录跟 exe 走，不落临时目录",
       IMAGE_DIR == app_data_dir() / "clipmini-images")
 check("贴边小标签的 key 色没动（还是 #010101）", TAB_BG == "#010101")
@@ -982,7 +984,7 @@ check("玻璃函数先判平台、失败静默跳过",
       'if sys.platform != "win32":' in _glass
       and "except Exception:" in _glass)
 check("玻璃只加在展开的窗口：启动 + 两次弹回，共 3 处",
-      _src.count("apply_glass_effect(root)  # v1.0.40") == 3)
+      _src.count("    apply_glass_effect(root)") == 3)
 check("托盘图标蓝也换成苹果蓝",
       "0xFF7A00" in _src and "0xEB6325" not in _src)
 check("旧主蓝 #2563eb 已不在配色里", "#2563eb" not in _src)
@@ -993,8 +995,8 @@ print("== 10. 启动日志 + 顶栏版本号（v1.0.41）==")
 # 顶栏版本号一眼确认跑的是哪个版本；启动日志写进 exe 旁边，文件夹里
 # 打不开时看日志就知道是被单实例拦了、还是 Windows 根本没让它跑起来。
 _main = _src[_src.index("def main():"):]
-check("版本号常量是 1.0.42", APP_VERSION == "1.0.42")
-check("顶栏显示版本号", 'text=f"v{APP_VERSION}"' in _src)
+check("版本号常量是 1.1.0", APP_VERSION == "1.1.0")
+check("侧栏显示版本号", 'f"v{APP_VERSION}"' in _src)
 check("窗口标题还是 Lennycopy（唤醒主窗口靠标题找，别改）",
       'root.title("Lennycopy")' in _src)
 check("启动日志写在单实例检查之前",
@@ -1004,8 +1006,8 @@ check("被单实例拦住也留一行日志",
       'debug_log("已有实例在运行，已通知旧窗口弹出，本进程退出")' in _src)
 check("主窗口创建后也记一行日志",
       'debug_log(f"主窗口已创建，版本 {APP_VERSION}")' in _src)
-check("磨砂底色再压深一档，看得出变化", UI_BG == "#e9e9ee")
-check("未选中标签页再压深一档", '"#dcdce2"' in _src)
+check("窗口与白色卡片有区分", UI_BG != UI_CARD)
+check("切页动画可中断", "animate(self.area" in _ui)
 
 print("== 11. 单实例不再误认资源管理器窗口（v1.0.42）==")
 # v1.0.42：用户把 exe 放进 E:\lennycopy\ 后双击没反应，日志说“已有实例在运行”，

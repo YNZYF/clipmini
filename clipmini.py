@@ -1,32 +1,9 @@
-# clipmini.py — 记事本 + 极简剪贴板小工具（Windows 专用）
-#
-# 主功能是桌面悬浮记事本：
-#   (1) 今日记录：随手记一笔（时间自动记下，用于当天排序；列表和日报里都不显示时间），晚上点一下生成今日日报
-#   (2) 贴边吸附：失焦 + 鼠标离开 3 秒，自动缩到屏幕边上，只留一个「日报」小标签和一个 ＋，
-#       点一下就弹回来；小标签留在贴的那条边上，高度不变
-#   (3) 标签：记事和剪贴板条目都能打标签、点标签筛选
-# 附带剪贴板小功能（原来那两个）：
-#   (4) 置顶：把常用的一条固定在最上面
-#   (5) 拼接：Ctrl 点选多条（含已置顶的），按分隔符拼成一条新内容
-#   (6) 删除能撤回：删记事 / 删剪贴板条目后按 Ctrl+Z 或点“↩ 撤回”恢复；
-#       右键可只删一条，Delete 键删选中；数据存在 exe 旁边，走到哪跟到哪
-#   (7) 苹果玻璃：Win11 上标题栏是真 Mica 毛玻璃 + 圆角，界面是苹果磨砂配色
-#   (8) 排错日志：启动和单实例拦截都写进 exe 旁边的 clipmini-debug.log；
-#       顶栏显示版本号，一眼确认跑的是哪个版本
-#
-# 没有搜索、没有同步、没有设置页。仅用 Python 标准库，不用装任何第三方包。
-# 数据存在 exe 旁边的 clipmini.json 里（源码运行时在脚本旁边），走到哪数据跟到哪：
-#   pinned / history（字符串列表，和老版本格式一样）、clip_tags（文本 → 标签列表）、
-#   notes（{date: 'YYYY-MM-DD', time: 'HH:MM', text: str, tags: [str]} 的列表，
-#   往日的记录也一直留着，只是今日记录页只显示当天）。
-# 老版本只有 pinned/history 的 clipmini.json 也能直接读，不会报错。
-# 防崩溃：每次保存先把上一次好的文件留一份 clipmini.json.bak，再原子写新文件
-#（先写 .tmp 刷盘，再整体替换——写一半崩了，原文件还是完整的）；启动时主文件
-# 读不出来就从 .bak 恢复，不会一崩就全丢。
-#
-# 运行：python clipmini.py        （需要 Python 3.11+，官网 python.org，安装时勾选 Add to PATH）
-# 打包 exe：pip install pyinstaller
-#           pyinstaller --onefile --windowed --name 记事本小工具 clipmini.py
+"""Lennycopy for Windows. Local-first journal, tasks and clipboard."""
+from copy import deepcopy
+from datetime import date, timedelta
+import journal
+import workspace_ui as ui
+import cloud_sync
 
 import hashlib
 import json
@@ -191,22 +168,12 @@ _TAB_PIKACHU_B64 = (
     """iVBORw0KGgoAAAANSUhEUgAAAEAAAAAcCAIAAABeRy4FAAAGAUlEQVR4nMVXW2wc1Rn+/nPOzN53vWt7iZ2LIU5wbkJG6YVcUJKmIZBQElWgUpGHSBWtQEFteUClgJNGSR9QSV1Q1agSap9ArRqoaNNSIaJiIki5RWlCCRUhxE5cX3c3m92d2Zk55+/D2gQQEnjWgU/naWb++b/vP//lHCIizBCtLYoEJgrBTA2vBEQIG8/nYiloz6lmHH8Yt3RSZtKyJSXD/SeMAMMcaC6Vg2wmpFcAzBBC5FqkH5jypQDE4f4TRkAjdp7PiiidVB8+mREWd9m7dmQKJV1zDAAhwjABAJo5smkFoKvTfvvFrnVfTRKREJ/LcPorsXV96v2Bq81/F3fkLQCZpIrHZAgmRBRGdyNYv3gg13ND5Mc7M5YSzPjMXkAAA4DYtSPz7G/b589VRnD3fAUgEhGOa0IwQbgUulTj7gX2bZvi5lyw9ZuxtStjnyBK9Cmrwf4nd2ce358TGrpi2EZri5BSjBf8cOxDCvB93nBD3G6Rgccijp3fThERphsLA8yfsgC697vpnz+U1RWGgbJJBVyphSifjyFcK+SJguE62wrGNbfcGJnfYQ0Oe9NvqSWj2rIiEQURVRyeLOriRb15beLAnpx2wAYkINP0yL7CwBuOMTydXV+cABw5Vjv9Tn3xUktXuK1TblwV/d0hL5uW31gT37YxtnJ5pKNdxW0GqFbHWFG/daq+ujdiKdI1I22iKPr2FfcfvAgYNME+vIBLVf3koeqje3O+1mxTb09k7cr4gT2tX1lhsYT2GJob3JIRSmbFoiUpcgw7hhRKNX6or3jwD2XAEDWyKzyIZn6UaHhty1pHn5qz8FqlmN47EyzoEDIjuGxA1Kjj6b7DzMJwI0+IorTzR2NPHa4A3Dx7hCviRtOcKPoPP14UTJPjwaJFUinBZZYSUrAQEELQ9IwRwigpVNKybCLC3XemM6mwY2tWBABTafv3fzp33DN+Ycz4AXwfIGp0G4B4KrYMBglJ5J48MTFZMASs2xC7c2tqlviHFcCAIFQdXXPNdSssqSiSI5VmISX4YzlpIHzUf3947q7HlizbOvjCS662+K5bE7b1ucbflRIAwDAA3LwmjqwaOOrsuHf80SfqbmBYAtOjwDDJhPz3ieJbH6y6//4HxiaDvv4CV8z1y+1li+xmuTcpAABAXfNU+QJv/t7w2eLqpRue290/KRKkNYuoEHEiBvygs7Pt4G/6t2/fBoBgpE+JVrlpdRz4kor4o4jYGDrjej7On31t7yPff/l1FxrCwtCg//apOtkcuNwxTz7Rl2/Pye4Fdn9fGydRMWbLxpiSl+d3aDR1KQF4ZFRv3hRbck3k9NnJwfOTv96TN8xG0JlzfrXGy5ZHyWMY/GBn+js3J2NJuBov7/ZiI6itoo5Oa2jI+2wnV04AgVLtwk3RS4c6nv5TtWuuvf2WKBjCovU3RZ2LHpEv0/TcX+trrrda21Wd+Y2HvRXHVUsCA3/0a05jTHwZAhozSsVo9Aif/lvg9Zof3pcBozahDx+pL+yRp45h8JXsvOXuu0POsq/p3Jw4B2boHT3ntIi2UdVwvi7YNbh8zP5iBTTA4O7j8rq0/OAkjlxyb7zPjlmit1fu223usr++rTtZGRP/mzh1602j5AEREdR0RJMhZFg87zpl03QJNzMHAGiDd4VnomjNU+ZVURhhEljcHdm9V74p33t/1D06PDp303CuzQo8A9dc1SOH8todNf/x/Mcmy0HdNBl+hDsLTVkCDCzNR/4876quiDxR9vO/kl0LVVBhlcTZ4fo/npHpnL79DktpQTDMBCVGRoPScX7w6cJf3qzCn4UdCC9gCjata4/tT2djW8SKeyyuQkqAWUYEYgYsUIE2hpkBQhKS6acHSv1PlupOyDvkJ9BkGwU8Hhh3vuX4D0ZbFlZkpl0Zj7kO40O7IGKhgKhQUcDno6/Vf/bL0ovHak0nzmU0vQOXIZZ2W7dvSW5ZH+/pkpmEIEkwpubi/Jj+18n6s8/XXnilVq3qWXI3hVkUMIVUwrpmvurMi2hUBp4ZL5lzF/yR8WAWo/5R/B9LxKZP7HFnJgAAAABJRU5ErkJggg=="""
 )
 
-APP_VERSION = "1.0.42"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "1.1.0"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
-# 苹果磨砂配色（v1.0.41）：窗口底再压深一点 #e9e9ee，白卡片浮出来才看得出
-# 是磨砂玻璃——v1.0.40 的 #f5f5f7 和旧底色 #f7f8fa 几乎一样，用户说完全没变化。
-# Win11 上标题栏再加真 Mica 毛玻璃（见 apply_glass_effect），
-# Win10 上只有这套配色、没有真毛玻璃。
-UI_BG = "#e9e9ee"         # 主背景（磨砂灰，比 v1.0.40 的 #f5f5f7 再深一点）
-UI_CARD = "#ffffff"       # 卡片 / 输入框 / 列表背景
-UI_FG = "#1d1d1f"         # 正文（苹果近黑）
-UI_MUTED = "#6e6e73"      # 次要文字
-UI_ACCENT = "#007aff"     # 主按钮蓝（苹果系统蓝）
-UI_ACCENT_HOVER = "#0a84ff"
-UI_BORDER = "#d2d2d7"     # 细边框（苹果分隔线）
-
-HOVER_DELAY_MS = 350      # 鼠标在贴边小标签上停留这么久才弹出来，路过不触发
-ANIM_DURATION_MS = 350    # 弹出动画总时长（约 350ms，60Hz 下约 22 帧）
+HOVER_DELAY_MS = 350
+UI_BG, UI_CARD, UI_FG, UI_MUTED = ui.BG, ui.PAPER, ui.INK, ui.MUTED
+UI_ACCENT, UI_ACCENT_HOVER, UI_BORDER = ui.BLUE, ui.HOVER, ui.LINE
+ANIM_DURATION_MS = 245
 ANIM_FRAME_MS = 16        # 每帧约 16ms，对齐 60Hz 刷新（1000/60 ≈ 16.7ms）
 
 # 截图/图片剪贴板：图片存到程序旁边的 clipmini-images/，列表里记一条
@@ -358,7 +325,7 @@ class NoteStore:
         if not text:
             return None
         now = datetime.now()
-        note = {"date": date or now.strftime("%Y-%m-%d"),
+        note = {"id": journal.identifier(), "date": date or now.strftime("%Y-%m-%d"),
                 "time": time or now.strftime("%H:%M"),
                 "text": text, "tags": []}
         self.notes.append(note)
@@ -411,11 +378,11 @@ class NoteStore:
         return out
 
     def dump(self):
-        """转成能写进 clipmini.json 的 notes 列表（只留规定好的四个字段）。"""
+        """转成能写进 clipmini.json 的 notes 列表（保留稳定 ID）。"""
         out = []
         for note in self.notes:
             tags = note.get("tags", [])
-            out.append({"date": note.get("date", "") if isinstance(note.get("date"), str) else "",
+            out.append({"id": note["id"], "date": note.get("date", "") if isinstance(note.get("date"), str) else "",
                         "time": note.get("time", "") if isinstance(note.get("time"), str) else "",
                         "text": note.get("text", "") if isinstance(note.get("text"), str) else "",
                         "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []})
@@ -435,11 +402,12 @@ class NoteStore:
                 if not isinstance(text, str):
                     continue
                 tags = item.get("tags", [])
-                notes.append({"date": item.get("date") if isinstance(item.get("date"), str) else "",
+                notes.append({"id": item.get("id") if isinstance(item.get("id"), str) else "",
+                              "date": item.get("date") if isinstance(item.get("date"), str) else "",
                               "time": item.get("time") if isinstance(item.get("time"), str) else "",
                               "text": text,
                               "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []})
-        self.notes = notes
+        self.notes = journal.migrate(notes)
 
 
 class UndoStack:
@@ -536,13 +504,28 @@ def backup_data_file(path):
         return
     try:
         text = path.read_text(encoding="utf-8")
-        json.loads(text)
+        if not valid_data(json.loads(text)):
+            return
     except (OSError, ValueError):
         return
     try:
         atomic_write_text(path.with_name(path.name + ".bak"), text)
     except OSError:
         pass
+
+
+def valid_data(data):
+    if not isinstance(data, dict):
+        return False
+    notes, tasks = data.get("notes", []), data.get("tasks", [])
+    if not isinstance(notes, list) or not isinstance(tasks, list):
+        return False
+    try:
+        for task in tasks:
+            journal.check_task(task)
+    except (TypeError, ValueError):
+        return False
+    return all(isinstance(row, dict) and isinstance(row.get("text"), str) for row in notes)
 
 
 def read_json_with_backup(path):
@@ -555,7 +538,7 @@ def read_json_with_backup(path):
             data = json.loads(candidate.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if isinstance(data, dict):
+        if valid_data(data):
             return data, from_backup
     return None, False
 
@@ -631,7 +614,7 @@ def build_report(date_str, notes):
 
 def report_path(date_str):
     """日报 txt 存哪：脚本同目录，今日日报-2026-11-30.txt。"""
-    return Path(__file__).resolve().with_name(f"今日日报-{date_str}.txt")
+    return app_data_dir() / f"今日日报-{date_str}.txt"
 
 
 def nearest_edge(x, y, w, h, sw, sh):
@@ -692,6 +675,8 @@ if sys.platform == "win32":
     _user32.SetClipboardData.restype = ctypes.c_void_p
     _user32.SetClipboardData.argtypes = [ctypes.c_int, ctypes.c_void_p]
     _user32.EmptyClipboard.restype = ctypes.c_int
+    _user32.GetParent.restype = ctypes.c_void_p
+    _user32.GetParent.argtypes = [ctypes.c_void_p]
     _user32.GetForegroundWindow.restype = ctypes.c_void_p
     _user32.RegisterHotKey.restype = ctypes.c_int
     _user32.RegisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int,
@@ -1598,7 +1583,7 @@ def main():
     note_store = NoteStore()
     # v1.0.39：数据改放 exe 旁边。exe 旁边还没有数据时，把旧版落在临时目录
     # 里的那份搬过来（如果还在的话），升级不丢记录。
-    if not DATA_FILE.exists():
+    if not DATA_FILE.exists() and not Path(str(DATA_FILE) + ".bak").exists():
         legacy = find_legacy_temp_data()
         if legacy is not None:
             try:
@@ -1610,63 +1595,73 @@ def main():
     if parse_hotkey(hotkey_str) is None:
         hotkey_str = HOTKEY_DEFAULT
 
-    def save_all():
-        try:
-            save_data_file(DATA_FILE, store, note_store,
-                           {"hotkey": app.hotkey_str})
-        except OSError:
-            pass
-
     root = tk.Tk()
     root.title("Lennycopy")
-    apply_window_icon(root)  # 标题栏 + 任务栏显示真正的应用图标（之前一直没设）
-    apply_glass_effect(root)  # v1.0.40：Win11 毛玻璃 + 圆角
-    root.geometry("692x540")
+    apply_window_icon(root)
+    apply_glass_effect(root)
+    root.geometry(f"{min(870, root.winfo_screenwidth())}x{min(620, root.winfo_screenheight()-66)}")
     debug_log(f"主窗口已创建，版本 {APP_VERSION}")
-    root.attributes("-topmost", True)   # 默认始终置顶，顶栏按钮可关
+    root.attributes("-topmost", True)
+    ui.style_app(root)
 
-    # 现代 UI：clam 主题 + 浅色配色，替代默认的灰底立体控件
-    style = ttk.Style(root)
-    try:
-        style.theme_use("clam")
-    except tk.TclError:
-        pass
-    root.configure(bg=UI_BG)
-    style.configure("TFrame", background=UI_BG)
-    style.configure("Border.TFrame", background=UI_BORDER)
-    style.configure("TLabel", background=UI_BG, foreground=UI_FG,
-                    font=("Microsoft YaHei", 10))
-    style.configure("Muted.TLabel", foreground=UI_MUTED)
-    style.configure("Title.TLabel", font=("Microsoft YaHei", 11, "bold"))
-    style.configure("TButton", font=("Microsoft YaHei", 10), padding=(12, 6),
-                    background=UI_CARD, foreground=UI_FG, borderwidth=1)
-    style.map("TButton",
-              background=[("active", "#dcdce2"), ("disabled", "#f2f2f7")],
-              foreground=[("disabled", "#9aa3af")])
-    # 顶栏按钮用紧凑内边距：四个按钮 + 标题要挤进 692px 宽的窗口，
-    # 默认内边距 (12, 6) 会把「快捷键：Ctrl+Alt+V」挤到显示不全。
-    style.configure("Topbar.TButton", font=("Microsoft YaHei", 10), padding=(4, 2),
-                    background=UI_CARD, foreground=UI_FG, borderwidth=1)
-    style.map("Topbar.TButton",
-              background=[("active", "#dcdce2"), ("disabled", "#f2f2f7")],
-              foreground=[("disabled", "#9aa3af")])
-    style.configure("Accent.TButton", background=UI_ACCENT, foreground="white",
-                    borderwidth=0)
-    style.map("Accent.TButton",
-              background=[("active", UI_ACCENT_HOVER), ("disabled", "#a9d0ff")],
-              foreground=[("disabled", "white")])
-    style.configure("FilterActive.TButton", background=UI_ACCENT,
-                    foreground="white", borderwidth=0)
-    style.map("FilterActive.TButton", background=[("active", UI_ACCENT_HOVER)])
-    style.configure("TNotebook", background=UI_BG, borderwidth=0)
-    style.configure("TNotebook.Tab", font=("Microsoft YaHei", 10), padding=(16, 7),
-                    background="#dcdce2", foreground=UI_FG, borderwidth=0)
-    style.map("TNotebook.Tab",
-              background=[("selected", UI_CARD), ("active", "#d8d8de")])
-    style.configure("TEntry", font=("Microsoft YaHei", 11), padding=5,
-                    fieldbackground=UI_CARD, foreground=UI_FG, borderwidth=1)
-    style.configure("TCombobox", font=("Microsoft YaHei", 10), padding=4,
-                    fieldbackground=UI_CARD, foreground=UI_FG)
+    # Don't replace a corrupt file with an empty one during the first clipboard poll.
+    if (DATA_FILE.exists() or Path(str(DATA_FILE)+".bak").exists()) and read_json_with_backup(DATA_FILE)[0] is None:
+        messagebox.showerror("无法读取本地记录", f"主文件和备份都无法读取，已停止写入。请先保留原文件。\n{DATA_FILE}")
+        root.destroy()
+        return
+    tasks = journal.migrate([journal.check_task(t) for t in saved.get("tasks", [])])
+    disk_text = tk.StringVar(value="本机已保存")
+    sync_text = tk.StringVar(value="连接云端")
+    disk_error = False
+
+    def save_all():
+        nonlocal disk_error
+        try:
+            save_data_file(DATA_FILE, store, note_store,
+                           {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state})
+        except OSError as exc:
+            disk_text.set("本机写入失败")
+            if not disk_error:
+                disk_error = True
+                root.after_idle(lambda msg=str(exc): messagebox.showerror(
+                    "本机写入失败", f"请勿关闭软件。检查目录权限和磁盘空间后将自动重试。\n{msg}"))
+            return False
+        disk_error = False
+        disk_text.set("本机已保存")
+        return True
+
+    def snapshot():
+        return journal.document(note_store.dump(), tasks)
+
+    def apply_remote(doc, changed, conflicts):
+        if changed:
+            note_store.notes[:] = doc["notes"]
+            tasks[:] = doc["tasks"]
+            refresh_notes()
+            refresh_tasks()
+        save_all()
+        if conflicts:
+            status.config(text="检测到同时修改，已保留冲突内容，请核对。")
+        elif changed:
+            status.config(text="已合并云端记录和待办")
+
+    cloud = cloud_sync.SyncLoop(saved.get("sync") or {}, snapshot, apply_remote, sync_text.set)
+
+    def maintenance():
+        nonlocal last_day
+        try:
+            now = journal.today()
+            if now != last_day:
+                if day.get() == last_day and state["editing_note"] is None:
+                    show_day(now)
+                last_day = now
+                refresh_tasks()
+            if disk_error:
+                save_all()
+            if state["editing_note"] is None and task_edit is None and not root.grab_current():
+                cloud.tick()
+        finally:
+            root.after(1000, maintenance)
 
     app = type("App", (), {})()
     app.ignore_text = None
@@ -1680,7 +1675,12 @@ def main():
 
     state = {"clip_filter": None, "note_filter": None, "clip_sel_order": [],
              "editing_note": None}  # 正在改的那条记事（None = 不在改）
-    undo_stack = UndoStack()  # v1.0.39：删记事 / 删剪贴板条目的撤回栈，Ctrl+Z 恢复
+    clip_undo_stack = UndoStack()
+    note_changes, task_changes = journal.Changes(), journal.Changes()
+    day = tk.StringVar(value=journal.today())
+    last_day = journal.today()
+    mode = tk.StringVar(value="待处理")
+    task_edit = None
     displayed = []        # 剪贴板列表框每一行：(文本, 是否置顶)
     displayed_notes = []  # 今日记录列表框每一行：note dict 本身
 
@@ -1731,19 +1731,38 @@ def main():
         Windows 上直接问系统当前前台窗口的句柄是不是本窗口。"""
         if sys.platform == "win32":
             try:
-                return _user32.GetForegroundWindow() == root.winfo_id()
+                return _user32.GetForegroundWindow() in (root.winfo_id(), _user32.GetParent(root.winfo_id()))
             except Exception:
                 return True
         return root.focus_displayof() is not None
 
     def collapse_to_edge():
+        if dock["collapsed"] or dock["animating"] or not root.winfo_viewable():
+            return
+        dock["animating"] = True
+        dock["programmatic"] = True
+        initial = root.geometry()
+        w, h, x, y = parse_geometry(initial)
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        edge = nearest_edge(x, y, w, h, sw, sh)
+        sx, sy = slide_start_position(edge, w, h, x, y, sw, sh)
+        def draw(p):
+            root.attributes("-alpha", 1 - .75 * p)
+            root.geometry(f"+{round(x+(sx-x)*p)}+{round(y+(sy-y)*p)}")
+        def finish():
+            dock["animating"] = False
+            root.attributes("-alpha", 1)
+            if root.winfo_viewable():
+                park_window(initial, edge, x, y, w, h, sw, sh)
+            else:
+                root.geometry(initial)
+                clear_programmatic()
+        ui.animate(main_frame, 165, draw, finish)
+
+    def park_window(initial, edge, x, y, w, h, sw, sh):
         if dock["collapsed"] or dock["animating"]:
             return
-        dock["saved_geometry"] = root.geometry()
-        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-        x, y = root.winfo_rootx(), root.winfo_rooty()
-        w, h = root.winfo_width(), root.winfo_height()
-        edge = nearest_edge(x, y, w, h, sw, sh)
+        dock["saved_geometry"] = initial
         dock["edge"] = edge
         # 先标 collapsed 再布标签条：贴边后只留皮卡丘一个小标签，＋ 收起来
         dock["collapsed"] = True
@@ -1817,7 +1836,7 @@ def main():
         root.focus_force()
 
     def expand_from_edge():
-        """从贴边小标签滑出到完整窗口（约 350ms，缓出曲线），不要一下子弹出来。
+        """从贴边小标签滑出到完整窗口。
         只动位置、不改大小：窗口先瞬间放到完整尺寸、藏在贴边的那条屏外，
         再沿着贴边的方向平移滑进来。改大小每帧都要重新排版、重画全部内容，
         在 Windows 上就是卡的根——匀速、缓出、加帧都救不了；
@@ -1859,6 +1878,7 @@ def main():
             root.withdraw()
             root.overrideredirect(False)
             set_taskbar_visible(root, False)  # v1.0.33：任务栏永远不显示，弹回也不恢复
+            root.attributes("-alpha", .4)
             root.geometry(f"{tw}x{th}+{sx}+{sy}")
             root.deiconify()
             apply_window_icon(root)  # 切换 overrideredirect 会重建窗口，图标要重新设
@@ -1877,8 +1897,7 @@ def main():
                     cy = int(round(sy + (ty - sy) * e))
                     dock["programmatic"] = True
                     root.geometry(f"{tw}x{th}+{cx}+{cy}")
-                    # 每帧强制重绘：只动位置画起来便宜，窗口管理器直接搬画面。
-                    root.update()
+                    root.attributes("-alpha", .4 + .6 * e)
                     if t >= 1.0:
                         dock["animating"] = False
                         dock["programmatic"] = True
@@ -1907,6 +1926,8 @@ def main():
         expand_from_edge()
         try:
             notebook.select(notes_frame)
+            if state["editing_note"] is None:
+                show_day(journal.today())
             note_input.focus_set()
         except Exception:
             pass
@@ -1924,7 +1945,8 @@ def main():
         if not root.winfo_viewable():
             dock["away_since"] = None
             return
-        if window_is_foreground():
+        if window_is_foreground() or any(isinstance(w, tk.Toplevel) and w.winfo_viewable()
+                                         for w in root.winfo_children()):
             dock["away_since"] = None
             return
         px, py = root.winfo_pointerx(), root.winfo_pointery()
@@ -2025,7 +2047,8 @@ def main():
         """改快捷键的小窗口：点进去，按下新的组合，保存。"""
         popup = tk.Toplevel(root)
         popup.title("改快捷键")
-        popup.geometry("380x150")
+        popup.geometry("470x185")
+        ui.reveal(popup)
         popup.resizable(False, False)
         popup.transient(root)
         popup.grab_set()
@@ -2070,57 +2093,98 @@ def main():
         ttk.Button(btn_row, text="取消",
                    command=popup.destroy).pack(side=tk.LEFT, padx=6)
 
-    topbar = ttk.Frame(main_frame)
-    topbar.pack(fill=tk.X, padx=12, pady=(10, 0))
-    ttk.Label(topbar, text="Lennycopy", style="Title.TLabel").pack(side=tk.LEFT)
-    # 顶栏显示版本号（v1.0.41）：一眼就能确认跑的是哪个版本，省得新版旧版分不清。
-    ttk.Label(topbar, text=f"v{APP_VERSION}", style="Muted.TLabel").pack(
-        side=tk.LEFT, padx=(6, 0))
-    quick_add_btn = ttk.Button(topbar, text="＋ 记一笔", command=quick_add)
-    quick_add_btn.pack(side=tk.RIGHT, padx=(0, 6))
-    quit_btn = ttk.Button(topbar, text="退出", command=lambda: do_quit(),
-                          style="Topbar.TButton")
-    quit_btn.pack(side=tk.RIGHT)
-    topmost_btn = ttk.Button(topbar, text="窗口置顶：开", command=toggle_topmost,
-                             style="Topbar.TButton")
-    topmost_btn.pack(side=tk.RIGHT, padx=(0, 6))
-    autostart_btn = ttk.Button(
-        topbar, text="开机自启：开" if is_autostart_enabled() else "开机自启：关",
-        command=toggle_autostart, style="Topbar.TButton")
-    autostart_btn.pack(side=tk.RIGHT, padx=(0, 6))
-    hotkey_btn = ttk.Button(
-        topbar, text=f"{format_hotkey(*parse_hotkey(app.hotkey_str))}",
-        command=open_hotkey_popup, style="Topbar.TButton")
-    hotkey_btn.pack(side=tk.RIGHT, padx=(0, 6))
-    ttk.Separator(main_frame, orient="horizontal").pack(fill=tk.X, padx=12, pady=(8, 0))
+    def import_pair():
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(parent=settings, title="选择私人配对文件",
+                                           filetypes=[("Clipmini", "*.json *.clipmini")])
+        if not path:
+            return
+        try:
+            pair = cloud_sync.read_pair(Path(path).read_text(encoding="utf-8-sig"))
+            if cloud.busy:
+                messagebox.showinfo("请稍后", "同步尚未结束，请稍后重试。", parent=settings)
+                return
+            if not messagebox.askokcancel("开启加密同步",
+                    "上传并合并所有日期的记录、标签和待办。剪贴板与截图留在本机。\n" +
+                    pair["url"].split("/")[2], parent=settings):
+                return
+            cloud_sync.store_pair(pair)
+        except (ValueError, OSError, KeyError):
+            messagebox.showerror("无法配对", "请在 Windows 上选择有效的配对文件。", parent=settings)
+            return
+        if not cloud.pair or pair["encryption"] != cloud.pair["encryption"] or pair["url"] != cloud.pair["url"]:
+            cloud.state = {}
+        cloud.pair = pair
+        cloud.schedule(0)
+        save_all()
+        settings.withdraw()
 
-    notebook = ttk.Notebook(main_frame)
-    notebook.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
-    notes_frame = ttk.Frame(notebook)
-    clips_frame = ttk.Frame(notebook)
-    notebook.add(notes_frame, text="今日记录")
-    notebook.add(clips_frame, text="剪贴板")
+    def disconnect():
+        if cloud.busy:
+            messagebox.showinfo("同步中", "请稍后再断开。", parent=settings)
+            return
+        if not cloud.pair or not messagebox.askyesno("断开同步", "移除本机凭据并保留两端已有数据？",
+                                                    parent=settings):
+            return
+        try:
+            cloud_sync.credential_file().unlink(missing_ok=True)
+        except OSError:
+            messagebox.showerror("无法移除凭据", "请检查目录权限。", parent=settings)
+            return
+        cloud.pair = None
+        sync_text.set("连接云端")
 
-    status = ttk.Label(main_frame, text="", style="Muted.TLabel", anchor=tk.W)
-    status.pack(fill=tk.X, padx=12, pady=(0, 10))
+    def open_settings():
+        settings.deiconify()
+        settings.lift()
+        ui.reveal(settings)
 
-    # -- 通用小部件：带细边框的白底列表 ---------------------------------
-    def bordered_listbox(parent):
-        """白底列表 + 1px 细边框，比默认的灰底立体边框干净。
-        字号 12，行比以前高一点，不挤。"""
-        wrap = ttk.Frame(parent, style="Border.TFrame")
-        lb = tk.Listbox(wrap, selectmode=tk.EXTENDED, font=("Microsoft YaHei", 12),
-                        bg=UI_CARD, fg=UI_FG, selectbackground=UI_ACCENT,
-                        selectforeground="white", relief="flat", bd=0,
-                        highlightthickness=0, activestyle="none")
-        lb.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
-        return wrap, lb
+    settings = tk.Toplevel(root)
+    settings.withdraw()
+    settings.title("设置与同步")
+    settings.configure(bg=UI_BG)
+    settings.transient(root)
+    settings.withdraw()
+    settings.geometry("510x400")
+    settings.protocol("WM_DELETE_WINDOW", settings.withdraw)
+    settings.bind("<Escape>", lambda e: settings.withdraw())
+    panel = ttk.Frame(settings, padding=22)
+    panel.pack(fill="both", expand=True)
+    ui.title_line(panel, "桌面偏好")
+    topbar = ttk.Frame(panel)
+    topbar.pack(fill="x")
+    topmost_btn = ttk.Button(topbar, text="窗口置顶：开", command=toggle_topmost)
+    topmost_btn.pack(side="left")
+    autostart_btn = ttk.Button(topbar, text="开机自启：开" if is_autostart_enabled() else "开机自启：关",
+                               command=toggle_autostart)
+    autostart_btn.pack(side="left", padx=8)
+    hotkey_btn = ttk.Button(topbar, text=format_hotkey(*parse_hotkey(app.hotkey_str)), command=open_hotkey_popup)
+    hotkey_btn.pack(side="left")
+    ttk.Separator(panel).pack(fill="x", pady=18)
+    heading = ui.title_line(panel, "Cloudflare")
+    ttk.Label(heading, textvariable=sync_text, style="Count.TLabel").pack(side="right")
+    ttk.Label(panel, text="加密同步全部记录、标签和待办。剪贴板和截图仅存本机。\n换电脑时请使用同一份私人配对文件。",
+              style="Muted.TLabel", wraplength=450).pack(anchor="w", pady=(0, 12))
+    links = ttk.Frame(panel)
+    links.pack(fill="x")
+    ttk.Button(links, text="导入配对文件", command=import_pair, style="Accent.TButton").pack(side="left")
+    ttk.Button(links, text="立即同步", command=lambda: cloud.schedule(0) if cloud.pair else import_pair()).pack(side="left", padx=8)
+    ttk.Button(links, text="断开", command=disconnect).pack(side="left")
+    ttk.Button(panel, text="退出程序", style="Danger.TButton",
+               command=lambda: do_quit()).pack(side="bottom", anchor="e")
 
-    def stripe_listbox(lb):
-        """斑马纹：奇数行浅灰、偶数行白，行和行分得清，
-        不再是一堵密密麻麻的字墙。选中行的蓝色不受影响。"""
-        for i in range(lb.size()):
-            lb.itemconfigure(i, background=UI_BG if i % 2 else UI_CARD)
+    footer = ttk.Frame(main_frame)
+    footer.pack(side="bottom", fill="x", padx=14, pady=(4, 7))
+    ttk.Button(footer, textvariable=sync_text, style="Topbar.TButton",
+               command=open_settings).pack(side="right")
+    ttk.Label(footer, textvariable=disk_text, style="Muted.TLabel").pack(side="right", padx=10)
+    status = ttk.Label(footer, text="就绪", style="Muted.TLabel", anchor="w")
+    status.pack(fill="x", expand=True, side="left")
+    notebook = ui.Workspace(main_frame, f"v{APP_VERSION}", open_settings, quick_add)
+    notebook.pack(fill="both", expand=True)
+    notes_frame = notebook.add("今日记录")
+    tasks_frame = notebook.add("待办事项")
+    clips_frame = notebook.add("剪贴板")
 
     # -- 通用小部件：标签筛选行 ---------------------------------------
     def rebuild_filter_row(frame, tags, current, on_click):
@@ -2138,165 +2202,204 @@ def main():
     def refresh_notes():
         displayed_notes.clear()
         notes_listbox.delete(0, tk.END)
-        items = note_store.today()
+        items = note_store.today(day.get())
+        tags = note_store.all_tags(today_only=True, date=day.get())
+        if state["note_filter"] not in tags:
+            state["note_filter"] = None
         if state["note_filter"]:
             items = filter_by_tag(items, state["note_filter"])
-        for note in items:
+        for i, note in enumerate(items, 1):
             displayed_notes.append(note)
-            tags = note.get("tags", [])
-            tag_txt = ("  【" + "、".join(tags) + "】") if tags else ""
-            notes_listbox.insert(tk.END, f"{preview(note.get('text', ''))}{tag_txt}")
-        stripe_listbox(notes_listbox)
-        rebuild_filter_row(note_filter_row, note_store.all_tags(today_only=True),
-                           state["note_filter"], on_note_filter_click)
-        save_all()
+            labels = "   " + "  ".join("#" + t for t in note["tags"]) if note["tags"] else ""
+            notes_listbox.insert(tk.END, f"  {i:02}    {preview(note.get('text', ''))}{labels}")
+        ui.finish_list(notes_listbox)
+        rebuild_filter_row(note_filter_row, tags, state["note_filter"], on_note_filter_click)
+        date_pick["values"] = sorted({journal.today(), day.get(), *(r["date"] for r in note_store.notes if r["date"])}, reverse=True)
+        title.config(text="今日记录" if day.get() == journal.today() else "历史记录")
+        count.config(text=f"{len(items)} 条")
         update_undo_buttons()
+
+    def show_day(value):
+        if state["editing_note"] is not None:
+            day.set(state["editing_note"]["date"])
+            status.config(text="请先保存修改，或按 Esc 取消编辑")
+            return
+        day.set(value)
+        state["note_filter"] = None
+        refresh_notes()
+        status.config(text=f"正在查看 {value}，新增记录也会记到这一天")
+
+    def move_day(step):
+        show_day(min(date.today(), date.fromisoformat(day.get()) + timedelta(days=step)).isoformat())
 
     def on_note_filter_click(tag):
         state["note_filter"] = None if state["note_filter"] == tag else tag
         refresh_notes()
 
+    def changed(before, action, task=False):
+        if task:
+            task_changes.remember(before, tasks, action)
+            refresh_tasks()
+            ui.feedback(task_listbox, action == "删除")
+        else:
+            note_changes.remember(before, note_store.notes, action, day.get())
+            refresh_notes()
+            ui.feedback(notes_listbox, action == "删除")
+        save_all()
+        cloud.schedule()
+        status.config(text=f"已{action}，按 Ctrl+Z 可撤回")
+
+    def clear_input(field):
+        field.delete("1.0", tk.END)
+        field.edit_reset()
+
     def do_add_note():
         text = note_input.get("1.0", "end-1c")
         if not text.strip():
             return
-        # 正在改一条旧记事：把改好的内容存回那条（时间、标签不动），
-        # 不再新记一条；改完回到正常记一笔的状态。
+        before = deepcopy(note_store.notes)
         if state["editing_note"] is not None:
-            note_store.update_text(state["editing_note"], text)
+            if not note_store.update_text(state["editing_note"], text):
+                status.config(text="原记录已变动，请保留输入内容")
+                return
+            action = "修改"
             state["editing_note"] = None
             add_note_btn.config(text="记一笔")
-            note_input.delete("1.0", tk.END)
-            refresh_notes()
-            status.config(text="已保存修改")
-            return
-        # 新记：输入框里的内容按行拆，每行非空的记一条
-        #（直接粘贴一段内容时用得上，一行就是一条日报里的行）。
-        lines = split_note_input(text)
-        for line in lines:
-            note_store.add(line)
-        note_input.delete("1.0", tk.END)
-        refresh_notes()
-        status.config(text=f"已记 {len(lines)} 笔" if len(lines) > 1 else "已记一笔")
+        else:
+            for line in split_note_input(text):
+                note_store.add(line, date=day.get())
+            action = "新增"
+        clear_input(note_input)
+        state["note_filter"] = None
+        changed(before, action)
+        notes_listbox.see(tk.END)
 
     def on_note_input_return(event):
-        """输入框里按回车：记一笔，不换行（返回 "break" 拦住默认换行）；
-        Shift+回车才换行。"""
         do_add_note()
         return "break"
 
     def start_edit_note(event=None):
-        """双击一条记事（或点“编辑”）：把它的内容装进上面输入框里改，
-        “记一笔”按钮变成“保存修改”，改完按回车或点按钮就存回去。
-        时间、标签都保留，不用删了重记。"""
         sel = notes_listbox.curselection()
         if not sel:
-            messagebox.showinfo("提示", "先在今日记录里点一条，再点编辑。")
+            status.config(text="请先选中一条记录")
+            return
+        if note_input.get("1.0", "end-1c").strip():
+            status.config(text="输入框有草稿，请先保存或清空")
             return
         note = displayed_notes[sel[0]]
         state["editing_note"] = note
-        note_input.delete("1.0", tk.END)
-        note_input.insert("1.0", note.get("text", ""))
+        note_input.insert("1.0", note["text"])
+        note_input.edit_reset()
         add_note_btn.config(text="保存修改")
         note_input.focus_set()
         note_input.tag_add("sel", "1.0", "end-1c")
-        status.config(text="正在改这条：改完按回车或点“保存修改”，按 Esc 取消")
+        status.config(text="回车保存修改，Esc 取消")
 
     def cancel_edit_note(event=None):
-        """Esc：不改了，输入框清空，按钮变回“记一笔”。"""
-        if state["editing_note"] is None:
-            return
-        state["editing_note"] = None
-        note_input.delete("1.0", tk.END)
-        add_note_btn.config(text="记一笔")
-        status.config(text="已取消修改")
+        if state["editing_note"] is not None:
+            state["editing_note"] = None
+            clear_input(note_input)
+            add_note_btn.config(text="记一笔")
+            status.config(text="已取消修改")
 
-    def do_delete_notes():
-        sel = [displayed_notes[i] for i in notes_listbox.curselection()]
-        if not sel:
-            status.config(text="先在今日记录里选一条，再点删除。")
+    def delete_notes(sel):
+        if state["editing_note"] is not None or not sel:
+            status.config(text="请结束编辑并选中要删除的记录")
             return
-        # 删之前先把整份记事压进撤回栈：删错了 Ctrl+Z 一次全回来。
-        undo_stack.push("notes", snapshot_notes(note_store))
+        before = deepcopy(note_store.notes)
         for note in sel:
             note_store.remove(note)
-        refresh_notes()
-        status.config(text=f"已删除 {len(sel)} 条，按 Ctrl+Z 可撤回")
+        changed(before, "删除")
+        notes_listbox.focus_set()
+
+    def do_delete_notes():
+        delete_notes([displayed_notes[i] for i in notes_listbox.curselection()])
+
+    def delete_one_note(index):
+        if index is not None and 0 <= index < len(displayed_notes):
+            delete_notes([displayed_notes[index]])
 
     def do_tag_notes():
         tag = note_tag_entry.get().strip()
-        if not tag:
-            messagebox.showinfo("提示", "先输入一个标签，比如：工作、客户、待办。")
+        sel = notes_listbox.curselection()
+        if not tag or not sel:
+            status.config(text="选中记录并输入标签")
             return
-        sel = [displayed_notes[i] for i in notes_listbox.curselection()]
-        if not sel:
-            messagebox.showinfo("提示", "先在今日记录里选一条或多条，再点打标签。")
-            return
-        for note in sel:
-            note_store.add_tag(note, tag)
-        refresh_notes()
-        status.config(text=f"已给 {len(sel)} 条记事打上标签【{tag}】")
-
-    def delete_one_note(index):
-        """右键“删除这条”：只删光标下那一条，不管列表里多选了几条。
-        删之前先压快照，删错了 Ctrl+Z 能回来。"""
-        if index is None or index < 0 or index >= len(displayed_notes):
-            return
-        note = displayed_notes[index]
-        if not any(n is note for n in note_store.notes):
-            return
-        undo_stack.push("notes", snapshot_notes(note_store))
-        note_store.remove(note)
-        refresh_notes()
-        status.config(text="已删除 1 条，按 Ctrl+Z 可撤回")
+        before = deepcopy(note_store.notes)
+        for i in sel:
+            note_store.add_tag(displayed_notes[i], tag)
+        note_tag_entry.delete(0, "end")
+        changed(before, "加标签")
 
     def delete_one_clip(index):
         """右键“删除这条”：只删光标下那一条，不管列表里多选了几条。"""
         if index is None or index < 0 or index >= len(displayed):
             return
-        undo_stack.push("clips", snapshot_clips(store))
+        clip_undo_stack.push("clips", snapshot_clips(store))
         delete_clip_at(store, displayed, index)
         refresh()
         status.config(text="已删除 1 条，按 Ctrl+Z 可撤回")
 
     def update_undo_buttons():
-        """撤回按钮：栈里有东西才能点，没东西就灰掉，别让用户白点。"""
-        state_ = "normal" if len(undo_stack) else "disabled"
-        for btn in (note_undo_btn, clip_undo_btn):
-            btn.config(state=state_)
+        for btn, active in ((note_undo_btn, note_changes.stack), (task_undo_btn, task_changes.stack),
+                            (clip_undo_btn, len(clip_undo_stack))):
+            btn.configure(state="normal" if active else "disabled")
+
+    def typing_undo(event):
+        # Run before the Tk Text class binding. Never apply both undos to one key.
+        try:
+            event.widget.edit_undo()
+        except tk.TclError:
+            if not event.widget.get("1.0", "end-1c"):
+                do_undo()
+        return "break"
 
     def do_undo(event=None):
-        """Ctrl+Z / 点“↩ 撤回”：把最近一次删除恢复回来。
-        光标在输入框里时别动删除栈——那时候 Ctrl+Z 是输入框自己的撤回
-        （note_input 开了 undo=True，打字打错了按 Ctrl+Z 只撤回打字）。
-        快照是删之前那一刻的整份数据，删多条也是一次全恢复。"""
-        focus = root.focus_get()
-        if isinstance(focus, tk.Text):
-            return None  # 让 Text 自带的撤回处理，这里不碰删除栈
-        item = undo_stack.pop()
-        if item is None:
-            status.config(text="没有可撤回的操作")
+        if event and isinstance(event.widget, (tk.Text, ttk.Entry, tk.Entry)):
+            return
+        page = notebook.select()
+        if page is clips_frame:
+            item = clip_undo_stack.pop()
+            if item:
+                restore_clips(store, item[1])
+                state["clip_filter"] = None
+                refresh()
+                status.config(text="已撤回删除")
             return "break"
-        kind, snapshot = item
-        if kind == "notes":
-            restore_notes(note_store, snapshot)
-            refresh_notes()
-        else:
-            restore_clips(store, snapshot)
-            refresh()
-        update_undo_buttons()
-        status.config(text="已撤回删除")
+        is_task = page is tasks_frame
+        if (task_edit if is_task else state["editing_note"]) is not None:
+            status.config(text="请先结束编辑，再撤回已提交的操作")
+            return "break"
+        try:
+            title_, previous = (task_changes if is_task else note_changes).undo(
+                tasks if is_task else note_store.notes)
+        except ValueError as exc:
+            status.config(text=str(exc))
+            update_undo_buttons()
+            return "break"
+        if title_:
+            if is_task:
+                mode.set("已完成" if title_ == "重新打开" else "待处理")
+                refresh_tasks()
+                ui.feedback(task_listbox)
+            else:
+                show_day(previous)
+                ui.feedback(notes_listbox)
+            save_all()
+            cloud.schedule()
+            status.config(text=f"已撤回{title_}")
         return "break"
 
     def do_report():
-        today = note_store.today()
+        date_str = day.get()
+        today = note_store.today(date_str)
         if not today:
-            messagebox.showinfo("提示", "今天还没记任何事，先记一笔再生成日报。")
+            status.config(text="这一天还没有记录")
             return
-        date_str = datetime.now().strftime("%Y-%m-%d")
         report = build_report(date_str, today)
         win = tk.Toplevel(root)
-        win.title("今日日报")
+        win.title("工作日报  ·  " + date_str)
+        ui.reveal(win)
         win.geometry("560x420")
         win.transient(root)
         win.configure(bg=UI_BG)
@@ -2313,6 +2416,7 @@ def main():
         text.insert(tk.END, report)
 
         def copy_report():
+            report = text.get("1.0", "end-1c")
             app.ignore_text = report
             if write_clipboard_text(report):
                 msg.config(text="已复制日报到剪贴板")
@@ -2322,7 +2426,7 @@ def main():
         def save_report():
             path = report_path(date_str)
             try:
-                path.write_text(report, encoding="utf-8")
+                atomic_write_text(path, text.get("1.0", "end-1c"))
                 msg.config(text=f"已保存：{path}")
             except OSError as exc:
                 msg.config(text=f"保存失败：{exc}")
@@ -2346,9 +2450,9 @@ def main():
             tags = store.tags_for(text)
             tag_txt = ("  【" + "、".join(tags) + "】") if tags else ""
             listbox.insert(tk.END, mark + preview(text) + tag_txt)
-        stripe_listbox(listbox)
+        ui.finish_list(listbox)
         extra = f" · 筛选：{state['clip_filter']}" if state["clip_filter"] else ""
-        status.config(text=f"置顶 {len(store.pinned)} 条 · 历史 {len(store.history)} 条{extra}")
+        clip_count.config(text=f"置顶 {len(store.pinned)}  ·  历史 {len(store.history)}{extra}")
         rebuild_filter_row(clip_filter_row, store.all_clip_tags(),
                            state["clip_filter"], on_clip_filter_click)
         save_all()
@@ -2504,7 +2608,7 @@ def main():
         if not texts:
             return
         # 删之前先把整份剪贴板数据压进撤回栈：删错了 Ctrl+Z 一次全回来。
-        undo_stack.push("clips", snapshot_clips(store))
+        clip_undo_stack.push("clips", snapshot_clips(store))
         for t in texts:
             store.remove(t)
         refresh()
@@ -2524,91 +2628,220 @@ def main():
         refresh()
         status.config(text=f"已给 {len(texts)} 条打上标签【{tag}】")
 
-    # -- 今日记录页的控件 ---------------------------------------------
-    note_row = ttk.Frame(notes_frame)
-    note_row.pack(fill=tk.X, padx=12, pady=(10, 4))
-    # v1.0.34：输入框从单行 Entry 换成多行 Text——用户要直接粘贴一段内容
-    # 进来，单行框粘贴多行会被截断。回车记一笔，Shift+回车换行。
-    # v1.0.39：undo=True，输入框里打错字按 Ctrl+Z 只撤回打字，不动删除栈。
-    note_input = tk.Text(note_row, font=("Microsoft YaHei", 11), wrap=tk.WORD,
-                         height=3, undo=True)
-    note_input.pack(side=tk.LEFT, fill=tk.X, expand=True)
-    add_note_btn = ttk.Button(note_row, text="记一笔", style="Accent.TButton",
-                              command=do_add_note)
-    add_note_btn.pack(side=tk.LEFT, padx=(8, 0))
-    note_input.bind("<Escape>", cancel_edit_note)
-    ttk.Label(notes_frame, text="可直接粘贴多行内容，每行记一条；回车记一笔，Shift+回车换行；Delete 删选中，右键只删一条，Ctrl+Z 撤回",
-              style="Muted.TLabel").pack(fill=tk.X, padx=12, pady=(0, 2))
+    def row(parent, pady=4):
+        frame = ttk.Frame(parent)
+        frame.pack(fill="x", pady=pady)
+        return frame
 
-    notes_wrap, notes_listbox = bordered_listbox(notes_frame)
-    notes_wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
+    def button(parent, text, command, style="TButton", side="left"):
+        b = ttk.Button(parent, text=text, command=command, style=style)
+        b.pack(side=side, padx=(0, 6))
+        return b
+
+    def hit(box, idx, y):
+        bounds = box.bbox(idx) if 0 <= idx < box.size() else None
+        return bounds and bounds[1] <= y < bounds[1] + bounds[3]
+
+    def input_style(field):
+        field.config(bg=UI_CARD, fg=UI_FG, insertbackground=UI_ACCENT, padx=12, pady=9,
+                     bd=0, relief="flat", highlightthickness=1, highlightbackground=UI_BORDER,
+                     highlightcolor=UI_ACCENT, selectbackground="#ccdbff", selectforeground=UI_FG)
+        field.pack(side="left", fill="both", expand=True)
+
+    def hint(parent, text):
+        ttk.Label(parent, text=text, style="Muted.TLabel").pack(anchor="w", pady=(1, 6))
+
+    def tag_field(parent, action):
+        bar = row(parent, (6, 0))
+        entry = ttk.Entry(bar, width=12)
+        entry.pack(side="right")
+        entry.bind("<Return>", lambda e: action())
+        button(bar, "加标签", action, side="right")
+        filters = ttk.Frame(bar)
+        filters.pack(fill="x", expand=True, side="left")
+        return filters, entry
+
+    head = row(notes_frame, (0, 10))
+    title = ttk.Label(head, text="今日记录", style="Title.TLabel")
+    title.pack(side="left")
+    count = ttk.Label(head, style="Count.TLabel")
+    count.pack(side="left", padx=10)
+    button(head, "今天", lambda: show_day(journal.today()), side="right")
+    button(head, "›", lambda: move_day(1), side="right")
+    date_pick = ttk.Combobox(head, textvariable=day, state="readonly", width=12)
+    date_pick.pack(side="right", padx=(0, 6))
+    date_pick.bind("<<ComboboxSelected>>", lambda e: show_day(day.get()))
+    button(head, "‹", lambda: move_day(-1), side="right")
+    note_row = row(notes_frame)
+    note_input = tk.Text(note_row, font=(ui.FONT, 11), wrap=tk.WORD, height=3, undo=True)
+    input_style(note_input)
+    add_note_btn = ttk.Button(note_row, text="记一笔", style="Accent.TButton", command=do_add_note)
+    add_note_btn.pack(side="left", padx=(10, 0), fill="y")
+    note_input.bind("<Escape>", cancel_edit_note)
+    hint(notes_frame, "回车记录   /   Shift + 回车换行   /   多行粘贴自动分条")
+    note_btns = row(notes_frame, (2, 6))
+    button(note_btns, "编辑", start_edit_note)
+    button(note_btns, "删除", do_delete_notes, "Danger.TButton")
+    note_undo_btn = ttk.Button(note_btns, text="↩ 撤回", command=do_undo, state="disabled")
+    note_undo_btn.pack(side="left")
+    button(note_btns, "生成日报", do_report, "Accent.TButton", "right")
+    notes_wrap, notes_listbox = ui.list_panel(notes_frame, "这一天还没有记录\n在上方写下第一笔")
+    note_filter_row, note_tag_entry = tag_field(notes_frame, do_tag_notes)
+    notes_wrap.pack(fill="both", expand=True, pady=6, before=note_filter_row.master)
     notes_listbox.bind("<Double-Button-1>", start_edit_note)
 
-    note_btns = ttk.Frame(notes_frame)
-    note_btns.pack(fill=tk.X, padx=12, pady=4)
-    ttk.Button(note_btns, text="✏️ 编辑",
-               command=start_edit_note).pack(side=tk.LEFT, padx=(0, 6))
-    ttk.Button(note_btns, text="删除选中",
-               command=do_delete_notes).pack(side=tk.LEFT, padx=(0, 6))
-    # v1.0.39：撤回按钮（删错了点一下就回来；栈空时灰掉）。
-    note_undo_btn = ttk.Button(note_btns, text="↩ 撤回",
-                               command=do_undo, state="disabled")
-    note_undo_btn.pack(side=tk.LEFT, padx=(0, 6))
-    ttk.Button(note_btns, text="生成今日日报", style="Accent.TButton",
-               command=do_report).pack(side=tk.LEFT)
+    visible_tasks = []
+    due = tk.StringVar()
+    def refresh_tasks():
+        visible_tasks[:] = journal.task_list(tasks, mode.get(), journal.today())
+        task_listbox.delete(0, "end")
+        for i, task in enumerate(visible_tasks):
+            done, end = task["completed"], task["due"]
+            mark = "☑" if done else "☐"
+            label = f"完成于 {done}" if done else end or "未设日期"
+            late = not done and end and end < journal.today()
+            if late:
+                label = "逾期 " + label
+            task_listbox.insert("end", f"  {mark}    {label}     {preview(task['text'])}")
+            if late or done:
+                task_listbox.itemconfigure(i, fg="#ae3952" if late else UI_MUTED)
+        ui.finish_list(task_listbox)
+        total = len(tasks)
+        finished = sum(bool(t["completed"]) for t in tasks)
+        progress.config(value=finished, maximum=max(1, total))
+        task_count.config(text=f"完成 {finished} / {total}")
+        notebook.nav[1].config(text=f"待办事项   {total - finished}")
+        update_undo_buttons()
 
-    note_tag_row = ttk.Frame(notes_frame)
-    note_tag_row.pack(fill=tk.X, padx=12, pady=4)
-    ttk.Label(note_tag_row, text="标签：").pack(side=tk.LEFT)
-    note_tag_entry = ttk.Entry(note_tag_row, width=12)
-    note_tag_entry.pack(side=tk.LEFT)
-    ttk.Button(note_tag_row, text="打标签",
-               command=do_tag_notes).pack(side=tk.LEFT, padx=(8, 0))
-    ttk.Label(note_tag_row, text="打标签会给选中的全部条目加上",
-              style="Muted.TLabel").pack(side=tk.LEFT, padx=(8, 0))
+    def reset_task(event=None):
+        nonlocal task_edit
+        task_edit = None
+        clear_input(task_input)
+        task_save.config(text="添加待办")
+        due.set("")
 
-    note_filter_row = ttk.Frame(notes_frame)
-    note_filter_row.pack(fill=tk.X, padx=12, pady=(0, 6))
+    def save_task():
+        text = task_input.get("1.0", "end-1c").strip()
+        if not text:
+            status.config(text="请填写待办事项")
+            return "break"
+        before = deepcopy(tasks)
+        try:
+            row_ = journal.new_task(text, due.get())
+        except ValueError:
+            status.config(text="日期请用 2026-12-18 这样的格式，或留空")
+            return "break"
+        if task_edit is not None:
+            task_edit.update(text=text, due=row_["due"])
+            action = "修改"
+        else:
+            tasks.append(row_)
+            mode.set("待处理")
+            action = "新增"
+        reset_task()
+        changed(before, action, True)
+        return "break"
 
-    # -- 剪贴板页的控件 -----------------------------------------------
-    clip_top = ttk.Frame(clips_frame)
-    clip_top.pack(fill=tk.X, padx=12, pady=(10, 4))
-    ttk.Label(clip_top, text="复制后自动记录 · 双击一条复制到剪贴板（再自己按 Ctrl+V 粘贴） · 单击选中 · Ctrl+单击多选（置顶 / 拼接 / 打标签） · Delete 删选中，右键只删一条，Ctrl+Z 撤回",
-              style="Muted.TLabel").pack(side=tk.LEFT)
+    def task_action(action, index=None):
+        nonlocal task_edit
+        sel = task_listbox.curselection() if index is None else [index]
+        if not sel or task_edit is not None:
+            status.config(text="请结束编辑并选中待办事项")
+            return
+        chosen = [visible_tasks[i] for i in sel]
+        item = chosen[0]
+        if action == "编辑":
+            if task_input.get("1.0", "end-1c").strip():
+                status.config(text="请先保存输入框中的草稿")
+                return
+            task_edit = item
+            task_input.insert("1.0", item["text"])
+            task_input.edit_reset()
+            task_input.focus_set()
+            due.set(item["due"])
+            task_save.config(text="保存修改")
+            status.config(text="修改事项或日期，Esc 取消")
+            return
+        if action == "记入日报":
+            if not item["completed"] or state["editing_note"] is not None:
+                status.config(text="请结束记录编辑，并选择已完成事项")
+                return
+            before = deepcopy(note_store.notes)
+            show_day(journal.today())
+            for task in chosen:
+                note_store.add(task["text"])
+            changed(before, "记入日报")
+            notebook.select(notes_frame)
+            return
+        before = deepcopy(tasks)
+        if action == "删除":
+            for task in chosen:
+                tasks.remove(task)
+        else:
+            action = "重新打开" if item["completed"] else "完成"
+            for task in chosen:
+                task["completed"] = "" if task["completed"] else journal.today()
+        changed(before, action, True)
 
-    clip_wrap, listbox = bordered_listbox(clips_frame)
-    clip_wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=4)
+    def task_click(e):
+        idx = task_listbox.nearest(e.y)
+        if e.x < 43 and hit(task_listbox, idx, e.y):
+            task_action("切换", idx)
+            return "break"
 
+    head_tasks = ui.title_line(tasks_frame, "待办事项")
+    task_count = ttk.Label(head_tasks, style="Count.TLabel")
+    task_count.pack(side="right")
+    progress = ttk.Progressbar(tasks_frame)
+    progress.pack(fill="x", pady=(0, 9))
+    composer = row(tasks_frame)
+    task_input = tk.Text(composer, font=(ui.FONT, 11), wrap="word", height=2, undo=True)
+    input_style(task_input)
+    task_input.bind("<Return>", lambda e: save_task())
+    task_input.bind("<Escape>", reset_task)
+    task_save = button(composer, "添加待办", save_task, "Accent.TButton", "right")
+    dates = row(tasks_frame)
+    ttk.Label(dates, text="截止日期  ").pack(side="left")
+    ttk.Entry(dates, textvariable=due, width=13).pack(side="left", padx=(0, 8))
+    button(dates, "今天", lambda: due.set(journal.today()))
+    button(dates, "明天", lambda: due.set((date.today() + timedelta(days=1)).isoformat()))
+    button(dates, "不限", lambda: due.set(""))
+    modes = row(tasks_frame)
+    for label in ("待处理", "今天", "已完成"):
+        ttk.Radiobutton(modes, text=label, variable=mode, value=label,
+                        command=refresh_tasks).pack(side="left", padx=(0, 15))
+    hint(tasks_frame, "勾选方框或按空格切换完成状态   /   今天包含逾期事项")
+    task_wrap, task_listbox = ui.list_panel(tasks_frame, "这里暂时没有待办")
+    task_wrap.pack(fill="both", expand=True)
+    task_listbox.bind("<Button-1>", task_click)
+    task_listbox.bind("<Double-Button-1>", lambda e: task_action("编辑") if e.x >= 43 else "break")
+    task_listbox.bind("<space>", lambda e: (task_action("切换"), "break")[1])
+    task_listbox.bind("<Delete>", lambda e: task_action("删除"))
+    actions = row(tasks_frame, (9, 4))
+    for label in ("完成 / 重开", "编辑", "删除", "记入日报"):
+        button(actions, label, lambda title=label: task_action(title),
+               "Danger.TButton" if label == "删除" else "TButton")
+    task_undo_btn = button(actions, "↩ 撤回", do_undo, side="right")
+
+    clip_top = ui.title_line(clips_frame, "剪贴板")
+    clip_count = ttk.Label(clip_top, style="Count.TLabel")
+    clip_count.pack(side="right")
+    hint(clips_frame, "仅保存在本机   /   双击复制   /   按住 Ctrl 多选，按选择顺序拼接")
+    btns = row(clips_frame)
+    button(btns, "置顶 / 取消", do_pin)
+    button(btns, "粘贴到窗口", paste_to_foreground)
+    button(btns, "删除", do_delete, "Danger.TButton")
+    clip_undo_btn = ttk.Button(btns, text="↩ 撤回", command=do_undo, state="disabled")
+    clip_undo_btn.pack(side="left")
     sep_var = tk.StringVar(value="换行")
-
-    btns = ttk.Frame(clips_frame)
-    btns.pack(fill=tk.X, padx=12, pady=4)
-    ttk.Button(btns, text="📌 置顶 / 取消置顶",
-               command=do_pin).pack(side=tk.LEFT, padx=(0, 6))
-    ttk.Button(btns, text="⧉ 拼接选中项", style="Accent.TButton",
-               command=do_join).pack(side=tk.LEFT, padx=(0, 6))
-    ttk.Button(btns, text="粘贴到当前窗口",
-               command=paste_to_foreground).pack(side=tk.LEFT, padx=(0, 6))
-    ttk.Label(btns, text="分隔符：").pack(side=tk.LEFT)
-    ttk.Combobox(btns, textvariable=sep_var, values=list(SEPARATORS.keys()),
-                 state="readonly", width=8).pack(side=tk.LEFT, padx=(0, 6))
-    ttk.Button(btns, text="删除",
-               command=do_delete).pack(side=tk.LEFT, padx=(0, 6))
-    # v1.0.39：撤回按钮（删错了点一下就回来；栈空时灰掉）。
-    clip_undo_btn = ttk.Button(btns, text="↩ 撤回",
-                               command=do_undo, state="disabled")
-    clip_undo_btn.pack(side=tk.LEFT)
-
-    clip_tag_row = ttk.Frame(clips_frame)
-    clip_tag_row.pack(fill=tk.X, padx=12, pady=4)
-    ttk.Label(clip_tag_row, text="标签：").pack(side=tk.LEFT)
-    clip_tag_entry = ttk.Entry(clip_tag_row, width=12)
-    clip_tag_entry.pack(side=tk.LEFT)
-    ttk.Button(clip_tag_row, text="打标签",
-               command=do_tag_clips).pack(side=tk.LEFT, padx=(8, 0))
-
-    clip_filter_row = ttk.Frame(clips_frame)
-    clip_filter_row.pack(fill=tk.X, padx=12, pady=(0, 6))
+    combine = row(clips_frame)
+    ttk.Label(combine, text="分隔符  ").pack(side="left")
+    ttk.Combobox(combine, textvariable=sep_var, values=list(SEPARATORS.keys()),
+                 state="readonly", width=9).pack(side="left", padx=(0, 8))
+    button(combine, "拼接并复制", do_join, "Accent.TButton")
+    clip_wrap, listbox = ui.list_panel(clips_frame, "复制文字或截图后会出现在这里")
+    clip_wrap.pack(fill="both", expand=True, pady=6)
+    clip_filter_row, clip_tag_entry = tag_field(clips_frame, do_tag_clips)
 
     # -- 绑定 ---------------------------------------------------------
     # 单击只选中（Listbox 默认行为，不绑额外处理，不粘贴、不藏窗口）；
@@ -2619,6 +2852,9 @@ def main():
     listbox.bind("<Return>", copy_back)
     listbox.bind("<<ListboxSelect>>", on_clip_select)
     note_input.bind("<Return>", on_note_input_return)
+    note_input.bind("<Shift-Return>", lambda e: None)
+    note_input.bind("<Control-z>", typing_undo)
+    task_input.bind("<Control-z>", typing_undo)
 
     # v1.0.39：Delete 键删选中；右键只删光标下那一条（不管多选了几条）；
     # Ctrl+Z 撤回最近一次删除（光标在输入框里时是输入框自己的打字撤回）。
@@ -2635,7 +2871,7 @@ def main():
 
     def on_notes_right_click(event):
         idx = notes_listbox.nearest(event.y)
-        if idx < 0 or idx >= notes_listbox.size():
+        if not hit(notes_listbox, idx, event.y):
             return
         state["notes_rclick"] = idx
         notes_listbox.selection_clear(0, tk.END)
@@ -2644,7 +2880,7 @@ def main():
 
     def on_clips_right_click(event):
         idx = listbox.nearest(event.y)
-        if idx < 0 or idx >= listbox.size():
+        if not hit(listbox, idx, event.y):
             return
         state["clips_rclick"] = idx
         listbox.selection_clear(0, tk.END)
@@ -2676,7 +2912,7 @@ def main():
             if sys.platform == "win32":
                 try:
                     fg = _user32.GetForegroundWindow()
-                    if fg and fg != root.winfo_id():
+                    if fg and fg not in (root.winfo_id(), _user32.GetParent(root.winfo_id())):
                         app.last_fg_hwnd = fg
                 except Exception:
                     pass
@@ -2699,8 +2935,9 @@ def main():
                 elif new:
                     if store.add(text):
                         refresh()
-                        status.config(text=f"剪贴板已记录：{preview(text)}")
-                        debug_log(f"收到剪贴板（{len(text)} 字）：{preview(text)}")
+                        if notebook.select() is clips_frame:
+                            status.config(text="已加入剪贴板历史")
+                        debug_log(f"收到剪贴板（{len(text)} 字）")
             else:
                 # 剪贴板里没有文本：可能是微信截图（图片）——
                 # 截图进剪贴板是位图格式，不是文本，只读文本的程序收不到。
@@ -2751,6 +2988,8 @@ def main():
 
     def do_quit():
         """真正退出：先让托盘线程删图标、退出，再关窗口。"""
+        if not save_all() and not messagebox.askyesno("尚未保存", "写入失败，退出可能丢失修改。仍要退出吗？"):
+            return
         try:
             stop_tray_thread()
         except Exception:
@@ -2771,8 +3010,11 @@ def main():
 
     root.protocol("WM_DELETE_WINDOW", on_close)
 
-    refresh()
     refresh_notes()
+    refresh_tasks()
+    refresh()
+    note_input.focus_set()
+    root.after(400, maintenance)
     debug_log(f"启动 clipmini，平台 {sys.platform}，剪贴板序号初始值 {clipboard_seq()}")
     root.after(250, poll)
     if sys.platform == "win32":
@@ -2796,7 +3038,7 @@ def main():
         status.config(text="数据文件损坏，已从备份恢复")
         root.after(500, lambda: messagebox.showinfo(
             "Lennycopy",
-            "数据文件损坏，已从备份恢复。\n今天的记录和剪贴板都在，不用担心。"))
+            "数据文件损坏，已从备份恢复。\n备份可能不含最后一次修改，请核对记录。"))
     root.mainloop()
 
 

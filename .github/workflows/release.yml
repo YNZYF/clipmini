@@ -6,8 +6,9 @@ on:
       tag:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.0.2'
+        default: 'v1.1.0'
   push:
+    branches: ['clipmini-1.1']
     tags:
       - 'v*'
 
@@ -23,13 +24,26 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install PyInstaller
-        run: pip install pyinstaller
+        run: pip install pyinstaller pillow -r requirements.txt
+      - name: Test journal and Windows UI
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python test_clipmini.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest -v test_journal test_desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test cloud/test.mjs
       - name: Build exe
         run: pyinstaller --onefile --windowed --name clipmini --icon=icon.ico --add-data "icon.ico;." clipmini.py
       - name: Create Release
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
           name: clipmini ${{ inputs.tag || github.ref_name }}
-          body: Windows exe, download and run. No Python needed.
+          body: |
+            Windows · 今日记录、历史日报、待办事项、剪贴板与可选的加密同步。
+            升级前请从托盘退出旧版，备份原目录再替换 exe。配对文件请自行保管。
           files: dist/clipmini.exe

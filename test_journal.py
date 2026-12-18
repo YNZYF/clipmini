@@ -1,0 +1,131 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+import clipmini as app
+import cloud_sync as cloud
+from journal import Changes, document, fingerprints, merge, new_task, task_list
+
+PAIR = {"url":"https://sample.workers.dev/v1/notes", "token":"a"*64, "encryption":"b"*64}
+
+
+class Journal(unittest.TestCase):
+    def setUp(self):
+        self.notes = app.NoteStore()
+        self.row = self.notes.add("daily", "2026-12-17", "21:44")
+        self.todo = new_task("unfinished", "2026-12-17")
+        self.doc = document(self.notes.notes, [self.todo])
+        self.server = {"rev":0, "payload":None}
+
+    def api(self, pair, data=None):
+        if data is not None:
+            if data["rev"] != self.server["rev"]:
+                raise HTTPError("https://sample.workers.dev", 409, "", {}, None)
+            self.server = dict(rev=data["rev"]+1, payload=data["payload"])
+        return self.server
+
+    def test_reopen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)/"clipmini.json"
+            app.save_data_file(p, app.ClipStore(), self.notes, {"tasks":[self.todo]})
+            ns = app.NoteStore()
+            data, _ = app.load_data_file(p, app.ClipStore(), ns)
+            self.assertEqual(ns.today("2026-12-17"), [self.row])
+            self.assertFalse(ns.today("2026-12-18"))
+            self.assertEqual(task_list(data["tasks"], "今天", "2026-12-18"), [self.todo])
+            self.assertIn("daily", app.build_report("2026-12-17", ns.notes))
+            with patch("clipmini.os.replace", side_effect=PermissionError):
+                with self.assertRaises(OSError):
+                    app.save_data_file(p, app.ClipStore(), app.NoteStore())
+            self.assertEqual(json.loads(p.read_text())["notes"], [self.row])
+
+    def test_legacy_and_duplicates(self):
+        row = dict(self.row)
+        del row["id"]
+        self.notes.load_data({"notes":[row,row]})
+        copy1 = self.notes.dump()
+        self.notes.load_data({"notes":[row,row]})
+        self.assertEqual(self.notes.dump(), copy1)
+        self.assertNotEqual(copy1[0]["id"],copy1[1]["id"])
+
+    def test_only_undo_changed_rows(self):
+        stack = Changes()
+        rows = [self.row, dict(self.row, id="two")]
+        stack.remember(rows, [], "delete", "2026-12-17")
+        changed = [dict(self.row,id="remote")]
+        self.assertEqual(stack.undo(changed), ("delete","2026-12-17"))
+        self.assertEqual(changed[:2], rows)
+        self.assertEqual(changed[-1]["id"],"remote")
+        before = copy.deepcopy(rows)
+        rows[0]["tags"].append("demo")
+        stack.remember(before,rows,"tag")
+        stack.undo(rows)
+        self.assertEqual(rows,before)
+        stack.remember([],rows,"add")
+        rows[0]["text"] = "remote edit"
+        with self.assertRaises(ValueError):
+            stack.undo(rows)
+
+    def test_private(self):
+        self.row["history"] = ["private"]
+        snap = document([self.row],[self.todo])
+        self.assertNotIn("history",snap["notes"][0])
+        encoded = cloud.seal(snap,PAIR)
+        self.assertNotIn("daily",encoded)
+        self.assertEqual(cloud.unseal(encoded,PAIR),snap)
+        with self.assertRaises(cloud.InvalidTag):
+            cloud.unseal(encoded,dict(PAIR,encryption="f"*64))
+        with self.assertRaises(ValueError):
+            cloud.read_pair(json.dumps(dict(PAIR,url="http://example.com")))
+
+    def test_cloud_restart_and_no_duplicate(self):
+        for _ in range(2):
+            doc,state,_ = cloud.sync(PAIR,self.doc,{},self.api)
+            self.assertEqual(doc,self.doc)
+            self.assertEqual(state["rev"],1)
+        restored,_,_ = cloud.sync(PAIR,document([],[]),{},self.api)
+        self.assertEqual(restored,self.doc)
+        self.assertEqual(self.server["rev"],1)
+        doc,state,_ = cloud.sync(PAIR,document([],[]),state,self.api)
+        self.assertEqual(doc,document([],[]))
+        self.assertEqual(state["rev"],2)
+
+    def test_concurrent_edits_and_delete(self):
+        base = fingerprints(self.doc)
+        local = document([dict(self.row,text="local")],[])
+        remote = document([dict(self.row,text="remote")],[self.todo])
+        result, conflicts = merge(base,local,remote)
+        self.assertEqual(conflicts,1)
+        self.assertEqual({r["text"] for r in result["notes"]},{"remote","local"})
+        self.assertEqual(result["tasks"],[])
+        self.assertEqual(merge(base,local,result)[0],result)
+        self.assertEqual(merge(base,local,document([],[]))[0],local)
+
+    def test_rebase_inflight(self):
+        current = document([dict(self.row,text="typing")],[self.todo])
+        other = document([self.row,dict(self.row,id="new")],[self.todo])
+        merged,_ = merge(fingerprints(self.doc),current,other)
+        self.assertEqual(len(merged["notes"]),2)
+        self.assertEqual(merged["notes"][0]["text"],"typing")
+
+    def test_retry(self):
+        messages = []
+        with patch.object(cloud, "load_pair", return_value=PAIR):
+            loop = cloud.SyncLoop({}, lambda: self.doc, lambda *a: None,messages.append)
+        with patch.object(cloud, "sync", side_effect=OSError):
+            loop.busy = True
+            loop.run(PAIR,self.doc,{})
+        loop.tick()
+        self.assertIn("重试",messages[-1])
+        self.assertFalse(loop.busy)
+        self.assertEqual(loop.state,{})
+        with self.assertRaises(ValueError):
+            cloud.sync(PAIR, self.doc, {"rev":9}, self.api)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,3 +6,10 @@ dist/
 build/
 *.spec
 今日日报-*.txt
+clipmini.json.*
+*.clipmini
+*pair*.json
+*.bin
+.env*
+.dev.vars*
+.wrangler/

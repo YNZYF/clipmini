@@ -1,0 +1,91 @@
+"""Exercise the actual Tk buttons and bindings against a temporary profile."""
+from pathlib import Path
+import json
+import os
+import sys
+import tempfile
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+
+import clipmini
+import cloud_sync
+
+
+class Desktop(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows credential store")
+    def test_credentials(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+            test = {"url": "https://example.workers.dev/v1/notes", "token": "a"*64, "encryption": "b"*64}
+            cloud_sync.store_pair(test)
+            self.assertEqual(cloud_sync.load_pair(), test)
+            self.assertNotIn(test["token"].encode(), cloud_sync.credential_file().read_bytes())
+
+    @unittest.skipUnless(sys.platform == "win32" or os.getenv("DISPLAY"), "requires desktop")
+    def test_inputs(self):
+        def run(root):
+            # Capture the widgets after initialization. No Win32 hooks or real clipboard.
+            ui = sys._getframe(1).f_locals
+            failures = []
+            root.report_callback_exception = lambda typ, error, tb: failures.append(error)
+            root.update()
+            try:
+                box, field = ui["notes_listbox"], ui["note_input"]
+                field.insert("1.0", "A\nB")
+                ui["add_note_btn"].invoke()
+                self.assertEqual(box.size(), 2)
+                box.selection_set(0, 1)
+                box.focus_force()
+                root.update()
+                box.event_generate("<Delete>")
+                root.update()
+                self.assertEqual(box.size(), 0)
+                field.focus_force()
+                field.insert("1.0", "draft")
+                ui["note_undo_btn"].invoke()
+                self.assertEqual(box.size(), 2)
+                self.assertEqual(field.get("1.0", "end-1c"), "draft")
+                field.event_generate("<Control-z>")
+                root.update()
+                self.assertEqual(box.size(), 2)
+                self.assertEqual(field.get("1.0", "end-1c"), "")
+                ui["delete_one_note"](0)
+                field.focus_force()
+                root.update()
+                field.event_generate("<Control-z>")
+                root.update()
+                self.assertEqual(box.size(), 2)
+                ui["move_day"](-1)
+                field.insert("1.0", "yesterday")
+                ui["add_note_btn"].invoke()
+                self.assertEqual(box.size(), 1)
+                ui["notebook"].select(ui["tasks_frame"])
+                ui["task_input"].insert("1.0", "task")
+                ui["task_save"].invoke()
+                ui["task_action"]("切换", 0)
+                self.assertTrue(ui["tasks"][0]["completed"])
+                ui["task_undo_btn"].invoke()
+                self.assertFalse(ui["tasks"][0]["completed"])
+                ui["notebook"].select(ui["clips_frame"])
+                ui["notebook"].select(ui["notes_frame"])
+                ui["do_report"]()
+                ui["open_settings"]()
+                root.update()
+                self.assertEqual(failures, [])
+            finally:
+                root.destroy()
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(tk.Tk, "mainloop", run), \
+                patch.object(clipmini, "DATA_FILE", Path(tmp)/"clipmini.json"), \
+                patch.object(clipmini, "debug_log"), patch.object(cloud_sync, "load_pair", return_value=None), \
+                patch.object(clipmini, "read_clipboard_text", return_value=None), \
+                patch.object(clipmini, "clipboard_seq", return_value=0), \
+                patch.object(sys, "platform", "linux"):
+            clipmini.main()
+            data = json.loads(clipmini.DATA_FILE.read_text(encoding="utf-8"))
+            self.assertEqual(len(data["notes"]), 3)
+            self.assertEqual(len(data["tasks"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

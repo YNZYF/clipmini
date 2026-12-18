@@ -1,0 +1,53 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+Popup {
+    id:details
+    parent:Overlay.overlay;anchors.centerIn:parent
+    width:Math.min(366,parent.width-20);height:Math.min(448,parent.height-30)
+    property var task:({})
+    property var childrenList:[]
+    function load(t){
+        task=t
+        childrenList=t.options.checklist||[]
+        priority.currentIndex=priority.model.indexOf(t.options.priority||"普通")
+        repeatBox.currentIndex=repeatBox.model.indexOf(t.options.repeat||"不重复")
+        open()
+    }
+    background:Rectangle{radius:20;color:"#f6faff";border.color:"white"}
+    ColumnLayout {
+        anchors.fill:parent
+        Label{text:details.task.text||"";textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true;font.pixelSize:16}
+        RowLayout {
+            Label{text:"优先级"}
+            ComboBox{id:priority;model:["高","普通","低"];Layout.preferredWidth:86}
+            ComboBox{id:repeatBox;model:["不重复","每天","工作日","每周","每月"];Layout.fillWidth:true}
+        }
+        Label{visible:repeatBox.currentIndex>0&&!details.task.due;text:"请先在编辑中设置日期";color:"#b34444"}
+        RowLayout {
+            TextField{id:child;placeholderText:"子任务";Layout.fillWidth:true;onAccepted:add.clicked()}
+            GlassButton{id:add;text:"添加";enabled:!!child.text.trim();onClicked:if(child.text.trim()){details.childrenList=details.childrenList.concat([{id:Date.now().toString(),text:child.text.trim(),done:false}]);child.clear()}}
+        }
+        ListView {
+            Layout.fillWidth:true; Layout.fillHeight:true;clip:true;model:details.childrenList
+            delegate:RowLayout {
+                required property int index
+                required property var modelData
+                width:ListView.view.width
+                CheckBox{checked:modelData.done;onClicked:details.childrenList[index].done=checked}
+                Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight}
+                GlassButton{text:"移除";onClicked:details.childrenList=details.childrenList.filter((v,i)=>i!==index)}
+            }
+        }
+        RowLayout {
+            visible:!!details.task.clock && !details.task.completed
+            Label{text:"稍后提醒"}
+            Repeater{model:[10,30,60];GlassButton{required property int modelData;text:modelData+"分";onClicked:{backend.tools.snooze(details.task.id,modelData);details.close()}}}
+        }
+        RowLayout {
+            GlassButton{text:"取消";onClicked:details.close()}
+            Item{Layout.fillWidth:true}
+            GlassButton{text:"保存";accent:true;enabled:repeatBox.currentIndex===0||!!details.task.due;onClicked:if(backend.tools.details(details.task.id,priority.currentText,repeatBox.currentText,details.childrenList))details.close()}
+        }
+    }
+}

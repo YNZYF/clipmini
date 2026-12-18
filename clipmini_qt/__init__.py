@@ -1,0 +1,1 @@
+"""Lenny Qt desktop preview."""

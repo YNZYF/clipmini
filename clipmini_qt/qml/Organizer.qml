@@ -1,0 +1,78 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls
+import QtQuick.Dialogs
+
+ColumnLayout {
+    id:root
+    property string section
+    signal navigate()
+    property var tools:backend.tools
+    property string snippetId:""
+    property bool library:section==="常用语"
+    property bool reporting:section==="工作报表"
+    property var results:[]
+    function refresh(){
+        if(section==="全局搜索") results=tools.search(query.text)
+        if(reporting) report.text=tools.report(period.currentText)
+    }
+    onSectionChanged:Qt.callLater(refresh)
+    Connections {target:backend;function onChanged(){if(root.visible)root.refresh()}}
+    RowLayout {
+        visible: !root.reporting
+        TextField { id:query;Layout.fillWidth:true;placeholderText:root.library?"搜索标题、分类和正文":"搜索记录、待办、标签、常用语和剪贴板";onTextChanged:delay.restart()
+            Timer{id:delay;interval:160;onTriggered:root.refresh()}
+        }
+        GlassButton {visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();group.clear();body.clear();edit.open()}}
+    }
+    ListView {
+        visible:!root.reporting; Layout.fillWidth:true; Layout.fillHeight:true;spacing:7;clip:true
+        model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):root.results
+        delegate:Rectangle {
+            required property var modelData
+            width:ListView.view.width;height:76;radius:17;color:"#beffffff"
+            RowLayout {
+                anchors.fill:parent;anchors.margins:10
+                ColumnLayout {
+                    Layout.fillWidth:true
+                    Label {Layout.fillWidth:true;text:modelData.title;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:"#23374d"}
+                    Label {Layout.fillWidth:true;text:root.library?(modelData.group+" · "+modelData.text):(modelData.kind+" · "+modelData.detail);textFormat:Text.PlainText;elide:Text.ElideRight;color:"#55718c"}
+                }
+                GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;group.text=modelData.group;body.text=modelData.text;edit.open()}}
+                GlassButton {
+                    text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
+                    onClicked:{
+                        if(root.library) backend.copyClip(modelData.text)
+                        else {let openRow=text==="打开";root.tools.jump(modelData.kind,modelData.value);if(openRow)root.navigate()}
+                    }
+                }
+            }
+        }
+    }
+    RowLayout {
+        visible:root.reporting
+        ComboBox {id:period;model:["日报","周报","月报"];onActivated:root.refresh()}
+        Item {Layout.fillWidth:true}
+        GlassButton {text:"复制";onClicked:backend.copyClip(report.text)}
+        GlassButton {text:"导出";accent:true;onClicked:save.open()}
+    }
+    ScrollView {visible:root.reporting;Layout.fillWidth:true;Layout.fillHeight:true
+        TextArea {id:report;wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:"#ceffffff"}}
+    }
+    FileDialog {id:save;fileMode:FileDialog.SaveFile;defaultSuffix:"txt";onAccepted:root.tools.exportReport(selectedFile,report.text)}
+    Dialog {
+        id:edit;parent:Overlay.overlay;anchors.centerIn:parent;width:Math.min(440,parent.width-36);title:"常用语";modal:true
+        ColumnLayout {
+            anchors.fill:parent
+            TextField{id:name;placeholderText:"标题";Layout.fillWidth:true}
+            TextField{id:group;placeholderText:"分类";Layout.fillWidth:true}
+            ScrollView {Layout.fillWidth:true;Layout.preferredHeight:155;TextArea{id:body;placeholderText:"正文";wrapMode:TextEdit.Wrap}}
+            RowLayout {
+                GlassButton {visible:!!root.snippetId;text:"删除";onClicked:if(root.tools.snippet(root.snippetId,"","",""))edit.close()}
+                Item{Layout.fillWidth:true}
+                GlassButton{text:"取消";onClicked:edit.close()}
+                GlassButton{text:"保存";enabled:!!body.text.trim();accent:true;onClicked:if(root.tools.snippet(root.snippetId,name.text,group.text,body.text))edit.close()}
+            }
+        }
+    }
+}

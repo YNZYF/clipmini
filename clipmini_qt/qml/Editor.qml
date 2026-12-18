@@ -5,6 +5,8 @@ import QtQuick.Layouts
 ColumnLayout {
     id: view
     property bool compact: false
+    property bool popupOpen: confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool composing: editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property bool taskFormOpen: false
     spacing: 10
     function resetForm() { taskFormOpen = false; taskId = ""; taskTitle.text = ""; due.text = ""; clock.text = ""; lead.value = 10 }
@@ -31,9 +33,13 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: backend.kind === "notes"
         GlassButton { text: "‹"; onClicked: backend.shiftDay(-1) }
-        GlassButton { text: backend.day; onClicked: backend.today() }
+        GlassButton { text: backend.day; onClicked: calendar.open() }
         GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
         Item { Layout.fillWidth: true }
+        GlassButton { text:"•••";onClicked:{
+            let row=backend.tools.line(editor.text.slice(0,editor.cursorPosition).split("\n").length)
+            if(row.id){noteMenu.entry=row;tagText.text=row.tags.join(",");noteMenu.open()}
+        }}
         GlassButton { text: "撤回"; onClicked: backend.undoNote() }
     }
     Rectangle {
@@ -79,13 +85,18 @@ ColumnLayout {
         }
         GlassButton { objectName: view.compact ? "floatingNewTask" : "mainNewTask"; text: "设提醒"; accent:true; onClicked: { view.resetForm(); view.pageAtOpen=backend.pageId; view.taskFormOpen=true; taskTitle.text=quick.text; quick.clear(); taskTitle.forceActiveFocus() } }
     }
+    RowLayout {
+        visible:backend.kind==="tasks" && !view.taskFormOpen
+        ComboBox {background:Rectangle{radius:14;color:"#beffffff"} id:mode;Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级"]}
+        GlassButton{text:"撤回";onClicked:backend.undoAction()}
+    }
     ListView {
         visible: backend.kind === "tasks"
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
         spacing: 7
-        model: backend.tasks
+        model: backend.tasks.filter(t=>[true,!t.completed,!t.completed && t.due && t.due<=backend.dateOffset(0),!t.completed && t.due>backend.dateOffset(0) && t.due<=backend.dateOffset(7),!t.completed&&!t.due,!!t.completed,t.options.priority==="高"][mode.currentIndex])
         delegate: Rectangle {
             required property var modelData
             width: ListView.view.width
@@ -113,6 +124,7 @@ ColumnLayout {
                     Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#26394e"; font.strikeout: !!modelData.completed; font.pixelSize: 15 }
                     Label { visible: !!modelData.due; text: modelData.due + (modelData.clock ? "  " + modelData.clock + " · 提前 " + modelData.lead + " 分钟" : ""); color: "#637d95"; font.pixelSize: 11 }
                 }
+                GlassButton {text:"•••";onClicked:taskPanel.load(modelData)}
                 GlassButton { text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
             }
         }
@@ -134,7 +146,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 TextField { id: due; Layout.fillWidth: true; placeholderText: "日期（默认今天）"; inputMethodHints: Qt.ImhDate }
                 GlassButton { text: "今天"; onClicked: due.text=backend.dateOffset(0) }
-                GlassButton { text: "明天"; onClicked: due.text=backend.dateOffset(1) }
+                GlassButton { text: "选日期"; onClicked:datePicker.open() }
                 TextField { id: clock; Layout.preferredWidth: 80; placeholderText: "HH:MM"; inputMethodHints: Qt.ImhTime }
             }
             RowLayout {
@@ -158,6 +170,22 @@ ColumnLayout {
                     enabled: taskTitle.text.trim().length>0
                     onClicked: if (backend.saveTask(view.taskId,taskTitle.text,due.text,clock.text,lead.value)) view.resetForm()
                 }
+            }
+        }
+    }
+    CalendarPanel {id:calendar;onSelected:value=>backend.tools.goDay(value)}
+    CalendarPanel {id:datePicker;onSelected:value=>due.text=value}
+    TaskPanel {id:taskPanel}
+    Popup {
+        id:noteMenu;parent:Overlay.overlay;anchors.centerIn:parent;width:328;height:122
+        property var entry:({})
+        ColumnLayout{
+            anchors.fill:parent
+            TextField{id:tagText;Layout.fillWidth:true;placeholderText:"多个标签用逗号分隔"}
+            RowLayout{
+                GlassButton{text:"转待办";onClicked:{backend.tools.transfer("tasks",noteMenu.entry.text);noteMenu.close()}}
+                GlassButton{text:"取消";onClicked:noteMenu.close()}
+                GlassButton{text:"保存标签";accent:true;onClicked:{backend.tools.tag("note",noteMenu.entry.id,tagText.text);noteMenu.close()}}
             }
         }
     }

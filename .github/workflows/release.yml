@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.1.0'
+        default: 'v1.1.1'
   push:
     branches: ['clipmini-1.1']
     tags:
@@ -65,6 +65,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: clipmini ${{ inputs.tag || github.ref_name }}
           body: |
-            Windows · 今日记录、历史日报、待办事项、剪贴板与可选的加密同步。
+            Windows · 自动贴边隐藏的日报便签，支持悬停展开、编辑、撤回和本地草稿。
+            云同步改用 Windows 系统网络设置，并显示具体错误码。已配对的用户保留原凭据。
             升级前请从托盘退出旧版，备份原目录再替换 exe。配对文件请自行保管。
           files: dist/clipmini.exe

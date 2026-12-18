@@ -129,6 +129,33 @@ class Journal(unittest.TestCase):
         self.assertEqual(len(merged["notes"]),2)
         self.assertEqual(merged["notes"][0]["text"],"typing")
 
+    def test_windows_request_and_errors(self):
+        with patch.object(cloud.sys,"platform","win32"), patch.object(cloud.system_http,"exchange") as call:
+            call.return_value = b'{"rev":0,"payload":null}'
+            self.assertEqual(cloud.exchange(PAIR)["rev"],0)
+            call.assert_called_once_with(PAIR["url"], PAIR["token"], None)
+            call.return_value = b'{"rev":1}'
+            data = {"payload":cloud.seal(self.doc, PAIR),"rev":0}
+            cloud.exchange(PAIR, data)
+            self.assertEqual(json.loads(call.call_args.args[-1]),data)
+            for code in [400,401,403,407,413,429,500,503]:
+                call.side_effect=HTTPError(PAIR["url"],code,"sensitive",{},None)
+                with self.assertRaises(HTTPError) as exc:
+                    cloud.exchange(PAIR,data)
+                msg=cloud.network_message(exc.exception)
+                self.assertIn(f"上传 HTTP {code}", msg)
+                self.assertNotIn("sensitive",msg)
+                self.assertNotIn(PAIR["token"],msg)
+
+    def test_work_area(self):
+        import floating
+        for side in ["top","bottom","left","right"]:
+            for offset in [-500,30,1600]:
+                panel, folded, attached = floating.layout((20,30,1280,720),side,offset,302,317)
+                for (x,y),w,h in [(panel,302,317),(folded,56,26),(attached,56,26)]:
+                    self.assertTrue(20<=x<=1280-w and 30<=y<=720-h)
+        self.assertEqual(floating.nearest((0,0,1280,720),3,200,302,317),("left",224))
+
     def test_retry(self):
         messages = []
         with patch.object(cloud, "load_pair", return_value=PAIR):

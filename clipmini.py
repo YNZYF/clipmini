@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import date, timedelta
 import journal
+import floating
 import workspace_ui as ui
 import cloud_sync
 
@@ -168,7 +169,7 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-APP_VERSION = "1.1.0"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "1.1.1"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
 HOVER_DELAY_MS = 350
 UI_BG, UI_CARD, UI_FG, UI_MUTED = ui.BG, ui.PAPER, ui.INK, ui.MUTED
@@ -1615,6 +1616,12 @@ def main():
         hotkey_str = HOTKEY_DEFAULT
 
     root = tk.Tk()
+    prefs = saved.get("floating", {})
+    if not isinstance(prefs, dict):
+        prefs = {}
+    use_float = tk.BooleanVar(value=prefs.get("enabled", True))
+    if use_float.get():
+        root.withdraw()
     root.title("Lennycopy")
     apply_window_icon(root)
     apply_glass_effect(root)
@@ -1631,13 +1638,19 @@ def main():
     tasks = journal.migrate([journal.check_task(t) for t in saved.get("tasks", [])])
     disk_text = tk.StringVar(value="本机已保存")
     sync_text = tk.StringVar(value="连接云端")
+
+    def sync_status(value):
+        if "HTTP" in value or "失败" in value or "异常" in value or "重试" in value:
+            debug_log("同步状态 " + value)
+        sync_text.set(value)
     disk_error = False
 
     def save_all():
         nonlocal disk_error
         try:
             save_data_file(DATA_FILE, store, note_store,
-                           {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state})
+                           {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state,
+                            "floating": prefs})
         except OSError as exc:
             disk_text.set("本机写入失败")
             if not disk_error:
@@ -1658,13 +1671,14 @@ def main():
             tasks[:] = doc["tasks"]
             refresh_notes()
             refresh_tasks()
+            mini.refresh()
         save_all()
         if conflicts:
             status.config(text="检测到同时修改，已保留冲突内容，请核对。")
         elif changed:
             status.config(text="已合并云端记录和待办")
 
-    cloud = cloud_sync.SyncLoop(saved.get("sync") or {}, snapshot, apply_remote, sync_text.set)
+    cloud = cloud_sync.SyncLoop(saved.get("sync") or {}, snapshot, apply_remote, sync_status)
 
     def maintenance():
         nonlocal last_day
@@ -1675,6 +1689,7 @@ def main():
                     show_day(now)
                 last_day = now
                 refresh_tasks()
+                mini.refresh()
             if disk_error:
                 save_all()
             if state["editing_note"] is None and task_edit is None and not root.grab_current():
@@ -1756,6 +1771,9 @@ def main():
         return root.focus_displayof() is not None
 
     def collapse_to_edge():
+        if use_float.get():
+            leave_main()
+            return
         if dock["collapsed"] or dock["animating"] or not root.winfo_viewable():
             return
         dock["animating"] = True
@@ -1964,6 +1982,9 @@ def main():
         if not root.winfo_viewable():
             dock["away_since"] = None
             return
+        if state["editing_note"] is not None or task_edit is not None:
+            dock["away_since"] = None
+            return
         if window_is_foreground() or any(isinstance(w, tk.Toplevel) and w.winfo_viewable()
                                          for w in root.winfo_children()):
             dock["away_since"] = None
@@ -2163,7 +2184,7 @@ def main():
     settings.configure(bg=UI_BG)
     settings.transient(root)
     settings.withdraw()
-    settings.geometry("510x400")
+    settings.geometry("560x464")
     settings.protocol("WM_DELETE_WINDOW", settings.withdraw)
     settings.bind("<Escape>", lambda e: settings.withdraw())
     panel = ttk.Frame(settings, padding=22)
@@ -2178,9 +2199,15 @@ def main():
     autostart_btn.pack(side="left", padx=8)
     hotkey_btn = ttk.Button(topbar, text=format_hotkey(*parse_hotkey(app.hotkey_str)), command=open_hotkey_popup)
     hotkey_btn.pack(side="left")
-    ttk.Separator(panel).pack(fill="x", pady=18)
+    def set_float_mode():
+        prefs["enabled"] = use_float.get()
+        save_all()
+
+    ttk.Checkbutton(panel, text="启动和收起时只显示「日报」侧签",
+                    variable=use_float, command=set_float_mode).pack(anchor="w", pady=(14, 0))
+    ttk.Separator(panel).pack(fill="x", pady=16)
     heading = ui.title_line(panel, "Cloudflare")
-    ttk.Label(heading, textvariable=sync_text, style="Count.TLabel").pack(side="right")
+    ttk.Label(panel, textvariable=sync_text, style="Count.TLabel", wraplength=500).pack(anchor="w", pady=(0,6))
     ttk.Label(panel, text="加密同步全部记录、标签和待办。剪贴板和截图仅存本机。\n换电脑时请使用同一份私人配对文件。",
               style="Muted.TLabel", wraplength=450).pack(anchor="w", pady=(0, 12))
     links = ttk.Frame(panel)
@@ -2193,6 +2220,8 @@ def main():
 
     footer = ttk.Frame(main_frame)
     footer.pack(side="bottom", fill="x", padx=14, pady=(4, 7))
+    ttk.Button(footer, text="悬浮便签", style="Topbar.TButton",
+               command=lambda: leave_main(True)).pack(side="left", padx=(0,8))
     ttk.Button(footer, textvariable=sync_text, style="Topbar.TButton",
                command=open_settings).pack(side="right")
     ttk.Label(footer, textvariable=disk_text, style="Muted.TLabel").pack(side="right", padx=10)
@@ -2385,7 +2414,8 @@ def main():
         return "break"
 
     def do_undo(event=None):
-        if event and isinstance(event.widget, (tk.Text, ttk.Entry, tk.Entry)):
+        if event and (event.widget.winfo_toplevel() is not root
+                      or isinstance(event.widget, (tk.Text, ttk.Entry, tk.Entry))):
             return
         page = notebook.select()
         if page is clips_frame:
@@ -2591,7 +2621,7 @@ def main():
                 _user32.SetForegroundWindow(target)
             except Exception:
                 pass
-            root.withdraw()
+            leave_main()
             status.config(text="正在粘贴到刚才的窗口…")
             root.after(100, lambda: _paste_after_focus(target, 0))
 
@@ -2942,7 +2972,8 @@ def main():
             if sys.platform == "win32":
                 try:
                     fg = _user32.GetForegroundWindow()
-                    if fg and fg not in (root.winfo_id(), _user32.GetParent(root.winfo_id())):
+                    if fg and not any(fg in (w.winfo_id(), _user32.GetParent(w.winfo_id()))
+                                      for w in (root, mini.panel, mini.tab, settings)):
                         app.last_fg_hwnd = fg
                 except Exception:
                     pass
@@ -2988,36 +3019,91 @@ def main():
         finally:
             root.after(250, poll)
 
+    def mini_commit(target, text):
+        before = deepcopy(note_store.notes)
+        if target is not None:
+            current = next((n for n in note_store.notes if n["id"] == target["id"]), None)
+            if current is None or current["text"] != target["text"]:
+                if not messagebox.askyesno("原记录已更改", "要把修改另存成一条新记录吗？",
+                                           parent=mini.panel):
+                    return False
+                note_store.add(text)
+            else:
+                note_store.update_text(current, text)
+        else:
+            for part in split_note_input(text):
+                note_store.add(part)
+        if before != note_store.notes:
+            note_changes.remember(before, note_store.notes, "便签修改",
+                                  target["date"] if target else journal.today())
+            refresh_notes()
+            save_all()
+            cloud.schedule()
+        return True
+
+    def mini_undo():
+        if not note_changes.stack:
+            return
+        if note_changes.stack[-1][1] != journal.today():
+            if not messagebox.askyesno("撤回历史修改", "最近一步属于其他日期，仍要撤回吗？", parent=mini.panel):
+                return
+        try:
+            note_changes.undo(note_store.notes)
+        except ValueError as exc:
+            messagebox.showinfo("撤回", str(exc), parent=mini.panel)
+        refresh_notes()
+        save_all()
+        cloud.schedule()
+
+    def open_main(view=None):
+        mini.preserve_draft()
+        mini.hide()
+        dock["away_since"] = None
+        root.deiconify()
+        expand_from_edge()
+        root.lift()
+        root.focus_force()
+        if view == "settings":
+            open_settings()
+        elif view == "notes":
+            quick_add()
+        elif view:
+            notebook.select(tasks_frame if view == "tasks" else clips_frame)
+
+    def leave_main(expand=False):
+        if state["editing_note"] is not None:
+            if not messagebox.askyesno("尚在编辑", "保存当前修改再收起窗口吗？", parent=root):
+                return
+            do_add_note()
+            if state["editing_note"] is not None:
+                return
+        settings.withdraw()
+        root.withdraw()
+        if expand or use_float.get():
+            mini.show()
+            if expand:
+                mini.expand()
+
     def show_window():
-        root.after(0, lambda: (root.deiconify(), expand_from_edge(), root.lift(), root.focus_force()))
+        root.after(0, open_main)
 
     def toggle_window():
-        """快捷键开关窗口：按一次出来，再按一次藏起来。
-        展开着就藏到托盘（和点 X 一个效果）；藏着、贴边或最小化就弹出来。
-        快捷键线程里调进来，切回主线程再动窗口（Tk 不是线程安全的）。
-        注意：粘贴失败兜底（_paste_after_focus）调的还是 show_window，
-        那里只要“出来”，不能跟着开关——别把两个混了。"""
+        """Keep the configured shortcut as explicit access to the full workspace."""
         def _toggle():
-            action = hotkey_toggle_action(dock["collapsed"],
-                                          bool(root.winfo_viewable()),
+            action = hotkey_toggle_action(dock["collapsed"], bool(root.winfo_viewable()),
                                           dock["animating"])
             if action == "hide":
-                root.withdraw()
+                leave_main()
             elif action == "show":
-                root.deiconify()
-                expand_from_edge()
-                root.lift()
-                root.focus_force()
+                open_main()
         root.after(0, _toggle)
 
     def on_close():
-        """点 X 不退出，藏到托盘里继续跑（托盘图标在任务栏右下角，靠近时钟的地方）。
-        双击托盘图标回来，快捷键 Ctrl+Alt+V 也能叫回来；右键托盘图标 → 退出，才是真的退出。
-        v1.0.33 起任务栏上不再有本软件的图标，回来只能走托盘、快捷键、贴边小标签。"""
-        root.withdraw()
+        leave_main()
 
     def do_quit():
-        """真正退出：先让托盘线程删图标、退出，再关窗口。"""
+        """Exit only after the pending draft and data have reached disk."""
+        mini.preserve_draft()
         if not save_all() and not messagebox.askyesno("尚未保存", "写入失败，退出可能丢失修改。仍要退出吗？"):
             return
         try:
@@ -3032,18 +3118,22 @@ def main():
 
     def tray_show():
         # 托盘线程里调进来：切回主线程再动窗口
-        root.after(0, lambda: (root.deiconify(), expand_from_edge(),
-                                root.lift(), root.focus_force()))
+        root.after(0, open_main)
 
     def tray_quit():
         root.after(0, do_quit)
 
+    mini = floating.FloatingJournal(root, prefs, note_store.today, mini_commit,
+                                    mini_undo, open_main, save_all, sync_text, disk_text)
     root.protocol("WM_DELETE_WINDOW", on_close)
 
     refresh_notes()
     refresh_tasks()
     refresh()
-    note_input.focus_set()
+    if use_float.get():
+        mini.show()
+    else:
+        note_input.focus_set()
     root.after(400, maintenance)
     debug_log(f"启动 clipmini，平台 {sys.platform}，剪贴板序号初始值 {clipboard_seq()}")
     root.after(250, poll)

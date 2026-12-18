@@ -15,6 +15,7 @@ from urllib import request, error
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 
+import system_http
 from journal import document, fingerprints, merge
 
 AAD = b"clipmini/journal/v1"
@@ -97,12 +98,40 @@ class NoRedirect(request.HTTPRedirectHandler):
 
 
 def exchange(pair, data=None):
-    req = request.Request(pair["url"], method="GET" if data is None else "PUT",
-                          data=None if data is None else json.dumps(data).encode(),
-                          headers={"Authorization": "Bearer " + pair["token"],
-                                   "Content-Type": "application/json"})
-    with request.build_opener(NoRedirect).open(req, timeout=12) as response:
-        return json.loads(response.read(2000000))
+    body = None if data is None else json.dumps(data, separators=(",", ":")).encode()
+    try:
+        if sys.platform == "win32":
+            raw = system_http.exchange(pair["url"], pair["token"], body)
+        else:
+            req = request.Request(pair["url"], method="GET" if data is None else "PUT",
+                                  data=body, headers={"Authorization": "Bearer " + pair["token"],
+                                                     "User-Agent": system_http.AGENT,
+                                                     "Accept": "application/json",
+                                                     "Content-Type": "application/json"})
+            with request.build_opener(NoRedirect).open(req, timeout=12) as response:
+                raw = response.read(system_http.MAX_RESPONSE + 1)
+    except error.HTTPError as exc:
+        exc.phase = "读取" if body is None else "上传"
+        raise
+    if len(raw) > system_http.MAX_RESPONSE:
+        raise OverflowError
+    if not raw.lstrip().startswith(b"{"):
+        raise ConnectionError("Invalid sync response")
+    return json.loads(raw)
+
+
+def network_message(exc):
+    if isinstance(exc, error.HTTPError):
+        reason = {400: "请求无效", 401: "请重新配对", 403: "访问被拒，请检查网络",
+                  404: "请核对服务地址", 407: "代理需认证", 409: "版本变化 · 重试中",
+                  413: "超出容量", 429: "请求过频", 502: "网关异常",
+                  503: "云服务暂不可用", 504: "网关超时"}.get(exc.code, "连接失败")
+        return f"{getattr(exc, 'phase', '同步')} HTTP {exc.code} · {reason}"
+    code = getattr(exc, "winerror", None)
+    reason = {12002: "请求超时", 12007: "域名解析失败", 12029: "连接失败",
+              12030: "连接中断", 12037: "证书过期", 12038: "证书域名不符",
+              12045: "证书不受信任", 12175: "安全连接失败"}.get(code, "网络异常")
+    return f"{reason} ({code}) · 将重试" if code else "网络异常 · 将重试"
 
 
 def sync(pair, local, state, api=exchange):
@@ -140,15 +169,14 @@ class SyncLoop:
     def run(self, pair, snap, state):
         try:
             self.box.put((snap, sync(pair, snap, state), None))
-        except error.HTTPError as exc:
-            self.box.put((snap, None, {401: "配对失效", 409: "版本变化 · 重试中",
-                                      413: "超出容量"}.get(exc.code, "服务异常 · 将重试")))
+        except OSError as exc:
+            self.box.put((snap, None, network_message(exc)))
         except OverflowError:
             self.box.put((snap, None, "超出容量"))
         except (InvalidTag, ValueError, TypeError, KeyError, gzip.BadGzipFile):
             self.box.put((snap, None, "版本或密钥异常"))
-        except Exception:
-            self.box.put((snap, None, "离线 · 将重试"))
+        except Exception as exc:
+            self.box.put((snap, None, f"同步异常 · {type(exc).__name__}"))
 
     def tick(self):
         if not self.pair:

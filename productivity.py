@@ -6,8 +6,12 @@ import os
 import re
 import tempfile
 import journal
+import calendar
+import uuid
+from copy import deepcopy
 
 PRIORITIES = ("高", "普通", "低")
+REPEATS = ("不重复", "每天", "工作日", "每周", "每月")
 
 
 def snippets(rows):
@@ -23,7 +27,8 @@ def snippets(rows):
     return result
 
 
-def option(priority="普通", reminder="", delivered="", lead_minutes=0, snooze_until=""):
+def option(priority="普通", reminder="", delivered="", lead_minutes=0, snooze_until="",
+           repeat="不重复", anchor=0, checklist=None):
     if priority not in PRIORITIES:
         raise ValueError("优先级不正确")
     if not isinstance(delivered, str):
@@ -45,7 +50,34 @@ def option(priority="普通", reminder="", delivered="", lead_minutes=0, snooze_
         result["lead_minutes"] = lead_minutes
     if snooze_until:
         result["snooze_until"] = snooze_until
+    if repeat not in REPEATS:
+        raise ValueError("循环规则无效")
+    if type(anchor) is not int or not 0<=anchor<=31:
+        raise ValueError("循环日期无效")
+    if repeat!="不重复":
+        result["repeat"]=repeat
+    if repeat=="每月" and anchor:
+        result["anchor"]=anchor
+    if checklist:
+        if not isinstance(checklist,list) or len(checklist)>100:
+            raise ValueError("子任务最多 100 项")
+        seen=set()
+        result["checklist"]=[]
+        for child in checklist:
+            if (not isinstance(child,dict) or not isinstance(child.get("id"),str)
+                    or not child["id"] or child["id"] in seen or not isinstance(child.get("text"),str)
+                    or not child["text"].strip() or type(child.get("done")) is not bool):
+                raise ValueError("子任务格式无效")
+            seen.add(child["id"])
+            result["checklist"].append({k:child[k] for k in ("id","text","done")})
     return result
+
+
+def with_extras(base, old):
+    for key in ("repeat","anchor","checklist"):
+        if key in old:
+            base[key]=deepcopy(old[key])
+    return base
 
 
 def options(raw):
@@ -56,7 +88,8 @@ def options(raw):
                 if isinstance(key, str) and isinstance(value, dict):
                     result[key] = option(value.get("priority", "普通"), value.get("reminder", ""),
                                          value.get("delivered", ""), value.get("lead_minutes", 0),
-                                         value.get("snooze_until", ""))
+                                         value.get("snooze_until", ""), value.get("repeat","不重复"),
+                                         value.get("anchor",0),value.get("checklist",[]))
             except (TypeError, ValueError):
                 pass
     return result
@@ -79,7 +112,119 @@ def schedule_option(task, old, due, priority, clock, lead):
         raise ValueError("请先填写截止日期")
     if due == task.get("due") and clock == old.get("reminder","") and lead == old.get("lead_minutes",0):
         value = option(priority, clock, old.get("delivered",""), lead, old.get("snooze_until",""))
+    value=with_extras(value,old)
+    if due!=task.get("due") and value.get("repeat")=="每月":
+        value.pop("anchor",None)
+        if due:
+            value["anchor"]=date.fromisoformat(due).day
     return value
+
+
+def reset_schedule(opt, due=""):
+    value=with_extras(option(opt.get("priority","普通"),opt.get("reminder",""),
+                             lead_minutes=opt.get("lead_minutes",0)),opt)
+    if value.get("repeat")=="每月":
+        value.pop("anchor",None)
+        if due:
+            value["anchor"]=date.fromisoformat(due).day
+    return value
+
+
+def configure_repeat(opt, repeat, due):
+    if repeat not in REPEATS:
+        raise ValueError("循环规则无效")
+    if repeat!="不重复" and not due:
+        raise ValueError("循环待办需要截止日期")
+    result=deepcopy(opt)
+    result.pop("repeat",None)
+    result.pop("anchor",None)
+    if repeat!="不重复":
+        result["repeat"]=repeat
+        if repeat=="每月":
+            result["anchor"]=opt.get("anchor") or date.fromisoformat(due).day
+    return result
+
+
+def next_due(due, completed, repeat, anchor=0):
+    start=date.fromisoformat(due)
+    floor=max(start,date.fromisoformat(completed))
+    if repeat=="每天":
+        return (floor+timedelta(days=1)).isoformat()
+    if repeat=="工作日":
+        nxt=floor+timedelta(days=1)
+        while nxt.weekday()>=5:
+            nxt+=timedelta(days=1)
+        return nxt.isoformat()
+    if repeat=="每周":
+        return (start+timedelta(days=7*((floor-start).days//7+1))).isoformat()
+    if repeat=="每月":
+        # Reuse the original anchor (e.g. Jan 31 → Feb 28 → Mar 31).
+        month=max(start.year*12+start.month-1,floor.year*12+floor.month-1)
+        while True:
+            year,m=divmod(month,12)
+            m+=1
+            nxt=date(year,m,min(anchor or start.day,calendar.monthrange(year,m)[1]))
+            if nxt>floor:
+                return nxt.isoformat()
+            month+=1
+    return ""
+
+
+def advance_repeating(before, tasks, prefs):
+    """Generate at most one successor per newly completed occurrence.
+    Original task remains a completed record. IDs are restart/undo safe.
+    """
+    old={t["id"]:t for t in before}
+    ids={t["id"] for t in tasks}
+    generated=[]
+    for task in list(tasks):
+        prior=old.get(task["id"])
+        opt=prefs.get(task["id"],{})
+        repeat=opt.get("repeat","不重复")
+        if not prior or prior["completed"] or not task["completed"] or not task["due"] or repeat=="不重复":
+            continue
+        ident=uuid.uuid5(uuid.NAMESPACE_URL,"lenny-repeat:"+task["id"]).hex
+        if ident in ids:
+            continue
+        try:
+            due=next_due(task["due"],task["completed"],repeat,opt.get("anchor",0))
+        except (ValueError,OverflowError):
+            continue
+        if not due:
+            continue
+        next_task=dict(task,id=ident,due=due,created=task["completed"],completed="")
+        next_task.pop("position",None)
+        next_opt=with_extras(option(opt.get("priority","普通"),opt.get("reminder",""),
+                                     lead_minutes=opt.get("lead_minutes",0)),opt)
+        if repeat=="每月":
+            next_opt["anchor"]=opt.get("anchor") or date.fromisoformat(task["due"]).day
+        for child in next_opt.get("checklist",[]):
+            child["done"]=False
+        # A previously undone occurrence may still have local metadata. Replace
+        # only when regenerating its absent task, not when the task exists.
+        prefs[ident]=next_opt
+        generated.append(next_task)
+        ids.add(ident)
+    tasks.extend(generated)
+    return generated
+
+
+def checklist_status(opt):
+    rows=opt.get("checklist",[])
+    return sum(bool(r["done"]) for r in rows),len(rows)
+
+
+def calendar_days(year, month, notes, tasks):
+    """Calendar grid and date-indexed data (with adjacent-month days)."""
+    grid=calendar.Calendar(firstweekday=0).monthdatescalendar(year,month)
+    data={d.isoformat():{"notes":[],"tasks":[]} for week in grid for d in week}
+    for n in notes:
+        if n["date"] in data:
+            data[n["date"]]["notes"].append(n)
+    for t in tasks:
+        if t["due"] in data:
+            data[t["due"]]["tasks"].append(t)
+    return grid,data
 
 
 def snooze(opt, now, minutes):
@@ -88,8 +233,8 @@ def snooze(opt, now, minutes):
     if now != start:
         start += timedelta(minutes=1)
     stamp=(start+timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M")
-    return option(opt.get("priority","普通"),opt.get("reminder",""),"",
-                  opt.get("lead_minutes",0),stamp)
+    return with_extras(option(opt.get("priority","普通"),opt.get("reminder",""),"",
+                  opt.get("lead_minutes",0),stamp),opt)
 
 
 def reminders(tasks, prefs, now):

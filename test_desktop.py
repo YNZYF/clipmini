@@ -14,7 +14,7 @@ import clipmini
 import image_cache
 import time
 import struct
-from datetime import datetime
+from datetime import datetime, date, timedelta
 import cloud_sync
 
 
@@ -256,6 +256,24 @@ class Desktop(unittest.TestCase):
                 mini.flush()
                 mini.goto_today()
                 self.assertFalse(ui["note_store"].today(historic))
+                mini.switch(mini.inbox)
+                body.insert("1.0","循环测试")
+                mini.flush()
+                repeat_task=mini.items[0]
+                task=next(t for t in ui["tasks"] if t["id"]==repeat_task["id"])
+                task["due"]=journal.today()
+                ui["task_options"][task["id"]]=productivity.configure_repeat(productivity.option(),"每天",task["due"])
+                mini.refresh()
+                mini.toggle(task["id"])
+                self.assertEqual(len(mini.items),2)
+                self.assertTrue(mini.items[0]["completed"])
+                self.assertEqual(mini.items[1]["due"],(date.today()+timedelta(days=1)).isoformat())
+                mini.revert()
+                self.assertEqual(len(mini.items),1)
+                self.assertFalse(mini.items[0]["completed"])
+                body.delete("1.0","end")
+                mini.flush()
+                mini.switch(mini.daily)
                 # Both plus controls present the same choice, without creating an entry.
                 with patch.object(mini, "popup_menu") as popup:
                     mini.add_tab.event_generate("<Button-1>", x=10, y=10)
@@ -545,6 +563,14 @@ class Desktop(unittest.TestCase):
                 ui["notebook"].select(ui["notes_frame"])
                 ui["do_report"]()
                 self.assertTrue(ui["update_blocked"]())
+                def close_calendar():
+                    dialog=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel) and w.title()=="日历 · 记录与待办")
+                    find_button(dialog,"查看当天待办").invoke()
+                root.after(150,close_calendar)
+                ui["show_calendar"](root)
+                self.assertEqual(ui["task_day_filter"].get(),ui["day"].get())
+                ui["task_day_filter"].set("")
+                ui["refresh_tasks"]()
                 ui["open_settings"]()
                 root.update()
                 self.assertEqual(failures, [])

@@ -48,6 +48,43 @@ class ProductivityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.option("普通","08:30",lead_minutes=43201)
 
+    def test_recurrence_and_checklist(self):
+        from copy import deepcopy
+        t=journal.new_task("月报","2026-01-31")
+        options={t["id"]:p.configure_repeat(p.option("高","08:00",lead_minutes=60,checklist=[
+            {"id":"a","text":"核对数据","done":True}]),"每月",t["due"])}
+        before=deepcopy([t]); t["completed"]="2026-01-31"
+        tasks=[t]
+        nxt=p.advance_repeating(before,tasks,options)[0]
+        self.assertEqual(nxt["due"],"2026-02-28")
+        self.assertEqual(options[nxt["id"]]["anchor"],31)
+        self.assertEqual(p.checklist_status(options[nxt["id"]]),(0,1))
+        self.assertEqual(p.occurrence(nxt,options[nxt["id"]]),"2026-02-28T07:00")
+        self.assertEqual(p.advance_repeating(before,tasks,options),[])
+        old=deepcopy(tasks); nxt["completed"]="2026-02-28"
+        march=p.advance_repeating(old,tasks,options)[0]
+        self.assertEqual(march["due"],"2026-03-31")
+        self.assertEqual(p.next_due("2026-12-18","2026-12-18","工作日"),"2026-12-21")
+        self.assertEqual(p.next_due("2026-12-18","2026-12-27","每周"),"2027-01-01")
+        self.assertEqual(p.options(options),options)
+        snoozed=p.snooze(options[march["id"]],datetime(2026,3,31,7,0),10)
+        self.assertEqual(snoozed["repeat"],"每月")
+        self.assertEqual(snoozed["checklist"],options[march["id"]]["checklist"])
+        # The next occurrence participates in the same undo record.
+        changes=journal.Changes()
+        changes.remember(old,tasks,"完成")
+        changes.undo(tasks)
+        self.assertEqual(tasks,old)
+        self.assertEqual(p.reset_schedule(snoozed,"2026-04-15")["anchor"],15)
+
+    def test_calendar(self):
+        t,n,_=self.fixtures()
+        grid,days=p.calendar_days(2026,12,[n],[t])
+        self.assertEqual(len(grid[0]),7)
+        self.assertEqual(grid[0][0].weekday(),0)
+        self.assertEqual(days["2026-12-18"]["notes"],[n])
+        self.assertEqual(days["2026-12-18"]["tasks"],[t])
+
     def test_glass_preferences(self):
         import glass_ui
         opts=glass_ui.floating_preferences({"appearance":[],"width":-5,"height":"huge","opacity":0,"current":"notes:p"})

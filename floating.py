@@ -61,12 +61,15 @@ def inside(widget, x, y):
 
 
 class FloatingJournal:
-    def __init__(self, root, prefs, pages, rows, commit, pages_changed, open_main, save, sync_text, disk_text, toggle_capture=None, capture_label=None, edit_reminder=None, task_details=None):
+    def __init__(self, root, prefs, pages, rows, commit, pages_changed, open_main, save, sync_text, disk_text, toggle_capture=None, capture_label=None, edit_reminder=None, task_details=None, edit_checklist=None, confirm_complete=None, open_calendar=None):
         self.root, self.prefs, self.rows = root, prefs, rows
         self.commit, self.open_main, self.save = commit, open_main, save
         self.pages, self.pages_changed = pages, pages_changed
         self.toggle_capture, self.capture_label = toggle_capture, capture_label
         self.edit_reminder = edit_reminder
+        self.edit_checklist=edit_checklist
+        self.confirm_complete=confirm_complete or (lambda *_:True)
+        self.open_calendar=open_calendar
         self.task_details = task_details or (lambda ident: {})
         self.prefs.update(floating_preferences(prefs))
         self.style = PALETTES[self.prefs["appearance"]]
@@ -229,6 +232,7 @@ class FloatingJournal:
         self.body.bind("<Control-Next>", lambda e: self.step(1))
         self.body.configure(yscrollcommand=self.update_scroll)
         self.body.bind("<Control-r>",self.remind_selected)
+        self.body.bind("<Control-l>",self.checklist_selected)
         self.panel.bind("<Escape>", lambda e: self.fold())
         self.panel.bind("<Control-n>", self.create_menu)
         self.panel.bind("<Control-k>",lambda e:self.page_menu())
@@ -494,6 +498,40 @@ class FloatingJournal:
                 self.popup=False
                 self.touch()
         return "break"
+
+    def checklist_selected(self,event=None):
+        task=self.selected_task()
+        if task and self.edit_checklist:
+            self.popup=True
+            try:
+                self.edit_checklist(task["id"],self.panel)
+                self.refresh()
+                self.decorate()
+            finally:
+                self.popup=False
+                self.touch()
+        return "break"
+
+    def calendar(self):
+        if self.open_calendar:
+            self.flush()
+            self.popup=True
+            try:
+                self.open_calendar(self.panel)
+            finally:
+                self.popup=False
+                self.touch()
+        return "break"
+
+    def goto_date(self,when):
+        self.flush()
+        self.remember_view()
+        self.day_selection=None if when==journal.today() else when
+        if self.page and self.page["kind"]=="notes":
+            self.refresh()
+        else:
+            self.switch(self.daily)
+        self.touch()
 
     def snap_to_edge(self):
         (x,y),folded,attached=self.position()
@@ -819,7 +857,7 @@ class FloatingJournal:
 
         self.body.tag_remove("done", "1.0", "end")
         if self.page and self.page["kind"] == "tasks":
-            self.day_label.configure(text=f"完成 {sum(bool(t['completed']) for t in self.items)} / {len(self.items)}  ·  设置提醒")
+            self.day_label.configure(text=f"完成 {sum(bool(t['completed']) for t in self.items)} / {len(self.items)}  ·  提醒 / 循环")
             for line, row in journal.page_lines(self.items):
                 if row["completed"]:
                     self.body.tag_add("done", f"{line}.0", f"{line}.end")
@@ -838,8 +876,12 @@ class FloatingJournal:
             self.checks.create_rectangle(8,y-6,20,y+6,outline=color)
             if task["completed"]:
                 self.checks.create_line(10,y,13,y+3,18,y-3,fill=color,width=2)
-            elif task.get("due") and self.task_details(task["id"]).get("reminder"):
-                self.checks.create_oval(18,y-9,23,y-4,fill=self.style.accent,outline="")
+            else:
+                opt=self.task_details(task["id"])
+                if task.get("due") and opt.get("reminder"):
+                    self.checks.create_oval(18,y-9,23,y-4,fill=self.style.accent,outline="")
+                if opt.get("repeat") or opt.get("checklist"):
+                    self.checks.create_oval(18,y+4,23,y+9,fill=self.style.success,outline="")
 
     def check_click(self, event):
         self.flush()
@@ -855,17 +897,30 @@ class FloatingJournal:
         self.flush()
         rows = deepcopy(self.items)
         row = next(t for t in rows if t["id"] == ident)
+        if not row["completed"] and not self.confirm_complete(ident,self.panel):
+            return
         row["completed"] = "" if row["completed"] else journal.today()
         self.apply(rows)
         self.touch()
 
     def apply(self, rows, remember=True):
         if rows != self.items:
+            before=deepcopy(self.items)
+            actual=self.commit(self.page,self.day,self.items,rows)
+            if actual is None:
+                actual=rows
             if remember:
-                self.history.append((self.key(self.page), self.day, self.items, deepcopy(rows)))
+                self.history.append((self.key(self.page),self.day,before,deepcopy(actual)))
                 del self.history[:-30]
-            self.commit(self.page, self.day, self.items, rows)
-            self.items = deepcopy(rows)
+            self.items=deepcopy(actual)
+            if actual!=rows:
+                # Completion can add the next recurrence. Reflect the committed
+                # page, without making the new row look like an unsaved draft.
+                cursor=self.body.index("insert")
+                self.body.delete("1.0","end")
+                self.body.insert("1.0",journal.page_text(actual))
+                self.body.mark_set("insert",cursor)
+                self.body.edit_modified(False)
         self.loaded = self.text()
         self.sync_status()
         self.body.edit_reset()
@@ -914,10 +969,14 @@ class FloatingJournal:
             if self.page["id"]:
                 options.append(("重命名页面", self.rename))
             if self.page["kind"]=="tasks" and self.edit_reminder:
-                options.append(("设置当前待办提醒  Ctrl+R", self.remind_selected))
+                options.append(("提醒 / 循环  Ctrl+R", self.remind_selected))
+            if self.page["kind"]=="tasks" and self.edit_checklist:
+                options.append(("当前待办子任务  Ctrl+L",self.checklist_selected))
             options.extend([("撤回    Ctrl+Z", self.revert), ("全选    Ctrl+A", self.select_all)])
             for name, action in (("剪切", "Cut"), ("复制", "Copy"), ("粘贴", "Paste")):
                 options.append((name, lambda a=action: self.body.event_generate(f"<<{a}>>")))
+        if self.open_calendar:
+            options.append(("日历",self.calendar))
         options.extend([("打开今日记录", lambda: self.full("notes")),
                         ("待办事项", lambda: self.full("tasks")),
                         ("剪贴板", lambda: self.full("clips")),

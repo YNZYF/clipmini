@@ -112,7 +112,7 @@ def cancel_pending(root):
     try:
         for token in root.tk.splitlist(root.tk.call("after","info")):
             try:
-                root.after_cancel(token)
+                root.tk.call("after","cancel",token)
             except tk.TclError:
                 pass
     except tk.TclError:

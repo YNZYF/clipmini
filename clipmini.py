@@ -3,6 +3,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 import journal
 import productivity
+import calendar_ui
 import floating
 import glass_ui
 import image_cache
@@ -1765,8 +1766,7 @@ def main():
                 ident=t["id"]
                 if ident in old_dates and old_dates[ident]!=t["due"] and ident in task_options:
                     opt=task_options[ident]
-                    task_options[ident]=productivity.option(opt.get("priority","普通"),opt.get("reminder",""),
-                                                               lead_minutes=opt.get("lead_minutes",0))
+                    task_options[ident]=productivity.reset_schedule(opt,t["due"])
             tasks[:] = doc["tasks"]
             pages[:] = doc.get("pages", [])
             refresh_notes()
@@ -2569,6 +2569,7 @@ def main():
             status.config(text="内容未变化")
             return
         if task:
+            generated=productivity.advance_repeating(before,tasks,task_options)
             task_changes.remember(before, tasks, action, mode.get())
             refresh_tasks()
             ui.feedback(task_listbox, action == "删除")
@@ -2578,7 +2579,7 @@ def main():
             ui.feedback(notes_listbox, action == "删除")
         save_all()
         cloud.schedule()
-        status.config(text=f"已{action}，按 Ctrl+Z 可撤回")
+        status.config(text=f"已{action}，按 Ctrl+Z 可撤回"+(f" · 已生成 {len(generated)} 项下次循环" if task and generated else ""))
 
     def clear_input(field):
         field.delete("1.0", tk.END)
@@ -3036,6 +3037,7 @@ def main():
     count = ttk.Label(head, style="Count.TLabel")
     count.pack(side="left", padx=10)
     button(head, "今天", lambda: show_day(journal.today()), side="right")
+    button(head,"日历",lambda:show_calendar(root),side="right")
     button(head, "›", lambda: move_day(1), side="right")
     date_pick = ttk.Combobox(head, textvariable=day, state="readonly", width=12)
     date_pick.pack(side="right", padx=(0, 6))
@@ -3062,6 +3064,7 @@ def main():
 
     visible_tasks = []
     task_query = tk.StringVar()
+    task_day_filter = tk.StringVar()
     due = tk.StringVar()
     priority = tk.StringVar(value="普通")
     reminder = tk.StringVar()
@@ -3141,6 +3144,9 @@ def main():
                     continue
                 task,opt=pair
                 if action=="done":
+                    if not confirm_complete(ident,win):
+                        pending.insert(i,(ident,stamp))
+                        continue
                     task["completed"]=journal.today()
                     opt["delivered"]=stamp
                 elif action=="ack":
@@ -3174,7 +3180,7 @@ def main():
         old=task_options.get(ident,{})
         win=tk.Toplevel(parent or root)
         win.title("设置待办提醒")
-        win.geometry("418x350")
+        win.geometry("450x410")
         win.attributes("-topmost",True)
         shell=ttk.Frame(win,padding=18)
         shell.pack(fill="both",expand=True)
@@ -3194,18 +3200,22 @@ def main():
         ttk.Label(fields,text="提前").grid(row=2,column=0,sticky="w",pady=4)
         ttk.Entry(fields,textvariable=amount,width=8).grid(row=2,column=1,sticky="w",padx=8)
         ttk.Combobox(fields,textvariable=unit,values=("分钟","小时","天"),state="readonly",width=5).grid(row=2,column=2,sticky="w")
-        summary=ttk.Label(shell,text="",style="Muted.TLabel",wraplength=370)
+        repeat=tk.StringVar(value=old.get("repeat","不重复"))
+        ttk.Label(fields,text="重复").grid(row=3,column=0,sticky="w",pady=4)
+        ttk.Combobox(fields,textvariable=repeat,values=productivity.REPEATS,state="readonly",width=12).grid(row=3,column=1,sticky="w",padx=8,columnspan=2)
+        summary=ttk.Label(shell,text="",style="Muted.TLabel",wraplength=400)
         summary.pack(fill="x",pady=8)
         def values():
             end=journal.parse_due(when.get())
             time_=clock.get().strip() if enabled.get() else ""
             lead=to_minutes(amount.get(),unit.get()) if time_ else 0
-            return end,productivity.schedule_option(task,old,end,old.get("priority","普通"),time_,lead)
+            opt=productivity.schedule_option(task,old,end,old.get("priority","普通"),time_,lead)
+            return end,productivity.configure_repeat(opt,repeat.get(),end)
         def preview_time(*_):
             try:
                 end,opt=values()
                 stamp=productivity.occurrence({"due":end},opt)
-                summary.config(text=("实际提醒："+stamp.replace("T"," ") if stamp else "关闭提醒，仍保留截止日期"))
+                summary.config(text=("实际提醒："+stamp.replace("T"," ") if stamp else "关闭提醒，仍保留截止日期")+("\n完成后自动创建下一次 "+repeat.get() if repeat.get()!="不重复" else ""))
             except ValueError as exc:
                 summary.config(text=str(exc))
         def commit():
@@ -3227,15 +3237,103 @@ def main():
         row_.pack(side="bottom",fill="x")
         ttk.Button(row_,text="取消",command=win.destroy).pack(side="right",padx=5)
         ttk.Button(row_,text="保存提醒",style="Accent.TButton",command=commit).pack(side="right")
-        for var in (when,clock,amount,unit,enabled):
+        for var in (when,clock,amount,unit,enabled,repeat):
             var.trace_add("write",preview_time)
         preview_time()
         win.bind("<Escape>",lambda e:win.destroy())
         win.grab_set()
         win.wait_window()
 
+    def confirm_complete(ident, parent=None):
+        done,total=productivity.checklist_status(task_options.get(ident,{}))
+        return done==total or messagebox.askyesno("子任务尚未完成",
+            f"还有 {total-done} 项子任务未勾选，仍完成这项待办吗？",parent=parent or root)
+
+    def edit_task_checklist(ident,parent=None):
+        from tkinter import simpledialog
+        task=next((t for t in tasks if t["id"]==ident),None)
+        if not task or task_edit is not None:
+            return
+        opt=task_options.get(ident,{})
+        items=deepcopy(opt.get("checklist",[]))
+        win=tk.Toplevel(parent or root)
+        win.title("子任务")
+        win.geometry("465x420")
+        win.attributes("-topmost",True)
+        shell=ttk.Frame(win,padding=16)
+        shell.pack(fill="both",expand=True)
+        heading=ui.title_line(shell,"子任务")
+        counter=ttk.Label(heading,style="Count.TLabel")
+        counter.pack(side="right")
+        ttk.Label(shell,text=task["text"],wraplength=420).pack(anchor="w",pady=(0,8))
+        addrow=ttk.Frame(shell)
+        addrow.pack(fill="x")
+        entry=ttk.Entry(addrow)
+        entry.pack(side="left",fill="x",expand=True,padx=(0,5))
+        wrap,box=ui.list_panel(shell,"输入并添加子任务")
+        wrap.pack(fill="both",expand=True,pady=8)
+        def redraw(selected=None):
+            box.delete(0,"end")
+            for item in items:
+                box.insert("end",("☑  " if item["done"] else "☐  ")+item["text"])
+            ui.finish_list(box)
+            if selected is not None and items:
+                box.selection_set(min(selected,len(items)-1))
+            counter.config(text=f"{sum(t['done'] for t in items)} / {len(items)}")
+        def add(event=None):
+            text=entry.get().strip()
+            if text and len(items)<100:
+                items.append(dict(id=journal.identifier(),text=text,done=False))
+                entry.delete(0,"end")
+                redraw(len(items)-1)
+            return "break"
+        def toggle(event=None):
+            indexes=box.curselection()
+            if indexes:
+                for i in indexes:
+                    items[i]["done"]=not items[i]["done"]
+                redraw(indexes[0])
+            return "break"
+        def edit():
+            sel=box.curselection()
+            if len(sel)==1:
+                value=simpledialog.askstring("编辑子任务","名称",initialvalue=items[sel[0]]["text"],parent=win)
+                if value and value.strip():
+                    items[sel[0]]["text"]=value.strip()
+                    redraw(sel[0])
+        def remove():
+            for i in reversed(box.curselection()):
+                items.pop(i)
+            redraw()
+        def commit():
+            updated=deepcopy(task_options.get(ident,productivity.option()))
+            if items:
+                updated["checklist"]=items
+            else:
+                updated.pop("checklist",None)
+            task_options[ident]=updated
+            refresh_tasks()
+            save_all()
+            win.destroy()
+        ttk.Button(addrow,text="添加",command=add).pack(side="right")
+        entry.bind("<Return>",add)
+        box.bind("<Double-Button-1>",toggle)
+        box.bind("<space>",toggle)
+        row_=ttk.Frame(shell)
+        row_.pack(fill="x")
+        for label,func in (("勾选/取消",toggle),("编辑",edit),("删除",remove)):
+            ttk.Button(row_,text=label,command=func).pack(side="left",padx=(0,4))
+        ttk.Button(row_,text="保存",style="Accent.TButton",command=commit).pack(side="right")
+        win.bind("<Escape>",lambda e:win.destroy())
+        redraw()
+        win.grab_set()
+        entry.focus_force()
+        win.wait_window()
+
+
     def refresh_tasks():
-        visible_tasks[:] = [t for t in journal.task_list(tasks, mode.get(), journal.today())
+        base=[t for t in tasks if t["due"]==task_day_filter.get()] if task_day_filter.get() else journal.task_list(tasks, mode.get(), journal.today())
+        visible_tasks[:] = [t for t in base
                              if all(term in t["text"].casefold() for term in task_query.get().casefold().split())]
         if mode.get() != "已完成":
             visible_tasks.sort(key=lambda t: productivity.PRIORITIES.index(task_options.get(t["id"], {}).get("priority","普通")))
@@ -3253,7 +3351,9 @@ def main():
             lead=opt.get("lead_minutes",0)
             lead_text=(f"{lead//1440}天" if lead%1440==0 else f"{lead//60}小时" if lead%60==0 else f"{lead}分") if lead else ""
             notice=(" · "+alarm+ (" 前"+lead_text if lead_text else "")) if alarm and end else ""
-            task_listbox.insert("end", f"  {mark}    {label}  {flag}{notice}    {preview(task['text'])}")
+            done_child,total_child=productivity.checklist_status(opt)
+            extras=(" · "+opt["repeat"] if opt.get("repeat") else "")+(f" · 子任务 {done_child}/{total_child}" if total_child else "")
+            task_listbox.insert("end", f"  {mark}    {label}  {flag}{notice}{extras}    {preview(task['text'])}")
             if late or done:
                 task_listbox.itemconfigure(i, fg="#ae3952" if late else UI_MUTED)
         ui.finish_list(task_listbox)
@@ -3302,6 +3402,7 @@ def main():
             tasks.append(row_)
             key = row_["id"]
             mode.set("待处理")
+            task_day_filter.set("")
             task_query.set("")
             action = "新增"
         task_options[key] = opt
@@ -3353,6 +3454,8 @@ def main():
             changed(before, "记入日报")
             notebook.select(notes_frame)
             return
+        if action!="删除" and any(not t["completed"] and not confirm_complete(t["id"],root) for t in chosen):
+            return
         before = deepcopy(tasks)
         if action == "删除":
             for task in chosen:
@@ -3370,6 +3473,7 @@ def main():
             return "break"
 
     head_tasks = ui.title_line(tasks_frame, "待办事项")
+    ttk.Button(head_tasks,text="日历",command=lambda:show_calendar(root)).pack(side="right",padx=6)
     task_count = ttk.Label(head_tasks, style="Count.TLabel")
     task_count.pack(side="right")
     progress = ttk.Progressbar(tasks_frame)
@@ -3397,11 +3501,13 @@ def main():
     modes = row(tasks_frame)
     for label in ("待处理", "今天", "未来7天", "未排期", "已完成"):
         ttk.Radiobutton(modes, text=label, variable=mode, value=label,
-                        command=refresh_tasks).pack(side="left", padx=(0, 15))
+                        command=lambda:(task_day_filter.set(""),refresh_tasks())).pack(side="left", padx=(0, 15))
     find_tasks = row(tasks_frame)
     ttk.Label(find_tasks,text="筛选").pack(side="left",padx=(0,8))
     ttk.Entry(find_tasks,textvariable=task_query).pack(side="left",fill="x",expand=True)
     button(find_tasks,"清除",lambda:task_query.set(""),side="right")
+    ttk.Label(find_tasks,textvariable=task_day_filter,style="Count.TLabel").pack(side="left",padx=5)
+    button(find_tasks,"取消日期",lambda:(task_day_filter.set(""),refresh_tasks()),side="right")
     hint(tasks_frame, "勾选完成 · 右键快速改期 · 今天包含逾期事项")
     task_wrap, task_listbox = ui.list_panel(tasks_frame, "这里暂时没有待办")
     task_wrap.pack(fill="both", expand=True)
@@ -3425,8 +3531,7 @@ def main():
         for item in chosen:
             if item["due"]!=when:
                 opt=task_options.get(item["id"],{})
-                task_options[item["id"]]=productivity.option(opt.get("priority","普通"),opt.get("reminder",""),
-                                                               lead_minutes=opt.get("lead_minutes",0))
+                task_options[item["id"]]=productivity.reset_schedule(opt,when)
                 item["due"] = when
         changed(before,"改期",True)
 
@@ -3442,7 +3547,15 @@ def main():
             edit_task_reminder(visible_tasks[sel[0]]["id"],root)
         else:
             status.config(text="请选中一项待办")
-    task_menu.add_command(label="设置提前提醒",command=remind_main_selected)
+    task_menu.add_command(label="提醒 / 循环设置",command=remind_main_selected)
+    def checklist_main_selected():
+        sel=task_listbox.curselection()
+        if len(sel)==1:
+            edit_task_checklist(visible_tasks[sel[0]]["id"],root)
+        else:
+            status.config(text="请选中一项待办")
+    task_menu.add_command(label="子任务",command=checklist_main_selected)
+    button(actions,"子任务",checklist_main_selected)
     def task_context(event):
         index = task_listbox.nearest(event.y)
         if hit(task_listbox,index,event.y):
@@ -3757,6 +3870,7 @@ def main():
                 t=next((t for t in tasks if t["id"]==hit_.value),None)
                 if t:
                     notebook.select(tasks_frame)
+                    task_day_filter.set("")
                     task_query.set("")
                     mode.set("已完成" if t["completed"] else "待处理")
                     refresh_tasks()
@@ -3935,6 +4049,7 @@ def main():
         if source == before:
             return
         if is_task:
+            generated=productivity.advance_repeating(before,source,task_options)
             task_changes.remember(before, source, "便签修改", mode.get())
             refresh_tasks()
         else:
@@ -3942,10 +4057,29 @@ def main():
             refresh_notes()
         save_all()
         cloud.schedule()
+        if is_task and generated:
+            return journal.page_rows(source,page,date_str)
 
     def pages_changed():
         save_all()
         cloud.schedule()
+
+    def show_calendar(parent=None):
+        def records(when):
+            if parent is mini.panel:
+                mini.goto_date(when)
+            else:
+                notebook.select(notes_frame)
+                show_day(when)
+        def schedule(when):
+            if parent is mini.panel:
+                open_main("tasks")
+            notebook.select(tasks_frame)
+            task_query.set("")
+            task_day_filter.set(when)
+            refresh_tasks()
+        calendar_ui.open_calendar(parent or root,note_store.notes,tasks,records,schedule,
+                                  mini.current_day() if parent is mini.panel else (task_day_filter.get() or journal.today()) if notebook.select() is tasks_frame else day.get())
 
     def open_main(view=None):
         mini.flush()
@@ -4039,7 +4173,8 @@ def main():
     mini = floating.FloatingJournal(root, prefs, pages, mini_rows, mini_commit,
                                     pages_changed, open_main, save_all, sync_text, disk_text,
                                     toggle_capture=toggle_capture, capture_label=capture_label,
-                                    edit_reminder=edit_task_reminder,task_details=lambda ident:task_options.get(ident,{}))
+                                    edit_reminder=edit_task_reminder,task_details=lambda ident:task_options.get(ident,{}),
+                                    edit_checklist=edit_task_checklist,confirm_complete=confirm_complete,open_calendar=show_calendar)
     def update_blocked():
         if cloud.busy or root.grab_current() or mini.popup:
             return "等待当前操作完成"

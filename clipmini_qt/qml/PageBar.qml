@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 RowLayout {
     id: bar
+    property bool popupOpen: createPage.visible || addMenu.visible || pageChooser.popup.visible
     spacing: 5
     signal changedPage()
     ComboBox {
@@ -28,6 +29,9 @@ RowLayout {
         onClicked: addMenu.open()
         Menu {
             id: addMenu
+            MenuItem { text:"重命名"; enabled:!!backend.pageId && backend.pageId!=="@tasks"; onTriggered:{ createPage.kind="rename"; pageName.text=pageChooser.displayText; createPage.open() } }
+            MenuItem { text:"页面前移"; enabled:pageChooser.currentIndex>2; onTriggered:backend.tools.page("",-1) }
+            MenuItem { text:"页面后移"; enabled:pageChooser.currentIndex>=2 && pageChooser.currentIndex<pageChooser.count-1; onTriggered:backend.tools.page("",1) }
             MenuItem { text: "新建今日记录页面"; onTriggered: { createPage.kind="notes"; pageName.text=""; createPage.open() } }
             MenuItem { text: "新建待办页面"; onTriggered: { createPage.kind="tasks"; pageName.text=""; createPage.open() } }
         }
@@ -35,10 +39,10 @@ RowLayout {
     Dialog {
         id: createPage
         property string kind: "notes"
-        title: kind==="notes" ? "新建记录页面" : "新建待办页面"
+        title: kind==="rename" ? "重命名" : kind==="notes" ? "新建记录页面" : "新建待办页面"
         standardButtons: Dialog.Ok | Dialog.Cancel
         modal: false
         TextField { id: pageName; placeholderText: "页面名称"; width: 210 }
-        onAccepted: if (backend.newPage(kind,pageName.text)) bar.changedPage()
+        onAccepted: if (kind==="rename") backend.tools.page(pageName.text,0); else if (backend.newPage(kind,pageName.text)) bar.changedPage()
     }
 }

@@ -4,12 +4,14 @@ import QtQuick.Controls
 Button {
     id: control
     property bool accent: false
+    scale: down ? .96 : 1
+    Behavior on scale { NumberAnimation { duration:110; easing.type:Easing.OutCubic } }
     implicitHeight: 36
     padding: 10
     font.pixelSize: 13
     contentItem: Text {
         text: control.text
-        color: control.accent ? "#ffffff" : "#29435f"
+        color: !control.enabled ? "#637890" : control.accent ? "#ffffff" : "#29435f"
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         font: control.font

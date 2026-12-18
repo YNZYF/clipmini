@@ -1,0 +1,177 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: view
+    property bool compact: false
+    property bool taskFormOpen: false
+    spacing: 10
+    function resetForm() { taskFormOpen = false; taskId = ""; taskTitle.text = ""; due.text = ""; clock.text = ""; lead.value = 10 }
+    property string taskId: ""
+    function editTask(t) {
+        taskId=t.id; taskTitle.text=t.text; due.text=t.due; clock.text=t.clock
+        lead.value=t.lead; taskFormOpen=true; taskTitle.forceActiveFocus()
+    }
+    Connections {
+        target: backend
+        function onTextChanged() {
+            if (editor.text !== backend.noteText) {
+                var pos = editor.cursorPosition
+                editor.text = backend.noteText
+                editor.cursorPosition = Math.min(pos, editor.length)
+            }
+        }
+        function onChanged() {
+            if (view.taskFormOpen && view.pageAtOpen !== backend.pageId) view.resetForm()
+        }
+    }
+    property string pageAtOpen: ""
+    RowLayout {
+        Layout.fillWidth: true
+        visible: backend.kind === "notes"
+        GlassButton { text: "‹"; onClicked: backend.shiftDay(-1) }
+        GlassButton { text: backend.day; onClicked: backend.today() }
+        GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
+        Item { Layout.fillWidth: true }
+        GlassButton { text: "撤回"; onClicked: backend.undoNote() }
+    }
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: backend.kind === "notes"
+        color: "#b8ffffff"
+        radius: 19
+        border.color: "#f5ffffff"
+        ScrollView {
+            anchors.fill: parent
+            anchors.margins: 8
+            clip: true
+            TextArea {
+                id: editor
+                textFormat: TextEdit.PlainText
+                objectName: view.compact ? "floatingEditor" : "mainEditor"
+                text: backend.noteText
+                placeholderText: "直接记录此刻的想法…"
+                placeholderTextColor: "#7990a5"
+                color: "#23374d"
+                font.pixelSize: view.compact ? 15 : 17
+                padding: 13
+                wrapMode: TextEdit.Wrap
+                selectByMouse: true
+                persistentSelection: true
+                background: null
+                onTextChanged: if (activeFocus && text !== backend.noteText) backend.editNote(text)
+            }
+        }
+    }
+    RowLayout {
+        visible: backend.kind === "tasks" && !view.taskFormOpen
+        Layout.fillWidth: true
+        TextField {
+            id: quick
+            objectName: view.compact ? "floatingQuick" : "mainQuick"
+            Layout.fillWidth:true; implicitHeight:40
+            placeholderText:"输入待办，回车添加"
+            leftPadding:13; font.pixelSize:15
+            background: Rectangle { radius:14; color:"#caffffff"; border.color:quick.activeFocus?"#6c9ce5":"white" }
+            onAccepted: if (text.trim() && backend.saveTask("",text,"","",0)) clear()
+        }
+        GlassButton { objectName: view.compact ? "floatingNewTask" : "mainNewTask"; text: "设提醒"; accent:true; onClicked: { view.resetForm(); view.pageAtOpen=backend.pageId; view.taskFormOpen=true; taskTitle.text=quick.text; quick.clear(); taskTitle.forceActiveFocus() } }
+    }
+    ListView {
+        visible: backend.kind === "tasks"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        spacing: 7
+        model: backend.tasks
+        delegate: Rectangle {
+            required property var modelData
+            width: ListView.view.width
+            height: Math.max(58, taskRow.implicitHeight+16)
+            radius: 15
+            color: "#c9ffffff"
+            RowLayout {
+                id: taskRow
+                anchors.fill: parent
+                anchors.margins: 8
+                CheckBox {
+                    id: check
+                    checked: !!modelData.completed
+                    onClicked: backend.toggleTask(modelData.id)
+                    indicator: Rectangle {
+                        implicitWidth: 24; implicitHeight:24; radius:12
+                        x: (check.width-width)/2; y:(check.height-height)/2
+                        border.width:2; border.color:check.checked?"#397bdf":"#9bb3cc"
+                        color:check.checked?"#397bdf":"transparent"
+                        Text { anchors.centerIn:parent; color:"white"; text:check.checked?"✓":"" }
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#26394e"; font.strikeout: !!modelData.completed; font.pixelSize: 15 }
+                    Label { visible: !!modelData.due; text: modelData.due + (modelData.clock ? "  " + modelData.clock + " · 提前 " + modelData.lead + " 分钟" : ""); color: "#637d95"; font.pixelSize: 11 }
+                }
+                GlassButton { text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
+            }
+        }
+        Label { anchors.centerIn: parent; visible: parent.count===0; text: "没有待办，给今天安排一件事吧"; color: "#6e8298"; font.pixelSize: 13 }
+    }
+    Rectangle {
+        visible: backend.kind === "tasks" && view.taskFormOpen
+        Layout.fillWidth: true
+        implicitHeight: form.implicitHeight+22
+        radius: 17
+        color: "#ecffffff"
+        ColumnLayout {
+            id: form
+            anchors.fill: parent
+            anchors.margins: 11
+            spacing: 7
+            TextField { id: taskTitle; objectName: view.compact ? "floatingTaskTitle" : "mainTaskTitle"; Layout.fillWidth: true; placeholderText: "需要做什么？"; onAccepted: saveButton.clicked() }
+            RowLayout {
+                Layout.fillWidth: true
+                TextField { id: due; Layout.fillWidth: true; placeholderText: "日期（默认今天）"; inputMethodHints: Qt.ImhDate }
+                GlassButton { text: "今天"; onClicked: due.text=backend.dateOffset(0) }
+                GlassButton { text: "明天"; onClicked: due.text=backend.dateOffset(1) }
+                TextField { id: clock; Layout.preferredWidth: 80; placeholderText: "HH:MM"; inputMethodHints: Qt.ImhTime }
+            }
+            RowLayout {
+                Label { text: "提前（分钟）"; color: "#465f76" }
+                SpinBox { id: lead; enabled: clock.text.length>0; from: 0; to: 43200; value: 10; editable: true; Layout.fillWidth: true }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: clock.text.length>0
+                GlassButton { text:"准时"; onClicked:lead.value=0 }
+                GlassButton { text:"10分"; onClicked:lead.value=10 }
+                GlassButton { text:"30分"; onClicked:lead.value=30 }
+                GlassButton { text:"1小时"; onClicked:lead.value=60 }
+            }
+            RowLayout {
+                GlassButton { visible: !!view.taskId; text: "删除"; onClicked: confirmDelete.open() }
+                Item { Layout.fillWidth: true }
+                GlassButton { text: "取消"; onClicked: view.resetForm() }
+                GlassButton {
+                    id: saveButton; objectName: view.compact ? "floatingTaskSave" : "mainTaskSave"; text: "完成"; accent: true
+                    enabled: taskTitle.text.trim().length>0
+                    onClicked: if (backend.saveTask(view.taskId,taskTitle.text,due.text,clock.text,lead.value)) view.resetForm()
+                }
+            }
+        }
+    }
+    Dialog {
+        id: confirmDelete
+        title: "删除此待办？"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        modal: false
+        onAccepted: { backend.deleteTask(view.taskId); view.resetForm() }
+    }
+    Label {
+        visible: !!backend.errorText
+        Layout.fillWidth: true
+        text: backend.errorText
+        color: "#ac4248"; wrapMode: Text.Wrap; font.pixelSize: 12
+    }
+}

@@ -909,9 +909,10 @@ _old_frozen = getattr(sys, "frozen", None)
 _old_exe = sys.executable
 try:
     sys.frozen = True
-    sys.executable = "/tmp/fake/D盘/clipmini.exe"
+    _fake_dir = Path(tempfile.gettempdir()).resolve() / "fake" / "D盘"
+    sys.executable = str(_fake_dir / "clipmini.exe")
     check("打包后数据目录是 exe 旁边",
-          app_data_dir() == Path("/tmp/fake/D盘"))
+          app_data_dir() == _fake_dir)
 finally:
     if _old_frozen is None:
         delattr(sys, "frozen")

@@ -9,10 +9,54 @@ import unittest
 from unittest.mock import patch
 
 import clipmini
+import image_cache
+import time
+import struct
+from datetime import datetime
 import cloud_sync
 
 
+def screenshot(folder, days, now):
+    stamp = now - days*86400
+    dib = struct.pack("<IiiHHIIiiII",40,1,1,1,24,0,4,0,0,0,0) + bytes(4)
+    with patch.object(clipmini, "IMAGE_DIR", folder):
+        entry = clipmini.save_clipboard_image(dib, datetime.fromtimestamp(stamp))
+        path = clipmini.image_path_for_entry(entry)
+        os.utime(path, (stamp, stamp))
+        return entry, path
+
+
 class Desktop(unittest.TestCase):
+    def test_image_retention(self):
+        now = int(time.time())
+        config = image_cache.settings({})
+        self.assertEqual(config["days"], 7)
+        config["last"] = now
+        self.assertFalse(image_cache.due(config, now+86399))
+        self.assertTrue(image_cache.due(config, now+86400))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            _, old = screenshot(folder, 8, now)
+            _, recent = screenshot(folder, 6, now)
+            _, pinned = screenshot(folder, 8, now)
+            _, changed = screenshot(folder, 9, now)
+            os.utime(changed, (now,now))
+            other = folder/"family.bmp"
+            other.write_bytes(old.read_bytes())
+            invalid = folder/"20220101-101010.bmp"
+            invalid.write_bytes(b"other")
+            os.utime(invalid, (now-900000, now-900000))
+            def scan(days):
+                return list(image_cache.scan(folder, days, lambda n: n == pinned.name, now))
+            self.assertFalse(scan(0))
+            self.assertTrue(old.exists())
+            self.assertIn(old.name, scan(7))
+            self.assertFalse(old.exists())
+            for path in (recent, pinned, changed, other, invalid):
+                self.assertTrue(path.exists())
+            self.assertFalse(any(scan(7)))
+
+
     @unittest.skipUnless(sys.platform == "win32", "Windows credential store")
     def test_credentials(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
@@ -101,6 +145,19 @@ class Desktop(unittest.TestCase):
                 self.assertFalse(root.winfo_viewable())
                 self.assertTrue(mini.tab.winfo_viewable())
                 self.assertFalse(mini.panel.winfo_viewable())
+                mini.tab.withdraw()
+                mini.ensure_visible(time.monotonic())
+                root.update()
+                self.assertTrue(mini.tab.winfo_viewable())
+                mini.tab.geometry("+5000+5000")
+                root.update()
+                mini.ensure_visible(time.monotonic())
+                root.update()
+                self.assertLess(mini.tab.winfo_rootx(), mini.area[2])
+                mini.state = "closing"
+                mini.motion_start = time.monotonic()-4
+                mini.ensure_visible(time.monotonic())
+                self.assertEqual(mini.state, "folded")
                 mini._enter(None)
                 mini._cancel()
                 spin(375)
@@ -192,6 +249,19 @@ class Desktop(unittest.TestCase):
                 self.assertTrue(root.winfo_viewable())
                 self.assertFalse(mini.tab.winfo_viewable())
                 self.assertFalse(mini.panel.winfo_viewable())
+                with patch.object(root, "state", return_value="iconic"):
+                    ui["restore_minimized"]()
+                root.update()
+                self.assertTrue(mini.tab.winfo_viewable())
+                self.assertEqual(mini.state, "folded")
+                if os.name == "nt":
+                    with patch.object(sys, "platform", "win32"):
+                        mini.tab.attributes("-topmost", True)
+                        root.update()
+                        mini.ensure_visible(time.monotonic())
+                ui["open_main"]("notes")
+                root.update()
+                self.assertFalse(mini.tab.winfo_viewable())
                 box, field = ui["notes_listbox"], ui["note_input"]
                 field.insert("1.0", "A\nB")
                 ui["add_note_btn"].invoke()
@@ -240,6 +310,30 @@ class Desktop(unittest.TestCase):
                 self.assertFalse(ui["dock"]["collapsed"])
                 self.assertFalse(ui["dock"]["animating"])
                 self.assertGreater(root.winfo_width(), 350)
+                store = ui["store"]
+                now = int(time.time())
+                stale, path = screenshot(clipmini.IMAGE_DIR, 8, now)
+                keep, pinned = screenshot(clipmini.IMAGE_DIR, 8, now)
+                pending, undo = screenshot(clipmini.IMAGE_DIR, 8, now)
+                _, orphan = screenshot(clipmini.IMAGE_DIR, 10, now)
+                store.add(stale)
+                store.add_tag(stale, "old")
+                store.toggle_pin(keep)
+                store.add(pending)
+                ui["clip_undo_stack"].push("clips",clipmini.deleted_clips(store,[pending]))
+                store.remove(pending)
+                store.add("text")
+                ui["schedule_cleanup"](1)
+                spin(200)
+                self.assertFalse(path.exists())
+                self.assertFalse(orphan.exists())
+                self.assertTrue(pinned.exists())
+                self.assertTrue(undo.exists())
+                self.assertEqual(store.history, ["text"])
+                self.assertNotIn(stale, store.clip_tags)
+                self.assertEqual(ui["cleanup"]["count"], 2)
+                ui["retention"].set("不自动清理")
+                ui["change_retention"]()
                 ui["do_report"]()
                 ui["open_settings"]()
                 root.update()
@@ -248,6 +342,7 @@ class Desktop(unittest.TestCase):
                 root.destroy()
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(tk.Tk, "mainloop", run), \
+                patch.object(clipmini, "IMAGE_DIR", Path(tmp)/"clipmini-images"), \
                 patch.object(clipmini, "DATA_FILE", Path(tmp)/"clipmini.json"), \
                 patch.object(clipmini, "debug_log"), patch.object(cloud_sync, "load_pair", return_value=None), \
                 patch.object(clipmini, "read_clipboard_text", return_value=None), \
@@ -255,6 +350,7 @@ class Desktop(unittest.TestCase):
                 patch.object(sys, "platform", "linux"):
             clipmini.main()
             data = json.loads(clipmini.DATA_FILE.read_text(encoding="utf-8"))
+            self.assertEqual(data["image_cleanup"]["days"], 0)
             self.assertEqual(len(data["notes"]), 3)
             self.assertEqual(len(data["tasks"]), 1)
 

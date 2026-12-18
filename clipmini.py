@@ -3,6 +3,7 @@ from copy import deepcopy
 from datetime import date, timedelta
 import journal
 import floating
+import image_cache
 import workspace_ui as ui
 import cloud_sync
 
@@ -169,7 +170,7 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-APP_VERSION = "1.1.2"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "1.1.3"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
 HOVER_DELAY_MS = 350
 UI_BG, UI_CARD, UI_FG, UI_MUTED = ui.BG, ui.PAPER, ui.INK, ui.MUTED
@@ -426,6 +427,10 @@ class UndoStack:
     def push(self, kind, snapshot):
         self._items.append((kind, snapshot))
         del self._items[:-self.limit]
+
+    def protects_clip(self, entry):
+        return any(text == entry for kind, records in self._items if kind == "clips"
+                   for _, _, text, _ in records)
 
     def pop(self):
         return self._items.pop() if self._items else None
@@ -1620,6 +1625,7 @@ def main():
     prefs = saved.get("floating", {})
     if not isinstance(prefs, dict):
         prefs = {}
+    cleanup = image_cache.settings(saved.get("image_cleanup"))
     use_float = tk.BooleanVar(value=prefs.get("enabled", True))
     if use_float.get():
         root.withdraw()
@@ -1652,7 +1658,7 @@ def main():
         try:
             save_data_file(DATA_FILE, store, note_store,
                            {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state,
-                            "floating": prefs, "pages": pages})
+                            "floating": prefs, "pages": pages, "image_cleanup": cleanup})
         except OSError as exc:
             disk_text.set("本机写入失败")
             if not disk_error:
@@ -1683,6 +1689,15 @@ def main():
 
     cloud = cloud_sync.SyncLoop(saved.get("sync") or {}, snapshot, apply_remote, sync_status)
 
+    def restore_minimized():
+        if use_float.get() and mini.state == "off" and root.state() == "iconic":
+            # Minimize bypasses WM_DELETE_WINDOW. With a hidden taskbar icon
+            # this previously left both surfaces inaccessible.
+            if task_edit is None and state["editing_note"] is None:
+                leave_main()
+            else:
+                root.deiconify()
+
     def maintenance():
         nonlocal last_day
         try:
@@ -1694,6 +1709,7 @@ def main():
                 last_day = now
                 refresh_tasks()
                 mini.refresh()
+            restore_minimized()
             if disk_error:
                 save_all()
             if state["editing_note"] is None and task_edit is None and not root.grab_current():
@@ -2190,7 +2206,7 @@ def main():
     settings.configure(bg=UI_BG)
     settings.transient(root)
     settings.withdraw()
-    settings.geometry("560x464")
+    settings.geometry("560x552")
     settings.protocol("WM_DELETE_WINDOW", settings.withdraw)
     settings.bind("<Escape>", lambda e: settings.withdraw())
     panel = ttk.Frame(settings, padding=22)
@@ -2211,7 +2227,102 @@ def main():
 
     ttk.Checkbutton(panel, text="启动和收起时只显示「日报」侧签",
                     variable=use_float, command=set_float_mode).pack(anchor="w", pady=(14, 0))
-    ttk.Separator(panel).pack(fill="x", pady=16)
+    retention = tk.StringVar(value=next(k for k,v in image_cache.OPTIONS.items() if v == cleanup["days"]))
+    cleanup_info = tk.StringVar()
+    active_scan = None
+    cleanup_timer = None
+    removed = errors = 0
+
+    def cleanup_summary():
+        if not cleanup["days"]:
+            cleanup_info.set("已关闭自动清理，截图只存本机。")
+        elif cleanup["last"]:
+            stamp = time.strftime("%m/%d %H:%M", time.localtime(cleanup["last"]))
+            cleanup_info.set(f"上次清理 {stamp} · 已删除 {cleanup['count']} 张 · 置顶图片保留")
+        else:
+            cleanup_info.set("每天检查一次，删除过期截图及对应历史，保留置顶图片。")
+
+    def schedule_cleanup(delay):
+        nonlocal cleanup_timer
+        if cleanup_timer is not None:
+            root.after_cancel(cleanup_timer)
+        cleanup_timer = root.after(delay, clean_images) if cleanup["days"] else None
+
+    def protected_image(name):
+        entry = IMAGE_ENTRY_PREFIX + name
+        return entry in store.pinned or clip_undo_stack.protects_clip(entry)
+
+    def clean_images():
+        nonlocal active_scan, cleanup_timer, removed, errors
+        cleanup_timer = None
+        now = time.time()
+        if not cleanup["days"]:
+            return
+        if disk_error or recovered:
+            cleanup_info.set("本地数据尚未确认，已暂停清理。")
+            schedule_cleanup(60000)
+            return
+        if active_scan is None:
+            if not image_cache.due(cleanup, now):
+                schedule_cleanup(60000)
+                return
+            active_scan = image_cache.scan(IMAGE_DIR, cleanup["days"], protected_image, now)
+            removed = errors = 0
+        dirty = False
+        deadline = time.monotonic() + .008
+        try:
+            for _ in range(64):
+                name = next(active_scan)
+                if name:
+                    entry = IMAGE_ENTRY_PREFIX + name
+                    dirty |= entry in store.history
+                    store.remove(entry)
+                    removed += 1
+                elif name is False:
+                    errors += 1
+                if time.monotonic() >= deadline:
+                    break
+        except (StopIteration, OSError) as exc:
+            active_scan = None
+            errors += int(isinstance(exc, OSError))
+        if dirty:
+            if state["clip_filter"] not in store.all_clip_tags():
+                state["clip_filter"] = None
+            refresh()
+        if active_scan is not None:
+            cleanup_info.set(f"正在清理 · 已删除 {removed} 张")
+            schedule_cleanup(40)
+            return
+        cleanup.update(last=int(now), count=removed)
+        save_all()
+        cleanup_summary()
+        if errors:
+            cleanup_info.set(f"已清理 {removed} 张 · {errors} 项无法访问，下次重试")
+        schedule_cleanup(60000)
+
+    def change_retention(event=None):
+        nonlocal active_scan
+        days = image_cache.OPTIONS[retention.get()]
+        if days == cleanup["days"]:
+            return
+        if active_scan is not None:
+            active_scan.close()
+            active_scan = None
+        cleanup.update(days=days, last=0, count=0)
+        save_all()
+        cleanup_summary()
+        schedule_cleanup(60000)
+
+    cache_row = ttk.Frame(panel)
+    cache_row.pack(fill="x", pady=(12,4))
+    ttk.Label(cache_row, text="未置顶截图保留").pack(side="left", padx=(0,10))
+    cache_choice = ttk.Combobox(cache_row, textvariable=retention, width=13, state="readonly",
+                                values=list(image_cache.OPTIONS))
+    cache_choice.pack(side="left")
+    cache_choice.bind("<<ComboboxSelected>>", change_retention)
+    ttk.Label(panel, textvariable=cleanup_info, style="Muted.TLabel").pack(anchor="w")
+    cleanup_summary()
+    ttk.Separator(panel).pack(fill="x", pady=12)
     heading = ui.title_line(panel, "Cloudflare")
     ttk.Label(panel, textvariable=sync_text, style="Count.TLabel", wraplength=500).pack(anchor="w", pady=(0,6))
     ttk.Label(panel, text="加密同步全部记录、标签和待办。剪贴板和截图仅存本机。\n换电脑时请使用同一份私人配对文件。",
@@ -3139,6 +3250,7 @@ def main():
         mini.show()
     else:
         note_input.focus_set()
+    schedule_cleanup(60000)
     root.after(400, maintenance)
     debug_log(f"启动 clipmini，平台 {sys.platform}，剪贴板序号初始值 {clipboard_seq()}")
     root.after(250, poll)

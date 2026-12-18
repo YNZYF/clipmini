@@ -79,6 +79,7 @@ class FloatingJournal:
         self.width = clamp(prefs.get("width", 302), 282, 900)
         self.height = clamp(prefs.get("height", 317), 226, 960)
         self.state = "off"
+        self.next_check = self.motion_start = 0
         self.hover = self.drag = self.away = None
         self.items = []
         self.popup = False
@@ -521,6 +522,9 @@ class FloatingJournal:
         self.panel.withdraw()
         self.area = work_area(self.root)
         self.state = "folded"
+        self.drag = self.away = None
+        self.tab.attributes("-topmost", True)
+        self.tab.attributes("-alpha", 1.0)
         self.pinned = False
         self.pin_icon.itemconfigure("pin", fill="")
         self.place_tab(*self.position()[1])
@@ -554,6 +558,7 @@ class FloatingJournal:
         self.transition(False)
 
     def transition(self, opening):
+        self.motion_start = time.monotonic()
         (x,y), folded, attached = self.position()
         l,t,r,b = self.area
         if not opening:
@@ -609,12 +614,51 @@ class FloatingJournal:
         widget.bind("<B1-Motion>",move)
         widget.bind("<ButtonRelease-1>",end)
 
+    def ensure_visible(self, now):
+        """Repair lost tool windows without interrupting normal animation or taking focus."""
+        if self.state == "off" or self.popup or self.root.grab_current():
+            return
+        if self.state in ("opening", "closing"):
+            if now - self.motion_start > 2:
+                self.show()
+            return
+        area = work_area(self.root)
+        if area[2]-area[0] < 160 or area[3]-area[1] < 100:
+            return  # Display driver is still changing modes.
+        if area != self.area or not self.tab.winfo_viewable() or (
+                self.state == "open" and not self.panel.winfo_viewable()):
+            self.show()
+            return
+        if self.state != "folded":
+            return
+        x, y = self.position()[1]
+        if (abs(self.tab.winfo_rootx()-x) > 2 or abs(self.tab.winfo_rooty()-y) > 2
+                or (sys.platform == "win32" and not self.tab.attributes("-topmost"))
+                or self.tab.attributes("-alpha") < .9):
+            self.show()
+        elif sys.platform == "win32":
+            # Explorer can reorder tool windows after Win+D or resume. Only raise
+            # an obscured handle, never activate it or interrupt the foreground app.
+            import ctypes as c
+            from ctypes import wintypes as w
+            lib = c.WinDLL("user32")
+            lib.WindowFromPoint.argtypes = [w.POINT]
+            lib.WindowFromPoint.restype = w.HWND
+            lib.GetAncestor.argtypes = [w.HWND, w.UINT]
+            lib.GetAncestor.restype = w.HWND
+            handle = lib.GetAncestor(self.tab.winfo_id(), 2)
+            hit = lib.WindowFromPoint(w.POINT(x+TAB_W//2, y+TAB_H//2))
+            if handle and hit and lib.GetAncestor(hit, 2) != handle:
+                lib.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int,
+                                              c.c_int, c.c_int, w.UINT]
+                lib.SetWindowPos(handle, -1, 0, 0, 0, 0, 0x13)
+
     def watch(self):
         try:
-            if self.state in ("open","folded") and not self.drag:
-                area = work_area(self.root)
-                if area != self.area:
-                    self.show()
+            now = time.monotonic()
+            if now >= self.next_check:
+                self.next_check = now + 1.5
+                self.ensure_visible(now)
             if self.state != "open" or self.pinned or self.drag or self.popup or self.root.grab_current():
                 self.away = None
                 return

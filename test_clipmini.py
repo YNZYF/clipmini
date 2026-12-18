@@ -996,7 +996,7 @@ print("== 10. 启动日志 + 顶栏版本号（v1.0.41）==")
 # 顶栏版本号一眼确认跑的是哪个版本；启动日志写进 exe 旁边，文件夹里
 # 打不开时看日志就知道是被单实例拦了、还是 Windows 根本没让它跑起来。
 _main = _src[_src.index("def main():"):]
-check("版本号常量是 1.1.2", APP_VERSION == "1.1.2")
+check("版本号常量是 1.1.3", APP_VERSION == "1.1.3")
 check("侧栏显示版本号", 'f"v{APP_VERSION}"' in _src)
 check("窗口标题还是 Lennycopy（唤醒主窗口靠标题找，别改）",
       'root.title("Lennycopy")' in _src)

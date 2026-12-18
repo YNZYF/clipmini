@@ -63,6 +63,18 @@ class PhaseTwo(unittest.TestCase):
         self.assertEqual(len(self.b.tasks),1)
         self.assertFalse(self.b.tasks[0]["completed"])
 
+    def test_batch(self):
+        self.b.selectPage("@tasks")
+        for text in ["收货","核对库存"]:
+            self.b.saveTask("",text,"","",0)
+        ids=[t["id"] for t in self.b.tasks]
+        for action in ["明天","完成","记入日报","记入日报","删除"]:
+            self.assertTrue(self.f.batch(ids,action))
+        self.assertEqual(len(self.store.data["notes"]),2)
+        self.assertFalse(self.b.tasks)
+        self.b.undoAction()
+        self.assertEqual(len(self.b.tasks),2)
+
     def test_backup_merge(self):
         self.b.editNote("keep")
         self.b.flush()
@@ -95,6 +107,18 @@ class PhaseTwo(unittest.TestCase):
                 QTest.qWait(80)
                 self.assertFalse(main.grabWindow().isNull())
                 if os.getenv("SHOTS"):main.grabWindow().save("/tmp/"+section+".png")
+            self.b.selectPage("@tasks")
+            quick=main.findChild(QObject,"mainQuick")
+            quick.setProperty("text","draft")
+            self.b.selectPage("")
+            self.b.selectPage("@tasks")
+            self.assertEqual(quick.property("text"),"draft")
+            button=main.findChild(QObject,"mainNewTask")
+            QMetaObject.invokeMethod(button,"clicked")
+            self.b.selectPage("")
+            self.b.selectPage("@tasks")
+            self.assertEqual(main.findChild(QObject,"mainTaskTitle").property("text"),"draft")
+            self.b.selectPage("")
             main.close()
             floating=main.findChild(QObject,"floatingWindow")
             for edge in ["top","bottom","right","left"]:

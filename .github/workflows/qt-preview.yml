@@ -1,0 +1,24 @@
+name: Qt desktop regression
+on:
+  push:
+    branches: [v3-qml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-qt.txt
+      - run: python -c "from clipmini_qt.controller import Controller"
+      - run: python -m unittest -v test_qt_store test_qt_ui test_journal test_productivity
+      - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"

@@ -16,7 +16,16 @@ Window {
     property int panelWidth: Math.min(area.w,Math.max(380,prefs.width))
     property int panelHeight: Math.min(area.h,Math.max(510,prefs.height))
     property real progress: expanded?1:0
-    property bool dragging: mover.active || resize.active
+    property bool dragging: dragTitle.pressed || resize.active
+    property bool moving: false
+    property real dragX: 0
+    property real dragY: 0
+    property string previewEdge: ""
+    property int pageIndex: Math.max(0,backend.pages.findIndex(p=>p.id===backend.pageId))
+    function cycle(by) {
+        let pages=backend.pages
+        if(!busy && pages.length>1) backend.selectPage(pages[(pageIndex+by+pages.length)%pages.length].id)
+    }
     property bool passive: false
     property bool busy: dragging || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
     Behavior on progress { NumberAnimation {duration:215; easing.type:Easing.OutCubic} }
@@ -26,8 +35,8 @@ Window {
     opacity: Math.max(.8,Math.min(1,prefs.opacity/100))
     width: Math.round(58+(panelWidth-58)*progress)
     height: Math.round(36+(panelHeight-36)*progress)
-    x: area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-panelWidth,prefs.offset)))
-    y: area.y+(vertical ? Math.max(0,Math.min(area.h-panelHeight,prefs.offset)) : edge==="bottom"?area.h-height:0)
+    x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-panelWidth,prefs.offset)))
+    y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-panelHeight,prefs.offset)) : edge==="bottom"?area.h-height:0)
     function showPanel() { openPanel(false) }
     function openPanel(quiet) {
         passive=!!quiet
@@ -63,6 +72,8 @@ Window {
         onTriggered:floating.collapse()
     }
     Timer { id:reveal; interval:Math.max(100,floating.prefs.hover_ms); onTriggered:if(tab.containsMouse && floating.visible) floating.openPanel(true) }
+    Shortcut {sequence:"Ctrl+Tab";enabled:floating.active;onActivated:floating.cycle(1)}
+    Shortcut {sequence:"Ctrl+Shift+Tab";enabled:floating.active;onActivated:floating.cycle(-1)}
     Shortcut { sequence:"Escape"; enabled:floating.active && !floating.busy; onActivated:floating.foldNow() }
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
@@ -87,18 +98,41 @@ Window {
                 Label {
                     text:"⠿  Lenny"; font.bold:true; font.pixelSize:16; color:"#234461"; Layout.fillWidth:true; Layout.preferredHeight:36
                     verticalAlignment:Text.AlignVCenter
-                    DragHandler {
-                        id:mover; target:null
-                        onActiveChanged:if(!active) {
-                            let p=centroid.scenePosition
-                            let gx=floating.x+p.x, gy=floating.y+p.y
-                            let a=backend.tools.screenAt(Math.round(gx),Math.round(gy))
-                            let dx=gx-a.x,dy=gy-a.y
-                            let distances=[dx,a.w-dx,dy,a.h-dy]
-                            let i=distances.indexOf(Math.min(...distances))
-                            floating.area=a
-                            backend.tools.configure({edge:["left","right","top","bottom"][i],offset:Math.round(i<2?dy-25:dx-50),screen:a.name})
+                    MouseArea {
+                        id:dragTitle
+                        anchors.fill:parent
+                        cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
+                        property point origin
+                        property var snap
+                        onPressed:event=>{
+                            origin=Qt.point(event.x,event.y)
+                            floating.dragX=floating.x
+                            floating.dragY=floating.y
+                            snap=null
                         }
+                        onPositionChanged:event=>{
+                            if(!pressed)return
+                            let dx=event.x-origin.x,dy=event.y-origin.y
+                            if(!floating.moving && Math.abs(dx)+Math.abs(dy)<4)return
+                            let pt=mapToGlobal(event.x,event.y)
+                            let a=backend.tools.screenAt(Math.round(pt.x),Math.round(pt.y))
+                            let x=pt.x-a.x,y=pt.y-a.y
+                            let ds=[x,a.w-x,y,a.h-y]
+                            let i=ds.indexOf(Math.min(...ds))
+                            floating.dragX=floating.x+dx
+                            floating.dragY=floating.y+dy
+                            floating.moving=true
+                            floating.previewEdge=["左侧","右侧","顶部","底部"][i]
+                            snap={area:a,edge:["left","right","top","bottom"][i],offset:Math.round(i<2?floating.dragY-a.y:floating.dragX-a.x)}
+                        }
+                        onReleased:{
+                            if(snap){
+                                floating.area=snap.area
+                                backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.area.name})
+                            }
+                            floating.moving=false
+                        }
+                        onCanceled:floating.moving=false
                     }
                 }
                 GlassButton { text:floating.pinned?"取消固定":"固定"; accent:floating.pinned; onClicked:backend.tools.configure({pinned:!floating.pinned}) }
@@ -115,13 +149,13 @@ Window {
                     text:"◢"; color:"#547998"; padding:4
                     DragHandler {
                         id:resize;target:null
-                        onActiveChanged:if(!active) backend.tools.configure({
+                        onActiveChanged:if(active) persistentTranslation=Qt.vector2d(0,0); else backend.tools.configure({
                             width:Math.round(Math.max(380,Math.min(floating.area.w,floating.panelWidth+translation.x*(floating.edge==="right"?-1:1)))),
                             height:Math.round(Math.max(510,Math.min(floating.area.h,floating.panelHeight+translation.y*(floating.edge==="bottom"?-1:1))))})
                     }
                 }
             }
         }
-        Label {anchors.centerIn:parent;visible:mover.active; text:"松开吸附到最近的屏幕边缘";padding:12;background:Rectangle{radius:15;color:"white"}}
+        Label {anchors.centerIn:parent;visible:floating.moving; text:"松开吸附到"+floating.previewEdge;padding:12;background:Rectangle{radius:15;color:"white"}}
     }
 }

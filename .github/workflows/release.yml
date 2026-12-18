@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.1.3'
+        default: 'v1.1.4'
       worker_host:
         description: 'Optional public Worker hostname for anonymous connectivity check. No secrets.'
         required: false
@@ -41,7 +41,7 @@ jobs:
         run: |
           python test_clipmini.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m unittest -v test_journal test_desktop
+          python -m unittest -v test_journal test_desktop test_updater
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --test cloud/test.mjs
       - name: Build exe
@@ -84,6 +84,11 @@ jobs:
               if (!$app.HasExited) { taskkill.exe /PID $app.Id /T /F }
             }
           }
+      - name: Verify published GitHub download
+        run: python test_updater.py
+      - name: Verify packaged update and rollback
+        timeout-minutes: 4
+        run: python verify_update.py
       - name: Create Release
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -92,7 +97,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: clipmini ${{ inputs.tag || github.ref_name }}
           body: |
-            Windows · 默认每天清理超过 7 天的未置顶截图和对应历史。需长期保留的截图请在升级前置顶或另存。可在设置中修改天数或关闭。
-            修复主窗口最小化后侧签消失，补充隐藏、越界和动画中断后的恢复。
-            升级前请从托盘退出旧版，备份原目录再替换 exe。配对文件请自行保管。
+            Windows · 自动检查 GitHub 正式版，后台下载并进行 SHA-256 校验，确认后保存、替换原程序并重启。
+            设置与同步中可手动检查、关闭自动检查。更新失败时保留原程序备份。
+            首次从 v1.1.3 或更早版本升级，请从托盘退出旧版，备份目录后替换原 exe。
           files: dist/clipmini.exe

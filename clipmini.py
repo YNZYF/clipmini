@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import journal
 import floating
 import image_cache
+import updater
 import workspace_ui as ui
 import cloud_sync
 
@@ -170,7 +171,7 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-APP_VERSION = "1.1.3"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "1.1.4"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
 HOVER_DELAY_MS = 350
 UI_BG, UI_CARD, UI_FG, UI_MUTED = ui.BG, ui.PAPER, ui.INK, ui.MUTED
@@ -1626,6 +1627,7 @@ def main():
     if not isinstance(prefs, dict):
         prefs = {}
     cleanup = image_cache.settings(saved.get("image_cleanup"))
+    auto_update = tk.BooleanVar(value=saved.get("auto_update", True))
     use_float = tk.BooleanVar(value=prefs.get("enabled", True))
     if use_float.get():
         root.withdraw()
@@ -1658,7 +1660,8 @@ def main():
         try:
             save_data_file(DATA_FILE, store, note_store,
                            {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state,
-                            "floating": prefs, "pages": pages, "image_cleanup": cleanup})
+                            "floating": prefs, "pages": pages, "image_cleanup": cleanup,
+                            "auto_update": auto_update.get()})
         except OSError as exc:
             disk_text.set("本机写入失败")
             if not disk_error:
@@ -2206,7 +2209,7 @@ def main():
     settings.configure(bg=UI_BG)
     settings.transient(root)
     settings.withdraw()
-    settings.geometry("560x552")
+    settings.geometry("575x608")
     settings.protocol("WM_DELETE_WINDOW", settings.withdraw)
     settings.bind("<Escape>", lambda e: settings.withdraw())
     panel = ttk.Frame(settings, padding=22)
@@ -2332,6 +2335,20 @@ def main():
     ttk.Button(links, text="导入配对文件", command=import_pair, style="Accent.TButton").pack(side="left")
     ttk.Button(links, text="立即同步", command=lambda: cloud.schedule(0) if cloud.pair else import_pair()).pack(side="left", padx=8)
     ttk.Button(links, text="断开", command=disconnect).pack(side="left")
+    ttk.Separator(panel).pack(fill="x", pady=10)
+    updates = ttk.Frame(panel)
+    updates.pack(fill="x")
+    update_text = tk.StringVar(value="GitHub 正式版")
+    def configure_updates():
+        save_all()
+        manager.schedule(1500)
+
+    ttk.Checkbutton(updates, text="自动检查更新", variable=auto_update,
+                    command=configure_updates).pack(side="left")
+    update_btn = ttk.Button(updates, text="检查更新")
+    update_btn.pack(side="right")
+    ttk.Label(updates, textvariable=update_text, style="Muted.TLabel").pack(side="left", padx=8)
+    ttk.Label(panel, text=f"Clipmini  v{APP_VERSION}", style="Muted.TLabel").pack(side="left")
     ttk.Button(panel, text="退出程序", style="Danger.TButton",
                command=lambda: do_quit()).pack(side="bottom", anchor="e")
 
@@ -3222,6 +3239,11 @@ def main():
         mini.flush()
         if not save_all() and not messagebox.askyesno("尚未保存", "写入失败，退出可能丢失修改。仍要退出吗？"):
             return
+        manager.closed = True
+        manager.clear()
+        stop_app()
+
+    def stop_app():
         try:
             stop_tray_thread()
         except Exception:
@@ -3241,6 +3263,28 @@ def main():
 
     mini = floating.FloatingJournal(root, prefs, pages, mini_rows, mini_commit,
                                     pages_changed, open_main, save_all, sync_text, disk_text)
+    def update_blocked():
+        if cloud.busy or root.grab_current() or mini.popup:
+            return "等待当前操作完成"
+        if (state["editing_note"] is not None or task_edit is not None or
+                note_input.get("1.0", "end-1c") or task_input.get("1.0", "end-1c") or due.get()):
+            return "请先保存或取消正在编辑的内容"
+        if any(isinstance(w, tk.Toplevel) and w not in (mini.panel, mini.tab, settings)
+               for w in root.winfo_children()):
+            return "请先关闭日报或其他弹窗"
+        if mini.dirty() or mini.drag or mini.state in ("opening", "closing"):
+            return "等待便签保存"
+        return ""
+
+    def save_for_update():
+        mini.flush()
+        return save_all()
+
+    def prompt_owner():
+        return next((w for w in (settings, root, mini.panel, mini.tab) if w.winfo_viewable()), root)
+
+    manager = updater.Controller(root, APP_VERSION, auto_update, update_text, update_btn,
+                                 update_blocked, save_for_update, prompt_owner, stop_app)
     root.protocol("WM_DELETE_WINDOW", on_close)
 
     refresh_notes()
@@ -3276,8 +3320,17 @@ def main():
         root.after(500, lambda: messagebox.showinfo(
             "Lennycopy",
             "数据文件损坏，已从备份恢复。\n备份可能不含最后一次修改，请核对记录。"))
+    if manager.frozen:
+        updater.acknowledge(root, manager.exe, sys.argv[1:])
     root.mainloop()
 
 
 if __name__ == "__main__":
-    main()
+    if getattr(sys, "frozen", False) and len(sys.argv) == 3 and sys.argv[1] == updater.INSTALL:
+        try:
+            updater.install(Path(sys.executable).resolve(), sys.argv[2])
+        except (ValueError, OSError):
+            from tkinter import messagebox
+            messagebox.showerror("更新未完成", "请检查程序目录权限。已保留原程序，请手动重新打开。")
+    else:
+        main()

@@ -169,7 +169,7 @@ _TAB_PIKACHU_B64 = (
     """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"""
 )
 
-APP_VERSION = "1.1.1"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
+APP_VERSION = "1.1.2"  # 界面顶栏显示这个版本号，方便确认跑的是哪个版本
 
 HOVER_DELAY_MS = 350
 UI_BG, UI_CARD, UI_FG, UI_MUTED = ui.BG, ui.PAPER, ui.INK, ui.MUTED
@@ -385,7 +385,7 @@ class NoteStore:
         out = []
         for note in self.notes:
             tags = note.get("tags", [])
-            out.append({"id": note["id"], "date": note.get("date", "") if isinstance(note.get("date"), str) else "",
+            out.append({**journal.page_fields(note), "id": note["id"], "date": note.get("date", "") if isinstance(note.get("date"), str) else "",
                         "time": note.get("time", "") if isinstance(note.get("time"), str) else "",
                         "text": note.get("text", "") if isinstance(note.get("text"), str) else "",
                         "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []})
@@ -405,7 +405,7 @@ class NoteStore:
                 if not isinstance(text, str):
                     continue
                 tags = item.get("tags", [])
-                notes.append({"id": item.get("id") if isinstance(item.get("id"), str) else "",
+                notes.append({**journal.page_fields(item), "id": item.get("id") if isinstance(item.get("id"), str) else "",
                               "date": item.get("date") if isinstance(item.get("date"), str) else "",
                               "time": item.get("time") if isinstance(item.get("time"), str) else "",
                               "text": text,
@@ -541,6 +541,7 @@ def valid_data(data):
     if not isinstance(notes, list) or not isinstance(tasks, list):
         return False
     try:
+        journal.check_pages(data.get("pages", []))
         for task in tasks:
             journal.check_task(task)
     except (TypeError, ValueError):
@@ -1636,6 +1637,7 @@ def main():
         root.destroy()
         return
     tasks = journal.migrate([journal.check_task(t) for t in saved.get("tasks", [])])
+    pages = journal.check_pages(saved.get("pages", []))
     disk_text = tk.StringVar(value="本机已保存")
     sync_text = tk.StringVar(value="连接云端")
 
@@ -1650,7 +1652,7 @@ def main():
         try:
             save_data_file(DATA_FILE, store, note_store,
                            {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state,
-                            "floating": prefs})
+                            "floating": prefs, "pages": pages})
         except OSError as exc:
             disk_text.set("本机写入失败")
             if not disk_error:
@@ -1663,12 +1665,13 @@ def main():
         return True
 
     def snapshot():
-        return journal.document(note_store.dump(), tasks)
+        return journal.document(note_store.dump(), tasks, pages)
 
     def apply_remote(doc, changed, conflicts):
         if changed:
             note_store.notes[:] = doc["notes"]
             tasks[:] = doc["tasks"]
+            pages[:] = doc.get("pages", [])
             refresh_notes()
             refresh_tasks()
             mini.refresh()
@@ -1685,6 +1688,7 @@ def main():
         try:
             now = journal.today()
             if now != last_day:
+                mini.flush()
                 if day.get() == last_day and state["editing_note"] is None:
                     show_day(now)
                 last_day = now
@@ -1693,7 +1697,9 @@ def main():
             if disk_error:
                 save_all()
             if state["editing_note"] is None and task_edit is None and not root.grab_current():
-                cloud.tick()
+                # Do not apply an incoming snapshot over unsaved keystrokes.
+                if not mini.dirty():
+                    cloud.tick()
         finally:
             root.after(1000, maintenance)
 
@@ -3019,44 +3025,37 @@ def main():
         finally:
             root.after(250, poll)
 
-    def mini_commit(target, text):
-        before = deepcopy(note_store.notes)
-        if target is not None:
-            current = next((n for n in note_store.notes if n["id"] == target["id"]), None)
-            if current is None or current["text"] != target["text"]:
-                if not messagebox.askyesno("原记录已更改", "要把修改另存成一条新记录吗？",
-                                           parent=mini.panel):
-                    return False
-                note_store.add(text)
-            else:
-                note_store.update_text(current, text)
-        else:
-            for part in split_note_input(text):
-                note_store.add(part)
-        if before != note_store.notes:
-            note_changes.remember(before, note_store.notes, "便签修改",
-                                  target["date"] if target else journal.today())
-            refresh_notes()
-            save_all()
-            cloud.schedule()
-        return True
+    def mini_rows(page, date_str):
+        source = tasks if page["kind"] == "tasks" else note_store.notes
+        return journal.page_rows(source, page, date_str)
 
-    def mini_undo():
-        if not note_changes.stack:
+    def mini_commit(page, date_str, previous, replacement):
+        is_task = page["kind"] == "tasks"
+        source = tasks if is_task else note_store.notes
+        before = list(source)
+        # Keep the order and identity of unrelated entries, even on other pages.
+        old_ids = {r["id"] for r in previous}
+        new = iter(replacement)
+        source[:] = [item for r in source
+                     if (item := next(new, None) if r["id"] in old_ids else r) is not None]
+        source.extend(new)
+        if source == before:
             return
-        if note_changes.stack[-1][1] != journal.today():
-            if not messagebox.askyesno("撤回历史修改", "最近一步属于其他日期，仍要撤回吗？", parent=mini.panel):
-                return
-        try:
-            note_changes.undo(note_store.notes)
-        except ValueError as exc:
-            messagebox.showinfo("撤回", str(exc), parent=mini.panel)
-        refresh_notes()
+        if is_task:
+            task_changes.remember(before, source, "便签修改", mode.get())
+            refresh_tasks()
+        else:
+            note_changes.remember(before, source, "便签修改", date_str)
+            refresh_notes()
+        save_all()
+        cloud.schedule()
+
+    def pages_changed():
         save_all()
         cloud.schedule()
 
     def open_main(view=None):
-        mini.preserve_draft()
+        mini.flush()
         mini.hide()
         dock["away_since"] = None
         root.deiconify()
@@ -3071,6 +3070,12 @@ def main():
             notebook.select(tasks_frame if view == "tasks" else clips_frame)
 
     def leave_main(expand=False):
+        if task_edit is not None:
+            if not messagebox.askyesno("尚在编辑", "保存当前待办再收起窗口吗？", parent=root):
+                return
+            save_task()
+            if task_edit is not None:
+                return
         if state["editing_note"] is not None:
             if not messagebox.askyesno("尚在编辑", "保存当前修改再收起窗口吗？", parent=root):
                 return
@@ -3103,7 +3108,7 @@ def main():
 
     def do_quit():
         """Exit only after the pending draft and data have reached disk."""
-        mini.preserve_draft()
+        mini.flush()
         if not save_all() and not messagebox.askyesno("尚未保存", "写入失败，退出可能丢失修改。仍要退出吗？"):
             return
         try:
@@ -3123,8 +3128,8 @@ def main():
     def tray_quit():
         root.after(0, do_quit)
 
-    mini = floating.FloatingJournal(root, prefs, note_store.today, mini_commit,
-                                    mini_undo, open_main, save_all, sync_text, disk_text)
+    mini = floating.FloatingJournal(root, prefs, pages, mini_rows, mini_commit,
+                                    pages_changed, open_main, save_all, sync_text, disk_text)
     root.protocol("WM_DELETE_WINDOW", on_close)
 
     refresh_notes()

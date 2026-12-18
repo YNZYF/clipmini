@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.1.1'
+        default: 'v1.1.2'
       worker_host:
         description: 'Optional public Worker hostname for anonymous connectivity check. No secrets.'
         required: false
@@ -51,13 +51,15 @@ jobs:
         shell: pwsh
         run: |
           $data = Join-Path $PWD 'dist/clipmini.json'
-          '{"notes":[{"date":"2026-12-17","time":"09:30","text":"restart-check","tags":[]}]}' | Set-Content $data -Encoding utf8NoBOM
+          '{"notes":[{"date":"2026-12-17","time":"09:30","text":"restart-check","tags":[],"page":"p1"}],"pages":[{"id":"p1","kind":"notes","title":"Test"},{"id":"p2","kind":"tasks","title":"Tasks"}],"floating":{"current":"tasks:p2"}}' | Set-Content $data -Encoding utf8NoBOM
           foreach ($iteration in 1..2) {
             $app = Start-Process -FilePath 'dist/clipmini.exe' -PassThru
             try {
               Start-Sleep -Seconds 8
               if ($app.HasExited) { throw 'Unexpected exit' }
-              $record = (Get-Content $data -Raw | ConvertFrom-Json).notes[0]
+              $profileData = Get-Content $data -Raw | ConvertFrom-Json
+              $record = $profileData.notes[0]
+              if ($profileData.pages.Count -ne 2 -or $record.page -ne 'p1' -or $profileData.floating.current -ne 'tasks:p2') { throw 'Page lost' }
               if (!$record.id -or $record.text -ne 'restart-check') { throw 'Journal lost' }
               if ($iteration -eq 1) { $firstId = $record.id }
               if ($firstId -ne $record.id) { throw 'Unstable identity' }
@@ -74,7 +76,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: clipmini ${{ inputs.tag || github.ref_name }}
           body: |
-            Windows · 自动贴边隐藏的日报便签，支持悬停展开、编辑、撤回和本地草稿。
-            云同步改用 Windows 系统网络设置，并显示具体错误码。已配对的用户保留原凭据。
+            Windows · 在悬浮便签正文直接输入、换行、删除和撤回。支持清空最后一行，自动保存。
+            侧边和顶部「＋」可新建今日记录页或待办页，点页码切换。待办可直接勾选。
+            如有多台设备，启用多页前请全部升级到 v1.1.2 或以上。
             升级前请从托盘退出旧版，备份原目录再替换 exe。配对文件请自行保管。
           files: dist/clipmini.exe

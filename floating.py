@@ -1,5 +1,8 @@
 """A compact journal attached to a screen edge, independent of the full workspace."""
 import sys
+from copy import deepcopy
+from tkinter import simpledialog
+import journal
 import time
 import tkinter as tk
 
@@ -57,9 +60,17 @@ def inside(widget, x, y):
 
 
 class FloatingJournal:
-    def __init__(self, root, prefs, rows, commit, undo, open_main, save, sync_text, disk_text):
+    def __init__(self, root, prefs, pages, rows, commit, pages_changed, open_main, save, sync_text, disk_text):
         self.root, self.prefs, self.rows = root, prefs, rows
-        self.commit, self.undo, self.open_main, self.save = commit, undo, open_main, save
+        self.commit, self.open_main, self.save = commit, open_main, save
+        self.pages, self.pages_changed = pages, pages_changed
+        self.page = None
+        self.day = journal.today()
+        self.history = []
+        self.loaded = ""
+        self.pending_save = None
+        self.inbox = {"id": "", "kind": "tasks", "title": "待办"}
+        self.daily = {"id": "", "kind": "notes", "title": "今日记录"}
         self.sync_text, self.disk_text = sync_text, disk_text
         self.edge = prefs.get("edge", "right")
         if self.edge not in ("left", "right", "top", "bottom"):
@@ -69,8 +80,6 @@ class FloatingJournal:
         self.height = clamp(prefs.get("height", 317), 226, 960)
         self.state = "off"
         self.hover = self.drag = self.away = None
-        self.editing = False
-        self.target = None
         self.items = []
         self.popup = False
         self.last_input = 0
@@ -81,7 +90,7 @@ class FloatingJournal:
         self.handle = tk.Canvas(self.tab, width=TAB_W, height=TAB_H, bg=GRAY,
                                 bd=0, highlightthickness=0, cursor="hand2")
         self.handle.pack()
-        self.handle.create_text(19, 13, text="日报", fill=WHITE, font=(FONT, -12))
+        self.handle.create_text(19, 13, text="日报", fill=WHITE, tags="label", font=(FONT, -12))
         self.arrow = self.handle.create_line(44, 9, 40, 13, 44, 17, fill=MUTED, width=1)
         self.handle.bind("<Enter>", self._enter)
         self.handle.bind("<Leave>", self._cancel)
@@ -91,12 +100,12 @@ class FloatingJournal:
                                  bd=0, highlightthickness=0, cursor="hand2")
         self.add_tab.create_line(6,12,18,12,fill="#888888",width=1)
         self.add_tab.create_line(12,6,12,18,fill="#888888",width=1)
-        self.add_tab.bind("<Button-1>", lambda e: self.edit())
+        self.add_tab.bind("<Button-1>", self.create_menu)
 
         self.bar = tk.Frame(self.panel, bg=GRAY, height=30)
         self.bar.pack(fill="x")
         self.bar.pack_propagate(False)
-        self.title = tk.Label(self.bar, text="▱  个人   今日记录", font=(FONT, -12),
+        self.title = tk.Label(self.bar, text="⠿   今日记录", font=(FONT, -12),
                               cursor="fleur", fg=WHITE, bg=GRAY, padx=7)
         self.title.pack(side="left", fill="y")
         self.bind_move(self.title, "move")
@@ -104,14 +113,23 @@ class FloatingJournal:
         self.pin_icon = None
         for name, callback in (("menu", self.menu), ("fold", self.fold),
                                ("pin", self.pin), ("undo", self.revert),
-                               ("open", self.full), ("add", self.edit)):
+                               ("open", self.full), ("add", self.create_menu)):
             self.icon(name, callback)
 
         foot = tk.Frame(self.panel, bg=GRAY, height=27)
         foot.pack(side="bottom", fill="x")
         foot.pack_propagate(False)
-        tk.Label(foot, text="日报", font=(FONT, -12), fg=MUTED,
-                 bg=GRAY).pack(side="left", padx=(7, 5))
+        def navigator(text, command):
+            label = tk.Label(foot, text=text, font=(FONT, -12), bg=GRAY, fg=WHITE,
+                             padx=4, cursor="hand2")
+            label.pack(side="left", fill="y")
+            label.bind("<Button-1>", lambda e: command())
+            label.bind("<Enter>", lambda e: label.configure(bg="#777777"))
+            label.bind("<Leave>", lambda e: label.configure(bg=GRAY))
+            return label
+        navigator("〈", lambda: self.step(-1))
+        self.index = navigator("1 / 1", self.page_menu)
+        navigator("〉", lambda: self.step(1))
         grip = tk.Canvas(foot, bg=GRAY, width=17, height=22, highlightthickness=0,
                          cursor="sizing" if sys.platform=="win32" else "bottom_right_corner")
         grip.pack(side="right")
@@ -127,34 +145,31 @@ class FloatingJournal:
             variable.trace_add("write", self.sync_status)
         self.sync_status()
 
-        self.composer = tk.Frame(self.panel, bg="#525252", padx=6, pady=5)
-        self.input = tk.Text(self.composer, height=3, undo=True, wrap="char", bd=0,
-                             highlightthickness=0, fg=WHITE, bg="#525252",
-                             font=(FONT, -14), insertbackground=WHITE, width=8, spacing2=3)
-        for label, cmd in (("保存", self.submit), ("取消", self.cancel)):
-            tk.Button(self.composer, text=label, command=cmd, bg="#525252", fg=WHITE,
-                      activebackground=GRAY, activeforeground=WHITE, font=(FONT,-12),
-                      bd=0, relief="flat", cursor="hand2").pack(side="right", padx=2)
-        self.input.pack(fill="both", expand=True)
-        self.input.bind("<Return>", self.submit)
-        self.input.bind("<Shift-Return>", lambda e: None)
-        self.input.bind("<Escape>", self.cancel)
-        self.input.bind("<KeyPress>", self.touch, add="+")
-        self.input.bind("<<Modified>>", self.modified)
+        self.checks = tk.Canvas(self.panel, width=25, bg=GRAY, highlightthickness=0,
+                                cursor="hand2")
+        self.checks.bind("<Button-1>", self.check_click)
         self.body = tk.Text(self.panel, wrap="char", bd=0, highlightthickness=0, padx=8,
                             pady=3, font=(FONT,-14), bg=GRAY, fg=WHITE, spacing1=4,
                             spacing2=7, spacing3=4, cursor="xterm", selectbackground="#3978bf",
-                            selectforeground=WHITE, state="disabled")
+                            selectforeground=WHITE, insertbackground=WHITE, undo=True,
+                            maxundo=100, width=1, height=1)
         self.body.pack(fill="both", expand=True)
-        self.body.tag_configure("hint", foreground="#dedede")
-        self.body.tag_configure("tag", foreground="#cce9df", font=(FONT,-12))
-        self.body.bind("<Double-Button-1>", self.edit_at)
+        self.body.tag_configure("done", foreground="#c7d8d1", overstrike=True)
+        self.body.bind("<Button-1>", lambda e: self.body.focus_force())
+        self.body.bind("<FocusOut>", lambda e: self.flush())
         self.body.bind("<Button-3>", self.menu)
+        self.body.bind("<KeyPress>", self.touch, add="+")
+        self.body.bind("<<Modified>>", self.modified)
+        self.body.bind("<Control-a>", self.select_all)
+        self.body.bind("<Control-z>", self.revert)
+        self.body.bind("<Control-s>", self.flush)
+        self.body.bind("<Control-Prior>", lambda e: self.step(-1))
+        self.body.bind("<Control-Next>", lambda e: self.step(1))
+        self.body.configure(yscrollcommand=self.paint_checks)
         self.panel.bind("<Escape>", lambda e: self.fold())
-        self.panel.bind("<Control-n>", lambda e: self.edit())
-        self.body.bind("<Control-z>", lambda e: self.revert())
+        self.panel.bind("<Control-n>", self.create_menu)
         self.panel.protocol("WM_DELETE_WINDOW", self.fold)
-        self.pending_save = None
+        self.update_tab()
         root.after(150, self.watch)
 
     def window(self):
@@ -206,106 +221,242 @@ class FloatingJournal:
         warn = any(k in text for k in ("失败", "异常", "HTTP", "重试", "失效"))
         self.sync.config(text=text, fg="#ffe2ad" if warn else MUTED)
 
-    def refresh(self):
-        self.items = list(self.rows())
-        pos = self.body.yview()[0]
-        self.body.config(state="normal")
+    def choices(self):
+        pages = [self.daily]
+        if self.rows(self.inbox, journal.today()) or self.prefs.get("current") == "tasks:":
+            pages.append(self.inbox)
+        return pages + self.pages
+
+    @staticmethod
+    def key(page):
+        return page["kind"] + ":" + page["id"]
+
+    def active(self):
+        return next((p for p in self.choices() if self.key(p) == self.prefs.get("current")),
+                    self.daily)
+
+    def update_tab(self):
+        label = "待办" if self.active()["kind"] == "tasks" else "日报"
+        self.handle.itemconfigure("label", text=label)
+
+    def popup_menu(self, options):
+        self.popup = True
+        menu = tk.Menu(self.panel, tearoff=False)
+        for label, cmd in options:
+            menu.add_command(label=label, command=cmd)
+        def closed(event):
+            self.popup = False
+            self.touch()
+            menu.after_idle(menu.destroy)
+        menu.bind("<Unmap>", closed)
+        menu.tk_popup(*self.root.winfo_pointerxy())
+        # Windows uses a blocking native popup, which may not emit Tk's Unmap.
+        if self.root.tk.call("tk", "windowingsystem") == "win32" and self.popup:
+            closed(None)
+        return "break"
+
+    def create_menu(self, event=None):
+        return self.popup_menu([("新建今日记录页", lambda: self.new_page("notes")),
+                                ("新建待办页", lambda: self.new_page("tasks"))])
+
+    def page_menu(self):
+        options = []
+        active = self.active()
+        for i, p in enumerate(self.choices(), 1):
+            mark = "✓ " if p == active else "    "
+            options.append((f"{mark}{i}   {p['title']}", lambda page=p: self.switch(page)))
+        return self.popup_menu(options)
+
+    def new_page(self, kind):
+        self.flush()
+        number = 1 + sum(p["kind"] == kind for p in self.choices())
+        label = "今日记录" if kind == "notes" else "待办"
+        page = {"kind": kind, "id": journal.identifier(),
+                "title": label if number == 1 else f"{label} {number}"}
+        self.pages.append(page)
+        self.switch(page)
+        self.pages_changed()
+
+    def rename(self):
+        self.popup = True
+        try:
+            title = simpledialog.askstring("重命名页面", "页面名称", initialvalue=self.page["title"],
+                                           parent=self.panel)
+            if title and title.strip():
+                self.page["title"] = title.strip()[:24]
+                self.pages_changed()
+                self.refresh()
+        finally:
+            self.popup = False
+            self.touch()
+
+    def switch(self, page):
+        self.flush()
+        self.prefs["current"] = self.key(page)
+        self.save()
+        if self.state == "folded":
+            self.expand()
+        else:
+            self.refresh()
+        self.touch()
+        self.body.focus_force()
+        return "break"
+
+    def step(self, by):
+        pages = self.choices()
+        return self.switch(pages[(pages.index(self.active()) + by) % len(pages)])
+
+    def select_all(self, event=None):
+        self.body.focus_force()
+        self.body.tag_add("sel", "1.0", "end-1c")
+        return "break"
+
+    def text(self):
+        return self.body.get("1.0", "end-1c")
+
+    def dirty(self):
+        return self.page is not None and self.text() != self.loaded
+
+    def refresh(self, force=False):
+        if not force and self.dirty():
+            return
+        self.update_tab()
+        page, day = self.active(), journal.today()
+        if self.state == "off":
+            self.page = None
+            return
+        choices = self.choices()
+        self.index.config(text=f"{choices.index(page)+1} / {len(choices)}")
+        title = page["title"]
+        self.title.config(text="⠿  " + (title if len(title) <= 7 else title[:6]+"…"))
+        items = self.rows(page, day)
+        same = self.page == page and self.day == day
+        self.page, self.day = page, day
+        if same and items == self.items and not force:
+            return
+        self.items = deepcopy(items)
+        if page["kind"] == "tasks":
+            self.checks.pack(side="left", fill="y", before=self.body)
+            self.body.config(padx=2)
+        else:
+            self.checks.pack_forget()
+            self.body.config(padx=8)
+        text = journal.page_text(items)
+        # Display a legacy unsent draft locally. Only a user edit commits it.
+        draft = self.prefs.get("draft")
+        if page == self.daily and isinstance(draft, dict) and draft.get("text"):
+            target = draft.get("target")
+            if target in items:
+                lines = [r["text"] for r in items]
+                lines[items.index(target)] = draft["text"]
+                text = "\n".join(lines)
+            elif not target or target.get("text") != draft["text"]:
+                text = (text + "\n" if text else "") + draft["text"]
+        pos = self.body.index("insert") if same else "end-1c"
         self.body.delete("1.0", "end")
-        if not self.items:
-            self.body.insert("end", "点击 ＋ 记下今天的第一笔", "hint")
-        for i, item in enumerate(self.items):
-            if i:
-                self.body.insert("end", "\n", ())
-            tag = f"row{i}"
-            self.body.insert("end", item["text"], (tag,))
-            if item["tags"]:
-                self.body.insert("end", "  #" + "  #".join(item["tags"]), (tag,"tag"))
-        self.body.config(state="disabled")
-        self.body.yview_moveto(pos)
-        self.counter.config(text=f"{sum(len(r['text']) for r in self.items)}字")
+        self.body.insert("1.0", text)
+        self.body.mark_set("insert", pos)
+        self.body.see("insert")
+        self.loaded = text
+        self.body.edit_reset()
+        self.body.edit_modified(False)
+        self.decorate()
 
     def touch(self, event=None):
         self.last_input = time.monotonic()
         self.away = None
 
     def modified(self, event):
-        if self.input.edit_modified():
+        if self.body.edit_modified():
+            self.body.edit_modified(False)
             self.touch()
-            self.input.edit_modified(False)
+            self.decorate()
             if self.pending_save is not None:
                 self.root.after_cancel(self.pending_save)
-            self.pending_save = self.root.after(700, self.preserve_draft)
+            self.pending_save = self.root.after(350, self.flush)
 
-    def preserve_draft(self):
+    def decorate(self):
+        text = self.text()
+        self.counter.config(text=f"{len(text)-text.count(chr(10))}字")
+        self.body.tag_remove("done", "1.0", "end")
+        if self.page and self.page["kind"] == "tasks":
+            for line, row in journal.page_lines(self.items):
+                if row["completed"]:
+                    self.body.tag_add("done", f"{line}.0", f"{line}.end")
+            self.paint_checks()
+
+    def paint_checks(self, *_):
+        if not self.page or self.page["kind"] != "tasks":
+            return
+        self.checks.delete("all")
+        for line, task in journal.page_lines(self.items):
+            info = self.body.dlineinfo(f"{line}.0")
+            if not info:
+                continue
+            y = info[1] + info[3]//2
+            color = "#a9e1cd" if task["completed"] else MUTED
+            self.checks.create_rectangle(8,y-6,20,y+6,outline=color)
+            if task["completed"]:
+                self.checks.create_line(10,y,13,y+3,18,y-3,fill=color,width=2)
+
+    def check_click(self, event):
+        self.flush()
+        line = int(self.body.index(f"@0,{event.y}").split(".")[0])
+        for num, row in journal.page_lines(self.items):
+            if num == line:
+                info = self.body.dlineinfo(f"{line}.0")
+                if info and abs(event.y-info[1]-info[3]//2) <= 10:
+                    self.toggle(row["id"])
+                break
+
+    def toggle(self, ident):
+        self.flush()
+        rows = deepcopy(self.items)
+        row = next(t for t in rows if t["id"] == ident)
+        row["completed"] = "" if row["completed"] else journal.today()
+        self.apply(rows)
+        self.touch()
+
+    def apply(self, rows, remember=True):
+        if rows != self.items:
+            if remember:
+                self.history.append((self.key(self.page), self.day, self.items, deepcopy(rows)))
+                del self.history[:-30]
+            self.commit(self.page, self.day, self.items, rows)
+            self.items = deepcopy(rows)
+        self.loaded = self.text()
+        self.body.edit_reset()
+        self.decorate()
+
+    def flush(self, event=None):
         if self.pending_save is not None:
             self.root.after_cancel(self.pending_save)
             self.pending_save = None
-        if not self.editing:
-            return
-        text = self.input.get("1.0", "end-1c")
-        draft = {"text": text, "target": self.target}
-        if self.prefs.get("draft") != draft:
-            self.prefs["draft"] = draft
-            self.save()
-
-    def edit_at(self, event):
-        for tag in self.body.tag_names(f"@{event.x},{event.y}"):
-            if tag.startswith("row"):
-                self.edit(self.items[int(tag[3:])])
-                return "break"
-        self.edit()
-        return "break"
-
-    def edit(self, item=None):
-        if self.state == "folded":
-            self.expand()
-        if not self.editing:
-            self.editing = True
-            self.target = dict(item) if item else None
-            self.composer.pack(side="bottom", fill="x", before=self.body)
-            self.input.delete("1.0", "end")
-            self.input.insert("1.0", item["text"] if item else "")
-            self.input.edit_reset()
-            self.input.mark_set("insert", "end-1c")
-            self.input.see("insert")
-        self.touch()
-        self.input.focus_force()
-        return "break"
-
-    def cancel(self, event=None):
-        self.composer.pack_forget()
-        self.editing = False
-        self.target = None
-        if self.prefs.pop("draft", None) is not None:
-            self.save()
-        self.input.delete("1.0", "end")
-        self.body.focus_set()
-        return "break"
-
-    def submit(self, event=None):
-        value = self.input.get("1.0", "end-1c").strip()
-        if not value:
-            return "break"
-        draft = self.prefs.pop("draft", None)
-        if self.commit(self.target, value):
-            self.cancel()
-            self.refresh()
-            self.body.see("end")
-            if draft is not None:
+        if self.dirty():
+            draft = self.page == self.daily and self.prefs.pop("draft", None)
+            rows = journal.rewrite_page(self.items, self.text(), self.page, self.day)
+            self.apply(rows)
+            if draft:
                 self.save()
-        elif draft is not None:
-            self.prefs["draft"] = draft
         return "break"
 
-    def revert(self):
-        if self.editing:
+    def revert(self, event=None):
+        self.touch()
+        if self.dirty():
             try:
-                self.input.edit_undo()
+                self.body.edit_undo()
             except tk.TclError:
                 pass
         else:
-            self.undo()
-            self.refresh()
+            for i in reversed(range(len(self.history))):
+                key, day, old, expected = self.history[i]
+                if (key, day) == (self.key(self.page), self.day):
+                    self.history.pop(i)
+                    if expected == self.items:
+                        self.apply(old, remember=False)
+                        self.refresh(force=True)
+                    break
+        return "break"
 
     def pin(self):
         self.pinned = not self.pinned
@@ -313,25 +464,25 @@ class FloatingJournal:
         self.touch()
 
     def menu(self, event=None):
-        self.popup = True
-        menu = tk.Menu(self.panel, tearoff=False)
-        for label, cmd in (("记一笔    Ctrl+N", self.edit), ("撤回", self.revert),
-                           ("打开今日记录", self.full), ("待办事项", lambda: self.full("tasks")),
-                           ("剪贴板", lambda: self.full("clips")),
-                           ("设置与同步", lambda: self.full("settings")),
-                           ("收起到屏幕边缘", self.fold)):
-            menu.add_command(label=label, command=cmd)
-        try:
-            menu.tk_popup(*self.root.winfo_pointerxy())
-        finally:
-            menu.grab_release()
-            menu.destroy()
-            self.popup = False
-            self.touch()
+        options = [("新建今日记录页", lambda: self.new_page("notes")),
+                   ("新建待办页", lambda: self.new_page("tasks")),
+                   ("切换页面", self.page_menu)]
+        if self.state == "open":
+            if self.page["id"]:
+                options.append(("重命名页面", self.rename))
+            options.extend([("撤回    Ctrl+Z", self.revert), ("全选    Ctrl+A", self.select_all)])
+            for name, action in (("剪切", "Cut"), ("复制", "Copy"), ("粘贴", "Paste")):
+                options.append((name, lambda a=action: self.body.event_generate(f"<<{a}>>")))
+        options.extend([("打开今日记录", lambda: self.full("notes")),
+                        ("待办事项", lambda: self.full("tasks")),
+                        ("剪贴板", lambda: self.full("clips")),
+                        ("设置与同步", lambda: self.full("settings")),
+                        ("收起到屏幕边缘", self.fold)])
+        self.popup_menu(options)
 
-    def full(self, view="notes"):
-        self.preserve_draft()
-        self.open_main(view)
+    def full(self, view=None):
+        self.flush()
+        self.open_main(view or self.active()["kind"])
 
     def _cancel(self, event=None):
         if self.hover is not None:
@@ -363,6 +514,8 @@ class FloatingJournal:
         }[self.edge])
 
     def show(self):
+        self.flush()
+        self.update_tab()
         self._cancel()
         self.panel._motion = None
         self.panel.withdraw()
@@ -375,6 +528,7 @@ class FloatingJournal:
         self.tab.lift()
 
     def hide(self):
+        self.flush()
         self._cancel()
         self.panel._motion = None
         self.state = "off"
@@ -389,21 +543,13 @@ class FloatingJournal:
         self.state = "opening"
         self.touch()
         self.transition(True)
-        draft = self.prefs.get("draft")
-        if not self.editing and isinstance(draft, dict) and isinstance(draft.get("text"), str):
-            self.editing = True
-            self.target = draft.get("target")
-            self.composer.pack(side="bottom", fill="x", before=self.body)
-            self.input.delete("1.0", "end")
-            self.input.insert("1.0", draft["text"])
-            self.input.edit_reset()
 
     def fold(self):
         if self.state not in ("open", "opening"):
             return
         self._cancel()
         self.drag = None
-        self.preserve_draft()
+        self.flush()
         self.state = "closing"
         self.transition(False)
 

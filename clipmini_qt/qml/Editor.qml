@@ -4,8 +4,11 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: view
+    property bool selecting:false
+    property var selectedIds:[]
+    function finishSelection(){ selecting=false;selectedIds=[] }
     property bool compact: false
-    property bool popupOpen: mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool popupOpen: selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property var drafts: ({})
     property var formDrafts: ({})
@@ -43,6 +46,7 @@ ColumnLayout {
                     view.editTask(saved)
                 }
                 delete view.formDrafts[backend.pageId]
+                view.finishSelection()
                 mode.currentIndex=0
             }
         }
@@ -107,7 +111,22 @@ ColumnLayout {
     RowLayout {
         visible:backend.kind==="tasks" && !view.taskFormOpen
         GlassChoice {id:mode;Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级"]}
-        GlassButton{text:"撤回";onClicked:backend.undoAction()}
+        GlassButton{text:view.selecting?"取消":"多选";onClicked:if(view.selecting)view.finishSelection();else view.selecting=true}
+        GlassButton{visible:!view.selecting;text:"撤回";onClicked:backend.undoAction()}
+        GlassButton{
+            visible:view.selecting;text:"操作 "+view.selectedIds.length;enabled:view.selectedIds.length>0
+            onClicked:batchMenu.open()
+            Menu {
+                id:batchMenu
+                Repeater{
+                    model:["完成","重新打开","今天","明天","取消排期","记入日报","删除"]
+                    MenuItem{required property string modelData;text:modelData;onTriggered:{
+                        if(modelData==="删除")confirmBatch.open()
+                        else if(backend.tools.batch(view.selectedIds,modelData))view.finishSelection()
+                    }}
+                }
+            }
+        }
     }
     ListView {
         visible: backend.kind === "tasks"
@@ -128,8 +147,11 @@ ColumnLayout {
                 anchors.margins: 8
                 CheckBox {
                     id: check
-                    checked: !!modelData.completed
-                    onClicked: backend.toggleTask(modelData.id)
+                    checked:view.selecting?view.selectedIds.includes(modelData.id):!!modelData.completed
+                    onClicked:{
+                        if(view.selecting)view.selectedIds=checked?view.selectedIds.concat([modelData.id]):view.selectedIds.filter(k=>k!==modelData.id)
+                        else backend.toggleTask(modelData.id)
+                    }
                     indicator: Rectangle {
                         implicitWidth: 24; implicitHeight:24; radius:12
                         x: (check.width-width)/2; y:(check.height-height)/2
@@ -212,6 +234,12 @@ ColumnLayout {
                 GlassButton{text:"保存标签";accent:true;onClicked:{backend.tools.tag("note",noteMenu.entry.id,tagText.text);noteMenu.close()}}
             }
         }
+    }
+    Dialog {
+        id:confirmBatch;parent:Overlay.overlay;anchors.centerIn:parent
+        title:"删除选中的 "+view.selectedIds.length+" 条待办？"
+        standardButtons:Dialog.Ok|Dialog.Cancel
+        onAccepted:if(backend.tools.batch(view.selectedIds,"删除"))view.finishSelection()
     }
     Dialog {
         id: confirmDelete

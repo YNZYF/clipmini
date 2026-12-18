@@ -37,6 +37,8 @@ Item {
     ShaderEffectSource { id: texture; sourceItem:backdrop; hideSource:lens.active && shader.status!==ShaderEffect.Error; visible:false; live:lens.active }
     ShaderEffect {
         id:shader
+        objectName:"lensShader"
+        property bool compiled: status===ShaderEffect.Compiled
         anchors.fill:parent
         visible:lens.active
         property variant source:texture

@@ -1,0 +1,44 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+RowLayout {
+    id: bar
+    spacing: 5
+    signal changedPage()
+    ComboBox {
+        id: pageChooser
+        Layout.fillWidth: true
+        model: backend.pages
+        textRole: "title"
+        valueRole: "id"
+        currentIndex: Math.max(0, model.findIndex(function(p){ return p.id === backend.pageId }))
+        background: Rectangle { radius: 15; color: "#adffffff"; border.color: "#ffffff" }
+        contentItem: Text {
+            leftPadding: 14; rightPadding: 34
+            text: pageChooser.displayText
+            verticalAlignment: Text.AlignVCenter
+            color: "#233c56"; font.pixelSize:15; font.bold:true; elide: Text.ElideRight
+        }
+        indicator: Text { x: parent.width - 26; anchors.verticalCenter: parent.verticalCenter; text:"⌄"; font.pixelSize:17; color:"#526f90" }
+        onActivated: { backend.selectPage(currentValue); bar.changedPage() }
+    }
+    GlassButton {
+        text: "+"
+        onClicked: addMenu.open()
+        Menu {
+            id: addMenu
+            MenuItem { text: "新建今日记录页面"; onTriggered: { createPage.kind="notes"; pageName.text=""; createPage.open() } }
+            MenuItem { text: "新建待办页面"; onTriggered: { createPage.kind="tasks"; pageName.text=""; createPage.open() } }
+        }
+    }
+    Dialog {
+        id: createPage
+        property string kind: "notes"
+        title: kind==="notes" ? "新建记录页面" : "新建待办页面"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        modal: false
+        TextField { id: pageName; placeholderText: "页面名称"; width: 210 }
+        onAccepted: if (backend.newPage(kind,pageName.text)) bar.changedPage()
+    }
+}

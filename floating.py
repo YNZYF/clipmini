@@ -990,6 +990,10 @@ class FloatingJournal:
 
     def hide(self):
         self.flush()
+        if self.page_picker is not None and self.page_picker.winfo_exists():
+            self.page_picker.destroy()
+            self.page_picker=None
+            self.popup=False
         self._cancel()
         self.panel._motion = None
         self.state = "off"

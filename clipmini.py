@@ -3994,6 +3994,8 @@ def main():
     def toggle_window():
         """Keep the configured shortcut as explicit access to the full workspace."""
         def _toggle():
+            if root.grab_current() or mini.popup:
+                return
             action = hotkey_toggle_action(dock["collapsed"], bool(root.winfo_viewable()),
                                           dock["animating"])
             if action == "hide":
@@ -4024,6 +4026,7 @@ def main():
             stop_hotkey_thread()
         except Exception:
             pass
+        ui.cancel_pending(root)
         root.destroy()
 
     def tray_show():

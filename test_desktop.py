@@ -156,6 +156,7 @@ class Desktop(unittest.TestCase):
             floating.FloatingJournal.no_activate(win,False)
             self.assertFalse(get(hwnd,-20)&0x08000000)
         finally:
+            clipmini.ui.cancel_pending(root)
             root.destroy()
 
     @unittest.skipUnless(sys.platform == "win32" or os.getenv("DISPLAY"), "requires desktop")
@@ -548,6 +549,7 @@ class Desktop(unittest.TestCase):
                 root.update()
                 self.assertEqual(failures, [])
             finally:
+                clipmini.ui.cancel_pending(root)
                 root.destroy()
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(tk.Tk, "mainloop", run), \

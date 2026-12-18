@@ -107,6 +107,18 @@ def animate(widget, duration, draw, finish=lambda: None):
     step()
 
 
+def cancel_pending(root):
+    """Cancel Tcl timers before destroying a GUI (including test interpreters)."""
+    try:
+        for token in root.tk.splitlist(root.tk.call("after","info")):
+            try:
+                root.after_cancel(token)
+            except tk.TclError:
+                pass
+    except tk.TclError:
+        pass
+
+
 def reveal(win):
     win.configure(bg=BG)
     win.attributes("-alpha", 0.0)

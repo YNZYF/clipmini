@@ -97,6 +97,8 @@ class QmlInteractions(unittest.TestCase):
             floating.hide()
             engine.deleteLater()
             QTest.qWait(20)
+            backend.tools._temp.cleanup()
+            backend.clipboard.dataChanged.disconnect(backend.capture)
             store.close()
             for handler in backend.log.handlers[:]:
                 handler.close()

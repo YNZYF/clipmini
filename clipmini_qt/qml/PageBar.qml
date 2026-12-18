@@ -38,6 +38,7 @@ RowLayout {
     }
     Dialog {
         id: createPage
+        parent:Overlay.overlay; anchors.centerIn:parent
         property string kind: "notes"
         title: kind==="rename" ? "重命名" : kind==="notes" ? "新建记录页面" : "新建待办页面"
         standardButtons: Dialog.Ok | Dialog.Cancel

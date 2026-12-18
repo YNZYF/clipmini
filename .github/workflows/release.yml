@@ -7,6 +7,10 @@ on:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
         default: 'v1.1.1'
+      worker_host:
+        description: 'Optional public Worker hostname for anonymous connectivity check. No secrets.'
+        required: false
+        type: string
   push:
     branches: ['clipmini-1.1']
     tags:
@@ -24,6 +28,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Compare anonymous Windows requests
+        if: github.event_name == 'workflow_dispatch' && inputs.worker_host != ''
+        env:
+          WORKER_HOST: ${{ inputs.worker_host }}
+        run: python cloud/probe.py
       - name: Install PyInstaller
         run: pip install pyinstaller pillow -r requirements.txt
       - name: Test journal and Windows UI

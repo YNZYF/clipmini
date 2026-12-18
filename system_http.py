@@ -52,8 +52,10 @@ def exchange(url, token, body):
                  0x00000200 | 0x00080000 | 0x00040000)
         req = handle(open_req(connection, "GET" if body is None else "PUT", host.path,
                               None, None, None, flags, 0))
-        headers = (f"Authorization: Bearer {token}\r\nContent-Type: application/json\r\n"
-                   "Accept: application/json\r\nAccept-Encoding: identity\r\nCache-Control: no-cache\r\n")
+        headers = ("Content-Type: application/json\r\nAccept: application/json\r\n"
+                   "Accept-Encoding: identity\r\nCache-Control: no-cache\r\n")
+        if token is not None:
+            headers = f"Authorization: Bearer {token}\r\n" + headers
         checked(send(req, headers, len(headers), body, len(body or b"")))
         status = dword()
         size = dword(c.sizeof(status))

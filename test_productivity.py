@@ -56,6 +56,28 @@ class ProductivityTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.read_backup(path)
 
+    def test_capture_gate(self):
+        gate=p.CaptureGate(False, 42)
+        self.assertFalse(gate.allows(42))
+        self.assertFalse(gate.allows(0))
+        self.assertTrue(gate.allows(43))
+        gate.set_paused(True,43)
+        self.assertFalse(gate.allows(44))
+        gate.set_paused(False,44)
+        self.assertFalse(gate.allows(44))
+        self.assertTrue(gate.allows(45))
+
+    def test_task_schedule_views(self):
+        a=journal.new_task("逾期","2026-12-17")
+        b=journal.new_task("今天","2026-12-18")
+        c=journal.new_task("下周","2026-12-25")
+        d=journal.new_task("之后","2026-12-26")
+        e=journal.new_task("未排期")
+        tasks=[a,b,c,d,e]
+        self.assertEqual(journal.task_list(tasks,"今天","2026-12-18"),[a,b])
+        self.assertEqual(journal.task_list(tasks,"未来7天","2026-12-18"),[c])
+        self.assertEqual(journal.task_list(tasks,"未排期","2026-12-18"),[e])
+
     def test_library_search(self):
         _,_,clip=self.fixtures()
         self.assertEqual(p.snippets([clip,clip,{}]),[clip])

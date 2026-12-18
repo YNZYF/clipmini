@@ -1,6 +1,6 @@
 """Journal records, tasks, and reversible changes independent of Tk."""
 from copy import deepcopy
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 import hashlib
 import json
@@ -47,7 +47,15 @@ def task_list(rows, mode, day):
     def visible(t):
         if mode == "已完成":
             return bool(t["completed"])
-        return not t["completed"] and (mode != "今天" or bool(t["due"] and t["due"] <= day))
+        if t["completed"]:
+            return False
+        if mode == "今天":
+            return bool(t["due"] and t["due"] <= day)
+        if mode == "未来7天":
+            return bool(t["due"] and day < t["due"] <= (date.fromisoformat(day)+timedelta(days=7)).isoformat())
+        if mode == "未排期":
+            return not t["due"]
+        return True
     return sorted(filter(visible, rows), key=lambda t: (t["due"] or "9999-12-31", t["created"]))
 
 

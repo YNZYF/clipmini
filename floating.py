@@ -60,10 +60,11 @@ def inside(widget, x, y):
 
 
 class FloatingJournal:
-    def __init__(self, root, prefs, pages, rows, commit, pages_changed, open_main, save, sync_text, disk_text):
+    def __init__(self, root, prefs, pages, rows, commit, pages_changed, open_main, save, sync_text, disk_text, toggle_capture=None, capture_label=None):
         self.root, self.prefs, self.rows = root, prefs, rows
         self.commit, self.open_main, self.save = commit, open_main, save
         self.pages, self.pages_changed = pages, pages_changed
+        self.toggle_capture, self.capture_label = toggle_capture, capture_label
         self.page = None
         self.day = journal.today()
         self.history = []
@@ -500,6 +501,8 @@ class FloatingJournal:
                         ("搜索全部", lambda: self.full("search")),
                         ("设置与同步", lambda: self.full("settings")),
                         ("收起到屏幕边缘", self.fold)])
+        if self.toggle_capture is not None:
+            options.insert(-1,(self.capture_label.get(), self.toggle_capture))
         self.popup_menu(options)
 
     def full(self, view=None):

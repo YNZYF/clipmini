@@ -128,3 +128,23 @@ def write_backup(folder, data, now=None, manual=False):
         except OSError:
             pass
     return path
+
+
+class CaptureGate:
+    """Ignore the clipboard left behind before startup/resume, using Windows sequence."""
+    def __init__(self, paused, seq):
+        self.paused = bool(paused)
+        self.baseline = seq or None
+
+    def set_paused(self, paused, seq):
+        self.paused = bool(paused)
+        self.baseline = seq or None
+
+    def allows(self, seq):
+        if self.paused:
+            return False
+        if self.baseline is not None:
+            if seq == self.baseline or not seq:
+                return False
+            self.baseline = None
+        return True

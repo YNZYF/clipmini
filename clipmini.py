@@ -1630,6 +1630,8 @@ def main():
         prefs = {}
     cleanup = image_cache.settings(saved.get("image_cleanup"))
     auto_update = tk.BooleanVar(value=saved.get("auto_update", True))
+    capture = productivity.CaptureGate(saved.get("capture_paused", False), clipboard_seq())
+    capture_label = tk.StringVar(value="恢复剪贴板记录" if capture.paused else "暂停剪贴板记录")
     use_float = tk.BooleanVar(value=prefs.get("enabled", True))
     if use_float.get():
         root.withdraw()
@@ -1669,7 +1671,7 @@ def main():
                            {"hotkey": app.hotkey_str, "tasks": tasks, "sync": cloud.state,
                             "floating": prefs, "pages": pages, "image_cleanup": cleanup,
                             "auto_update": auto_update.get(), "snippets": snippets,
-                            "task_options": task_options})
+                            "task_options": task_options, "capture_paused": capture.paused})
         except OSError as exc:
             disk_text.set("本机写入失败")
             if not disk_error:
@@ -1681,6 +1683,15 @@ def main():
         disk_text.set("本机已保存")
         automatic_backup()
         return True
+
+    def toggle_capture():
+        capture.set_paused(not capture.paused, clipboard_seq())
+        capture_label.set("恢复剪贴板记录" if capture.paused else "暂停剪贴板记录")
+        app.last_clip_text = None
+        app.last_image_hash = None
+        app.ignore_text = None
+        save_all()
+        status.config(text="已暂停自动收录，手动复制仍可用" if capture.paused else "已恢复，将从下一次新复制开始记录")
 
     def snapshot():
         return journal.document(note_store.dump(), tasks, pages)
@@ -2443,6 +2454,7 @@ def main():
     footer.pack(side="bottom", fill="x", padx=14, pady=(4, 7))
     ttk.Button(footer, text="悬浮便签", style="Topbar.TButton",
                command=lambda: leave_main(True)).pack(side="left", padx=(0,8))
+    ttk.Button(footer, textvariable=capture_label, style="Topbar.TButton", command=toggle_capture).pack(side="left",padx=(0,8))
     ttk.Button(footer, textvariable=sync_text, style="Topbar.TButton",
                command=open_settings).pack(side="right")
     ttk.Label(footer, textvariable=disk_text, style="Muted.TLabel").pack(side="right", padx=10)
@@ -2650,6 +2662,8 @@ def main():
                 state["clip_filter"] = None
                 refresh()
                 status.config(text="已撤回删除")
+            return "break"
+        if page is snippets_frame:
             return "break"
         is_task = page is tasks_frame
         if (task_edit if is_task else state["editing_note"]) is not None:
@@ -3000,6 +3014,7 @@ def main():
     note_btns = row(notes_frame, (2, 6))
     button(note_btns, "编辑", start_edit_note)
     button(note_btns, "删除", do_delete_notes, "Danger.TButton")
+    button(note_btns, "转为待办", lambda: note_to_task())
     note_undo_btn = ttk.Button(note_btns, text="↩ 撤回", command=do_undo, state="disabled")
     note_undo_btn.pack(side="left")
     button(note_btns, "生成日报", do_report, "Accent.TButton", "right")
@@ -3009,6 +3024,7 @@ def main():
     notes_listbox.bind("<Double-Button-1>", start_edit_note)
 
     visible_tasks = []
+    task_query = tk.StringVar()
     due = tk.StringVar()
     priority = tk.StringVar(value="普通")
     reminder = tk.StringVar()
@@ -3040,7 +3056,8 @@ def main():
         ttk.Button(shell,text="知道了",command=win.destroy).pack(side="right",pady=(8,0))
 
     def refresh_tasks():
-        visible_tasks[:] = journal.task_list(tasks, mode.get(), journal.today())
+        visible_tasks[:] = [t for t in journal.task_list(tasks, mode.get(), journal.today())
+                             if all(term in t["text"].casefold() for term in task_query.get().casefold().split())]
         if mode.get() != "已完成":
             visible_tasks.sort(key=lambda t: productivity.PRIORITIES.index(task_options.get(t["id"], {}).get("priority","普通")))
         task_listbox.delete(0, "end")
@@ -3103,6 +3120,7 @@ def main():
             tasks.append(row_)
             key = row_["id"]
             mode.set("待处理")
+            task_query.set("")
             action = "新增"
         task_options[key] = opt
         reset_task()
@@ -3191,10 +3209,14 @@ def main():
     ttk.Label(planning,text="本机提醒 HH:MM").pack(side="left",padx=(12,6))
     ttk.Entry(planning,textvariable=reminder,width=8).pack(side="left")
     modes = row(tasks_frame)
-    for label in ("待处理", "今天", "已完成"):
+    for label in ("待处理", "今天", "未来7天", "未排期", "已完成"):
         ttk.Radiobutton(modes, text=label, variable=mode, value=label,
                         command=refresh_tasks).pack(side="left", padx=(0, 15))
-    hint(tasks_frame, "勾选方框或按空格切换完成状态   /   今天包含逾期事项")
+    find_tasks = row(tasks_frame)
+    ttk.Label(find_tasks,text="筛选").pack(side="left",padx=(0,8))
+    ttk.Entry(find_tasks,textvariable=task_query).pack(side="left",fill="x",expand=True)
+    button(find_tasks,"清除",lambda:task_query.set(""),side="right")
+    hint(tasks_frame, "勾选完成 · 右键快速改期 · 今天包含逾期事项")
     task_wrap, task_listbox = ui.list_panel(tasks_frame, "这里暂时没有待办")
     task_wrap.pack(fill="both", expand=True)
     task_listbox.bind("<Button-1>", task_click)
@@ -3206,6 +3228,71 @@ def main():
         button(actions, label, lambda title=label: task_action(title),
                "Danger.TButton" if label == "删除" else "TButton")
     task_undo_btn = button(actions, "↩ 撤回", do_undo, side="right")
+    task_query.trace_add("write",lambda *_: refresh_tasks())
+
+    def reschedule_tasks(when):
+        chosen = [visible_tasks[i] for i in task_listbox.curselection()]
+        if task_edit is not None or not chosen or any(t["completed"] for t in chosen):
+            status.config(text="请选择未完成的待办并结束当前编辑")
+            return
+        before = deepcopy(tasks)
+        for item in chosen:
+            item["due"] = when
+        changed(before,"改期",True)
+
+    task_menu = tk.Menu(root,tearoff=0)
+    task_menu.add_command(label="安排到今天",command=lambda:reschedule_tasks(journal.today()))
+    task_menu.add_command(label="安排到明天",command=lambda:reschedule_tasks((date.today()+timedelta(days=1)).isoformat()))
+    task_menu.add_command(label="取消排期",command=lambda:reschedule_tasks(""))
+    task_menu.add_separator()
+    task_menu.add_command(label="编辑详情",command=lambda:task_action("编辑"))
+    def task_context(event):
+        index = task_listbox.nearest(event.y)
+        if hit(task_listbox,index,event.y):
+            if index not in task_listbox.curselection():
+                task_listbox.selection_clear(0,"end")
+                task_listbox.selection_set(index)
+            task_menu.tk_popup(event.x_root,event.y_root)
+    task_listbox.bind("<Button-3>", task_context)
+
+
+    def begin_task_draft(text):
+        if task_edit is not None or task_input.get("1.0","end-1c").strip():
+            status.config(text="待办中已有草稿，请先保存或取消")
+            return False
+        notebook.select(tasks_frame)
+        task_input.insert("1.0",text)
+        task_input.focus_set()
+        status.config(text="已填入待办草稿，可设置日期和优先级后保存")
+        return True
+
+    def note_to_task():
+        if state["editing_note"] is not None:
+            status.config(text="请先结束记录编辑")
+            return
+        chosen = [displayed_notes[i] for i in notes_listbox.curselection()]
+        if len(chosen) == 1:
+            begin_task_draft(chosen[0]["text"])
+        else:
+            status.config(text="请选择一条记录")
+
+    def transfer_clip(kind):
+        selected = selected_texts()
+        if len(selected) != 1 or is_image_entry(selected[0]):
+            status.config(text="请选择一条文字内容")
+            return
+        content = selected[0]
+        if kind == "tasks":
+            begin_task_draft(content)
+        elif kind == "notes":
+            if state["editing_note"] is not None or note_input.get("1.0","end-1c").strip():
+                status.config(text="记录中已有草稿，请先保存或取消")
+                return
+            quick_add()
+            note_input.insert("1.0",content)
+            status.config(text="已填入今日记录草稿，保存后同步")
+        else:
+            edit_snippet(initial=content)
 
     def preview_clip():
         texts = selected_texts()
@@ -3412,7 +3499,12 @@ def main():
     snippet_list.bind("<<ListboxSelect>>",preview_snippet)
     snippet_list.bind("<Double-Button-1>",copy_snippet)
     snippet_list.bind("<Return>",copy_snippet)
-    ttk.Button(preview_panel,text="存入常用内容",command=collect_clip).pack(side="bottom",fill="x")
+    transfer = ttk.Menubutton(preview_panel,text="转存到…")
+    transfer_menu = tk.Menu(transfer,tearoff=0)
+    for label,kind in (("今日记录","notes"),("待办事项","tasks"),("常用内容","snippets")):
+        transfer_menu.add_command(label=label,command=lambda k=kind:transfer_clip(k))
+    transfer.configure(menu=transfer_menu)
+    transfer.pack(side="bottom",fill="x")
 
     def open_search(event=None):
         if state["editing_note"] is not None or task_edit is not None:
@@ -3468,6 +3560,7 @@ def main():
                 t=next((t for t in tasks if t["id"]==hit_.value),None)
                 if t:
                     notebook.select(tasks_frame)
+                    task_query.set("")
                     mode.set("已完成" if t["completed"] else "待处理")
                     refresh_tasks()
                     if t in visible_tasks:
@@ -3585,6 +3678,9 @@ def main():
                     pass
             # 直接读剪贴板、跟上次读到的比：不依赖剪贴板序号，
             # 序号那套在个别机器上可能一直不变，导致永远收不到。
+            if not capture.allows(clipboard_seq()):
+                dock_check()
+                return
             text = read_clipboard_text()
             if text is None:
                 # 剪贴板正被别的程序占用，打不开：下次再试。
@@ -3737,7 +3833,8 @@ def main():
         root.after(0, do_quit)
 
     mini = floating.FloatingJournal(root, prefs, pages, mini_rows, mini_commit,
-                                    pages_changed, open_main, save_all, sync_text, disk_text)
+                                    pages_changed, open_main, save_all, sync_text, disk_text,
+                                    toggle_capture=toggle_capture, capture_label=capture_label)
     def update_blocked():
         if cloud.busy or root.grab_current() or mini.popup:
             return "等待当前操作完成"

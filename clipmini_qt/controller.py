@@ -13,6 +13,9 @@ import image_cache
 import journal
 import productivity
 from .diagnostics import failure
+from .features import Features
+from .platform_services import Services
+import search_center
 
 
 class Controller(QObject):
@@ -47,6 +50,16 @@ class Controller(QObject):
         self._ignore_clip = False
         self._last_cleanup = 0
         self._calendar_day = journal.today()
+        self._tools = Features(self)
+        self._services = Services(self)
+        self._backup_at = 0
+        self._undo = []
+
+    @Property(QObject,constant=True)
+    def tools(self): return self._tools
+
+    @Property(QObject,constant=True)
+    def services(self): return self._services
 
     @Property("QVariantList", notify=changed)
     def pages(self): return self.work.pages()
@@ -67,13 +80,13 @@ class Controller(QObject):
     @Property("QVariantList", notify=changed)
     def tasks(self):
         opts = self.work.data["task_options"]
-        return [dict(t, clock=opts.get(t["id"],{}).get("reminder",""),
+        return [dict(t, options=opts.get(t["id"],{}), clock=opts.get(t["id"],{}).get("reminder",""),
                      lead=opts.get(t["id"],{}).get("lead_minutes",0))
                 for t in sorted(self.work.rows(), key=lambda t: (bool(t["completed"]),t["due"] or "9999"))] if self.kind=="tasks" else []
     @Property("QVariantList", notify=changed)
     def clips(self):
         data = self.work.data
-        return [dict(text=t, pinned=pin, image=self.image_url(t))
+        return [dict(text=t, pinned=pin, image=self.image_url(t),category=search_center.clip_kind(t),tags=data.get("clip_tags",{}).get(t,[]))
                 for pin,key in ((True,"pinned"),(False,"history")) for t in data[key]]
     @Property(bool, notify=changed)
     def paused(self): return bool(self.work.data.get("capture_paused"))
@@ -98,7 +111,12 @@ class Controller(QObject):
         if not self.flush():
             return False
         try:
+            keys = ("tasks","task_options") if event in ("task.delete","task.toggle","task.save","task.date","task.details") else ("history","pinned","clip_tags") if event in ("clipboard.delete","clip.join") else ()
+            before = {k:self.work.data.get(k,{}) for k in keys}
             callback()
+            if keys:
+                self._undo.append((before,journal.digest({k:self.work.data.get(k,{}) for k in keys})))
+                self._undo=self._undo[-15:]
             self._draft = self.work.note_text()
             self.textChanged.emit()
             self.changed.emit()
@@ -324,6 +342,10 @@ class Controller(QObject):
                 if self.work.day == self._calendar_day: self.today()
                 self._calendar_day = current
             self.cloud.tick()
+            if time.monotonic()>=self._backup_at:
+                self._backup_at=time.monotonic()+900
+                try: self.tools.automatic()
+                except Exception as exc: failure(self.log,"backup",exc)
             pending=list(productivity.reminders(self.work.data["tasks"],self.work.data["task_options"],datetime.now()))
             if pending:
                 d=deepcopy(self.work.data)
@@ -336,6 +358,16 @@ class Controller(QObject):
                 self._last_cleanup=time.monotonic()
                 self.clean_images()
         except Exception as exc: self.failed("background.tick",exc)
+
+    @Slot()
+    def undoAction(self):
+        if not self._undo: return
+        before,expected=self._undo[-1]
+        if expected!=journal.digest({k:self.work.data.get(k,{}) for k in before}):
+            self.set_error("数据已变化，无法安全撤回")
+            return
+        if self.mutate("action.undo",lambda:self.work.store.commit({**self.work.data,**before}),"tasks" in before):
+            self._undo.pop()
 
     def clean_images(self):
         d=deepcopy(self.work.data)

@@ -4,6 +4,8 @@ import sys
 import os
 import shutil
 import image_cache
+import updater
+from .platform_services import acknowledge, FROZEN, EXE
 
 from PySide6.QtCore import Qt, QMetaObject, QLockFile, QTimer, QUrl, qInstallMessageHandler
 from PySide6.QtGui import QIcon
@@ -19,7 +21,11 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--smoke", action="store_true")
-    args=parser.parse_args()
+    params=sys.argv[1:]
+    if FROZEN and len(params)==2 and params[0]==updater.INSTALL:
+        return 0 if updater.install(EXE,params[1]) else 1
+    ack=params if FROZEN and params[:1]==[updater.ACK] else []
+    args=parser.parse_args([] if ack else params)
     root=Path(__file__).resolve().parent
     folder=(args.data_dir or (Path(sys.executable).resolve().parent if getattr(sys,"frozen",False) else root.parent)).resolve()
     folder.mkdir(parents=True,exist_ok=True)
@@ -72,6 +78,10 @@ def main():
         def show_main():
             QMetaObject.invokeMethod(window,"restoreMain")
         show.triggered.connect(show_main)
+        backend.services.showRequested.connect(show_main)
+        if not args.smoke:
+            backend.services.start()
+            acknowledge(ack)
         quit_action=menu.addAction("退出")
         def quit_app():
             if backend.flush(): app.quit()
@@ -101,6 +111,7 @@ def main():
         heartbeat.start()
         result=app.exec()
         stop()
+        backend.services.stop()
         backend.poll.stop()
         log.info("shutdown code=%d",result)
         return result

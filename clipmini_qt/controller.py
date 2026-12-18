@@ -1,0 +1,352 @@
+from copy import deepcopy
+from datetime import date, datetime, timedelta
+from pathlib import Path
+import struct
+import sys
+import time
+
+from PySide6.QtCore import QObject, Signal, Slot, Property, QTimer, QUrl
+from PySide6.QtGui import QGuiApplication, QImage, QDesktopServices
+
+import cloud_sync
+import image_cache
+import journal
+import productivity
+from .diagnostics import failure
+
+
+class Controller(QObject):
+    changed = Signal()
+    textChanged = Signal()
+    statusChanged = Signal()
+    notification = Signal(str, str)
+    # QML forms are independent: no editing flag can block navigation or close.
+    def __init__(self, workspace, folder, log):
+        super().__init__()
+        self.work, self.folder, self.log = workspace, folder, log
+        self._draft = workspace.note_text()
+        self._pending = False
+        self._status = "本机已保存"
+        self._sync = "未配对 · 本地模式"
+        self._error = ""
+        self.timer = QTimer(self, interval=450, singleShot=True)
+        self.timer.timeout.connect(self.flush)
+        self.cloud = cloud_sync.SyncLoop(workspace.data.get("sync", {}), workspace.snapshot,
+                                         self.apply_cloud, self.sync_status)
+        self.saved_pair = self.cloud.pair
+        if self.cloud.pair and workspace.data.get("qt_sync_enabled"):
+            self.cloud.schedule(0)
+        elif self.cloud.pair:
+            self.cloud.pair = None
+            self.sync_status("已配对 · 同步未启用")
+        self.poll = QTimer(self, interval=1000)
+        self.poll.timeout.connect(self.tick)
+        self.poll.start()
+        self.clipboard = QGuiApplication.clipboard()
+        self.clipboard.dataChanged.connect(self.capture)
+        self._ignore_clip = False
+        self._last_cleanup = 0
+        self._calendar_day = journal.today()
+
+    @Property("QVariantList", notify=changed)
+    def pages(self): return self.work.pages()
+    @Property(str, notify=changed)
+    def pageId(self): return self.work.page or ("@tasks" if self.work.kind=="tasks" else "")
+    @Property(str, notify=changed)
+    def kind(self): return self.work.kind
+    @Property(str, notify=changed)
+    def day(self): return self.work.day
+    @Property(str, notify=textChanged)
+    def noteText(self): return self._draft
+    @Property(str, notify=statusChanged)
+    def status(self): return self._status
+    @Property(str, notify=statusChanged)
+    def syncStatus(self): return self._sync
+    @Property(str, notify=statusChanged)
+    def errorText(self): return self._error
+    @Property("QVariantList", notify=changed)
+    def tasks(self):
+        opts = self.work.data["task_options"]
+        return [dict(t, clock=opts.get(t["id"],{}).get("reminder",""),
+                     lead=opts.get(t["id"],{}).get("lead_minutes",0))
+                for t in sorted(self.work.rows(), key=lambda t: (bool(t["completed"]),t["due"] or "9999"))] if self.kind=="tasks" else []
+    @Property("QVariantList", notify=changed)
+    def clips(self):
+        data = self.work.data
+        return [dict(text=t, pinned=pin, image=self.image_url(t))
+                for pin,key in ((True,"pinned"),(False,"history")) for t in data[key]]
+    @Property(bool, notify=changed)
+    def paused(self): return bool(self.work.data.get("capture_paused"))
+    @Property(int, notify=changed)
+    def retention(self): return image_cache.settings(self.work.data.get("image_cleanup"))["days"]
+
+    def set_error(self, message):
+        self._error = message
+        self.statusChanged.emit()
+
+    def sync_status(self, message):
+        self._sync = message
+        self.statusChanged.emit()
+        if "异常" in message or "HTTP" in message or "失败" in message:
+            self.log.warning("sync status: %s", message)
+
+    def failed(self, event, exc):
+        failure(self.log,event,exc)
+        self.set_error("操作未保存，请检查输入或磁盘权限")
+
+    def mutate(self, event, callback, cloud=True):
+        if not self.flush():
+            return False
+        try:
+            callback()
+            self._draft = self.work.note_text()
+            self.textChanged.emit()
+            self.changed.emit()
+            self.set_error("")
+            self.log.info("%s success",event)
+            if cloud:
+                self.cloud.schedule()
+            return True
+        except (ValueError, TypeError) as exc:
+            failure(self.log,event,exc)
+            # Only explicit safe validation messages leave Python.
+            self.set_error("请检查名称、日期或提醒设置")
+        except Exception as exc:
+            self.failed(event,exc)
+        return False
+
+    @Slot(str)
+    def editNote(self, text):
+        if self.kind != "notes" or text == self._draft:
+            return
+        self._draft, self._pending = text, True
+        self._status = "正在保存…"
+        self.textChanged.emit()
+        self.statusChanged.emit()
+        self.timer.start()
+
+    @Slot(result=bool)
+    def flush(self):
+        self.timer.stop()
+        if not self._pending:
+            return True
+        try:
+            self.work.write(self._draft)
+            self._pending = False
+            self._status = "本机已保存"
+            self.statusChanged.emit()
+            self.cloud.schedule()
+            return True
+        except Exception as exc:
+            self._status = "本机保存失败 · 内容仍在编辑器"
+            self.failed("note.save",exc)
+            return False
+
+    @Slot(str, result=bool)
+    def selectPage(self, ident):
+        return self.mutate("page.select", lambda:self.work.select(ident), False)
+    @Slot(str,str,result=bool)
+    def newPage(self, kind, title):
+        return self.mutate("page.create",lambda:self.work.new_page(kind,title))
+    @Slot(int)
+    def shiftDay(self, delta):
+        self.mutate("day.select",lambda:setattr(self.work,"day",(date.fromisoformat(self.day)+timedelta(days=delta)).isoformat()),False)
+    @Slot(int,result=str)
+    def dateOffset(self, delta): return (date.today()+timedelta(days=delta)).isoformat()
+    @Slot()
+    def today(self):
+        self.mutate("day.today",lambda:setattr(self.work,"day",journal.today()),False)
+    @Slot()
+    def undoNote(self):
+        self.mutate("note.undo", self.work.undo)
+    @Slot(str,str,str,str,int,result=bool)
+    def saveTask(self,ident,text,due,clock,lead):
+        try:
+            due = journal.parse_due(due)
+        except ValueError:
+            self.set_error("日期请用年-月-日，也可以点今天或明天")
+            return False
+        if clock:
+            try:
+                clock = datetime.strptime(clock.strip(),"%H:%M").strftime("%H:%M")
+            except ValueError:
+                self.set_error("时间请用 24 小时制，例如 14:30")
+                return False
+            due = due or journal.today()
+        return self.mutate("task.save",lambda:self.work.save_task(ident,text,due,clock,lead if clock else 0))
+    @Slot(str)
+    def toggleTask(self, ident):
+        self.mutate("task.toggle",lambda:self.work.toggle_task(ident))
+    @Slot(str)
+    def deleteTask(self, ident):
+        self.mutate("task.delete",lambda:self.work.delete_task(ident))
+
+    def apply_cloud(self, doc, changed, conflicts):
+        try:
+            self.work.apply_cloud(doc, self.cloud.state)
+        except Exception:
+            # SyncLoop advanced its baseline before durable apply. Restore last saved baseline.
+            self.cloud.state = self.work.data.get("sync", {})
+            self.cloud.schedule(45)
+            raise
+        if changed:
+            self._draft = self.work.note_text()
+            self.textChanged.emit()
+            self.changed.emit()
+        if conflicts:
+            self.set_error("云端存在同时修改，已保留冲突记录")
+
+    @Slot()
+    def syncNow(self):
+        if not self.flush(): return
+        if not self.saved_pair:
+            self.sync_status("请先导入配对文件")
+            return
+        try:
+            self.work.store.commit(dict(self.work.data,qt_sync_enabled=True))
+            self.cloud.pair = self.saved_pair
+            self.cloud.schedule(0)
+        except Exception as exc: self.failed("sync.enable",exc)
+    @Slot(QUrl,result=bool)
+    def pairFile(self, url):
+        def pair():
+            if self.cloud.busy:
+                raise ValueError("Sync busy")
+            value = cloud_sync.read_pair(Path(url.toLocalFile()).read_bytes())
+            cloud_sync.store_pair(value)
+            self.saved_pair = value
+            self.work.store.commit(dict(self.work.data,qt_sync_enabled=True,sync={}))
+            self.cloud.state = {}
+            self.cloud.pair = value
+            self.cloud.schedule(0)
+        return self.mutate("sync.pair",pair,False)
+
+    def image_path(self,text):
+        prefix = "[图片] "
+        if not text.startswith(prefix): return None
+        name = text[len(prefix):]
+        if not image_cache.NAME.fullmatch(name): return None
+        p = self.folder/"clipmini-v3-images"/name
+        return p if p.is_file() and not p.is_symlink() else None
+
+    def image_url(self,text):
+        p = self.image_path(text)
+        return QUrl.fromLocalFile(str(p)).toString() if p else ""
+
+    def capture(self):
+        if self.paused or self._ignore_clip: return
+        try:
+            mime = self.clipboard.mimeData()
+            if mime.hasImage():
+                image = self.clipboard.image().convertToFormat(QImage.Format.Format_RGB888)
+                if image.isNull() or image.sizeInBytes()>64*1024*1024: return
+                # Original cache-compatible 24-bit, bottom-up BMP.
+                w,h=image.width(),image.height()
+                stride=(w*3+3)&~3
+                pixels=bytearray()
+                raw=image.constBits()
+                for y in range(h-1,-1,-1):
+                    line=bytes(raw[y*image.bytesPerLine():y*image.bytesPerLine()+w*3])
+                    bgr=bytearray(line)
+                    bgr[0::3],bgr[2::3]=line[2::3],line[0::3]
+                    pixels.extend(bgr); pixels.extend(b"\0"*(stride-w*3))
+                stamp=datetime.now().strftime("%Y%m%d-%H%M%S")
+                folder=self.folder/"clipmini-v3-images"
+                folder.mkdir(exist_ok=True)
+                for i in range(100):
+                    name=stamp+(f"-{i}" if i else "")+".bmp"
+                    try:
+                        with (folder/name).open("xb") as f:
+                            size=len(pixels)
+                            f.write(struct.pack("<2sIHHIIiiHHIIiiII",b"BM",54+size,0,0,54,40,w,h,1,24,0,size,0,0,0,0))
+                            f.write(pixels)
+                        break
+                    except FileExistsError: continue
+                else: return
+                text="[图片] "+name
+            elif mime.hasText(): text=mime.text()
+            else: return
+            if not text.strip() or len(text)>2_000_000: return
+            data=deepcopy(self.work.data)
+            if text in data["pinned"] or (data["history"] and text==data["history"][0]): return
+            data["history"]=[text]+[t for t in data["history"] if t!=text][:199]
+            self.work.store.commit(data)
+            self.changed.emit()
+        except Exception as exc: self.failed("clipboard.capture",exc)
+
+    @Slot(str)
+    def copyClip(self,text):
+        self._ignore_clip=True
+        try:
+            p=self.image_path(text)
+            if p: self.clipboard.setImage(QImage(str(p)))
+            else: self.clipboard.setText(text)
+        finally: QTimer.singleShot(100,lambda:setattr(self,"_ignore_clip",False))
+
+    @Slot(str)
+    def pinClip(self,text):
+        def change():
+            d=deepcopy(self.work.data)
+            src,dst=("pinned","history") if text in d["pinned"] else ("history","pinned")
+            if text in d[src]:
+                d[src].remove(text); d[dst].insert(0,text)
+            self.work.store.commit(d)
+        self.mutate("clipboard.pin",change,False)
+    @Slot(str)
+    def deleteClip(self,text):
+        def change():
+            d=deepcopy(self.work.data)
+            for k in ("pinned","history"): d[k]=[v for v in d[k] if v!=text]
+            d.get("clip_tags",{}).pop(text,None)
+            self.work.store.commit(d)
+        self.mutate("clipboard.delete",change,False)
+    @Slot()
+    def pauseCapture(self):
+        def change():
+            d=deepcopy(self.work.data); d["capture_paused"]=not self.paused
+            self.work.store.commit(d)
+        self.mutate("clipboard.pause",change,False)
+    @Slot(int)
+    def setRetention(self,days):
+        def change():
+            d=deepcopy(self.work.data); d["image_cleanup"]={"days":days,"last":0}
+            self.work.store.commit(d); self._last_cleanup=0
+        self.mutate("clipboard.retention",change,False)
+    @Slot()
+    def openLogs(self):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder/"clipmini-v3.log")))
+
+    def tick(self):
+        try:
+            if self._pending and not self.flush(): return
+            current = journal.today()
+            if self._calendar_day != current:
+                if self.work.day == self._calendar_day: self.today()
+                self._calendar_day = current
+            self.cloud.tick()
+            pending=list(productivity.reminders(self.work.data["tasks"],self.work.data["task_options"],datetime.now()))
+            if pending:
+                d=deepcopy(self.work.data)
+                for t,stamp in pending:
+                    d["task_options"][t["id"]]["delivered"]=stamp
+                self.work.store.commit(d)
+                for t,_ in pending: self.notification.emit("待办提醒",t["text"])
+                self.log.info("reminder delivered count=%d",len(pending))
+            if time.monotonic()-self._last_cleanup>60 or not self._last_cleanup:
+                self._last_cleanup=time.monotonic()
+                self.clean_images()
+        except Exception as exc: self.failed("background.tick",exc)
+
+    def clean_images(self):
+        d=deepcopy(self.work.data)
+        cfg=image_cache.settings(d.get("image_cleanup"))
+        now=time.time()
+        if not image_cache.due(cfg,now): return
+        protected=set(d["pinned"])
+        removed=set(name for name in image_cache.scan(self.folder/"clipmini-v3-images",cfg["days"],
+                         lambda n:"[图片] "+n in protected,now) if isinstance(name,str))
+        d["history"]=[t for t in d["history"] if t not in {"[图片] "+n for n in removed}]
+        cfg.update(last=int(now),count=len(removed))
+        d["image_cleanup"]=cfg
+        self.work.store.commit(d)
+        self.changed.emit()

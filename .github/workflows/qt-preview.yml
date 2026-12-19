@@ -20,7 +20,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-qt.txt
       - run: python -c "from clipmini_qt.controller import Controller"
-      - run: python -m unittest -v test_qt_store test_qt_ui test_journal test_productivity test_qt_phase2 test_updater
+      - run: python -m unittest -v test_qt_store test_qt_ui test_journal test_productivity test_qt_phase2 test_qt_continuity test_updater
       - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"
       - name: Verify lens with Direct3D 11 WARP
         env:

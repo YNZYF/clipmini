@@ -15,6 +15,15 @@ ScrollView {
             Label{text:"关闭主窗后显示悬浮窗";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.enabled;onClicked:backend.tools.configure({enabled:checked})}
         }
+        RowLayout {
+            Label{text:"启动时只显示贴边标签";Layout.fillWidth:true}
+            GlassSwitch {enabled:root.prefs.enabled;checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}
+        }
+        RowLayout {
+            Label{text:"减少悬浮窗动画";Layout.fillWidth:true}
+            GlassSwitch {checked:root.prefs.reduce_motion;onClicked:backend.tools.configure({reduce_motion:checked})}
+        }
+        GlassButton {text:"将悬浮窗移回主屏";onClicked:backend.tools.configure({screen:"",offset:85,edge:"right",width:424,height:560})}
         Repeater {
             model:[
                 ["吸附位置","edge",["右侧","左侧","顶部","底部"],["right","left","top","bottom"]],

@@ -6,11 +6,21 @@ import QtQuick.Window
 
 ApplicationWindow {
     id: main
-    visible: true
+    property bool dockOnLaunch:backend.tools.prefs.enabled && backend.tools.prefs.start_docked
+    visible: !dockOnLaunch
+    Component.onCompleted:{
+        if(dockOnLaunch) floating.startDocked()
+        main.visible=!dockOnLaunch
+    }
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
     title: "Lenny 轻记 · 3.0 Preview"
     color: "#e1ebf4"
+    function openPanel(){
+        if(!backend.flush())return
+        main.hide()
+        floating.showPanel()
+    }
     function restoreMain() {
         floating.hide()
         main.showNormal()
@@ -21,7 +31,7 @@ ApplicationWindow {
     onClosing: function(close) {
         close.accepted=false
         if (!backend.tools.prefs.enabled) { if(backend.flush()) Qt.quit(); return }
-        if (backend.flush()) { main.hide(); floating.showPanel() }
+        openPanel()
     }
     background: Rectangle {
         Rectangle { width:parent.width*0.55; height:width; x:parent.width*0.6; y:-height*0.45; radius:width/2; color:"#33ffffff" }
@@ -56,7 +66,7 @@ ApplicationWindow {
                 Item { Layout.fillHeight: true }
                 GlassButton { Layout.fillWidth:true; text:"设置"; accent:main.section==="settings"; onClicked:main.section="settings" }
                 GlassButton { Layout.fillWidth:true; text:"退出轻记"; onClicked: if(backend.flush()) Qt.quit() }
-                GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: if(backend.flush()) { main.hide(); floating.showPanel() } }
+                GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: main.openPanel() }
             }
         }
         ColumnLayout {
@@ -65,6 +75,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:"#20364d" }
                 Item { Layout.fillWidth: true }
+                ReminderBell {}
                 Label { text: backend.syncStatus; font.pixelSize: 11; color:"#56718e" }
             }
             PageBar { visible:main.section==="workspace"; Layout.fillWidth:true; }

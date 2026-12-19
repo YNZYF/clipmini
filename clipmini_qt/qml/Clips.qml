@@ -9,7 +9,7 @@ ColumnLayout {
     RowLayout {
         TextField {id:query;Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
         ComboBox {id:filter;model:["全部","文字","图片","链接","收藏"]}
-        GlassButton{text:"撤回";onClicked:backend.undoAction()}
+        GlassButton{text:"撤回";onClicked:backend.undoAction("clips")}
     }
     RowLayout {
         visible:root.chosen.length>0

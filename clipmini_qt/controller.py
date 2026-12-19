@@ -23,6 +23,46 @@ class Controller(QObject):
     textChanged = Signal()
     statusChanged = Signal()
     notification = Signal(str, str)
+    inboxChanged = Signal()
+
+    @Property("QVariantList",notify=inboxChanged)
+    def inbox(self):
+        data=self.work.data
+        dismissed=data.get("dismissed",{})
+        rows=[]
+        for task in data["tasks"]:
+            if task["completed"]: continue
+            key=task["id"]
+            opt=data["task_options"].get(key,{})
+            stamp=opt.get("delivered")
+            if stamp and stamp==productivity.occurrence(task,opt) and dismissed.get(key)!=stamp:
+                rows.append(dict(id=key,text=task["text"],due=task["due"],clock=opt["reminder"],stamp=stamp))
+        return sorted(rows,key=lambda t:t["stamp"],reverse=True)
+
+    @Slot(str,str)
+    def acknowledge(self,key,stamp):
+        def apply():
+            d=self.work.data
+            dismissed=dict(d.get("dismissed",{}))
+            dismissed[key]=stamp
+            self.work.store.commit(dict(d,dismissed=dismissed))
+        self.mutate("reminder.acknowledge",apply,False)
+
+    @Slot(int,result="QVariantMap")
+    def dueIn(self,minutes):
+        when=datetime.now()+timedelta(minutes=minutes)
+        if when.second or when.microsecond: when+=timedelta(minutes=1)
+        return dict(day=when.date().isoformat(),clock=when.strftime("%H:%M"))
+
+    @Slot(str,str,int,result=str)
+    def remindAt(self,day,clock,lead):
+        if not clock.strip(): return "未设置提醒"
+        try:
+            due=datetime.strptime((day.strip() or journal.today())+" "+clock.strip(),"%Y-%m-%d %H:%M")
+            stamp=due-timedelta(minutes=lead)
+            if stamp<=datetime.now():return "提醒时间已过，保存后将立即提醒"
+            return stamp.strftime("%m 月 %d 日  %H:%M 提醒")
+        except (ValueError,OverflowError): return "日期或时间格式不正确"
     # QML forms are independent: no editing flag can block navigation or close.
     def __init__(self, workspace, folder, log):
         super().__init__()
@@ -53,7 +93,35 @@ class Controller(QObject):
         self._tools = Features(self)
         self._services = Services(self)
         self._backup_at = 0
-        self._undo = []
+        self._undo = {"tasks": [], "clips": []}
+        self.changed.connect(self.inboxChanged)
+        self._drafts = {}
+        self.draftTimer = QTimer(self, interval=320, singleShot=True)
+        self.draftTimer.timeout.connect(self.persistDrafts)
+
+    @Slot(str,"QVariantMap")
+    def stageDraft(self,page,value):
+        if not page: return
+        self._drafts[page] = value if value.get("quick") or value.get("text") or value.get("due") or value.get("clock") else {}
+        self.draftTimer.start()
+
+    @Slot(str,result="QVariantMap")
+    def readDraft(self,page):
+        if not page: return {}
+        if page in self._drafts: return self._drafts[page]
+        return self.work.store.read_draft(page)
+
+    @Slot(result=bool)
+    def persistDrafts(self):
+        self.draftTimer.stop()
+        if not self._drafts: return True
+        try:
+            self.work.store.save_drafts(self._drafts)
+            self._drafts.clear()
+            return True
+        except Exception as exc:
+            self.failed("draft.persist",exc)
+            return False
 
     @Property(QObject,constant=True)
     def tools(self): return self._tools
@@ -115,8 +183,9 @@ class Controller(QObject):
             before = {k:self.work.data.get(k,{}) for k in keys}
             callback()
             if keys:
-                self._undo.append((before,journal.digest({k:self.work.data.get(k,{}) for k in keys})))
-                self._undo=self._undo[-15:]
+                history=self._undo["tasks" if "tasks" in keys else "clips"]
+                history.append((before,journal.digest({k:self.work.data.get(k,{}) for k in keys})))
+                del history[:-15]
             self._draft = self.work.note_text()
             self.textChanged.emit()
             self.changed.emit()
@@ -146,6 +215,7 @@ class Controller(QObject):
     @Slot(result=bool)
     def flush(self):
         self.timer.stop()
+        if not self.persistDrafts(): return False
         if not self._pending:
             return True
         try:
@@ -352,7 +422,11 @@ class Controller(QObject):
                 for t,stamp in pending:
                     d["task_options"][t["id"]]["delivered"]=stamp
                 self.work.store.commit(d)
-                for t,_ in pending: self.notification.emit("待办提醒",t["text"])
+                self.inboxChanged.emit()
+                if len(pending)==1:
+                    self.notification.emit("待办提醒",pending[0][0]["text"])
+                else:
+                    self.notification.emit("待办提醒",f"有 {len(pending)} 项待办需要处理，请打开轻记查看")
                 self.log.info("reminder delivered count=%d",len(pending))
             if time.monotonic()-self._last_cleanup>60 or not self._last_cleanup:
                 self._last_cleanup=time.monotonic()
@@ -360,24 +434,30 @@ class Controller(QObject):
         except Exception as exc: self.failed("background.tick",exc)
 
     @Slot()
-    def undoAction(self):
-        if not self._undo: return
-        before,expected=self._undo[-1]
+    @Slot(str)
+    def undoAction(self,scope="tasks"):
+        history=self._undo.get(scope)
+        if not history:
+            self.tools.message.emit("没有可撤回的操作")
+            return
+        before,expected=history[-1]
         if expected!=journal.digest({k:self.work.data.get(k,{}) for k in before}):
             self.set_error("数据已变化，无法安全撤回")
             return
         if self.mutate("action.undo",lambda:self.work.store.commit({**self.work.data,**before}),"tasks" in before):
-            self._undo.pop()
+            history.pop()
 
     def clean_images(self):
-        d=deepcopy(self.work.data)
-        cfg=image_cache.settings(d.get("image_cleanup"))
+        cfg=image_cache.settings(self.work.data.get("image_cleanup"))
         now=time.time()
         if not image_cache.due(cfg,now): return
+        d=deepcopy(self.work.data)
         protected=set(d["pinned"])
         removed=set(name for name in image_cache.scan(self.folder/"clipmini-v3-images",cfg["days"],
                          lambda n:"[图片] "+n in protected,now) if isinstance(name,str))
-        d["history"]=[t for t in d["history"] if t not in {"[图片] "+n for n in removed}]
+        expired={"[图片] "+n for n in removed}
+        d["history"]=[t for t in d["history"] if t not in expired]
+        for key in expired: d.get("clip_tags",{}).pop(key,None)
         cfg.update(last=int(now),count=len(removed))
         d["image_cleanup"]=cfg
         self.work.store.commit(d)

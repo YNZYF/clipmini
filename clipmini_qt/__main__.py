@@ -78,7 +78,11 @@ def main():
         def show_main():
             QMetaObject.invokeMethod(window,"restoreMain")
         show.triggered.connect(show_main)
+        panel=menu.addAction("展开悬浮窗")
+        panel.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openPanel"))
         backend.services.showRequested.connect(show_main)
+        tray.messageClicked.connect(show_main)
+        app.aboutToQuit.connect(backend.flush)
         if not args.smoke:
             backend.services.start()
             acknowledge(ack)

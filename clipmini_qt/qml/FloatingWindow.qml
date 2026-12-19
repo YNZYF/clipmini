@@ -27,8 +27,15 @@ Window {
         if(!busy && pages.length>1) backend.selectPage(pages[(pageIndex+by+pages.length)%pages.length].id)
     }
     property bool passive: false
-    property bool busy: dragging || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
-    Behavior on progress { NumberAnimation {duration:215; easing.type:Easing.OutCubic} }
+    property bool busy: dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
+    property bool animatingEnabled:true
+    function startDocked(){
+        animatingEnabled=false
+        expanded=false
+        show()
+        animatingEnabled=true
+    }
+    Behavior on progress { enabled:floating.animatingEnabled && !floating.prefs.reduce_motion; NumberAnimation {duration:215; easing.type:Easing.OutCubic} }
     visible:false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
@@ -39,11 +46,17 @@ Window {
     y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-panelHeight,prefs.offset)) : edge==="bottom"?area.h-height:0)
     function showPanel() { openPanel(false) }
     function openPanel(quiet) {
+        area=backend.tools.screenAt(-99999,0)
         passive=!!quiet
         reveal.stop()
         expanded=true
         show()
-        if(!quiet) requestActivate()
+        if(!quiet) {requestActivate(); focusDelay.restart()}
+    }
+    Timer {
+        id:focusDelay
+        interval:floating.prefs.reduce_motion?16:235
+        onTriggered:if(floating.visible && floating.expanded && floating.active && !editor.popupOpen) editor.focusInput()
     }
     function showMain() {
         if (!backend.flush()) return
@@ -58,7 +71,20 @@ Window {
         if (backend.flush()) { expanded=false; reveal.stop() }
     }
     onClosing:function(event){event.accepted=false;foldNow()}
-    onVisibleChanged:if(!visible) reveal.stop()
+    onVisibleChanged:if(!visible){reveal.stop();focusDelay.stop()}
+    onActiveChanged:if(active && expanded && !passive) focusDelay.restart()
+    onVisibilityChanged:if(floating.visibility===Window.Minimized){expanded=false;showNormal()}
+    Connections {
+        target:backend.tools
+        function onChanged(){if(!floating.dragging)floating.area=backend.tools.screenAt(-99999,0)}
+        function onMessage(value){if(floating.visible && floating.expanded){toast.text=value;toastTimer.restart()}}
+    }
+    Label{
+        id:toast;z:5;anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom;anchors.bottomMargin:40
+        padding:10;color:"white";visible:toastTimer.running && floating.expanded
+        background:Rectangle{radius:13;color:"#253b57"}
+        Timer{id:toastTimer;interval:1900}
+    }
     Timer {
         interval:1200; repeat:true; running:floating.visible && !floating.dragging
         onTriggered:{
@@ -86,7 +112,17 @@ Window {
             onEntered:if(floating.prefs.activation!=="仅点击") reveal.restart()
             onExited:reveal.stop()
             onClicked:floating.showPanel()
-            Label { anchors.centerIn:parent; text:backend.kind==="tasks"?"待办":"记录"; font.bold:true; color:"#173959" }
+            onDoubleClicked:floating.showPanel()
+            objectName:"dockTab"
+            ToolTip.visible:containsMouse && floating.prefs.activation==="仅点击"
+            ToolTip.text:backend.pages[floating.pageIndex].title+" · 滚轮切换页面"
+            onWheel:event=>{if(event.angleDelta.y!==0){floating.cycle(event.angleDelta.y>0?-1:1);event.accepted=true}}
+            Label {
+                anchors.centerIn:parent
+                text:backend.inbox.length?"提醒":backend.pageId && backend.pageId!=="@tasks"?backend.pages[floating.pageIndex].title.slice(0,2):backend.kind==="tasks"?"待办":"记录"
+                font.bold:true;font.pixelSize:13;color:"#173959"
+            }
+            Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:5;width:8;height:8;radius:4;color:"#df5540";border.color:"white"}
         }
         ColumnLayout {
             x:13; y:13; width:floating.panelWidth-26; height:floating.panelHeight-26
@@ -96,7 +132,7 @@ Window {
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:"⠿  Lenny"; font.bold:true; font.pixelSize:16; color:"#234461"; Layout.fillWidth:true; Layout.preferredHeight:36
+                    text:bell.visible?"⠿":"⠿  Lenny"; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:"#234461"; Layout.fillWidth:true; Layout.preferredHeight:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
                         id:dragTitle
@@ -135,6 +171,7 @@ Window {
                         onCanceled:floating.moving=false
                     }
                 }
+                ReminderBell {id:bell;compact:true}
                 GlassButton { text:floating.pinned?"取消固定":"固定"; accent:floating.pinned; onClicked:backend.tools.configure({pinned:!floating.pinned}) }
                 GlassButton {text:"主窗";onClicked:floating.showMain()}
                 GlassButton {text:"收起";onClicked:floating.foldNow()}
@@ -144,7 +181,7 @@ Window {
             RowLayout {
                 Label {text:backend.status;color:"#375878";font.pixelSize:11}
                 Item {Layout.fillWidth:true}
-                Label {text:backend.syncStatus;color:"#375878";font.pixelSize:11}
+                Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:"#375878";font.pixelSize:11}
                 Label {
                     text:"◢"; color:"#547998"; padding:4
                     DragHandler {

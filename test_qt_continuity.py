@@ -1,0 +1,146 @@
+import json
+import os
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+import unittest
+from datetime import datetime, timedelta
+
+os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND","software")
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE","Basic")
+
+from PySide6.QtCore import Qt, QUrl, QObject, QMetaObject, QPoint
+from PySide6.QtWidgets import QApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtTest import QTest
+from clipmini_qt.store import Store, Workspace
+from clipmini_qt.controller import Controller
+from clipmini_qt.diagnostics import configure
+
+
+class Continuity(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app=QApplication.instance() or QApplication([])
+        cls.app.setQuitOnLastWindowClosed(False)
+
+    def setUp(self):
+        self.tmp=TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder=Path(self.tmp.name)
+        self.store=Store(self.folder/"store.sqlite",self.folder/"none")
+        self.b=Controller(Workspace(self.store),self.folder,configure(self.folder))
+        self.b.cloud.pair=None
+        self.b.poll.stop()
+        self.engine=None
+
+    def tearDown(self):
+        if self.engine:
+            self.engine.deleteLater()
+            QTest.qWait(50)
+        self.b.clipboard.dataChanged.disconnect(self.b.capture)
+        self.b.draftTimer.stop()
+        self.b.tools._temp.cleanup()
+        self.store.close()
+        for handler in self.b.log.handlers[:]:
+            handler.close()
+            self.b.log.removeHandler(handler)
+
+    def load(self):
+        self.engine=QQmlApplicationEngine()
+        self.engine.rootContext().setContextProperty("backend",self.b)
+        self.engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))
+        self.main=self.engine.rootObjects()[0]
+        self.panel=self.main.findChild(QObject,"floatingWindow")
+        QTest.qWait(120)
+
+    def test_migration_partial_writes_and_rollback(self):
+        path=self.folder/"old.sqlite"
+        db=sqlite3.connect(path)
+        raw=dict(self.store.data,history=["x"*100000],custom="preserve")
+        db.execute("create table state(id integer primary key,body text)")
+        db.execute("insert into state values(1,?)",(json.dumps(raw),))
+        db.commit()
+        db.close()
+        store=Store(path,self.folder/"none")
+        try:
+            self.assertEqual(store.data,raw)
+            store.db.execute("CREATE TRIGGER immutable BEFORE INSERT ON fields WHEN new.name='history' BEGIN SELECT RAISE(ABORT,'unchanged'); END")
+            Workspace(store).write("only note")
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.commit(dict(store.data,notes=[],history=[]))
+            state=json.loads(store.db.execute("SELECT body FROM state").fetchone()[0])
+            self.assertEqual(state,store.data)
+            self.assertEqual(state["notes"][0]["text"],"only note")
+        finally:store.close()
+
+    def test_independent_undo(self):
+        self.store.commit(dict(self.store.data,history=["one"]))
+        self.b.selectPage("@tasks")
+        self.b.saveTask("","开会","","",0)
+        self.b.deleteClip("one")
+        self.b.undoAction("tasks")
+        self.assertFalse(self.b.tasks)
+        self.assertFalse(self.b.clips)
+        self.b.undoAction("clips")
+        self.assertEqual(self.b.clips[0]["text"],"one")
+
+    def test_reminders(self):
+        self.b.selectPage("@tasks")
+        stamps=[]
+        self.b.notification.connect(lambda *args:stamps.append(args))
+        for title in ("会议","交货"):
+            self.b.saveTask("",title,"2020-01-01","10:30",30)
+        self.b.tick()
+        self.b.tick()
+        self.assertEqual(len(stamps),1)
+        self.assertEqual(len(self.b.inbox),2)
+        first,second=self.b.inbox
+        self.b.acknowledge(first["id"],first["stamp"])
+        self.assertEqual(self.b.inbox,[second])
+        self.b.tools.snooze(second["id"],10)
+        self.assertFalse(self.b.inbox)
+        self.assertNotIn("dismissed",self.b.work.snapshot())
+        time=self.b.dueIn(15)
+        self.assertGreaterEqual(datetime.fromisoformat(time["day"]+"T"+time["clock"]),datetime.now()+timedelta(minutes=14,seconds=59))
+
+    def test_cross_window_draft(self):
+        self.load()
+        self.b.selectPage("@tasks")
+        self.main.findChild(QObject,"mainQuick").setProperty("text","核对报价")
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"mainNewTask"),"clicked")
+        self.main.close()
+        QTest.qWait(280)
+        field=self.main.findChild(QObject,"floatingTaskTitle")
+        self.assertEqual(field.property("text"),"核对报价")
+        field.setProperty("text","核对新报价")
+        QMetaObject.invokeMethod(self.panel,"showMain")
+        QTest.qWait(100)
+        self.assertEqual(self.main.findChild(QObject,"mainTaskTitle").property("text"),"核对新报价")
+        self.assertTrue(self.b.flush())
+        reopened=Store(self.store.path,self.folder/"none")
+        try:
+            self.assertEqual(reopened.read_draft("@tasks")["text"],"核对新报价")
+            self.assertNotIn("核对新报价",json.dumps(self.b.tools.payload(),ensure_ascii=False))
+        finally:reopened.close()
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"mainTaskSave"),"clicked")
+        self.assertFalse(self.store.read_draft("@tasks"))
+
+    def test_dock_start_and_repeated_expansion(self):
+        self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击"))
+        self.load()
+        self.assertFalse(self.main.isVisible())
+        self.assertTrue(self.panel.isVisible())
+        for i in range(20):
+            self.assertEqual(self.panel.width(),58)
+            self.assertTrue(QTest.qWaitForWindowExposed(self.panel,1000))
+            QTest.qWait(40)
+            QTest.mouseClick(self.panel,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier,QPoint(26,18))
+            QTest.qWait(45)
+            self.assertTrue(self.panel.property("expanded"),f"cycle {i}, progress {self.panel.property('progress')}")
+            QMetaObject.invokeMethod(self.panel,"foldNow")
+            QTest.qWait(45)
+        self.assertTrue(self.panel.isVisible())
+        self.assertTrue(self.panel.screen().availableGeometry().contains(self.panel.geometry()))

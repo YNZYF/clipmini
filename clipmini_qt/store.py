@@ -41,8 +41,19 @@ class Store:
         try:
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=FULL")
-            self.db.execute("CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL)")
-            row = self.db.execute("SELECT body FROM state WHERE id=1").fetchone()
+            self.db.execute("CREATE TABLE IF NOT EXISTS local_draft (page TEXT PRIMARY KEY, body TEXT NOT NULL)")
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1):
+                raise ValueError("Unsupported database version")
+            if version == 1:
+                fields = {k:json.loads(v) for k,v in self.db.execute("SELECT name,body FROM fields")}
+                if not {"notes","tasks","pages","history","pinned"}.issubset(fields):
+                    raise ValueError("Incomplete database")
+                self.data = validate(fields)
+                self._persisted = deepcopy(fields)
+                return
+            old = self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'").fetchone()
+            row = self.db.execute("SELECT body FROM state WHERE id=1").fetchone() if old else None
             if row:
                 self.data = validate(json.loads(row[0]))
             else:
@@ -57,7 +68,17 @@ class Store:
                     if candidates:
                         raise ValueError("Legacy data unreadable; no data overwritten")
                     self.data = validate({})
-                self.commit(self.data)
+            # All schema changes, including retirement of the monolithic row, commit together.
+            # A read-only view prevents an older preview from opening an empty profile.
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                self.db.execute("CREATE TABLE fields(name TEXT PRIMARY KEY, body TEXT NOT NULL)")
+                self.db.executemany("INSERT INTO fields VALUES (?,?)",
+                    [(k,json.dumps(v,ensure_ascii=False)) for k,v in self.data.items()])
+                self.db.execute("DROP TABLE IF EXISTS state")
+                self.db.execute("CREATE VIEW state AS SELECT 1 AS id, json_group_object(name,json(body)) AS body FROM fields")
+                self.db.execute("PRAGMA user_version=1")
+            self._persisted = deepcopy(self.data)
         except BaseException:
             self.db.close()
             raise
@@ -65,8 +86,26 @@ class Store:
     def commit(self, data):
         checked = validate(data)
         with self.db:
-            self.db.execute("INSERT OR REPLACE INTO state VALUES (1, ?)", (json.dumps(checked, ensure_ascii=False),))
+            dirty = [(k,json.dumps(v,ensure_ascii=False)) for k,v in checked.items()
+                     if k not in self._persisted or v != self._persisted[k]]
+            self.db.executemany("INSERT OR REPLACE INTO fields VALUES (?,?)", dirty)
+            self.db.executemany("DELETE FROM fields WHERE name=?",
+                                [(k,) for k in self._persisted.keys()-checked.keys()])
+        self._persisted = deepcopy(checked)
         self.data = checked
+
+    def read_draft(self, page):
+        row = self.db.execute("SELECT body FROM local_draft WHERE page=?", (page,)).fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def save_drafts(self, drafts):
+        with self.db:
+            for page, value in drafts.items():
+                if value:
+                    self.db.execute("INSERT OR REPLACE INTO local_draft VALUES (?,?)",
+                                    (page, json.dumps(value, ensure_ascii=False)))
+                else:
+                    self.db.execute("DELETE FROM local_draft WHERE page=?", (page,))
 
     def close(self):
         self.db.close()

@@ -389,7 +389,7 @@ class Controller(QObject):
                 text="[图片] "+name
             elif mime.hasText(): text=mime.text()
             else: return
-            if not text.strip() or len(text)>2_000_000 or text.strip().startswith("sk-"): return
+            if not text.strip() or len(text)>2_000_000 or text.strip().startswith("sk-") or self.assistant.containsKey(text): return
             data=deepcopy(self.work.data)
             if text in data["pinned"] or (data["history"] and text==data["history"][0]): return
             data["history"]=[text]+[t for t in data["history"] if t!=text][:199]

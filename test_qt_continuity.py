@@ -148,6 +148,87 @@ class Continuity(unittest.TestCase):
         self.assertEqual(panel.property("edge"),"left")
         self.assertEqual(panel.x(),area.x())
 
+    @unittest.skipUnless(os.name=="nt","requires Windows DPAPI")
+    def test_encrypted_profile_restart(self):
+        import subprocess
+        import sys
+        from clipmini_qt.assistant import Assistant
+        ai=self.b.assistant
+        token="unit-test-only-profile-token"
+        self.assertEqual(ai.configure("https://example.invalid/v1","测试模型",token),"")
+        self.assertTrue(ai.saved)
+        path=ai.profile.path
+        encrypted=path.read_bytes()
+        self.assertNotIn(token.encode(),encrypted)
+        self.assertNotIn(b"example.invalid",encrypted)
+        self.assertNotIn(token,str(self.b.tools.payload()))
+        self.assertNotIn(token,str(self.store.data))
+        subprocess.run([sys.executable,"-c",
+            "from clipmini_qt.ai_profile import Profile;import sys;"
+            "assert Profile(sys.argv[1]).read()==('https://example.invalid/v1/chat/completions','测试模型','unit-test-only-profile-token')",
+            str(self.folder)],check=True,timeout=20)
+        again=Assistant(self.b)
+        self.assertTrue(again.saved and again.configured)
+        self.assertEqual(again.model,"测试模型")
+        self.assertTrue(again.configure("https://other.invalid","new",""))
+        self.assertEqual(path.read_bytes(),encrypted)
+        with patch("clipmini_qt.ai_profile.os.replace",side_effect=OSError):
+            self.assertTrue(again.configure(ai.endpoint,"changed","new-test-only-token"))
+        self.assertEqual(again.model,"测试模型")
+        self.assertEqual(path.read_bytes(),encrypted)
+        self.assertEqual(again.configure(ai.endpoint,"changed","",False),"")
+        self.assertFalse(path.exists())
+        self.assertFalse(Assistant(self.b).configured)
+        self.assertEqual(again.configure(ai.endpoint,"restored","",True),"")
+        self.assertEqual(again.forget(),"")
+        self.assertFalse(path.exists())
+        self.assertFalse(Assistant(self.b).configured)
+
+    def test_profile_failure_and_no_plaintext_fallback(self):
+        from clipmini_qt.assistant import Assistant
+        ai=self.b.assistant
+        path=ai.profile.path
+        path.write_bytes(b"damaged")
+        with patch("clipmini_qt.ai_profile.Profile.read",side_effect=OSError):
+            restored=Assistant(self.b)
+        self.assertTrue(restored.warning)
+        self.assertFalse(restored.configured)
+        with patch.object(restored.profile,"save",side_effect=OSError):
+            self.assertTrue(restored.configure(ai.endpoint,"test","sample-value",True))
+        self.assertFalse(restored.configured)
+        self.assertEqual(path.read_bytes(),b"damaged")
+        with patch.object(restored.profile,"clear",side_effect=OSError):
+            self.assertTrue(restored.forget())
+        self.assertNotIn("sample-value",str(self.store.data))
+
+    def test_writing_and_followup(self):
+        ai=self.b.assistant
+        self.assertFalse(ai.configure("https://example.invalid","test","test-only-secret",False))
+        responses=[]
+        ai.completed.connect(lambda *args:responses.append(args))
+        ai.writeText("text","自定义","")
+        ai.writeText("text test-only-secret","摘要","")
+        self.assertTrue(all(x[0] for x in responses))
+        self.assertIsNone(ai.network)
+        self.load()
+        self.main.close()
+        QTest.qWait(270)
+        find=lambda name:self.panel.findChild(QObject,name)
+        QMetaObject.invokeMethod(find("aiEntry"),"clicked")
+        QTest.qWait(50)
+        sheet=find("floatAssistant")
+        find("floatAiMode").setProperty("currentIndex",4)
+        sheet.setProperty("waiting",True)
+        ai.completed.emit("",[],"核对库存")
+        QTest.qWait(60)
+        self.assertTrue(sheet.property("preview"))
+        button=next(x for x in sheet.findChildren(QObject) if x.property("text")=="拆待办" and hasattr(x,"clicked"))
+        QMetaObject.invokeMethod(button,"clicked")
+        self.assertEqual(find("floatAiSource").property("text"),"核对库存")
+        self.assertEqual(find("floatAiMode").property("currentIndex"),0)
+        self.assertFalse(self.store.data["tasks"])
+        self.assertIsNone(ai.network)
+
     def test_api_request_and_review(self):
         from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -209,10 +290,18 @@ class Continuity(unittest.TestCase):
             QTest.qWait(25)
         self.assertEqual(calls[1][2]["messages"],[dict(role="user",content="Reply OK.")])
         self.assertEqual(len(output),2)
+        ai.writeText("material","西语","保留 SKU")
+        for _ in range(100):
+            if len(output)>2:break
+            QTest.qWait(25)
+        self.assertIn("智利",calls[2][2]["messages"][0]["content"])
+        self.assertIn("保留 SKU",calls[2][2]["messages"][0]["content"])
+        self.assertEqual(calls[2][2]["messages"][1]["content"],"material")
+        self.assertTrue(output[2][2])
         ai.generate("cancel","api",True)
         ai.cancel()
         self.assertFalse(ai.busy)
-        self.assertEqual(len(output),2)
+        self.assertEqual(len(output),3)
         ai.forget()
         self.assertFalse(ai.configured)
         with self.assertRaises(ValueError):

@@ -6,6 +6,12 @@ ColumnLayout {
     id:root
     property var chosen:[]
     property var current:({})
+    AssistantSheet{id:clipAssistant;fromClips:true}
+    onVisibleChanged:if(!visible && clipAssistant.visible)clipAssistant.close()
+    Connections{
+        target:root.Window.window
+        function onVisibleChanged(){if(!root.Window.window.visible && clipAssistant.visible)clipAssistant.close()}
+    }
     RowLayout {
         TextField {id:query;Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
         ComboBox {id:filter;model:["全部","文字","图片","链接","收藏"]}
@@ -15,6 +21,7 @@ ColumnLayout {
         visible:root.chosen.length>0
         Label{text:"已选 "+root.chosen.length;Layout.fillWidth:true}
         ComboBox{id:sep;model:["换行","空格","逗号","无分隔"]}
+        GlassButton{text:"AI";enabled:!backend.assistant.busy;onClicked:clipAssistant.begin(root.chosen.join("\n"))}
         GlassButton{text:"拼接复制";onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
         GlassButton{text:"删除";onClicked:remove.open()}
         GlassButton{text:"取消";onClicked:root.chosen=[]}
@@ -53,6 +60,7 @@ ColumnLayout {
             }
             Flow{
                 Layout.fillWidth:true;spacing:6
+                GlassButton{text:"AI 处理";visible:!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin(root.current.text)}}
                 GlassButton{text:"导出图片";visible:!!root.current.image;onClicked:save.open()}
                 GlassButton{text:"转记录";visible:!root.current.image;onClicked:{backend.tools.transfer("notes",root.current.text);preview.close()}}
                 GlassButton{text:"转待办";visible:!root.current.image;onClicked:{backend.tools.transfer("tasks",root.current.text);preview.close()}}

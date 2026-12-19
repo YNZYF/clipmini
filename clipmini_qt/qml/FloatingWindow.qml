@@ -26,7 +26,7 @@ Window {
     property bool vertical: edge==="left" || edge==="right"
     property int panelWidth: area.width
     property int panelHeight: area.height
-    property real progress: expanded?1:0
+    property real progress: 1
     property bool dragging: dragTitle.pressed || resize.active
     property bool moving: false
     property real dragX: 0
@@ -51,17 +51,25 @@ Window {
         show()
         animatingEnabled=true
     }
-    Behavior on progress {
-        enabled:floating.animatingEnabled && Theme.motion && floating.visible
-        NumberAnimation {
-            id:morph
-            duration:floating.expanded?255:210
-            easing.type:Easing.BezierSpline
-            easing.bezierCurve:floating.expanded
-                ? [.18,.65,.38,1.024,.64,1.024, .79,1.024,.84,1,1,1]
-                : [.23,0,.50,1,.72,1, .80,1,.84,.985,.89,.985, .95,.985,.98,1,1,1]
-        }
+    NumberAnimation { id:morph; target:floating; property:"progress"; easing.type:Easing.BezierSpline }
+    function settle(){
+        morph.stop()
+        progress=expanded?1:0
     }
+    onExpandedChanged:{
+        if(!animatingEnabled || !Theme.motion || !visible) {settle();return}
+        // Freeze the direction at the instant of reversal. Binding the easing to
+        // expanded can otherwise reuse the previous transition for one frame.
+        morph.stop()
+        morph.from=progress
+        morph.to=expanded?1:0
+        morph.duration=Math.round((expanded?255:210)*Math.min(1,Math.sqrt(Math.abs(morph.to-progress))))
+        morph.easing.bezierCurve=expanded
+            ? [.18,.65,.38,1.024,.64,1.024, .79,1.024,.84,1,1,1]
+            : [.23,0,.50,1,.72,1, .80,1,.84,.985,.89,.985, .95,.985,.98,1,1,1]
+        morph.start()
+    }
+    Connections {target:Theme; function onMotionChanged(){if(!Theme.motion)floating.settle()}}
     visible:false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
@@ -97,7 +105,7 @@ Window {
         if (backend.flush()) { expanded=false; reveal.stop() }
     }
     onClosing:function(event){event.accepted=false;foldNow()}
-    onVisibleChanged:if(!visible){reveal.stop();focusDelay.stop()}
+    onVisibleChanged:if(!visible){reveal.stop();focusDelay.stop();settle()}
     onActiveChanged:if(active && expanded && !passive) focusDelay.restart()
     onVisibilityChanged:if(floating.visibility===Window.Minimized){expanded=false;showNormal()}
     Connections {

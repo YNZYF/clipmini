@@ -45,7 +45,7 @@ ApplicationWindow {
         openPanel()
     }
     background: Rectangle {
-        Rectangle { width:parent.width*0.55; height:width; x:parent.width*0.6; y:-height*0.45; radius:width/2; color:Theme.dark?"#0bffffff":Theme.warm?"#33ffffff":"#33ffffff" }
+        Rectangle { width:parent.width*0.55; height:width; x:parent.width*0.6; y:-height*0.45; radius:width/2; color:Theme.dark?"#0bffffff":"#33ffffff" }
         Rectangle { width:parent.width*0.55; height:width; x:-width*0.2; y:parent.height*0.65; radius:width/2; color:Theme.dark?"#145493be":Theme.warm?"#28fea681":"#35a2cfef" }
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.dark?"#192c47":Theme.warm?"#f8e6d8":"#d5e7fa" }

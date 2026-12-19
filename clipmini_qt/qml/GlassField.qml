@@ -15,6 +15,6 @@ TextField {
         color: field.activeFocus ? Theme.focused : Theme.field
         border.width: field.activeFocus ? 1.5 : 1
         border.color: field.activeFocus ? Theme.ring : Theme.stroke
-        Behavior on border.color {ColorAnimation {duration:120}}
+        Behavior on border.color {enabled:Theme.motion;ColorAnimation {duration:120}}
     }
 }

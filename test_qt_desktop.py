@@ -112,8 +112,14 @@ class Compositor(unittest.TestCase):
                 b.tools.configure(dict(appearance="深色"))
                 QTest.qWait(420)
                 night=panel.grabWindow()
-                self.assertGreater(strong.pixelColor(round(36*scale),round(80*scale)).lightness(),
-                                   night.pixelColor(round(36*scale),round(80*scale)).lightness()+50)
+                # Sample exposed glass in the gutter between the header and page picker.
+                # The text at (36,80) intentionally becomes lighter in dark mode.
+                def glass_luma(frame):
+                    samples=[frame.pixelColor(round(x*scale),round(53*scale)).lightness()
+                             for x in range(80,260,4)]
+                    return sorted(samples)[len(samples)//2]
+                self.assertGreater(glass_luma(strong),glass_luma(night)+50)
+                self.assertEqual(panel.findChild(QObject,"lensShader").property("tone"),-1)
                 self.assertTrue(b.desktop.source)
                 self.assertFalse(b.clips)
                 QMetaObject.invokeMethod(panel,"foldNow")

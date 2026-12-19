@@ -23,7 +23,7 @@ ScrollView {
             }
         }
         Label {
-            Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:"#435f7a"
+            Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
             text:!backend.desktop.supported?"需要 Windows 10 2004 或更新版本。":!root.prefs.glass?"请先打开下方的边缘折射。":"仅在悬浮窗展开时读取背后区域，不保存、不上传。截图、录屏和屏幕共享时，悬浮窗可能不可见，背后内容可能露出。"
         }
         RowLayout {
@@ -95,7 +95,7 @@ ScrollView {
         RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} GlassSwitch {checked:root.service.autostart;onClicked:root.service.startup(checked)}}
         RowLayout{visible:root.service.windows;Label{text:"唤起快捷键";Layout.fillWidth:true} TextField{id:shortcut;text:root.service.hotkey;Layout.preferredWidth:140} GlassButton{text:"应用";onClicked:root.service.shortcut(shortcut.text)}}
         RowLayout{Label{text:"正式版自动更新";Layout.fillWidth:true} GlassSwitch {checked:root.service.autoUpdate;onClicked:root.service.auto(checked)} GlassButton{text:root.service.updateLabel;onClicked:root.service.check()}}
-        Label{text:backend.errorText;visible:!!text;color:"#ac4248"}
+        Label{text:backend.errorText;visible:!!text;color:Theme.warning}
     }
     FileDialog{id:pair;title:"选择配对文件";nameFilters:["JSON (*.json)"];onAccepted:backend.pairFile(selectedFile)}
     FileDialog{id:restore;title:"合并缺失的记录、待办和常用语";nameFilters:["JSON (*.json)"];onAccepted:backend.tools.restore(selectedFile)}

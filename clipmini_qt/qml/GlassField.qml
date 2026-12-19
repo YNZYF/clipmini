@@ -7,14 +7,14 @@ TextField {
     leftPadding: 12
     rightPadding: 12
     font.pixelSize: 14
-    color: "#20364d"
-    placeholderTextColor: "#6c8197"
+    color: Theme.ink
+    placeholderTextColor: Theme.hint
     selectByMouse: true
     background: Rectangle {
         radius: 12
-        color: field.activeFocus ? "#fcffffff" : "#edf3fb"
+        color: field.activeFocus ? Theme.focused : Theme.field
         border.width: field.activeFocus ? 1.5 : 1
-        border.color: field.activeFocus ? "#4d8deb" : "#dae5f2"
+        border.color: field.activeFocus ? Theme.ring : Theme.stroke
         Behavior on border.color {ColorAnimation {duration:120}}
     }
 }

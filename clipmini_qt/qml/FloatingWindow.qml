@@ -4,6 +4,17 @@ import QtQuick.Layouts
 import QtQuick.Window
 
 Window {
+    palette.window: Theme.sheet
+    palette.windowText: Theme.ink
+    palette.text: Theme.ink
+    palette.base: Theme.field
+    palette.button: Theme.sheet
+    palette.buttonText: Theme.ink
+    palette.placeholderText: Theme.hint
+    palette.highlight: Theme.selected
+    palette.highlightedText: "white"
+    palette.light: Theme.stroke
+    palette.mid: Theme.hint
     id: floating
     objectName: "floatingWindow"
     property var mainWindow
@@ -26,7 +37,7 @@ Window {
         let pages=backend.pages
         if(!busy && pages.length>1) backend.selectPage(pages[(pageIndex+by+pages.length)%pages.length].id)
     }
-    property bool liveRequested: visible && expanded && progress===1 && !dragging && prefs.desktop && lens.active && lens.compiled
+    property bool liveRequested: visible && expanded && progress===1 && !morph.running && !dragging && prefs.desktop && lens.active && lens.compiled
     onLiveRequestedChanged: {
         if (liveRequested) backend.desktop.start(floating)
         else backend.desktop.stop()
@@ -40,15 +51,25 @@ Window {
         show()
         animatingEnabled=true
     }
-    Behavior on progress { enabled:floating.animatingEnabled && !floating.prefs.reduce_motion; NumberAnimation {duration:215; easing.type:Easing.OutCubic} }
+    Behavior on progress {
+        enabled:floating.animatingEnabled && Theme.motion && floating.visible
+        NumberAnimation {
+            id:morph
+            duration:floating.expanded?255:210
+            easing.type:Easing.BezierSpline
+            easing.bezierCurve:floating.expanded
+                ? [.18,.65,.38,1.024,.64,1.024, .79,1.024,.84,1,1,1]
+                : [.23,0,.50,1,.72,1, .80,1,.84,.985,.89,.985, .95,.985,.98,1,1,1]
+        }
+    }
     visible:false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
     opacity: Math.max(.8,Math.min(1,prefs.opacity/100))
-    width: Math.round(58+(panelWidth-58)*progress)
-    height: Math.round(36+(panelHeight-36)*progress)
-    x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-panelWidth,area.offset)))
-    y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-panelHeight,area.offset)) : edge==="bottom"?area.h-height:0)
+    width: Math.min(area.w,Math.round(58+(panelWidth-58)*progress))
+    height: Math.min(area.h,Math.round(36+(panelHeight-36)*progress))
+    x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
+    y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
     function showPanel() { openPanel(false) }
     function openPanel(quiet) {
         area=backend.tools.screenAt(-99999,0)
@@ -60,7 +81,7 @@ Window {
     }
     Timer {
         id:focusDelay
-        interval:floating.prefs.reduce_motion?16:235
+        interval:floating.prefs.reduce_motion?16:265
         onTriggered:if(floating.visible && floating.expanded && floating.active && !editor.popupOpen) editor.focusInput()
     }
     function showMain() {
@@ -118,7 +139,9 @@ Window {
         HoverHandler { id:hover }
         TapHandler { onPressedChanged:if(pressed) floating.passive=false }
         MouseArea {
-            id:tab; anchors.fill:parent; visible:enabled; enabled:!floating.expanded && floating.progress<.05
+            id:tab; anchors.fill:parent
+            opacity:Math.max(0,1-floating.progress*3)
+            visible:opacity>0; enabled:!floating.expanded && floating.progress<.05
             hoverEnabled:true
             onEntered:if(floating.prefs.activation!=="仅点击") reveal.restart()
             onExited:reveal.stop()
@@ -131,55 +154,54 @@ Window {
             Label {
                 anchors.centerIn:parent
                 text:backend.inbox.length?"提醒":backend.pageId && backend.pageId!=="@tasks"?backend.pages[floating.pageIndex].title.slice(0,2):backend.kind==="tasks"?"待办":"记录"
-                font.bold:true;font.pixelSize:13;color:"#173959"
+                font.bold:true;font.pixelSize:13;color:Theme.ink
             }
-            Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:5;width:8;height:8;radius:4;color:"#df5540";border.color:"white"}
+            Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:5;width:8;height:8;radius:4;color:"#df5540";border.color:Theme.stroke}
         }
         ColumnLayout {
             x:13; y:13; width:floating.panelWidth-26; height:floating.panelHeight-26
-            opacity: Math.max(0,(floating.progress-.55)/.45)
+            opacity: Math.min(1,Math.max(0,(floating.progress-.43)/.57))
             visible:opacity>0; enabled:floating.expanded
             spacing:8
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:bell.visible?"⠿":"⠿  Lenny"; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:"#234461"; Layout.fillWidth:true; Layout.preferredHeight:36
+                    text:bell.visible?"⠿":"⠿  Lenny"; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:Theme.ink; Layout.fillWidth:true; Layout.preferredHeight:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
-                        id:dragTitle
+                        id:dragTitle;objectName:"dockHandle"
                         anchors.fill:parent
                         cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
+                        property point grab
                         property point origin
-                        property var snap
+                        property var snap:null
                         onPressed:event=>{
-                            origin=Qt.point(event.x,event.y)
-                            floating.dragX=floating.x
-                            floating.dragY=floating.y
+                            grab=mapToItem(floating.contentItem,event.x,event.y)
+                            origin=mapToGlobal(event.x,event.y)
                             snap=null
                         }
-                        onPositionChanged:event=>{
-                            if(!pressed)return
-                            let dx=event.x-origin.x,dy=event.y-origin.y
-                            if(!floating.moving && Math.abs(dx)+Math.abs(dy)<4)return
-                            let pt=mapToGlobal(event.x,event.y)
-                            let a=backend.tools.screenAt(Math.round(pt.x),Math.round(pt.y))
-                            let x=pt.x-a.x,y=pt.y-a.y
-                            let ds=[x,a.w-x,y,a.h-y]
-                            let i=ds.indexOf(Math.min(...ds))
-                            floating.dragX=floating.x+dx
-                            floating.dragY=floating.y+dy
+                        function track(px,py){
+                            let pt=mapToGlobal(px,py)
+                            let next=backend.tools.dragTarget(pt.x,pt.y,grab.x,grab.y,
+                                snap?snap.screen:"",snap?snap.edge:"")
+                            if(!floating.moving && Math.hypot(next.x+grab.x-origin.x,next.y+grab.y-origin.y)<4)return
+                            snap=next
+                            floating.dragX=next.x
+                            floating.dragY=next.y
+                            floating.previewEdge=next.label
                             floating.moving=true
-                            floating.previewEdge=["左侧","右侧","顶部","底部"][i]
-                            snap={area:a,edge:["left","right","top","bottom"][i],offset:Math.round(i<2?floating.dragY-a.y:floating.dragX-a.x)}
                         }
-                        onReleased:{
-                            if(snap){
-                                backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.area.name})
+                        onPositionChanged:event=>{if(pressed)track(event.x,event.y)}
+                        onReleased:event=>{
+                            if(floating.moving){
+                                track(event.x,event.y)
+                                backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.screen})
                             }
                             floating.moving=false
+                            snap=null
                             floating.reposition()
                         }
-                        onCanceled:floating.moving=false
+                        onCanceled:{snap=null;floating.moving=false;floating.reposition()}
                     }
                 }
                 ReminderBell {id:bell;compact:true}
@@ -190,12 +212,12 @@ Window {
             PageBar {id:bar;Layout.fillWidth:true}
             Editor {id:editor;compact:true;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
-                Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:"#365f78";font.pixelSize:11}
-                Label {visible:!backend.desktop.state || backend.status!=="本机已保存";text:backend.status;color:"#375878";font.pixelSize:11}
+                Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}
+                Label {visible:!backend.desktop.state || backend.status!=="本机已保存";text:backend.status;color:Theme.secondary;font.pixelSize:11}
                 Item {Layout.fillWidth:true}
-                Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:"#375878";font.pixelSize:11}
+                Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:Theme.secondary;font.pixelSize:11}
                 Label {
-                    text:"◢"; color:"#547998"; padding:4
+                    text:"◢"; color:Theme.secondary; padding:4
                     DragHandler {
                         id:resize;target:null
                         onCanceled:floating.reposition()
@@ -206,6 +228,6 @@ Window {
                 }
             }
         }
-        Label {anchors.centerIn:parent;visible:floating.moving; text:"松开吸附到"+floating.previewEdge;padding:12;background:Rectangle{radius:15;color:"white"}}
+        Label {anchors.centerIn:parent;visible:floating.moving; text:"松开停靠  "+floating.previewEdge;padding:12;background:Rectangle{radius:15;color:Theme.sheet}}
     }
 }

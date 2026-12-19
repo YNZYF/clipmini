@@ -14,7 +14,7 @@ Popup {
         repeatBox.currentIndex=repeatBox.model.indexOf(t.options.repeat||"不重复")
         open()
     }
-    background:Rectangle{radius:20;color:"#f6faff";border.color:"white"}
+    background:Rectangle{radius:20;color:Theme.sheet;border.color:Theme.stroke}
     ColumnLayout {
         anchors.fill:parent
         Label{text:details.task.text||"";textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideRight;font.bold:true;font.pixelSize:16}
@@ -23,7 +23,7 @@ Popup {
             ComboBox{id:priority;model:["高","普通","低"];Layout.preferredWidth:86}
             ComboBox{id:repeatBox;model:["不重复","每天","工作日","每周","每月"];Layout.fillWidth:true}
         }
-        Label{visible:repeatBox.currentIndex>0&&!details.task.due;text:"请先在编辑中设置日期";color:"#b34444"}
+        Label{visible:repeatBox.currentIndex>0&&!details.task.due;text:"请先在编辑中设置日期";color:Theme.warning}
         RowLayout {
             TextField{id:child;placeholderText:"子任务";Layout.fillWidth:true;onAccepted:add.clicked()}
             GlassButton{id:add;text:"添加";enabled:!!child.text.trim();onClicked:if(child.text.trim()){details.childrenList=details.childrenList.concat([{id:Date.now().toString(),text:child.text.trim(),done:false}]);child.clear()}}

@@ -30,13 +30,13 @@ ColumnLayout {
         model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):root.results
         delegate:Rectangle {
             required property var modelData
-            width:ListView.view.width;height:76;radius:17;color:"#beffffff"
+            width:ListView.view.width;height:76;radius:17;color:Theme.card
             RowLayout {
                 anchors.fill:parent;anchors.margins:10
                 ColumnLayout {
                     Layout.fillWidth:true
-                    Label {Layout.fillWidth:true;text:modelData.title;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:"#23374d"}
-                    Label {Layout.fillWidth:true;text:root.library?(modelData.group+" · "+modelData.text):(modelData.kind+" · "+modelData.detail);textFormat:Text.PlainText;elide:Text.ElideRight;color:"#55718c"}
+                    Label {Layout.fillWidth:true;text:modelData.title;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
+                    Label {Layout.fillWidth:true;text:root.library?(modelData.group+" · "+modelData.text):(modelData.kind+" · "+modelData.detail);textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary}
                 }
                 GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {
@@ -57,7 +57,7 @@ ColumnLayout {
         GlassButton {text:"导出";accent:true;onClicked:save.open()}
     }
     ScrollView {visible:root.reporting;Layout.fillWidth:true;Layout.fillHeight:true
-        TextArea {id:report;wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:"#ceffffff"}}
+        TextArea {id:report;wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:Theme.card}}
     }
     FileDialog {id:save;fileMode:FileDialog.SaveFile;defaultSuffix:"txt";onAccepted:root.tools.exportReport(selectedFile,report.text)}
     Dialog {

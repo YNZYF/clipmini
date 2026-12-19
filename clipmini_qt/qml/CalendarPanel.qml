@@ -16,7 +16,7 @@ Popup {
         day=dt.toISOString().slice(0,10)
         cells=backend.tools.calendar(day)
     }
-    background:Rectangle{color:"#f3f8ff";radius:22;border.color:"white"}
+    background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
     ColumnLayout {
         anchors.fill:parent
         RowLayout {
@@ -32,9 +32,9 @@ Popup {
                 delegate:Rectangle {
                     required property var modelData
                     Layout.fillWidth:true;implicitHeight:39;radius:11
-                    color:modelData.day===backend.day?"#377bdb":"white"
+                    color:modelData.day===backend.day?Theme.selected:Theme.card
                     opacity:modelData.day.slice(0,7)===cal.day.slice(0,7)?1:.45
-                    Label {anchors.centerIn:parent;text:Number(modelData.day.slice(-2));color:parent.modelData.day===backend.day?"white":"#284865"}
+                    Label {anchors.centerIn:parent;text:Number(modelData.day.slice(-2));color:parent.modelData.day===backend.day?"white":Theme.ink}
                     Row {anchors.bottom:parent.bottom;anchors.bottomMargin:3;anchors.horizontalCenter:parent.horizontalCenter;spacing:4
                         Rectangle{width:5;height:5;radius:3;color:"#26bb98";visible:modelData.count>0}
                         Rectangle{width:5;height:5;radius:3;color:"#ee963d";visible:modelData.tasks>0}
@@ -43,7 +43,7 @@ Popup {
                 }
             }
         }
-        RowLayout {Label{text:"绿点为记录，橙点为到期待办";color:"#55718c";font.pixelSize:11;Layout.fillWidth:true}
+        RowLayout {Label{text:"绿点为记录，橙点为到期待办";color:Theme.secondary;font.pixelSize:11;Layout.fillWidth:true}
             GlassButton{text:"今天";onClicked:{cal.selected(backend.dateOffset(0));cal.close()}}
         }
     }

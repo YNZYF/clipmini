@@ -11,6 +11,22 @@ def nearest(areas, x, y):
     return min(areas,key=distance)
 
 
+def dock_target(areas, x, y, grab_x, grab_y, prior_screen="", prior_edge=""):
+    """Keep the grab point under the cursor. Only stabilize the preview near ties."""
+    area=nearest(areas,x,y)
+    u,v=x-area["x"],y-area["y"]
+    distances=dict(left=u,right=area["w"]-u,top=v,bottom=area["h"]-v)
+    edge=min(distances,key=distances.get)
+    if (prior_screen==area["name"] and prior_edge in distances
+            and distances[prior_edge] <= distances[edge]+18):
+        edge=prior_edge
+    left,top=round(x-grab_x),round(y-grab_y)
+    offset=top-area["y"] if edge in ("left","right") else left-area["x"]
+    label={"left":"左侧","right":"右侧","top":"顶部","bottom":"底部"}[edge]
+    return dict(x=left,y=top,edge=edge,screen=area["name"],offset=offset,
+                label=area["label"].split("  ")[0]+" · "+label)
+
+
 def resolve(areas, prefs, profiles):
     primary=next((a for a in areas if a["primary"]),areas[0])
     selected=next((a for a in areas if a["name"]==prefs["screen"]),primary) if prefs["screen"] else primary

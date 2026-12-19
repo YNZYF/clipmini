@@ -9,6 +9,7 @@ layout(std140,binding=0) uniform buf {
     float corner;
     float power;
     float desktopMix;
+    float tone;
 };
 layout(binding=1) uniform sampler2D source;
 void main(){
@@ -18,7 +19,12 @@ void main(){
     vec2 q=abs(p)-size*.5+r;
     float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-r;
     float d=max(0.,-sd);
-    vec2 n=normalize(vec2(dFdx(sd),dFdy(sd))+vec2(.0001));
+    // Analytic rounded-rectangle normal stays consistent across D3D and GL.
+    vec2 axis=q.x>q.y?vec2(1.,0.):vec2(0.,1.);
+    vec2 n=sign(p)*(max(q.x,q.y)>0.?normalize(max(q,0.)+vec2(.0001)):axis);
+    float dark=step(tone,-.5);
+    vec3 tint=mix(vec3(.91,.96,1.),vec3(1.,.94,.87),max(0.,tone));
+    tint=mix(tint,vec3(.055,.097,.16),dark);
     float bevel=1.-smoothstep(0.,min(r,22.),d);
     vec2 bend=n*power*bevel*(.32+.68*sin(bevel*2.2))/size;
     vec2 uv=qt_TexCoord0-bend;
@@ -32,11 +38,20 @@ void main(){
                      texture(source,uv+vec2(tap.x,-tap.y)).rgb+
                      texture(source,uv+vec2(-tap.x,tap.y)).rgb)*.25;
         c=mix(c,soft,.76*(1.-bevel));
-        c=mix(c,vec3(.91,.96,1.),.55-.33*bevel);
+        float frost=mix(.59,.80,dark);
+        c=mix(c,tint,frost-(.37+.12*dark)*bevel);
     }
-    float light=pow(max(dot(n,normalize(pointer*size-p+vec2(.001))),0.),4.);
-    c=mix(c,vec3(1.),bevel*(.08+.26*light));
-    c+=vec3(.25)*exp(-d*1.35)*(.4+light);
+    vec2 toLight=pointer*size-p;
+    float light=pow(max(dot(n,normalize(toLight+vec2(.001))),0.),5.);
+    float glint=exp(-dot(toLight,toLight)/15000.);
+    float sky=.5+.5*dot(n,vec2(-.60,-.80));
+    // Narrow reflective lip, softer inner caustic and a faint opposing shadow.
+    float lip=exp(-abs(d-1.2)*1.4);
+    float caustic=exp(-abs(d-5.)*.56);
+    c*=1.-.14*bevel*(1.-sky);
+    c=mix(c,vec3(.95,.985,1.),(.48*lip+.19*caustic+.14*bevel)*
+          (.23+.42*sky+.35*light+.24*glint)*(1.-.28*dark));
+    c+=vec3(.033,.045,.06)*glint*(.14+.86*bevel);
     float a=(1.-smoothstep(-.8,.4,sd))*qt_Opacity;
     fragColor=vec4(c*a,a);
 }

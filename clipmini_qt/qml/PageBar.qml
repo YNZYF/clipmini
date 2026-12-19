@@ -9,19 +9,20 @@ RowLayout {
     signal changedPage()
     ComboBox {
         id: pageChooser
+        implicitHeight:36
         Layout.fillWidth: true
         model: backend.pages
         textRole: "title"
         valueRole: "id"
         currentIndex: Math.max(0, model.findIndex(function(p){ return p.id === backend.pageId }))
-        background: Rectangle { radius: 15; color: "#adffffff"; border.color: "#ffffff" }
+        background: Rectangle { radius: 15; color: Theme.button; border.color:Theme.stroke }
         contentItem: Text {
             leftPadding: 14; rightPadding: 34
             text: pageChooser.displayText
             verticalAlignment: Text.AlignVCenter
-            color: "#233c56"; font.pixelSize:15; font.bold:true; elide: Text.ElideRight
+            color: Theme.ink; font.pixelSize:15; font.bold:true; elide: Text.ElideRight
         }
-        indicator: Text { x: parent.width - 26; anchors.verticalCenter: parent.verticalCenter; text:"⌄"; font.pixelSize:17; color:"#526f90" }
+        indicator: Text { x: parent.width - 26; anchors.verticalCenter: parent.verticalCenter; text:"⌄"; font.pixelSize:17; color:Theme.secondary }
         onActivated: { backend.selectPage(currentValue); bar.changedPage() }
     }
     GlassButton {

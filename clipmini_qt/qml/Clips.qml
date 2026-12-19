@@ -25,13 +25,13 @@ ColumnLayout {
         delegate:Rectangle {
             required property var modelData
             width:ListView.view.width;height:modelData.image?100:79
-            radius:16;color:"#ceffffff"
+            radius:16;color:Theme.card
             RowLayout {
                 anchors.fill:parent;anchors.margins:8
                 CheckBox{visible:!modelData.image;checked:root.chosen.includes(modelData.text);onClicked:root.chosen=checked?root.chosen.concat([modelData.text]):root.chosen.filter(t=>t!==modelData.text)}
                 Image{visible:!!modelData.image;source:modelData.image;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
                 Label{
-                    Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight;color:"#26394e"
+                    Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight;color:Theme.ink
                     TapHandler{onTapped:{root.current=modelData;preview.open()}}
                 }
                 GlassButton{text:"复制";onClicked:backend.copyClip(modelData.text)}

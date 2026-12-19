@@ -5,10 +5,10 @@ Item {
     readonly property bool compiled:shader.compiled
     property real radius: 26
     property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
-    property bool warm: backend.tools.prefs.appearance === "暖色"
-    property bool night: backend.tools.prefs.appearance === "深色"
-    property color sky: night?"#8faaca":warm?"#f7d7bd":"#bddcff"
-    property color mist: night?"#becbdc":warm?"#fff5e6":"#e9f7ff"
+    property bool warm: Theme.warm
+    property bool night: Theme.dark
+    property color sky: night?"#223b59":warm?"#f7d7bd":"#bddcff"
+    property color mist: night?"#162439":warm?"#fff5e6":"#e9f7ff"
     HoverHandler { id: cursor }
     Rectangle {
         id: backdrop
@@ -17,7 +17,7 @@ Item {
         gradient:Gradient {
             GradientStop {position:0;color:lens.sky}
             GradientStop {position:.48;color:lens.mist}
-            GradientStop {position:1;color:lens.night?"#9daaca":lens.warm?"#efccc3":"#ccdaff"}
+            GradientStop {position:1;color:lens.night?"#252e47":lens.warm?"#efccc3":"#ccdaff"}
         }
         Image {
             id:liveImage
@@ -31,7 +31,7 @@ Item {
             opacity:0.82
         }
         Canvas {
-            opacity:liveImage.visible?0.13:1
+            opacity:liveImage.visible?0.10:lens.night?0.14:0.77
             anchors.fill:parent
             property color tint:lens.sky
             onTintChanged:requestPaint()
@@ -57,11 +57,14 @@ Item {
         visible:lens.active
         property variant source:texture
         property vector2d extent:Qt.vector2d(width,height)
-        property vector2d pointer:cursor.hovered ? Qt.vector2d(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.vector2d(-.4,-.6)
+        property vector2d pointer:Qt.vector2d(lightTarget.x,lightTarget.y)
+        property point lightTarget:cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
+        Behavior on lightTarget {enabled:Theme.motion; PropertyAnimation {duration:115;easing.type:Easing.OutCubic}}
+        property real tone:lens.night?-1:lens.warm?1:0
         property real corner:lens.radius
         property real desktopMix:liveImage.visible?1:0
         property real power:backend.tools.prefs.strength
         fragmentShader:lens.active ? backend.tools.shader : ""
     }
-    Rectangle { anchors.fill: parent; radius:lens.radius; color:"transparent"; border.color:"#ccffffff"; border.width:1 }
+    Rectangle { anchors.fill: parent; radius:lens.radius; color:"transparent"; border.color:lens.night?"#4aaccbef":"#afffffff"; border.width:1 }
 }

@@ -5,6 +5,17 @@ import QtQuick.Dialogs
 import QtQuick.Window
 
 ApplicationWindow {
+    palette.window: Theme.sheet
+    palette.windowText: Theme.ink
+    palette.text: Theme.ink
+    palette.base: Theme.field
+    palette.button: Theme.sheet
+    palette.buttonText: Theme.ink
+    palette.placeholderText: Theme.hint
+    palette.highlight: Theme.selected
+    palette.highlightedText: "white"
+    palette.light: Theme.stroke
+    palette.mid: Theme.hint
     id: main
     property bool dockOnLaunch:backend.tools.prefs.enabled && backend.tools.prefs.start_docked
     visible: !dockOnLaunch
@@ -15,7 +26,7 @@ ApplicationWindow {
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
     title: "Lenny 轻记 · 3.0 Preview"
-    color: "#e1ebf4"
+    color: Theme.dark?"#101b2b":Theme.warm?"#fff6ed":"#e1ebf4"
     function openPanel(){
         if(!backend.flush())return
         main.hide()
@@ -34,12 +45,12 @@ ApplicationWindow {
         openPanel()
     }
     background: Rectangle {
-        Rectangle { width:parent.width*0.55; height:width; x:parent.width*0.6; y:-height*0.45; radius:width/2; color:"#33ffffff" }
-        Rectangle { width:parent.width*0.55; height:width; x:-width*0.2; y:parent.height*0.65; radius:width/2; color:"#35a2cfef" }
+        Rectangle { width:parent.width*0.55; height:width; x:parent.width*0.6; y:-height*0.45; radius:width/2; color:Theme.dark?"#0bffffff":Theme.warm?"#33ffffff":"#33ffffff" }
+        Rectangle { width:parent.width*0.55; height:width; x:-width*0.2; y:parent.height*0.65; radius:width/2; color:Theme.dark?"#145493be":Theme.warm?"#28fea681":"#35a2cfef" }
         gradient: Gradient {
-            GradientStop { position: 0; color: "#d5e7fa" }
-            GradientStop { position: 0.5; color: "#edf3fa" }
-            GradientStop { position: 1; color: "#e5dff2" }
+            GradientStop { position: 0; color: Theme.dark?"#192c47":Theme.warm?"#f8e6d8":"#d5e7fa" }
+            GradientStop { position: 0.5; color: Theme.dark?"#101b2b":Theme.warm?"#fff6ed":"#edf3fa" }
+            GradientStop { position: 1; color: Theme.dark?"#191929":Theme.warm?"#f4e5e1":"#e5dff2" }
         }
     }
     RowLayout {
@@ -53,7 +64,7 @@ ApplicationWindow {
 
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 14; spacing: 8
-                Label { text: "Lenny 轻记"; color: "#20364d"; font.pixelSize: 25; font.bold:true }
+                Label { text: "Lenny 轻记"; color: Theme.ink; font.pixelSize: 25; font.bold:true }
 
                 Item { height: 12 }
                 GlassButton { Layout.fillWidth:true; text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.selectPage("")) main.section="workspace" } }
@@ -73,10 +84,10 @@ ApplicationWindow {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 14
             RowLayout {
                 Layout.fillWidth: true
-                Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:"#20364d" }
+                Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
                 ReminderBell {}
-                Label { text: backend.syncStatus; font.pixelSize: 11; color:"#56718e" }
+                Label { text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
             }
             PageBar { visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
@@ -85,9 +96,9 @@ ApplicationWindow {
             Organizer { section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             RowLayout {
                 Layout.fillWidth:true
-                Label { text:backend.status; color:"#647d95"; font.pixelSize:12 }
+                Label { text:backend.status; color:Theme.secondary; font.pixelSize:12 }
                 Item { Layout.fillWidth:true }
-                Label { visible:main.section==="workspace" && backend.kind==="notes"; text:backend.noteText.length+" 字"; color:"#647d95"; font.pixelSize:12 }
+                Label { visible:main.section==="workspace" && backend.kind==="notes"; text:backend.noteText.length+" 字"; color:Theme.secondary; font.pixelSize:12 }
             }
         }
     }

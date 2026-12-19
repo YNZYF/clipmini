@@ -5,11 +5,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 import tempfile
 from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QCursor
 import journal
 import productivity as prod
 import search_center
-from .displays import Displays, nearest, resolve
+from .displays import Displays, nearest, resolve, dock_target
 
 DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
@@ -73,6 +73,14 @@ class Features(QObject):
                 profiles[name]={k:layout[k] for k in ("edge","offset","span","width","height")}
             d["floating"]=prefs
         self.change("panel.preferences",apply)
+
+    @Slot(float,float,float,float,str,str,result="QVariantMap")
+    def dragTarget(self,x,y,gx,gy,screen,edge):
+        if QGuiApplication.platformName()=="windows":
+            # Window-local event coordinates may still be in the old monitor's DPI.
+            pos=QCursor.pos()
+            x,y=pos.x(),pos.y()
+        return dock_target(self.screens,x,y,gx,gy,screen,edge)
 
     @Slot(int,int,result="QVariantMap")
     def screenAt(self,x,y):

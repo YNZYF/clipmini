@@ -17,12 +17,12 @@ GlassButton {
         width:Math.min(410,parent.width-24)
         height:Math.min(parent.height-28,80+backend.inbox.length*124)
         padding:14
-        background:Rectangle {radius:22;color:"#f4f8ff";border.color:"white"}
+        background:Rectangle {radius:22;color:Theme.sheet;border.color:Theme.stroke}
         Connections {target:backend;function onInboxChanged(){if(!backend.inbox.length)panel.close()}}
         ColumnLayout {
             anchors.fill:parent
             RowLayout {
-                Label{text:"待处理提醒";font.bold:true;font.pixelSize:18;Layout.fillWidth:true;color:"#20364d"}
+                Label{text:"待处理提醒";font.bold:true;font.pixelSize:18;Layout.fillWidth:true;color:Theme.ink}
                 GlassButton{text:"关闭";onClicked:panel.close()}
             }
             ListView {
@@ -30,11 +30,11 @@ GlassButton {
                 model:backend.inbox
                 delegate:Rectangle {
                     required property var modelData
-                    width:ListView.view.width;height:116;radius:16;color:"white"
+                    width:ListView.view.width;height:116;radius:16;color:Theme.card
                     ColumnLayout {
                         anchors.fill:parent;anchors.margins:10;spacing:4
-                        Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:16;color:"#20364d"}
-                        Label{text:modelData.due+"  "+modelData.clock+" 截止";color:"#66788f";font.pixelSize:12}
+                        Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:16;color:Theme.ink}
+                        Label{text:modelData.due+"  "+modelData.clock+" 截止";color:Theme.secondary;font.pixelSize:12}
                         RowLayout {
                             GlassButton{text:"已读";onClicked:backend.acknowledge(modelData.id,modelData.stamp)}
                             GlassButton{text:"10 分钟后";onClicked:backend.tools.snooze(modelData.id,10)}

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from clipmini_qt.desktop import crop_for
-from clipmini_qt.displays import nearest, resolve
+from clipmini_qt.displays import nearest, resolve, dock_target
 from clipmini_qt.store import Store, Workspace
 from clipmini_qt.controller import Controller
 from clipmini_qt.diagnostics import configure
@@ -29,6 +29,17 @@ class Geometry(unittest.TestCase):
         self.assertEqual(resolve([a,b],prefs,profiles)["edge"],"bottom")
         tiny=resolve([dict(b,w=370,h=490)],prefs,profiles)
         self.assertEqual((tiny["width"],tiny["height"],tiny["offset"]),(370,490,0))
+
+    def test_drag_tracks_global_cursor_and_stabilizes_corners(self):
+        a=dict(name="A",label="主屏",x=0,y=0,w=1440,h=900,ratio=1)
+        b=dict(name="B",label="副屏",x=-1920,y=-200,w=1536,h=864,ratio=1.25)
+        for x,y in [(1200,140),(40,40),(-440,200),(-1800,-120),(200,12)]:
+            result=dock_target([a,b],x,y,45,21)
+            self.assertEqual((result["x"]+45,result["y"]+21),(x,y))
+            self.assertEqual(result["screen"],"B" if x<0 else "A")
+        self.assertEqual(dock_target([a,b],36,32,8,10,"A","left")["edge"],"left")
+        self.assertEqual(dock_target([a,b],60,32,8,10,"A","left")["edge"],"top")
+        self.assertEqual(dock_target([a,b],36,32,8,10,"B","left")["edge"],"top")
 
     def test_capture_coordinates(self):
         left=QRect(-1600,-170,1600,900)
@@ -98,6 +109,12 @@ class Compositor(unittest.TestCase):
                                for i in range(x,x+10))
                 self.assertGreater(rim_delta(2),12)
                 self.assertLess(rim_delta(36),5)
+                b.tools.configure(dict(appearance="深色"))
+                QTest.qWait(420)
+                night=panel.grabWindow()
+                self.assertGreater(strong.pixelColor(round(36*scale),round(80*scale)).lightness(),
+                                   night.pixelColor(round(36*scale),round(80*scale)).lightness()+50)
+                self.assertTrue(b.desktop.source)
                 self.assertFalse(b.clips)
                 QMetaObject.invokeMethod(panel,"foldNow")
                 QTest.qWait(150)

@@ -6,6 +6,9 @@ ColumnLayout {
     id: view
     property bool selecting:false
     property var selectedIds:[]
+    function quickAI(index,clip){
+        if(!composing && backend.flush())assistantSheet.begin(index>=10?"":backend.kind==="notes"?editor.selectedText:"",index,clip)
+    }
     function openAssistant(){
         if(!composing && backend.flush())assistantSheet.begin(backend.kind==="notes"?editor.selectedText:"")
     }

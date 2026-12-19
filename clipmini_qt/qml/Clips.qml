@@ -61,6 +61,8 @@ ColumnLayout {
             Flow{
                 Layout.fillWidth:true;spacing:6
                 GlassButton{text:"AI 处理";visible:!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin(root.current.text)}}
+                GlassButton{text:"提取文字";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",11,root.current.text)}}
+                GlassButton{text:"图片识别";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",10,root.current.text)}}
                 GlassButton{text:"导出图片";visible:!!root.current.image;onClicked:save.open()}
                 GlassButton{text:"转记录";visible:!root.current.image;onClicked:{backend.tools.transfer("notes",root.current.text);preview.close()}}
                 GlassButton{text:"转待办";visible:!root.current.image;onClicked:{backend.tools.transfer("tasks",root.current.text);preview.close()}}

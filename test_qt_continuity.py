@@ -229,6 +229,91 @@ class Continuity(unittest.TestCase):
         self.assertFalse(self.store.data["tasks"])
         self.assertIsNone(ai.network)
 
+    def test_profiles_and_prompt_library(self):
+        ai=self.b.assistant
+        self.assertEqual(ai.configure("https://a.invalid/v1","text","first-secret",False),"")
+        self.assertTrue(ai.addModel("https://b.invalid","vision","",False))
+        self.assertEqual(ai.addModel("https://b.invalid","vision","second-secret",False),"")
+        self.assertEqual(ai.model,"vision")
+        self.assertNotIn("secret",str(ai.models))
+        self.assertTrue(ai.containsKey("first-secret"))
+        self.assertEqual(ai.switchModel(0),"")
+        self.assertEqual(ai.endpoint,"https://a.invalid/v1/chat/completions")
+        self.assertEqual(ai.removeModel(),"")
+        self.assertEqual(ai.model,"vision")
+        self.assertEqual(ai.savePrompt("回复","礼貌回复并保留订单号"),"")
+        self.assertEqual(ai.savePrompt("回复","翻译成西班牙语"),"")
+        self.assertEqual(ai.prompts,[dict(name="回复",body="翻译成西班牙语")])
+        self.assertTrue(ai.savePrompt("密钥","second-secret"))
+        self.assertNotIn("ai_prompts",self.b.work.snapshot())
+        self.assertEqual(ai.deletePrompt("回复"),"")
+        self.assertFalse(ai.prompts)
+
+    @unittest.skipUnless(os.name=="nt","requires Windows DPAPI")
+    def test_profile_upgrade_and_session_isolation(self):
+        from clipmini_qt.assistant import Assistant
+        from cloud_sync import protect
+        ai=self.b.assistant
+        record=dict(format="clipmini.ai.1",endpoint="https://a.invalid/v1",model="legacy",key="old-testing-key")
+        ai.profile.path.write_bytes(protect(json.dumps(record).encode()))
+        restored=Assistant(self.b)
+        self.assertEqual(restored.model,"legacy")
+        self.assertEqual(restored.addModel("https://b.invalid","vision","second-testing-key",True),"")
+        self.assertEqual(restored.addModel("https://c.invalid","temp","session-testing-key",False),"")
+        self.assertNotIn(b"session-testing-key",protect(ai.profile.path.read_bytes(),True))
+        self.assertEqual(restored.switchModel(1),"")
+        again=Assistant(self.b)
+        self.assertEqual(len(again.models),2)
+        self.assertEqual(again.model,"vision")
+        self.assertNotIn(b"second-testing-key",ai.profile.path.read_bytes())
+        self.assertEqual(again.removeModel(),"")
+        self.assertEqual(Assistant(self.b).model,"legacy")
+        self.assertNotIn(b"second-testing-key",protect(ai.profile.path.read_bytes(),True))
+
+    def test_vision_input_and_quick_menu(self):
+        from clipmini_qt.vision import prepare
+        ai=self.b.assistant
+        ai.configure("https://example.invalid/v1","vision","test-only-key",False)
+        image=QImage(3000,300,QImage.Format_RGB32)
+        image.fill(QColor("red"))
+        image.setText("Comment","private marker")
+        path=self.folder/"preview.png"
+        self.assertTrue(image.save(str(path)))
+        data,preview,size=prepare(path)
+        self.assertEqual(size,"2560 × 256")
+        import base64
+        raw=base64.b64decode(data.split(",")[1])
+        self.assertNotIn(b"private marker",raw)
+        self.assertEqual(QImage.fromData(raw).pixelColor(20,20),QColor("red"))
+        ai.vision.file(QUrl.fromLocalFile(str(path)))
+        ai.vision.clear()
+        for _ in range(8):QTest.qWait(15)
+        self.assertFalse(ai.vision.data)
+        self.assertFalse(ai.vision.preview)
+        self.b.tools.configure(dict(reduce_motion=True,activation="仅点击",pinned=True))
+        self.load()
+        self.main.close()
+        QTest.qWait(150)
+        QMetaObject.invokeMethod(self.panel,"foldNow")
+        QTest.qWait(80)
+        QTest.mouseClick(self.panel,Qt.MouseButton.RightButton,Qt.KeyboardModifier.NoModifier,QPoint(24,15))
+        QTest.qWait(170)
+        quick=self.panel.findChild(QObject,"aiQuickMenu")
+        self.assertTrue(quick.property("visible"))
+        QMetaObject.invokeMethod(quick,"close")
+        QMetaObject.invokeMethod(self.panel.findChild(QObject,"aiEntry"),"clicked")
+        QTest.qWait(60)
+        self.panel.findChild(QObject,"floatAiMode").setProperty("currentIndex",11)
+        ai.vision.file(QUrl.fromLocalFile(str(path)))
+        for _ in range(150):
+            if not ai.vision.busy:break
+            QTest.qWait(20)
+        self.assertTrue(ai.vision.preview)
+        self.assertIsNone(ai.network)
+        QMetaObject.invokeMethod(self.panel.findChild(QObject,"floatAssistant"),"close")
+        QTest.qWait(70)
+        self.assertFalse(ai.vision.data)
+
     def test_api_request_and_review(self):
         from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -298,10 +383,31 @@ class Continuity(unittest.TestCase):
         self.assertIn("保留 SKU",calls[2][2]["messages"][0]["content"])
         self.assertEqual(calls[2][2]["messages"][1]["content"],"material")
         self.assertTrue(output[2][2])
+        self.assertFalse(ai.addModel("https://vision.invalid/v1","vision","vision-test-key",False))
+        from clipmini_qt.vision import prepare
+        image=QImage(60,40,QImage.Format_RGB32)
+        image.fill(QColor("blue"))
+        ai.vision.data,ai.vision._preview,ai.vision._status=prepare(image)
+        self.assertEqual(len(calls),3)
+        ai.inspectImage("提取文字","保留换行")
+        for _ in range(100):
+            if len(output)>3:break
+            QTest.qWait(25)
+        self.assertEqual(calls[3][1],"Bearer vision-test-key")
+        self.assertEqual(calls[3][2]["model"],"vision")
+        self.assertIn("转录",calls[3][2]["messages"][0]["content"])
+        self.assertEqual(calls[3][2]["messages"][1]["content"][1]["image_url"]["url"],ai.vision.data)
+        ai.switchModel(0)
+        ai.writeText("plain","摘要","")
+        for _ in range(100):
+            if len(output)>4:break
+            QTest.qWait(25)
+        self.assertEqual(calls[4][1],"Bearer dummy-secret")
+        self.assertEqual(calls[4][2]["messages"][1]["content"],"plain")
         ai.generate("cancel","api",True)
         ai.cancel()
         self.assertFalse(ai.busy)
-        self.assertEqual(len(output),3)
+        self.assertEqual(len(output),5)
         ai.forget()
         self.assertFalse(ai.configured)
         with self.assertRaises(ValueError):

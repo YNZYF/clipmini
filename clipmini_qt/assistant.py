@@ -8,8 +8,11 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 import journal
 import productivity
 from .ai_profile import Profile
+from .vision import Vision
 
 WRITING = {
+    "识图":"描述图片的主体、细节和可见文字，针对用户问题回答。不确定之处说明无法确认。",
+    "提取文字":"只转录图片中实际可见的文字，保留原语言、数字、换行和表格列，不翻译不补写。模糊处标为[看不清]。没有文字时只回复未发现文字。",
     "日报":"整理为简洁中文日报，按已完成、进行中、待跟进分组，省略空组。",
     "周报":"按成果、关键数据、风险和下周计划整理中文周报。合并重复项，不把计划当作成果。",
     "纪要":"整理会议纪要，列出已确认决策、待确认问题、行动项。负责人和截止时间缺失时写待确认。",
@@ -90,14 +93,17 @@ class Assistant(QObject):
         self.reply=None
         self.timeout=QTimer(self,interval=60000,singleShot=True)
         self.timeout.timeout.connect(self.expired)
+        self._vision=Vision(host)
+        self._models=[]
+        self._index=-1
         self.profile=Profile(host.folder)
         self._saved=False
         self._warning=""
         try:
             stored=self.profile.read()
             if stored:
-                self._url,self._model,self._key=self.credentials(*stored)
-                self._saved=True
+                rows=[(*self.credentials(*r),True) for r in [stored]+self.profile.others]
+                self.activate(rows,0)
         except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
             self._warning="无法读取加密配置。请用原 Windows 账户打开，或重新填写后应用。"
 
@@ -111,7 +117,79 @@ class Assistant(QObject):
     def warning(self): return self._warning
 
     def containsKey(self,text):
-        return bool(self._key and (self._key==text.strip() or len(self._key)>=8 and self._key in text))
+        return any(key==text.strip() or len(key)>=8 and key in text for _,_,key,_ in self._models)
+
+    @Property(QObject,constant=True)
+    def vision(self): return self._vision
+
+    @Property("QStringList",notify=changed)
+    def models(self):
+        return [f"{i+1} · {model} · {url.host()}" for i,(url,model,_,_) in enumerate(self._models)]
+
+    @Property(int,notify=changed)
+    def modelIndex(self): return self._index
+
+    def activate(self,rows,index):
+        self._models,self._index=rows,index
+        if rows:
+            self._url,self._model,self._key,self._saved=rows[index]
+        else:
+            self._key=""
+            self._saved=False
+        self._warning=""
+        self.changed.emit()
+
+    def commitModels(self,rows,index):
+        if self.busy: return "请先取消当前请求"
+        if len(rows)>16: return "最多保存 16 个模型"
+        ordered=([rows[index]]+rows[:index]+rows[index+1:]) if rows else []
+        saved=[(u.toString(),m,k) for u,m,k,persist in ordered if persist]
+        try:
+            if saved: self.profile.save(*saved[0],saved[1:])
+            elif self._warning or any(row[3] for row in self._models): self.profile.clear()
+        except OSError:
+            return "配置未更改，请检查本地加密和目录权限"
+        self.activate(rows,index)
+        return ""
+
+    @Slot(int,result=str)
+    def switchModel(self,index):
+        if not 0<=index<len(self._models): return "模型不存在"
+        return self.commitModels(self._models,index)
+
+    @Slot(result=str)
+    def removeModel(self):
+        if self._index<0: return self.forget()
+        rows=self._models.copy()
+        rows.pop(self._index)
+        return self.commitModels(rows,0 if rows else -1)
+
+    @Property("QVariantList",notify=changed)
+    def prompts(self):
+        rows=self.host.work.data.get("ai_prompts",[])
+        return [r for r in rows if isinstance(r,dict) and isinstance(r.get("name"),str)
+                and isinstance(r.get("body"),str)] if isinstance(rows,list) else []
+
+    @Slot(str,str,result=str)
+    def savePrompt(self,name,body):
+        name,body=name.strip(),body.strip()
+        if not (1<=len(name)<=36 and 1<=len(body)<=600): return "请输入名称和提示词"
+        if self.containsKey(name) or self.containsKey(body): return "提示词不能含有 API 密钥"
+        rows=self.prompts
+        index=next((i for i,r in enumerate(rows) if r["name"]==name),len(rows))
+        rows[index:index+1]=[dict(name=name,body=body)]
+        if len(rows)>50:return "最多保存 50 个提示词"
+        return self.storePrompts(rows)
+
+    @Slot(str,result=str)
+    def deletePrompt(self,name):
+        return self.storePrompts([r for r in self.prompts if r["name"]!=name])
+
+    def storePrompts(self,rows):
+        if not self.host.tools.change("ai.prompts",lambda d:d.update(ai_prompts=rows)):
+            return "提示词未保存"
+        self.changed.emit()
+        return ""
 
 
     @Property(bool,notify=changed)
@@ -149,10 +227,7 @@ class Assistant(QObject):
             self.profile.clear()
         except OSError:
             return "未能删除加密文件，请检查目录权限后重试"
-        self._key=""
-        self._saved=False
-        self._warning=""
-        self.changed.emit()
+        self.activate([],-1)
         return ""
 
     @staticmethod
@@ -174,18 +249,27 @@ class Assistant(QObject):
             url,model,key=self.credentials(endpoint,model,key)
         except ValueError as exc:
             return str(exc) or "请检查 HTTPS 接口地址"
+        rows=self._models.copy()
+        i=max(0,self._index)
+        rows[i:i+1]=[(url,model,key,remember)]
+        return self.commitModels(rows,i)
+
+    @Slot(str,str,str,bool,result=str)
+    def addModel(self,endpoint,model,key,remember):
         try:
-            if remember:
-                self.profile.save(url.toString(),model,key)
-            elif self._saved or self._warning:
-                self.profile.clear()
-        except OSError:
-            return "配置未更改。请检查本地加密和目录权限，未保存明文。"
-        self._url,self._model,self._key=url,model,key
-        self._saved=remember
-        self._warning=""
-        self.changed.emit()
-        return ""
+            if not key and api_url(endpoint)==self._url: key=self._key
+            row=(*self.credentials(endpoint,model,key),remember)
+        except ValueError as exc:
+            return str(exc) or "请检查 HTTPS 接口地址"
+        if any(old[:3]==row[:3] for old in self._models):return "已存在相同配置"
+        return self.commitModels(self._models+[row],len(self._models))
+
+    @Slot(str,str)
+    def inspectImage(self,mode,request):
+        if mode not in ("识图","提取文字") or not self.vision.data or len(request)>600:
+            self.completed.emit("请先选择图片并等待预览",[],"")
+            return
+        self.run("请按要求处理图片。","image",mode,request.strip())
 
     @Slot(str,str,bool)
     def generate(self,source,provider,report):
@@ -193,7 +277,7 @@ class Assistant(QObject):
 
     @Slot(str,str,str)
     def writeText(self,source,mode,request):
-        if mode not in WRITING or len(request)>600 or (mode=="自定义" and not request.strip()):
+        if mode not in WRITING or mode in ("识图","提取文字") or len(request)>600 or (mode=="自定义" and not request.strip()):
             self.completed.emit("请填写不超过 600 字的处理要求",[],"")
             return
         self.run(source,"api",mode,request.strip())
@@ -215,11 +299,11 @@ class Assistant(QObject):
                 return
             self.completed.emit("",rows,"")
             return
-        if provider not in ("api","probe") or not self.configured:
+        if provider not in ("api","probe","image") or not self.configured:
             self.completed.emit("请先配置 API",[],"")
             return
         if provider!="probe" and (self.containsKey(source) or self.containsKey(request)):
-            self.completed.emit("文字中含有当前 API 密钥，请移除后再发送",[],"")
+            self.completed.emit("文字中含有已配置的 API 密钥，请移除后再发送",[],"")
             return
         req=QNetworkRequest(self._url)
         req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
@@ -233,6 +317,10 @@ class Assistant(QObject):
         if request:
             system+=" 处理要求："+request
         payload=dict(model=self._model,messages=[dict(role="system",content=system),dict(role="user",content=source)])
+        if provider=="image":
+            payload["messages"][1]["content"]=[
+                {"type":"text","text":source},
+                {"type":"image_url","image_url":{"url":self.vision.data}}]
         if provider=="probe":
             payload["messages"]=[dict(role="user",content="Reply OK.")]
             report=True
@@ -258,7 +346,7 @@ class Assistant(QObject):
         reply.deleteLater()
         status=reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
         if reply.error()!=QNetworkReply.NetworkError.NoError or status!=200:
-            error={401:"密钥无效",404:"未找到模型或接口",429:"额度不足或请求过于频繁"}.get(status,"连接失败，请检查服务和模型")
+            error={400:"请求未被接受，请检查模型是否支持该输入",413:"图片过大，请裁剪后再试",401:"密钥无效",404:"未找到模型或接口",429:"额度不足或请求过于频繁"}.get(status,"连接失败，请检查服务和模型")
             self.completed.emit(error,[],"")
             return
         try:

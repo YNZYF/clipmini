@@ -43,7 +43,7 @@ Window {
         else backend.desktop.stop()
     }
     property bool passive: false
-    property bool busy: dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
+    property bool busy: aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
     property bool animatingEnabled:true
     function startDocked(){
         animatingEnabled=false
@@ -79,6 +79,40 @@ Window {
     x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
     y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
     function showPanel() { openPanel(false) }
+    function openQuickMenu(){
+        if(editor.popupOpen || editor.composing || bell.opened || bar.popupOpen || backend.assistant.busy)return
+        openPanel(false)
+        focusDelay.stop()
+        showQuick.restart()
+    }
+    Shortcut{sequence:"Ctrl+J";enabled:floating.active && !floating.busy;onActivated:floating.openQuickMenu()}
+    Timer{id:showQuick;interval:floating.prefs.reduce_motion?16:270
+        onTriggered:if(floating.visible && floating.expanded)aiQuick.open()}
+    Popup{
+        id:aiQuick;objectName:"aiQuickMenu"
+        parent:Overlay.overlay;anchors.centerIn:parent;modal:true
+        width:Math.min(348,parent.width-20);height:290;padding:16
+        background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
+        ColumnLayout{
+            anchors.fill:parent;spacing:10
+            RowLayout{
+                Label{text:"AI 快捷操作";font.bold:true;font.pixelSize:18;Layout.fillWidth:true}
+                GlassButton{text:"关闭";onClicked:aiQuick.close()}
+            }
+            GridLayout{
+                columns:2;Layout.fillWidth:true;columnSpacing:8;rowSpacing:8
+                Repeater{
+                    model:[["粘贴截图提字",11,"clipboard"],["选择图片识别",10,""],["提取待办",0,""],["整理日报",1,""],["会议纪要",4,""],["翻译为西语",7,""],["润色文字",6,""],["自定义指令",9,""]]
+                    GlassButton{
+                        required property var modelData
+                        Layout.fillWidth:true;text:modelData[0]
+                        onClicked:{aiQuick.close();editor.quickAI(modelData[1],modelData[2])}
+                    }
+                }
+            }
+            Label{text:"只填入预览，点击发送才调用接口";font.pixelSize:12;color:Theme.secondary}
+        }
+    }
     function openPanel(quiet) {
         area=backend.tools.screenAt(-99999,0)
         passive=!!quiet
@@ -90,7 +124,7 @@ Window {
     Timer {
         id:focusDelay
         interval:floating.prefs.reduce_motion?16:265
-        onTriggered:if(floating.visible && floating.expanded && floating.active && !editor.popupOpen) editor.focusInput()
+        onTriggered:if(floating.visible && floating.expanded && floating.active && !editor.popupOpen && !aiQuick.visible) editor.focusInput()
     }
     function showMain() {
         if (!backend.flush()) return
@@ -153,11 +187,13 @@ Window {
             hoverEnabled:true
             onEntered:if(floating.prefs.activation!=="仅点击") reveal.restart()
             onExited:reveal.stop()
-            onClicked:floating.showPanel()
+            acceptedButtons:Qt.LeftButton | Qt.RightButton
+            onPressed:event=>{if(event.button===Qt.RightButton)reveal.stop()}
+            onClicked:event=>{if(event.button===Qt.RightButton)floating.openQuickMenu();else floating.showPanel()}
             onDoubleClicked:floating.showPanel()
             objectName:"dockTab"
             ToolTip.visible:containsMouse && floating.prefs.activation==="仅点击"
-            ToolTip.text:backend.pages[floating.pageIndex].title+" · 滚轮切换页面"
+            ToolTip.text:backend.pages[floating.pageIndex].title+" · 滚轮切页 · 右键 AI"
             onWheel:event=>{if(event.angleDelta.y!==0){floating.cycle(event.angleDelta.y>0?-1:1);event.accepted=true}}
             Label {
                 anchors.centerIn:parent
@@ -217,7 +253,7 @@ Window {
                 GlassButton {text:"主窗";onClicked:floating.showMain()}
                 GlassButton {text:"收起";onClicked:floating.foldNow()}
             }
-            PageBar {onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
+            PageBar {onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             Editor {id:editor;compact:true;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

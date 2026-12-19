@@ -11,6 +11,7 @@ from cloud_sync import protect
 class Profile:
     def __init__(self, folder):
         self.path = Path(folder) / "clipmini-ai.bin"
+        self.others = []
         self.supported = sys.platform == "win32"
 
     def read(self):
@@ -18,22 +19,27 @@ class Profile:
             return None
         try:
             with self.path.open("rb") as f:
-                blob = f.read(16385)
+                blob = f.read(131073)
         except FileNotFoundError:
             return None
-        if not 1 <= len(blob) <= 16384:
+        if not 1 <= len(blob) <= 131072:
             raise ValueError
         record = json.loads(protect(blob, decrypt=True))
-        if not isinstance(record, dict) or record.get("format") != "clipmini.ai.1":
+        if not isinstance(record, dict) or record.get("format") not in ("clipmini.ai.1","clipmini.ai.2"):
             raise ValueError
+        others = record.get("others", [])
+        if (not isinstance(others, list) or len(others)>15 or
+                any(not isinstance(row,list) or len(row)!=3 for row in others)):
+            raise ValueError
+        self.others = others
         return record["endpoint"], record["model"], record["key"]
 
-    def save(self, endpoint, model, key):
+    def save(self, endpoint, model, key, others=()):
         if not self.supported:
             raise OSError
-        data = dict(format="clipmini.ai.1", endpoint=endpoint, model=model, key=key)
+        data = dict(format="clipmini.ai.2", endpoint=endpoint, model=model, key=key, others=others)
         encrypted = protect(json.dumps(data).encode("utf-8"))
-        if not 1 <= len(encrypted) <= 16384:
+        if not 1 <= len(encrypted) <= 131072:
             raise OSError
         # Never write the unprotected JSON, even to the temporary file.
         tmp = NamedTemporaryFile(dir=self.path.parent, suffix=".bin", delete=False)

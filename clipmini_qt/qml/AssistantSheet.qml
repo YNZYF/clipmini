@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 
 Popup {
     id: sheet
@@ -11,7 +12,11 @@ Popup {
     property string notice:""
     property bool setup:false
     onSetupChanged:service.editing(setup)
+    property bool adding:false
+    property bool visual:mode.currentIndex===10 || mode.currentIndex===11
+    property var vision:service.vision
     function configureApi(){
+        adding=false
         endpoint.text=service.endpoint
         modelName.text=service.model
         remember.checked=service.canSave && (!service.configured || service.saved)
@@ -21,11 +26,12 @@ Popup {
     }
     property bool preview:false
     property bool reporting:mode.currentIndex!==0 && mode.currentIndex!==2
-    readonly property var actions:["待办","日报","离线","周报","纪要","摘要","润色","西语","中文","自定义"]
+    readonly property var actions:["待办","日报","离线","周报","纪要","摘要","润色","西语","中文","自定义","识图","提取文字"]
     readonly property string action:actions[mode.currentIndex]||"待办"
     property bool fromClips:false
     function reuse(index){
         request.clear()
+        vision.clear()
         source.text=result.text
         mode.currentIndex=index
         preview=false
@@ -43,7 +49,13 @@ Popup {
     height:Math.min(590,parent.height-18)
     padding:14
     background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
-    function begin(selection){
+    function begin(selection,kind,clip){
+        if(service.busy)return
+        vision.clear()
+        if(kind!==undefined)mode.currentIndex=kind
+        else if(visual)mode.currentIndex=0
+        if(visual && clip==="clipboard")vision.clipboard()
+        else if(visual && clip)vision.history(clip)
         if(service.busy)return
         notice=""
         setup=false
@@ -57,6 +69,7 @@ Popup {
         if(!service.configured && mode.currentIndex!==2)configureApi()
     }
     onClosed:{
+        library.close();picker.close();confirmRemoval.close()
         if(waiting)service.cancel()
         waiting=false
         setup=false
@@ -66,7 +79,13 @@ Popup {
         request.clear()
         result.clear()
         items.clear()
+        vision.clear()
     }
+    Dialogs.FileDialog{
+        id:picker;nameFilters:["图片 (*.png *.jpg *.jpeg *.webp *.bmp)"]
+        onAccepted:if(sheet.visible && sheet.visual)sheet.vision.file(selectedFile)
+    }
+    PromptLibrary{id:library;onChosen:value=>request.text=value}
     ListModel{id:items}
     Connections {
         target:sheet.service
@@ -96,14 +115,22 @@ Popup {
         ColumnLayout{
             visible:sheet.setup;enabled:!sheet.waiting;Layout.fillWidth:true;Layout.fillHeight:true
             function applyApi(){
-                sheet.error=sheet.service.configure(endpoint.text,modelName.text,secret.text,remember.checked)
+                sheet.error=sheet.adding?sheet.service.addModel(endpoint.text,modelName.text,secret.text,remember.checked):
+                            sheet.service.configure(endpoint.text,modelName.text,secret.text,remember.checked)
                 if(sheet.error)return false
+                sheet.adding=false
                 secret.clear()
                 endpoint.text=sheet.service.endpoint
                 return true
             }
             id:configuration
-            Label{text:"兼容 OpenAI Chat Completions 的接口";font.bold:true}
+            RowLayout{
+                Label{text:sheet.adding?"新增模型":"Chat Completions";font.bold:true;Layout.fillWidth:true}
+                GlassButton{visible:sheet.service.configured;text:sheet.adding?"取消新增":"＋ 新增模型";onClicked:{
+                    if(sheet.adding)sheet.configureApi()
+                    else {sheet.adding=true;secret.clear();modelName.clear();modelName.forceActiveFocus();sheet.notice="";sheet.error=""}
+                }}
+            }
             RowLayout{
                 visible:sheet.service.canSave
                 Label{text:"在此电脑加密保存";Layout.fillWidth:true;color:Theme.ink}
@@ -116,9 +143,10 @@ Popup {
                 inputMethodHints:Qt.ImhSensitiveData | Qt.ImhNoPredictiveText}
             Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
                 text:remember.checked?"应用后由 Windows 当前用户加密保存，下次自动读取。设置期间暂停采集。":
-                     sheet.service.saved?"应用后删除本机加密配置，本次运行仍可使用。":"仅本次运行有效。设置期间暂停剪贴板采集。"}
-            Label{text:"测试仅发一条固定短消息，可能产生 API 费用。";font.pixelSize:11;color:Theme.secondary;Layout.fillWidth:true;wrapMode:Text.Wrap}
-            GlassButton{
+                     sheet.service.saved && !sheet.adding?"应用后移除此模型的本机存档，仅本次有效。":"仅本次运行有效。设置期间暂停剪贴板采集。"}
+            RowLayout{
+                Label{text:"测试会发固定短消息，可能收费。";font.pixelSize:11;color:Theme.secondary;Layout.fillWidth:true;wrapMode:Text.Wrap}
+                GlassButton{
                 text:sheet.probing?"测试中…":"应用并测试连接"
                 onClicked:{
                     if(!configuration.applyApi())return
@@ -126,18 +154,25 @@ Popup {
                     sheet.service.generate("probe","probe",true)
                 }
             }
+            }
             Label{visible:!!sheet.notice;color:Theme.success;text:sheet.notice;Layout.fillWidth:true;wrapMode:Text.Wrap}
             Item{Layout.fillHeight:true}
-            GlassButton{visible:sheet.service.configured || !!sheet.service.warning;text:"清除本机密钥";onClicked:{
-                secret.clear();sheet.error=sheet.service.forget()
-                sheet.notice=sheet.error?"":"已清除密钥"
-            }}
+
+            Dialog{
+                id:confirmRemoval;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
+                title:"删除此模型及其密钥？";standardButtons:Dialog.Ok|Dialog.Cancel
+                onAccepted:{
+                    sheet.error=sheet.service.removeModel()
+                    if(!sheet.error){sheet.configureApi();sheet.notice="已删除当前配置"}
+                }
+            }
             RowLayout{
                 GlassButton{text:sheet.service.configured?"返回":"只用离线拆行";onClicked:{
                     if(!sheet.service.configured)mode.currentIndex=2
                     sheet.setup=false;secret.clear();sheet.error=""
                 }}
                 Item{Layout.fillWidth:true}
+                GlassButton{visible:!sheet.adding && (sheet.service.configured || !!sheet.service.warning);text:"删除当前配置";onClicked:confirmRemoval.open()}
                 GlassButton{text:"应用";accent:true;onClicked:{
                     if(configuration.applyApi()){sheet.setup=false;if(mode.currentIndex===2)mode.currentIndex=0}
                 }}
@@ -147,24 +182,45 @@ Popup {
             visible:!sheet.preview && !sheet.setup;enabled:!sheet.waiting
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:6
             RowLayout{
-                GlassChoice{id:mode;objectName:sheet.fromClips?"clipAiMode":sheet.compact?"floatAiMode":"mainAiMode";onActivated:{sheet.error="";request.clear()} model:["提取待办","整理日报","离线拆行","生成周报","会议纪要","提炼要点","润色文字","译为智利西语","译为简体中文","自定义指令"];Layout.fillWidth:true}
+                GlassChoice{id:mode;objectName:sheet.fromClips?"clipAiMode":sheet.compact?"floatAiMode":"mainAiMode";onActivated:{sheet.error="";request.clear();if(!sheet.visual)sheet.vision.clear()} model:["提取待办","整理日报","离线拆行","生成周报","会议纪要","提炼要点","润色文字","译为智利西语","译为简体中文","自定义指令","图片识别","截图提取文字"];Layout.fillWidth:true}
                 GlassButton{text:sheet.service.saved?"API · 已加密":"API 设置";onClicked:sheet.configureApi()}
+            }
+            GlassChoice{
+                visible:mode.currentIndex!==2 && sheet.service.models.length>1;Layout.fillWidth:true
+                objectName:"aiModels";model:sheet.service.models;currentIndex:sheet.service.modelIndex
+                onActivated:{sheet.error=sheet.service.switchModel(currentIndex);currentIndex=Qt.binding(()=>sheet.service.modelIndex)}
             }
             Label{
                 Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;textFormat:Text.PlainText
                 text:mode.currentIndex===2?"不联网。每行一条，可写「明天下午3点 提前15分钟 核对库存」。":
-                     "发送原文、处理要求和当前时间，可能产生费用。模型为 "+sheet.service.model
+                     sheet.visual?"发送预览图片、要求和时间，需视觉模型，可能收费。":
+                     "发送原文、要求和时间，可能收费。"
             }
             Label{visible:mode.currentIndex!==2;Layout.fillWidth:true;elide:Text.ElideRight;textFormat:Text.PlainText
-                text:sheet.service.endpoint;font.pixelSize:12;color:Theme.accent}
-            GlassField{
-                id:request;objectName:"aiInstructions"
-                Layout.fillWidth:true;maximumLength:600
+                text:sheet.service.endpoint+" · "+sheet.service.model;font.pixelSize:12;color:Theme.accent}
+            RowLayout{
                 visible:sheet.reporting
-                placeholderText:sheet.action==="自定义"?"输入处理要求，如整理为客户回复":"补充要求（可选），如控制在 150 字"
+                GlassField{
+                    id:request;objectName:"aiInstructions"
+                    Layout.fillWidth:true;maximumLength:600
+                    placeholderText:sheet.action==="自定义"?"填写处理要求":"补充要求（可选）"
+                }
+                GlassButton{text:"提示词";onClicked:library.showList(request.text)}
+            }
+            ColumnLayout{
+                visible:sheet.visual;Layout.fillHeight:true;Layout.fillWidth:true
+                RowLayout{
+                    GlassButton{text:"选图片";onClicked:picker.open()}
+                    GlassButton{text:"粘贴截图";onClicked:sheet.vision.clipboard()}
+                    GlassButton{text:"移除";enabled:!!sheet.vision.preview || sheet.vision.busy;onClicked:sheet.vision.clear()}
+                }
+                Image{Layout.fillHeight:true;Layout.fillWidth:true;Layout.minimumHeight:20;Layout.minimumWidth:20
+                    fillMode:Image.PreserveAspectFit;cache:false;source:sheet.visual?sheet.vision.preview:""}
+                Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:12
+                    text:sheet.vision.status||"可先按 Win + Shift + S 截图，再点粘贴截图"}
             }
             ScrollView{
-                Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                visible:!sheet.visual;Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                 TextArea{
                     id:source;objectName:sheet.fromClips?"clipAiSource":sheet.compact?"floatAiSource":"mainAiSource"
                     wrapMode:TextEdit.Wrap;textFormat:TextEdit.PlainText;selectByMouse:true
@@ -174,18 +230,19 @@ Popup {
             }
             RowLayout{
                 GlassButton{
-                    visible:backend.kind==="notes" && !sheet.fromClips
+                    visible:backend.kind==="notes" && !sheet.fromClips && !sheet.visual
                     text:sheet.action==="周报"?"汇总所选周":"填入整页";enabled:!source.text
                     onClicked:source.text=sheet.action==="周报"?backend.tools.report("周报"):backend.noteText
                 }
-                Label{text:source.length+(source.length>12000?" / 12000":" 字");color:source.length>12000?Theme.warning:Theme.secondary;Layout.fillWidth:true}
+                Label{text:sheet.visual?"":source.length+(source.length>12000?" / 12000":" 字");color:source.length>12000?Theme.warning:Theme.secondary;Layout.fillWidth:true}
                 GlassButton{
                     objectName:sheet.fromClips?"clipAiRun":sheet.compact?"floatAiRun":"mainAiRun"
-                    accent:true;enabled:!!source.text.trim() && source.length<=12000 && !sheet.service.busy
-                    text:sheet.waiting?"处理中…":mode.currentIndex===2?"拆分预览":"发送给 API"
+                    accent:true;enabled:(sheet.visual?!!sheet.vision.preview:!!source.text.trim() && source.length<=12000) && !sheet.service.busy
+                    text:sheet.waiting?"处理中…":mode.currentIndex===2?"拆分预览":sheet.visual?"发送这张图片":"发送给 API"
                     onClicked:{
                         sheet.waiting=true;sheet.error=""
-                        if(sheet.reporting)sheet.service.writeText(source.text,sheet.action,request.text)
+                        if(sheet.visual)sheet.service.inspectImage(sheet.action,request.text)
+                        else if(sheet.reporting)sheet.service.writeText(source.text,sheet.action,request.text)
                         else sheet.service.generate(source.text,mode.currentIndex===2?"rules":"api",false)
                     }
                 }

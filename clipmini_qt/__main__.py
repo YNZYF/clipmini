@@ -65,6 +65,8 @@ def main():
         if args.smoke:
             backend.poll.stop()
         engine=QQmlApplicationEngine()
+        backend.desktop.install(engine)
+        app.aboutToQuit.connect(backend.desktop.stop)
         engine.rootContext().setContextProperty("backend",backend)
         engine.load(QUrl.fromLocalFile(str(root/"qml"/"Main.qml")))
         if not engine.rootObjects():

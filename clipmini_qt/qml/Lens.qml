@@ -1,6 +1,8 @@
 import QtQuick
 Item {
     id: lens
+    property string underlay:""
+    readonly property bool compiled:shader.compiled
     property real radius: 26
     property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
     property bool warm: backend.tools.prefs.appearance === "暖色"
@@ -17,7 +19,19 @@ Item {
             GradientStop {position:.48;color:lens.mist}
             GradientStop {position:1;color:lens.night?"#9daaca":lens.warm?"#efccc3":"#ccdaff"}
         }
+        Image {
+            id:liveImage
+            objectName:"underlayFrame"
+            anchors.fill:parent
+            source:lens.active?lens.underlay:""
+            cache:false
+            asynchronous:false
+            smooth:true
+            visible:status===Image.Ready && shader.compiled
+            opacity:0.82
+        }
         Canvas {
+            opacity:liveImage.visible?0.13:1
             anchors.fill:parent
             property color tint:lens.sky
             onTintChanged:requestPaint()
@@ -45,6 +59,7 @@ Item {
         property vector2d extent:Qt.vector2d(width,height)
         property vector2d pointer:cursor.hovered ? Qt.vector2d(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.vector2d(-.4,-.6)
         property real corner:lens.radius
+        property real desktopMix:liveImage.visible?1:0
         property real power:backend.tools.prefs.strength
         fragmentShader:lens.active ? backend.tools.shader : ""
     }

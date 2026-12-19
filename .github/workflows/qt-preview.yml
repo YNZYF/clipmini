@@ -29,4 +29,5 @@ jobs:
           QSG_RHI_BACKEND: d3d11
           QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
           CHECK_LENS: '1'
-        run: python -m unittest -v test_qt_phase2.PhaseTwo.test_surfaces
+          CHECK_DESKTOP: "1"
+        run: python -m unittest -v test_qt_phase2.PhaseTwo.test_surfaces test_qt_desktop

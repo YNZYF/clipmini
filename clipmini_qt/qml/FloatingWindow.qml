@@ -26,6 +26,11 @@ Window {
         let pages=backend.pages
         if(!busy && pages.length>1) backend.selectPage(pages[(pageIndex+by+pages.length)%pages.length].id)
     }
+    property bool liveRequested: visible && expanded && progress===1 && !dragging && prefs.desktop && lens.active && lens.compiled
+    onLiveRequestedChanged: {
+        if (liveRequested) backend.desktop.start(floating)
+        else backend.desktop.stop()
+    }
     property bool passive: false
     property bool busy: dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
     property bool animatingEnabled:true
@@ -103,7 +108,7 @@ Window {
     Shortcut { sequence:"Escape"; enabled:floating.active && !floating.busy; onActivated:floating.foldNow() }
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
-        Lens { anchors.fill:parent; radius:Math.min(25,parent.height/2) }
+        Lens { id:lens; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(25,parent.height/2) }
         HoverHandler { id:hover }
         TapHandler { onPressedChanged:if(pressed) floating.passive=false }
         MouseArea {
@@ -179,7 +184,8 @@ Window {
             PageBar {id:bar;Layout.fillWidth:true}
             Editor {id:editor;compact:true;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
-                Label {text:backend.status;color:"#375878";font.pixelSize:11}
+                Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:"#365f78";font.pixelSize:11}
+                Label {visible:!backend.desktop.state || backend.status!=="本机已保存";text:backend.status;color:"#375878";font.pixelSize:11}
                 Item {Layout.fillWidth:true}
                 Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:"#375878";font.pixelSize:11}
                 Label {

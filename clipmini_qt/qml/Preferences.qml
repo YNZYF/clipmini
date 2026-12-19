@@ -12,6 +12,18 @@ ScrollView {
         width:root.availableWidth-14; spacing:10
         Label {text:"悬浮窗与玻璃";font.bold:true;font.pixelSize:17}
         RowLayout {
+            Label {text:"真实桌面折射";Layout.fillWidth:true}
+            GlassSwitch {
+                checked:root.prefs.desktop
+                enabled:backend.desktop.supported && root.prefs.glass
+                onClicked:backend.tools.configure({desktop:checked})
+            }
+        }
+        Label {
+            Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:"#435f7a"
+            text:!backend.desktop.supported?"需要 Windows 10 2004 或更新版本。":!root.prefs.glass?"请先打开下方的边缘折射。":"仅在悬浮窗展开时读取背后区域，不保存、不上传。截图、录屏和屏幕共享时，悬浮窗可能不可见，背后内容可能露出。"
+        }
+        RowLayout {
             Label{text:"关闭主窗后显示悬浮窗";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.enabled;onClicked:backend.tools.configure({enabled:checked})}
         }

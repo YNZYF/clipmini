@@ -14,6 +14,7 @@ import journal
 import productivity
 from .diagnostics import failure
 from .features import Features
+from .desktop import DesktopGlass
 from .platform_services import Services
 import search_center
 
@@ -92,6 +93,7 @@ class Controller(QObject):
         self._calendar_day = journal.today()
         self._tools = Features(self)
         self._services = Services(self)
+        self._desktop = DesktopGlass(self)
         self._backup_at = 0
         self._undo = {"tasks": [], "clips": []}
         self.changed.connect(self.inboxChanged)
@@ -125,6 +127,9 @@ class Controller(QObject):
 
     @Property(QObject,constant=True)
     def tools(self): return self._tools
+
+    @Property(QObject,constant=True)
+    def desktop(self): return self._desktop
 
     @Property(QObject,constant=True)
     def services(self): return self._services

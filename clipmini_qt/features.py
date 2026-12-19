@@ -11,7 +11,7 @@ import productivity as prod
 import search_center
 
 DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
-                activation="悬停或点击", opacity=100, glass=True, strength=16,
+                activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
                 start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 

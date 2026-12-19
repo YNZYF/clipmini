@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta
 
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
@@ -12,6 +13,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE","Basic")
 
 from PySide6.QtCore import Qt, QUrl, QObject, QMetaObject, QPoint
 from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QImage, QColor
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
@@ -42,6 +44,7 @@ class Continuity(unittest.TestCase):
             QTest.qWait(50)
         self.b.clipboard.dataChanged.disconnect(self.b.capture)
         self.b.draftTimer.stop()
+        self.b.stopCleanup()
         self.b.tools._temp.cleanup()
         self.store.close()
         for handler in self.b.log.handlers[:]:
@@ -86,6 +89,69 @@ class Continuity(unittest.TestCase):
         self.assertFalse(self.b.clips)
         self.b.undoAction("clips")
         self.assertEqual(self.b.clips[0]["text"],"one")
+
+    def test_padded_bmp_roundtrip(self):
+        image=QImage(5,3,QImage.Format.Format_RGB32)
+        image.fill(QColor("red"))
+        image.setPixelColor(1,2,QColor("blue"))
+        with patch.object(self.b,"clipboard") as clip:
+            clip.mimeData.return_value.hasImage.return_value=True
+            clip.image.return_value=image
+            self.b.capture()
+        path=next((self.folder/"clipmini-v3-images").glob("*.bmp"))
+        self.assertEqual(path.stat().st_size,54+16*3)
+        result=QImage(str(path))
+        self.assertEqual(result.pixelColor(1,2),QColor("blue"))
+        self.assertEqual(result.pixelColor(1,0),QColor("red"))
+
+    def test_dock_profiles_switch_without_overwrite(self):
+        tools=self.b.tools
+        a=dict(name="A",x=0,y=0,w=1280,h=720,primary=True)
+        b=dict(name="B",x=-1920,y=-120,w=1920,h=1080,primary=False)
+        tools.displays.areas=[a,b]
+        tools.configure(dict(screen="A",width=410,edge="left",offset=80))
+        tools.configure(dict(screen="B",width=520,edge="bottom",offset=300))
+        tools.displays.areas=[a]
+        area=tools.screenAt(-99999,0)
+        self.assertEqual((area["width"],area["offset"],area["edge"]),(410,80,"left"))
+        tools.displays.areas=[a,b]
+        area=tools.screenAt(-99999,0)
+        self.assertEqual((area["width"],area["offset"],area["edge"]),(520,300,"bottom"))
+
+    def test_cleanup_interleaves_with_edits(self):
+        name="20000101-100000.bmp"
+        key="[图片] "+name
+        self.store.commit(dict(self.store.data,history=[key]))
+        def scan(folder,days,protected,now):
+            for _ in range(18): yield None
+            yield None if protected(name) else name
+            yield "20000101-110000.bmp"
+        with patch("image_cache.scan",scan):
+            self.b.clean_images()
+            self.b.cleanupBatch()
+            self.assertTrue(self.b.cleanupTimer.isActive())
+            self.store.commit(dict(self.store.data,history=["new",key],pinned=[key]))
+            while self.b._scan is not None: self.b.cleanupBatch()
+            self.assertEqual(self.store.data["history"],["new",key])
+            self.assertEqual(self.store.data["image_cleanup"]["count"],1)
+            self.b.setRetention(3)
+            self.b.clean_images()
+            self.b.setRetention(0)
+            self.b.cleanupBatch()
+            self.assertFalse(self.b.cleanupTimer.isActive())
+            self.assertIsNone(self.b._scan)
+
+    def test_cloud_failure_does_not_block_reminders(self):
+        self.b.selectPage("@tasks")
+        self.b.saveTask("","meeting","2020-01-01","10:30",0)
+        with patch.object(self.b.cloud,"tick",side_effect=OSError()) as tick:
+            self.b.tick()
+            self.b.tick()
+            self.assertEqual(tick.call_count,1)
+            self.assertEqual(len(self.b.inbox),1)
+            self.b.saveTask("","second","2020-01-01","10:30",0)
+            self.b.tick()
+            self.assertEqual(len(self.b.inbox),2)
 
     def test_reminders(self):
         self.b.selectPage("@tasks")

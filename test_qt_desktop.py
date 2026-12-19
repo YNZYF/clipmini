@@ -104,6 +104,15 @@ class Compositor(unittest.TestCase):
                 self.assertIsNone(b.desktop.affinity.handle)
                 self.assertFalse(b.desktop.timer.isActive())
                 self.assertFalse(b.desktop.source)
+                for _ in range(6):
+                    QMetaObject.invokeMethod(panel,"showPanel")
+                    QTest.qWait(480)
+                    self.assertTrue(b.desktop.source,b.desktop.state)
+                    QMetaObject.invokeMethod(panel,"foldNow")
+                    QTest.qWait(80)
+                    self.assertFalse(b.desktop.source)
+                    self.assertFalse(b.desktop.timer.isActive())
+                    self.assertIsNone(b.desktop.affinity.handle)
             finally:
                 b.desktop.stop()
                 panel.hide()

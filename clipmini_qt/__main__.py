@@ -67,6 +67,7 @@ def main():
         engine=QQmlApplicationEngine()
         backend.desktop.install(engine)
         app.aboutToQuit.connect(backend.desktop.stop)
+        app.aboutToQuit.connect(backend.stopCleanup)
         engine.rootContext().setContextProperty("backend",backend)
         engine.load(QUrl.fromLocalFile(str(root/"qml"/"Main.qml")))
         if not engine.rootObjects():

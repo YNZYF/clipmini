@@ -90,6 +90,12 @@ class Controller(QObject):
         self.clipboard.dataChanged.connect(self.capture)
         self._ignore_clip = False
         self._last_cleanup = 0
+        self._scan = None
+        self.cleanupTimer = QTimer(self,interval=20,singleShot=True)
+        self.cleanupTimer.timeout.connect(self.cleanupBatch)
+        self._minute = None
+        self.changed.connect(self.invalidateReminders)
+        self._retry_cloud = 0
         self._calendar_day = journal.today()
         self._tools = Features(self)
         self._services = Services(self)
@@ -331,18 +337,17 @@ class Controller(QObject):
         try:
             mime = self.clipboard.mimeData()
             if mime.hasImage():
-                image = self.clipboard.image().convertToFormat(QImage.Format.Format_RGB888)
-                if image.isNull() or image.sizeInBytes()>64*1024*1024: return
-                # Original cache-compatible 24-bit, bottom-up BMP.
-                w,h=image.width(),image.height()
+                original=self.clipboard.image()
+                w,h=original.width(),original.height()
                 stride=(w*3+3)&~3
-                pixels=bytearray()
+                size=stride*h
+                if original.isNull() or size>64*1024*1024: return
+                # Let Qt swizzle channels; stream rows instead of allocating another full BMP.
+                image=original.convertToFormat(QImage.Format.Format_BGR888)
+                if image.isNull(): return
                 raw=image.constBits()
-                for y in range(h-1,-1,-1):
-                    line=bytes(raw[y*image.bytesPerLine():y*image.bytesPerLine()+w*3])
-                    bgr=bytearray(line)
-                    bgr[0::3],bgr[2::3]=line[2::3],line[0::3]
-                    pixels.extend(bgr); pixels.extend(b"\0"*(stride-w*3))
+                pitch=image.bytesPerLine()
+                padding=bytes(stride-w*3)
                 stamp=datetime.now().strftime("%Y%m%d-%H%M%S")
                 folder=self.folder/"clipmini-v3-images"
                 folder.mkdir(exist_ok=True)
@@ -350,9 +355,10 @@ class Controller(QObject):
                     name=stamp+(f"-{i}" if i else "")+".bmp"
                     try:
                         with (folder/name).open("xb") as f:
-                            size=len(pixels)
                             f.write(struct.pack("<2sIHHIIiiHHIIiiII",b"BM",54+size,0,0,54,40,w,h,1,24,0,size,0,0,0,0))
-                            f.write(pixels)
+                            for y in range(h-1,-1,-1):
+                                f.write(raw[y*pitch:y*pitch+w*3])
+                                if padding: f.write(padding)
                         break
                     except FileExistsError: continue
                 else: return
@@ -409,6 +415,9 @@ class Controller(QObject):
     def openLogs(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder/"clipmini-v3.log")))
 
+    def invalidateReminders(self):
+        self._minute = None
+
     def tick(self):
         try:
             if self._pending and not self.flush(): return
@@ -416,12 +425,21 @@ class Controller(QObject):
             if self._calendar_day != current:
                 if self.work.day == self._calendar_day: self.today()
                 self._calendar_day = current
-            self.cloud.tick()
+            if time.monotonic() >= self._retry_cloud:
+                try:
+                    self.cloud.tick()
+                except Exception as exc:
+                    self._retry_cloud = time.monotonic()+30
+                    failure(self.log,"sync.tick",exc)
+                    self.sync_status("同步异常 · 30 秒后重试")
             if time.monotonic()>=self._backup_at:
                 self._backup_at=time.monotonic()+900
                 try: self.tools.automatic()
                 except Exception as exc: failure(self.log,"backup",exc)
-            pending=list(productivity.reminders(self.work.data["tasks"],self.work.data["task_options"],datetime.now()))
+            now=datetime.now()
+            minute=now.replace(second=0,microsecond=0)
+            pending=[] if self._minute==minute else list(productivity.reminders(
+                self.work.data["tasks"],self.work.data["task_options"],now))
             if pending:
                 d=deepcopy(self.work.data)
                 for t,stamp in pending:
@@ -433,6 +451,7 @@ class Controller(QObject):
                 else:
                     self.notification.emit("待办提醒",f"有 {len(pending)} 项待办需要处理，请打开轻记查看")
                 self.log.info("reminder delivered count=%d",len(pending))
+            self._minute=minute
             if time.monotonic()-self._last_cleanup>60 or not self._last_cleanup:
                 self._last_cleanup=time.monotonic()
                 self.clean_images()
@@ -453,17 +472,61 @@ class Controller(QObject):
             history.pop()
 
     def clean_images(self):
+        if self._scan is not None: return
         cfg=image_cache.settings(self.work.data.get("image_cleanup"))
         now=time.time()
         if not image_cache.due(cfg,now): return
-        d=deepcopy(self.work.data)
-        protected=set(d["pinned"])
-        removed=set(name for name in image_cache.scan(self.folder/"clipmini-v3-images",cfg["days"],
-                         lambda n:"[图片] "+n in protected,now) if isinstance(name,str))
-        expired={"[图片] "+n for n in removed}
-        d["history"]=[t for t in d["history"] if t not in expired]
-        for key in expired: d.get("clip_tags",{}).pop(key,None)
-        cfg.update(last=int(now),count=len(removed))
-        d["image_cleanup"]=cfg
-        self.work.store.commit(d)
-        self.changed.emit()
+        self._scan_days=cfg["days"]
+        self._removed=self._skipped=0
+        self._scan=image_cache.scan(self.folder/"clipmini-v3-images",self._scan_days,
+            lambda name:"[图片] "+name in self.work.data["pinned"],now)
+        self.cleanupTimer.start()
+
+    @Slot()
+    def stopCleanup(self):
+        self.cleanupTimer.stop()
+        if self._scan is not None:
+            self._scan.close()
+            self._scan=None
+
+    def cleanupBatch(self):
+        if self._scan is None: return
+        if self.retention!=self._scan_days:
+            self.stopCleanup()
+            self._last_cleanup=0
+            return
+        expired=set()
+        deadline=time.monotonic()+.005
+        finished=False
+        try:
+            for _ in range(16):
+                name=next(self._scan,StopIteration)
+                if name is StopIteration:
+                    finished=True
+                    break
+                if name is False: self._skipped+=1
+                elif isinstance(name,str): expired.add("[图片] "+name)
+                if time.monotonic()>=deadline: break
+        except Exception as exc:
+            failure(self.log,"images.scan",exc)
+            self.stopCleanup()
+        # Merge each slice into current state. No stale snapshot across UI events.
+        try:
+            self._removed+=len(expired)
+            data=self.work.data
+            changed=bool(expired.intersection(data["history"]) or expired.intersection(data.get("clip_tags",{})))
+            if changed or finished:
+                d=data.copy()
+                if changed:
+                    d["history"]=[t for t in data["history"] if t not in expired]
+                    d["clip_tags"]={k:v for k,v in data.get("clip_tags",{}).items() if k not in expired}
+                if finished:
+                    d["image_cleanup"]=dict(days=self._scan_days,last=int(time.time()),count=self._removed)
+                    self.log.info("images cleanup removed=%d skipped=%d",self._removed,self._skipped)
+                    self.stopCleanup()
+                self.work.store.commit(d)
+                if changed: self.changed.emit()
+            if self._scan is not None: self.cleanupTimer.start()
+        except Exception as exc:
+            self.stopCleanup()
+            self.failed("images.cleanup",exc)

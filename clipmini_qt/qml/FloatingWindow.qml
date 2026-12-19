@@ -11,10 +11,10 @@ Window {
     property var prefs: backend.tools.prefs
     property bool pinned: prefs.pinned
     property var area: backend.tools.screenAt(-99999,0)
-    property string edge: prefs.edge
+    property string edge: area.edge
     property bool vertical: edge==="left" || edge==="right"
-    property int panelWidth: Math.min(area.w,Math.max(380,prefs.width))
-    property int panelHeight: Math.min(area.h,Math.max(510,prefs.height))
+    property int panelWidth: area.width
+    property int panelHeight: area.height
     property real progress: expanded?1:0
     property bool dragging: dragTitle.pressed || resize.active
     property bool moving: false
@@ -47,8 +47,8 @@ Window {
     opacity: Math.max(.8,Math.min(1,prefs.opacity/100))
     width: Math.round(58+(panelWidth-58)*progress)
     height: Math.round(36+(panelHeight-36)*progress)
-    x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-panelWidth,prefs.offset)))
-    y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-panelHeight,prefs.offset)) : edge==="bottom"?area.h-height:0)
+    x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-panelWidth,area.offset)))
+    y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-panelHeight,area.offset)) : edge==="bottom"?area.h-height:0)
     function showPanel() { openPanel(false) }
     function openPanel(quiet) {
         area=backend.tools.screenAt(-99999,0)
@@ -81,7 +81,8 @@ Window {
     onVisibilityChanged:if(floating.visibility===Window.Minimized){expanded=false;showNormal()}
     Connections {
         target:backend.tools
-        function onChanged(){if(!floating.dragging)floating.area=backend.tools.screenAt(-99999,0)}
+        function onChanged(){if(!floating.dragging)floating.reposition()}
+        function onTopologyChanged(){floating.reposition()}
         function onMessage(value){if(floating.visible && floating.expanded){toast.text=value;toastTimer.restart()}}
     }
     Label{
@@ -90,12 +91,17 @@ Window {
         background:Rectangle{radius:13;color:"#253b57"}
         Timer{id:toastTimer;interval:1900}
     }
-    Timer {
-        interval:1200; repeat:true; running:floating.visible && !floating.dragging
-        onTriggered:{
-            let fresh=backend.tools.screenAt(-99999,0)
-            if(JSON.stringify(fresh)!==JSON.stringify(floating.area)) floating.area=fresh
+    function reposition(){
+        let next=backend.tools.screenAt(-99999,0)
+        if(JSON.stringify(next)!==JSON.stringify(area)){
+            backend.desktop.stop()
+            area=next
+            if(liveRequested)backend.desktop.start(floating)
         }
+    }
+    Timer {
+        interval:15000; repeat:true; running:floating.visible && !floating.dragging
+        onTriggered:{backend.tools.refreshDisplays();floating.reposition()}
     }
     Timer {
         interval: Math.max(400,floating.prefs.hide_ms)
@@ -168,10 +174,10 @@ Window {
                         }
                         onReleased:{
                             if(snap){
-                                floating.area=snap.area
                                 backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.area.name})
                             }
                             floating.moving=false
+                            floating.reposition()
                         }
                         onCanceled:floating.moving=false
                     }
@@ -192,6 +198,7 @@ Window {
                     text:"◢"; color:"#547998"; padding:4
                     DragHandler {
                         id:resize;target:null
+                        onCanceled:floating.reposition()
                         onActiveChanged:if(active) persistentTranslation=Qt.vector2d(0,0); else backend.tools.configure({
                             width:Math.round(Math.max(380,Math.min(floating.area.w,floating.panelWidth+translation.x*(floating.edge==="right"?-1:1)))),
                             height:Math.round(Math.max(510,Math.min(floating.area.h,floating.panelHeight+translation.y*(floating.edge==="bottom"?-1:1))))})

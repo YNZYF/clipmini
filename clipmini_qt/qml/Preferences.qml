@@ -6,7 +6,10 @@ ScrollView {
     id:root
     clip:true
     contentWidth:availableWidth
-    property var prefs:backend.tools.prefs
+    property var prefs:{
+        let raw=backend.tools.prefs, displays=backend.tools.screens
+        return Object.assign({},raw,{edge:backend.tools.screenAt(-99999,0).edge})
+    }
     property var service:backend.services
     ColumnLayout {
         width:root.availableWidth-14; spacing:10
@@ -34,6 +37,18 @@ ScrollView {
         RowLayout {
             Label{text:"减少悬浮窗动画";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.reduce_motion;onClicked:backend.tools.configure({reduce_motion:checked})}
+        }
+        RowLayout {
+            Label {text:"停靠屏幕";Layout.fillWidth:true}
+            GlassChoice {
+                id:monitor
+                Layout.preferredWidth:244
+                model:[{name:"",label:"跟随主屏"}].concat(backend.tools.screens)
+                textRole:"label";valueRole:"name"
+                currentIndex:model.findIndex(s=>s.name===root.prefs.screen)
+                displayText:currentIndex<0?"已断开 · 暂用主屏":currentText
+                onActivated:backend.tools.configure({screen:currentValue})
+            }
         }
         GlassButton {text:"将悬浮窗移回主屏";onClicked:backend.tools.configure({screen:"",offset:85,edge:"right",width:424,height:560})}
         Repeater {

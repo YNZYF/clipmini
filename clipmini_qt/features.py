@@ -9,6 +9,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 import journal
 import productivity as prod
 import search_center
+from .displays import Displays, nearest, resolve
 
 DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
@@ -18,9 +19,12 @@ DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
 class Features(QObject):
     changed = Signal()
     message = Signal(str)
+    topologyChanged = Signal()
     def __init__(self, host):
         super().__init__(host)
         self.host = host
+        self.displays = Displays(self)
+        self.displays.changed.connect(self.topologyChanged)
         self.folder = host.folder/"lenny-backups"/"qt"
         self._temp = tempfile.TemporaryDirectory()
         lens = Path(self._temp.name)/"lens.frag.qsb"
@@ -49,18 +53,31 @@ class Features(QObject):
             self.host.work.store.commit(data)
         return self.host.mutate(event,perform,cloud)
 
+    @Slot()
+    def refreshDisplays(self): self.displays.refresh()
+
+    @Property("QVariantList",notify=topologyChanged)
+    def screens(self):
+        return self.displays.areas
+
     @Slot("QVariantMap")
     def configure(self,values):
-        self.change("panel.preferences",lambda d:d.update(floating={**self.prefs,**values}))
+        def apply(d):
+            prefs={**self.prefs,**values}
+            profiles=d.setdefault("dock_profiles",{})
+            if {"edge","offset","width","height"} & values.keys():
+                area=resolve(self.screens,prefs,profiles)
+                name=area["name"]
+                new={**area,**values}
+                layout=resolve(self.screens,{**prefs,**{k:new[k] for k in ("edge","offset","width","height")}}, {})
+                profiles[name]={k:layout[k] for k in ("edge","offset","span","width","height")}
+            d["floating"]=prefs
+        self.change("panel.preferences",apply)
 
     @Slot(int,int,result="QVariantMap")
     def screenAt(self,x,y):
-        from PySide6.QtCore import QPoint
-        screen=QGuiApplication.screenAt(QPoint(x,y)) if x!=-99999 else None
-        if not screen:
-            screen=next((s for s in QGuiApplication.screens() if s.name()==self.prefs["screen"]),QGuiApplication.primaryScreen())
-        r=screen.availableGeometry()
-        return dict(x=r.x(),y=r.y(),w=r.width(),h=r.height(),name=screen.name())
+        if x!=-99999:return nearest(self.screens,x,y)
+        return resolve(self.screens,self.prefs,self.data.get("dock_profiles",{}))
 
     @Slot(str,int)
     def page(self,title,step):

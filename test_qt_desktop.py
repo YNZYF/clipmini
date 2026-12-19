@@ -10,12 +10,26 @@ from PySide6.QtWidgets import QApplication, QWidget
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from clipmini_qt.desktop import crop_for
+from clipmini_qt.displays import nearest, resolve
 from clipmini_qt.store import Store, Workspace
 from clipmini_qt.controller import Controller
 from clipmini_qt.diagnostics import configure
 
 
 class Geometry(unittest.TestCase):
+    def test_dock_across_logical_gap_and_unplug(self):
+        a=dict(name="a",primary=True,x=0,y=0,w=1280,h=760)
+        b=dict(name="b",primary=False,x=-1920,y=-240,w=1536,h=864)
+        prefs=dict(screen="b",edge="left",width=460,height=580,offset=120)
+        profiles={"b":dict(edge="bottom",width=536,height=560,offset=300,span=500)}
+        self.assertIs(nearest([a,b],-310,40),b)
+        self.assertIs(nearest([a,b],-40,40),a)
+        self.assertEqual(resolve([a,b],prefs,profiles)["offset"],600)
+        self.assertEqual(resolve([a],prefs,profiles)["name"],"a")
+        self.assertEqual(resolve([a,b],prefs,profiles)["edge"],"bottom")
+        tiny=resolve([dict(b,w=370,h=490)],prefs,profiles)
+        self.assertEqual((tiny["width"],tiny["height"],tiny["offset"]),(370,490,0))
+
     def test_capture_coordinates(self):
         left=QRect(-1600,-170,1600,900)
         self.assertEqual(crop_for(QRect(-600,-20,600,500),left),QRect(1000,150,600,500))
@@ -64,6 +78,26 @@ class Compositor(unittest.TestCase):
                 second=panel.grabWindow()
                 self.assertFalse(first.isNull())
                 self.assertNotEqual(first,second)
+                # A fixed pattern distinguishes displacement from a simple tint change.
+                origin=panel.x()-background.x()
+                for x in range(0,64,16):
+                    stripe=QWidget(background)
+                    stripe.setGeometry(origin+x,0,8,background.height())
+                    stripe.setStyleSheet("background:white")
+                    stripe.show()
+                b.tools.configure(dict(strength=1))
+                QTest.qWait(1400)
+                mild=panel.grabWindow()
+                b.tools.configure(dict(strength=28))
+                QTest.qWait(400)
+                strong=panel.grabWindow()
+                scale=panel.devicePixelRatio()
+                def rim_delta(x):
+                    return max(abs(mild.pixelColor(round(i*scale),round(80*scale)).red()-
+                                   strong.pixelColor(round(i*scale),round(80*scale)).red())
+                               for i in range(x,x+10))
+                self.assertGreater(rim_delta(2),12)
+                self.assertLess(rim_delta(36),5)
                 self.assertFalse(b.clips)
                 QMetaObject.invokeMethod(panel,"foldNow")
                 QTest.qWait(150)

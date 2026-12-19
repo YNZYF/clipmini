@@ -93,6 +93,11 @@ ScrollView {
         }
         RowLayout{Label{text:"自动记录剪贴板";Layout.fillWidth:true} GlassSwitch {checked:!backend.paused;onClicked:backend.pauseCapture()}}
         RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} GlassSwitch {checked:root.service.autostart;onClicked:root.service.startup(checked)}}
+        RowLayout{
+            visible:root.service.windows
+            Label{text:"快捷键直接展开悬浮窗";Layout.fillWidth:true}
+            GlassSwitch{enabled:root.prefs.enabled;checked:root.prefs.hotkey_panel;onClicked:backend.tools.configure({hotkey_panel:checked})}
+        }
         RowLayout{visible:root.service.windows;Label{text:"唤起快捷键";Layout.fillWidth:true} TextField{id:shortcut;text:root.service.hotkey;Layout.preferredWidth:140} GlassButton{text:"应用";onClicked:root.service.shortcut(shortcut.text)}}
         RowLayout{Label{text:"正式版自动更新";Layout.fillWidth:true} GlassSwitch {checked:root.service.autoUpdate;onClicked:root.service.auto(checked)} GlassButton{text:root.service.updateLabel;onClicked:root.service.check()}}
         Label{text:backend.errorText;visible:!!text;color:Theme.warning}

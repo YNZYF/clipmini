@@ -89,7 +89,7 @@ ApplicationWindow {
                 ReminderBell {}
                 Label { text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
             }
-            PageBar { visible:main.section==="workspace"; Layout.fillWidth:true; }
+            PageBar {onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
             Preferences { visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }

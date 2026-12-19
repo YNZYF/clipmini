@@ -6,6 +6,10 @@ ColumnLayout {
     id: view
     property bool selecting:false
     property var selectedIds:[]
+    function openAssistant(){
+        if(!composing && backend.flush())assistantSheet.begin(backend.kind==="notes"?editor.selectedText:"")
+    }
+    AssistantSheet{id:assistantSheet;compact:view.compact}
     function focusInput(){
         if(backend.kind==="notes") editor.forceActiveFocus()
         else if(taskFormOpen) taskTitle.forceActiveFocus()
@@ -13,14 +17,18 @@ ColumnLayout {
     }
     function finishSelection(){ selecting=false;selectedIds=[] }
     property bool compact: false
-    property bool popupOpen: selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool popupOpen: assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
     property bool surfaceVisible: Window.window ? Window.window.visible : false
     property bool ready: false
     Component.onCompleted: { ready=true; restoreDraft() }
-    onSurfaceVisibleChanged: if(ready && surfaceVisible) restoreDraft()
+    onSurfaceVisibleChanged:{
+        if(!ready)return
+        if(surfaceVisible)restoreDraft()
+        else if(assistantSheet.visible)assistantSheet.close()
+    }
     function stage(){
         if(!ready || restoring || !surfaceVisible || backend.kind!=="tasks" || previousPage!==backend.pageId) return
         backend.stageDraft(previousPage,{quick:quick.text,form:taskFormOpen,id:taskId,

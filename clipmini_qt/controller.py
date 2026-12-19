@@ -14,6 +14,7 @@ import journal
 import productivity
 from .diagnostics import failure
 from .features import Features
+from .assistant import Assistant
 from .desktop import DesktopGlass
 from .platform_services import Services
 import search_center
@@ -39,6 +40,25 @@ class Controller(QObject):
             if stamp and stamp==productivity.occurrence(task,opt) and dismissed.get(key)!=stamp:
                 rows.append(dict(id=key,text=task["text"],due=task["due"],clock=opt["reminder"],stamp=stamp))
         return sorted(rows,key=lambda t:t["stamp"],reverse=True)
+
+    @Slot(result="QVariantList")
+    def agenda(self):
+        today=date.today()
+        limit=str(today+timedelta(days=7))
+        current=str(today)
+        tomorrow=str(today+timedelta(days=1))
+        data=self.work.data
+        pages={p["id"]:p["title"] for p in self.pages}
+        rows=[]
+        for task in data["tasks"]:
+            due=task["due"]
+            if task["completed"] or not due or due>limit: continue
+            opt=data["task_options"].get(task["id"],{})
+            label="逾期 "+due[5:] if due<current else "今天" if due==current else "明天" if due==tomorrow else due[5:]
+            rows.append(dict(id=task["id"],text=task["text"],dateLabel=label,due=due,
+                             clock=opt.get("reminder",""),pageTitle=pages.get(task.get("page") or "@tasks","待办事项"),
+                             late=due<current,stamp=""))
+        return sorted(rows,key=lambda r:(r["due"],r["clock"] or "24:00"))
 
     @Slot(str,str)
     def acknowledge(self,key,stamp):
@@ -98,6 +118,7 @@ class Controller(QObject):
         self._retry_cloud = 0
         self._calendar_day = journal.today()
         self._tools = Features(self)
+        self._assistant = Assistant(self)
         self._services = Services(self)
         self._desktop = DesktopGlass(self)
         self._backup_at = 0
@@ -130,6 +151,9 @@ class Controller(QObject):
         except Exception as exc:
             self.failed("draft.persist",exc)
             return False
+
+    @Property(QObject,constant=True)
+    def assistant(self): return self._assistant
 
     @Property(QObject,constant=True)
     def tools(self): return self._tools
@@ -333,7 +357,7 @@ class Controller(QObject):
         return QUrl.fromLocalFile(str(p)).toString() if p else ""
 
     def capture(self):
-        if self.paused or self._ignore_clip: return
+        if self.paused or self._ignore_clip or self.assistant.configuring: return
         try:
             mime = self.clipboard.mimeData()
             if mime.hasImage():
@@ -365,7 +389,7 @@ class Controller(QObject):
                 text="[图片] "+name
             elif mime.hasText(): text=mime.text()
             else: return
-            if not text.strip() or len(text)>2_000_000: return
+            if not text.strip() or len(text)>2_000_000 or text.strip().startswith("sk-"): return
             data=deepcopy(self.work.data)
             if text in data["pinned"] or (data["history"] and text==data["history"][0]): return
             data["history"]=[text]+[t for t in data["history"] if t!=text][:199]
@@ -425,6 +449,7 @@ class Controller(QObject):
             if self._calendar_day != current:
                 if self.work.day == self._calendar_day: self.today()
                 self._calendar_day = current
+                self.inboxChanged.emit()
             if time.monotonic() >= self._retry_cloud:
                 try:
                     self.cloud.tick()

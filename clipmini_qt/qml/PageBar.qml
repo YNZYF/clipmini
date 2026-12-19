@@ -7,6 +7,7 @@ RowLayout {
     property bool popupOpen: createPage.visible || addMenu.visible || pageChooser.popup.visible
     spacing: 5
     signal changedPage()
+    signal requestAssistant()
     ComboBox {
         id: pageChooser
         implicitHeight:36
@@ -25,6 +26,7 @@ RowLayout {
         indicator: Text { x: parent.width - 26; anchors.verticalCenter: parent.verticalCenter; text:"⌄"; font.pixelSize:17; color:Theme.secondary }
         onActivated: { backend.selectPage(currentValue); bar.changedPage() }
     }
+    GlassButton {text:"AI";objectName:"aiEntry";enabled:!backend.assistant.busy;onClicked:bar.requestAssistant()}
     GlassButton {
         text: "+"
         onClicked: addMenu.open()

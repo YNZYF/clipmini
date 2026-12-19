@@ -148,6 +148,107 @@ class Continuity(unittest.TestCase):
         self.assertEqual(panel.property("edge"),"left")
         self.assertEqual(panel.x(),area.x())
 
+    def test_api_request_and_review(self):
+        from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        from clipmini_qt.assistant import decode
+        calls=[]
+        class Stub(BaseHTTPRequestHandler):
+            def do_POST(self):
+                calls.append((self.path,self.headers.get("Authorization"),json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                body=json.dumps({"choices":[{"message":{"content":json.dumps({"tasks":[{"text":"shipment","due":"2028-01-01","clock":"12:00","lead":20}]})}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length",str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            def log_message(self,*args): pass
+        server=ThreadingHTTPServer(("127.0.0.1",0),Stub)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Thread(target=server.serve_forever,daemon=True).start()
+        class LocalOnly(QNetworkAccessManager):
+            def post(self,req,body):
+                self.url=req.url().toString()
+                self.redirect=req.attribute(QNetworkRequest.Attribute.RedirectPolicyAttribute)
+                req.setUrl(QUrl("http://127.0.0.1:%d%s"%(server.server_port,req.url().path())))
+                return super().post(req,body)
+        ai=self.b.assistant
+        ai.network=LocalOnly(ai)
+        output=[]
+        ai.completed.connect(lambda *args:output.append(args))
+        self.assertFalse(ai.configure("https://example.invalid/v1","unit-model","dummy-secret"))
+        self.assertTrue(ai.configure("https://other.invalid","model",""))
+        self.assertTrue(ai.configure("http://example.invalid","model","key"))
+        self.assertTrue(ai.configure("https://example.invalid/?token=bad","model","key"))
+        self.b.editNote("not selected")
+        self.b.flush()
+        ai.generate("selected","api",False)
+        for _ in range(100):
+            if output: break
+            QTest.qWait(25)
+        self.assertFalse(ai.busy)
+        self.assertEqual(ai.network.url,"https://example.invalid/v1/chat/completions")
+        self.assertEqual(ai.network.redirect,QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
+        self.assertEqual(calls[0][:2],("/v1/chat/completions","Bearer dummy-secret"))
+        self.assertEqual(calls[0][2]["messages"][1]["content"],"selected")
+        self.assertNotIn("not selected",str(calls))
+        self.assertNotIn("dummy-secret",str(self.store.data))
+        self.assertEqual(output[0][0],"")
+        rows=output[0][1]
+        self.assertFalse(self.store.data["tasks"])
+        self.assertFalse(ai.add(rows+[dict(rows[0],clock="30:00")],"@tasks"))
+        self.assertFalse(self.store.data["tasks"])
+        self.assertTrue(ai.add(rows*2,"@tasks"))
+        self.assertEqual(len(self.store.data["tasks"]),1)
+        self.b.undoAction("tasks")
+        self.assertFalse(self.store.data["tasks"])
+        ai.generate("must not be sent","probe",True)
+        for _ in range(100):
+            if len(output)>1:break
+            QTest.qWait(25)
+        self.assertEqual(calls[1][2]["messages"],[dict(role="user",content="Reply OK.")])
+        self.assertEqual(len(output),2)
+        ai.generate("cancel","api",True)
+        ai.cancel()
+        self.assertFalse(ai.busy)
+        self.assertEqual(len(output),2)
+        ai.forget()
+        self.assertFalse(ai.configured)
+        with self.assertRaises(ValueError):
+            decode(b'{"choices":[{"message":{"content":"invalid"}}]}',False)
+        self.assertTrue(ai.appendReport("reviewed","",self.b.day))
+        self.assertEqual(self.b.noteText,"not selected\n\nreviewed")
+        self.b.undoNote()
+        self.assertEqual(self.b.noteText,"not selected")
+
+    def test_assistant_sheet_and_agenda(self):
+        self.b.assistant.configure("https://example.invalid/v1","unit-model","dummy")
+        self.load()
+        self.main.close()
+        QTest.qWait(300)
+        find=lambda name:self.panel.findChild(QObject,name)
+        QMetaObject.invokeMethod(find("aiEntry"),"clicked")
+        QTest.qWait(50)
+        self.assertTrue(find("floatAssistant").property("visible"))
+        find("floatAiMode").setProperty("currentIndex",2)
+        find("floatAiSource").setProperty("text","明天下午3点 提前15分钟 核对库存\n后天 10:30 写日报")
+        QMetaObject.invokeMethod(find("floatAiRun"),"clicked")
+        QTest.qWait(80)
+        self.assertFalse(self.store.data["tasks"])
+        QMetaObject.invokeMethod(find("floatAiAdd"),"clicked")
+        QTest.qWait(70)
+        self.assertEqual([t["clock"] for t in self.b.agenda()],["15:00","10:30"])
+        self.assertTrue(self.b.newPage("tasks","采购"))
+        self.b.saveTask("","对账",self.b.dateOffset(-1),"",0)
+        self.b.saveTask("","以后",self.b.dateOffset(8),"",0)
+        self.assertEqual(len(self.b.agenda()),3)
+        self.assertEqual(self.b.agenda()[0]["pageTitle"],"采购")
+        self.assertTrue(self.b.agenda()[0]["late"])
+        QMetaObject.invokeMethod(find("floatAgenda"),"clicked")
+        QTest.qWait(80)
+        self.assertTrue(find("floatAgenda").property("opened"))
+
     def test_padded_bmp_roundtrip(self):
         image=QImage(5,3,QImage.Format.Format_RGB32)
         image.fill(QColor("red"))

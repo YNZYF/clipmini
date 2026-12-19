@@ -67,6 +67,7 @@ def main():
         engine=QQmlApplicationEngine()
         backend.desktop.install(engine)
         app.aboutToQuit.connect(backend.desktop.stop)
+        app.aboutToQuit.connect(backend.assistant.cancel)
         app.aboutToQuit.connect(backend.stopCleanup)
         engine.rootContext().setContextProperty("backend",backend)
         engine.load(QUrl.fromLocalFile(str(root/"qml"/"Main.qml")))
@@ -83,7 +84,12 @@ def main():
         show.triggered.connect(show_main)
         panel=menu.addAction("展开悬浮窗")
         panel.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openPanel"))
-        backend.services.showRequested.connect(show_main)
+        def summon():
+            prefs=backend.tools.prefs
+            if prefs["enabled"] and prefs["hotkey_panel"]:
+                QMetaObject.invokeMethod(window,"openPanel")
+            else: show_main()
+        backend.services.showRequested.connect(summon)
         tray.messageClicked.connect(show_main)
         app.aboutToQuit.connect(backend.flush)
         if not args.smoke:

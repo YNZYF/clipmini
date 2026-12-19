@@ -217,7 +217,7 @@ Window {
                 GlassButton {text:"主窗";onClicked:floating.showMain()}
                 GlassButton {text:"收起";onClicked:floating.foldNow()}
             }
-            PageBar {id:bar;Layout.fillWidth:true}
+            PageBar {onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             Editor {id:editor;compact:true;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

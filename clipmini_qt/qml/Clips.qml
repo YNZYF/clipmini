@@ -29,8 +29,24 @@ ColumnLayout {
     RowLayout {
         GlassField {id:query;objectName:"clipFilter";Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
         GlassChoice {id:filter;model:["全部","文字","图片","链接","收藏"]}
+        GlassButton{
+            text:backend.paused?"恢复":"暂停"
+            accent:backend.paused
+            onClicked:if(backend.paused)backend.pauseCapture();else pauseMenu.open()
+            Menu{
+                id:pauseMenu
+                MenuItem{text:"暂停 5 分钟";onTriggered:backend.pauseFor(5)}
+                MenuItem{text:"暂停 15 分钟";onTriggered:backend.pauseFor(15)}
+                MenuItem{text:"暂停 1 小时";onTriggered:backend.pauseFor(60)}
+                MenuItem{text:"暂停至手动恢复";onTriggered:backend.pauseCapture()}
+            }
+        }
         GlassButton{text:"全选文字";enabled:root.selectable.length>0;onClicked:root.chosen=root.selectable.slice()}
         GlassButton{text:"撤回";onClicked:backend.undoAction("clips")}
+    }
+    Label{
+        visible:backend.paused;Layout.fillWidth:true;color:Theme.accent
+        text:"剪贴板记录已暂停 · "+(backend.resumeTime?backend.resumeTime+" 自动恢复":"等待手动恢复")
     }
     Flow {
         Layout.fillWidth:true;spacing:5

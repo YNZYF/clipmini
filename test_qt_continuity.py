@@ -450,6 +450,25 @@ class Continuity(unittest.TestCase):
         QTest.qWait(100)
         self.assertFalse(self.b.assistant.panelOpen)
 
+    def test_capture_pause_deadline(self):
+        self.b.pauseFor(5)
+        self.assertTrue(self.b.paused)
+        self.assertTrue(self.b.resumeTime)
+        reopened=Store(self.store.path,self.folder/"none")
+        try:deadline=reopened.data["capture_resume"]
+        finally:reopened.close()
+        self.b.clipboard.setText("temporary")
+        with patch("clipmini_qt.controller.time.time",return_value=deadline):
+            self.b.tick()
+        self.assertFalse(self.b.paused)
+        self.assertNotIn("temporary",self.store.data["history"])
+        self.b.clipboard.setText("next")
+        self.assertIn("next",self.store.data["history"])
+        self.b.pauseCapture()
+        self.b.tick()
+        self.assertTrue(self.b.paused)
+        self.assertFalse(self.b.resumeTime)
+
     def test_clip_batch_and_find(self):
         values=["SKU A","sku  a","打电话","[图片] x.bmp"]
         self.store.commit(dict(self.store.data,history=values))

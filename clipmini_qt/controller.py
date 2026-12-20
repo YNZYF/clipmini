@@ -202,6 +202,13 @@ class Controller(QObject):
                 for pin,key in ((True,"pinned"),(False,"history")) for t in data[key]]
     @Property(bool, notify=changed)
     def paused(self): return bool(self.work.data.get("capture_paused"))
+
+    @Property(str,notify=changed)
+    def resumeTime(self):
+        until=self.work.data.get("capture_resume")
+        if self.paused and type(until) is int and 0<until<32503680000:
+            return datetime.fromtimestamp(until).strftime("%H:%M:%S")
+        return ""
     @Property(int, notify=changed)
     def retention(self): return image_cache.settings(self.work.data.get("image_cleanup"))["days"]
 
@@ -438,10 +445,18 @@ class Controller(QObject):
         self.mutate("clipboard.delete",change,False)
     @Slot()
     def pauseCapture(self):
+        self.pauseFor(0 if self.paused else -1)
+
+    @Slot(int)
+    def pauseFor(self,minutes):
+        if minutes not in (-1,0,5,15,60):return
         def change():
-            d=deepcopy(self.work.data); d["capture_paused"]=not self.paused
+            d=dict(self.work.data,capture_paused=minutes!=0)
+            d.pop("capture_resume",None)
+            if minutes>0:d["capture_resume"]=int(time.time())+minutes*60+1
             self.work.store.commit(d)
-        self.mutate("clipboard.pause",change,False)
+        if self.mutate("clipboard.pause",change,False) and minutes==0:
+            self.tools.message.emit("已恢复记录，仅记录接下来复制的内容")
     @Slot(int)
     def setRetention(self,days):
         def change():
@@ -458,6 +473,9 @@ class Controller(QObject):
     def tick(self):
         try:
             if self._pending and not self.flush(): return
+            until=self.work.data.get("capture_resume")
+            if self.paused and type(until) is int and 0<until<=time.time():
+                self.pauseFor(0)
             current = journal.today()
             if self._calendar_day != current:
                 if self.work.day == self._calendar_day: self.today()

@@ -58,7 +58,7 @@ Item {
         property variant source:texture
         property vector2d extent:Qt.vector2d(width,height)
         property vector2d pointer:Qt.vector2d(lightTarget.x,lightTarget.y)
-        property point lightTarget:cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
+        property point lightTarget:Theme.motion && cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
         Behavior on lightTarget {enabled:Theme.motion; PropertyAnimation {duration:115;easing.type:Easing.OutCubic}}
         property real tone:lens.night?-1:lens.warm?1:0
         property real corner:lens.radius

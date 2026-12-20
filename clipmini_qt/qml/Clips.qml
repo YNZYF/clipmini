@@ -5,10 +5,13 @@ import QtQuick.Dialogs
 ColumnLayout {
     id:root
     property var chosen:[]
+    property var groups:Array.from(new Set(backend.clips.filter(c=>c.pinned).reduce((groups,c)=>groups.concat(c.tags),[])))
     property var results:{
         let words=query.text.toLowerCase().trim().split(/\s+/)
         return backend.clips.filter(c=>{
-            if(filter.currentIndex!==0 && filter.currentText!==c.category && !(filter.currentIndex===4 && c.pinned))return false
+            if(filter.currentIndex>=9){
+                if(!c.pinned || !c.tags.includes(filter.currentText.slice(5)))return false
+            }else if(filter.currentIndex>0 && filter.currentText!==c.category && filter.currentText!==c.detail && !(filter.currentIndex===4 && c.pinned))return false
             let body=(c.text+" "+c.tags.join(" ")).toLowerCase()
             return words.every(w=>body.includes(w))
         })
@@ -28,7 +31,7 @@ ColumnLayout {
     }
     RowLayout {
         GlassField {id:query;objectName:"clipFilter";Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
-        GlassChoice {id:filter;model:["全部","文字","图片","链接","收藏"]}
+        GlassChoice {id:filter;objectName:"clipKind";Layout.preferredWidth:105;model:["全部","文字","图片","链接","收藏","邮箱","电话","路径","色值"].concat(root.groups.map(g=>"收藏 · "+g))}
         GlassButton{
             text:backend.paused?"恢复":"暂停"
             accent:backend.paused
@@ -44,6 +47,11 @@ ColumnLayout {
         GlassButton{text:"全选文字";enabled:root.selectable.length>0;onClicked:root.chosen=root.selectable.slice()}
         GlassButton{text:"撤回";onClicked:backend.undoAction("clips")}
     }
+    RowLayout{
+        visible:backend.services.queueSize>0
+        Label{text:"切换到目标窗口，Ctrl+Alt+N 逐条粘贴 · 余 "+backend.services.queueSize+" 条";Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.accent}
+        GlassButton{text:"停止";onClicked:backend.services.stopQueue()}
+    }
     Label{
         visible:backend.paused;Layout.fillWidth:true;color:Theme.accent
         text:"剪贴板记录已暂停 · "+(backend.resumeTime?backend.resumeTime+" 自动恢复":"等待手动恢复")
@@ -55,6 +63,7 @@ ColumnLayout {
         GlassChoice{id:sep;width:96;model:["换行","空格","逗号","无分隔"]}
         GlassButton{text:"AI";enabled:!backend.assistant.busy;onClicked:clipAssistant.begin(root.chosen.join("\n"))}
         GlassButton{text:"拼接复制";onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
+        GlassButton{text:"连续粘贴";visible:backend.services.windows && !backend.services.queueSize;onClicked:if(backend.services.startQueue(root.chosen))root.chosen=[]}
         GlassButton{text:"转待办";onClicked:toTasks.open()}
         GlassButton{text:"删除";onClicked:remove.open()}
         GlassButton{text:"取消";onClicked:root.chosen=[]}
@@ -88,7 +97,7 @@ ColumnLayout {
             Image{visible:!!root.current.image;source:root.current.image||"";Layout.fillWidth:true;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
             ScrollView{visible:!root.current.image;Layout.fillWidth:true;Layout.fillHeight:true;TextArea{text:root.current.text||"";textFormat:TextEdit.PlainText;wrapMode:TextEdit.Wrap;readOnly:true;selectByMouse:true}}
             RowLayout{
-                TextField{id:tags;Layout.fillWidth:true;placeholderText:"多个标签用逗号分隔"}
+                TextField{id:tags;Layout.fillWidth:true;placeholderText:"置顶后按标签分组，逗号分隔"}
                 GlassButton{text:"保存标签";onClicked:{backend.tools.tag("clip",root.current.text,tags.text);preview.close()}}
             }
             Flow{

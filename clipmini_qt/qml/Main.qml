@@ -71,7 +71,7 @@ ApplicationWindow {
                 GlassButton { Layout.fillWidth:true; text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.selectPage("@tasks")) main.section="workspace" } }
                 GlassButton { Layout.fillWidth:true; text:"剪贴板"; accent:main.section==="clips"; onClicked:main.section="clips" }
                 Repeater {
-                    model:["全局搜索","常用语","工作报表"]
+                    model:["全局搜索","常用语","工作报表","恢复中心"]
                     GlassButton {required property string modelData;Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
@@ -94,6 +94,7 @@ ApplicationWindow {
             Editor { id:editor; visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
             Preferences { visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
+            Recovery { visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
             Organizer { section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             RowLayout {
                 Layout.fillWidth:true

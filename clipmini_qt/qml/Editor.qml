@@ -70,7 +70,8 @@ ColumnLayout {
     }
     function finishSelection(){ selecting=false;selectedIds=[] }
     property bool compact: false
-    property bool popupOpen: finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    MarkdownPanel{id:markdown;field:editor}
+    property bool popupOpen: plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: findField.inputMethodComposing || editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
@@ -135,6 +136,7 @@ ColumnLayout {
         let at=backend.dueIn(minutes)
         due.text=at.day;clock.text=at.clock;lead.value=0
     }
+    Plan{id:plan;onEdit:row=>{view.pageAtOpen=backend.pageId;view.editTask(row)}}
     property string pageAtOpen: ""
     RowLayout {
         Layout.fillWidth: true
@@ -143,7 +145,8 @@ ColumnLayout {
         GlassButton { text: backend.day; onClicked: calendar.open() }
         GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
         Item { Layout.fillWidth: true }
-        GlassButton { visible:!view.finding;text:"查找";onClicked:view.find() }
+        GlassButton { text:"Aa";onClicked:markdown.open();ToolTip.visible:hovered;ToolTip.text:"Markdown 预览与格式" }
+        GlassButton { visible:!view.finding && (!view.compact || view.width>385);text:"查找";onClicked:view.find() }
         GlassButton { text:"•••";onClicked:{
             let row=backend.tools.line(editor.text.slice(0,editor.cursorPosition).split("\n").length)
             if(row.id){noteMenu.entry=row;tagText.text=row.tags.join(",");noteMenu.open()}
@@ -235,6 +238,7 @@ ColumnLayout {
     RowLayout {
         visible:backend.kind==="tasks" && !view.taskFormOpen
         GlassButton{visible:!view.finding && !view.selecting;text:"查找";onClicked:view.find()}
+        GlassButton{visible:!view.selecting;text:"看板";onClicked:plan.open()}
         GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
         GlassButton{text:view.selecting?"取消":"多选";onClicked:if(view.selecting)view.finishSelection();else view.selecting=true}
         GlassButton{visible:!view.selecting;text:"撤回";onClicked:backend.undoAction()}

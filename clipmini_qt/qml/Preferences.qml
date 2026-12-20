@@ -57,7 +57,9 @@ ScrollView {
                 ["展开方式","activation",["悬停或点击","仅点击"]],
                 ["悬停展开","hover_ms",["250 ms","350 ms","650 ms"],[250,350,650]],
                 ["离开后隐藏","hide_ms",["0.8 秒","1.25 秒","2.5 秒","5 秒"],[800,1250,2500,5000]],
-                ["外观与玻璃","appearance",["浅色","暖色","深色"]],
+                ["外观与玻璃","appearance",["浅色","暖色","深色","跟随系统"]],
+                ["贴边标签不透明度","tab_opacity",["100%","85%","70%","55%"],[100,85,70,55]],
+                ["未处理提醒重复间隔","nag_minutes",["不重复","5 分钟","15 分钟","30 分钟","60 分钟"],[0,5,15,30,60]],
                 ["悬浮窗不透明度","opacity",["100%","96%","92%"],[100,96,92]],
                 ["未置顶图片保留","retention",["1 天","3 天","7 天","15 天","30 天","60 天","90 天","不清理"],[1,3,7,15,30,60,90,0]]
             ]
@@ -80,6 +82,10 @@ ScrollView {
             Label{text:"边缘折射";Layout.fillWidth:true}
             Slider {from:1;to:28;stepSize:1;value:root.prefs.strength;enabled:root.prefs.glass;onPressedChanged:if(!pressed)backend.tools.configure({strength:Math.round(value)})}
             GlassSwitch {checked:root.prefs.glass;onClicked:backend.tools.configure({glass:checked})}
+        }
+        RowLayout{
+            Label{text:"跳过疑似验证码、密钥和密码";Layout.fillWidth:true}
+            GlassSwitch{checked:root.prefs.sensitive_filter;onClicked:backend.tools.configure({sensitive_filter:checked})}
         }
         Label{text:"AI 与快捷操作";font.bold:true;font.pixelSize:17}
         Repeater{

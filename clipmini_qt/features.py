@@ -1,5 +1,6 @@
 """Qt bindings for the shared journal, portable backups and local-only tools."""
 import base64
+import json
 from copy import deepcopy
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -13,7 +14,7 @@ from .displays import Displays, nearest, resolve, dock_target
 
 DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
-                translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
+                nag_minutes=0, sensitive_filter=True, tab_opacity=100, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
                 hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 
@@ -206,6 +207,31 @@ class Features(QObject):
             d["task_options"][key]=prod.option(**opt)
         return self.change("task.details",apply)
 
+    @Slot(str,int,result=str)
+    def offsetDay(self,day,delta):
+        try:return str(date.fromisoformat(day)+timedelta(days=delta))
+        except (ValueError,OverflowError):return journal.today()
+
+    @Slot(str,str,result=bool)
+    def reorderTask(self,source,target):
+        if source==target or self.host.kind!="tasks":return False
+        def apply(d):
+            rows=journal.page_rows(d["tasks"],dict(kind="tasks",id=self.host.work.page),self.host.day)
+            rows.sort(key=lambda t:(t.get("position",10**9),bool(t["completed"]),t["due"] or "9999"))
+            ids=[t["id"] for t in rows]
+            rows.insert(ids.index(target),rows.pop(ids.index(source)))
+            for i,t in enumerate(rows):t["position"]=i
+        return self.change("task.details",apply,True)
+
+    @Slot(str,int,result=bool)
+    def reorderPage(self,key,position):
+        def apply(d):
+            pages=d["pages"]
+            item=next(p for p in pages if p["id"]==key)
+            pages.remove(item)
+            pages.insert(max(0,min(position,len(pages))),item)
+        return self.change("page.modify",apply,True)
+
     @Slot(str,str)
     def moveDue(self,key,day):
         def apply(d):
@@ -246,6 +272,71 @@ class Features(QObject):
 
     def payload(self):
         return prod.payload(self.host.work.snapshot(),self.snippets,self.data["task_options"])
+
+    @Slot(str,result=str)
+    def markdown(self,text):
+        from PySide6.QtGui import QTextDocument
+        import re
+        # Suppress HTML and embedded images, including reference-style images.
+        doc=QTextDocument()
+        doc.setMarkdown(re.sub(r"!(?=\[)",r"\\!",text.replace("<","&lt;")),
+                        QTextDocument.MarkdownFeature.MarkdownDialectGitHub |
+                        QTextDocument.MarkdownFeature.MarkdownNoHTML)
+        return doc.toHtml()
+
+    @Slot(str,result="QVariantList")
+    def versions(self,query):
+        db=self.host.work.store.db
+        pages={p["id"]:p["title"] for p in self.host.pages}
+        result=[]
+        for uid,stamp,page,day,kind,body in db.execute("SELECT * FROM recovery ORDER BY id DESC"):
+            rows=json.loads(body)
+            task=kind=="已删除待办"
+            title=pages.get(page,"原页面已移除") if page else ("待办事项" if task else "今日记录")
+            text=rows[0]["text"] if task else journal.page_text(journal.page_rows(rows,dict(kind="notes",id=page),day))
+            if query.casefold() not in (title+day+kind+text).casefold():continue
+            result.append(dict(uid=uid,title=title,day=day,kind=kind,excerpt=" ".join(text[:100].split())[:72],
+                               stamp=datetime.fromtimestamp(stamp).strftime("%m-%d %H:%M:%S")))
+        return result
+
+    @Slot(int,result=str)
+    def versionText(self,uid):
+        row=self.host.work.store.db.execute("SELECT body,kind,page,day FROM recovery WHERE id=?",(uid,)).fetchone()
+        if not row:return ""
+        rows=json.loads(row[0])
+        if row[1]=="已删除待办":return rows[0]["text"]
+        return journal.page_text(journal.page_rows(rows,dict(kind="notes",id=row[2]),row[3]))
+
+    @Slot(int,result=bool)
+    def recover(self,uid):
+        def apply(d):
+            page,day,kind,body=self.host.work.store.db.execute(
+                "SELECT page,day,kind,body FROM recovery WHERE id=?",(uid,)).fetchone()
+            rows=json.loads(body)
+            tasks=kind=="已删除待办"
+            if not any(p["id"]==page and p["kind"]==("tasks" if tasks else "notes") for p in d["pages"]):page=""
+            if tasks:
+                old,opt=rows
+                item=dict(old,id=journal.identifier(),page=page)
+                d["tasks"].append(item)
+                d["task_options"][item["id"]]=opt
+            else:
+                info=dict(kind="notes",id=page)
+                current=journal.page_rows(d["notes"],info,day)
+                for i,n in enumerate(current):n["position"]=i
+                for i,n in enumerate(journal.page_rows(rows,dict(kind="notes",id=rows[0].get("page","")),day)):
+                    d["notes"].append(dict(n,id=journal.identifier(),page=page,position=len(current)+i))
+        ok=self.change("recovery.copy",apply,True)
+        if ok:self.message.emit("已恢复副本，原有内容已保留")
+        return ok
+
+    @Slot(int,result=bool)
+    def purgeVersion(self,uid):
+        db=self.host.work.store.db
+        try:
+            with db:db.execute("DELETE FROM recovery WHERE id=?",(uid,))
+            return True
+        except Exception:return False
 
     def automatic(self):
         key=(journal.today(),journal.digest(self.payload()))

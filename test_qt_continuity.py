@@ -506,6 +506,146 @@ class Continuity(unittest.TestCase):
         field.setProperty("text","核对 报价")
         self.assertEqual(self.main.findChild(QObject,"mainTasks").property("count"),1)
 
+    def test_archive_restart_undo_and_deleted_task(self):
+        b=self.b
+        b.editNote("重要版本\n尺寸")
+        self.assertTrue(b.flush())
+        b.editNote("")
+        self.assertTrue(b.flush())
+        item=b.tools.versions("重要")[0]
+        self.assertEqual(item["kind"],"已清空记录")
+        db=Store(self.store.path,self.folder/"none")
+        try:self.assertEqual(db.db.execute("SELECT count(*) FROM recovery").fetchone()[0],1)
+        finally:db.close()
+        b.editNote("现有内容")
+        self.assertTrue(b.tools.recover(item["uid"]))
+        self.assertEqual(b.noteText,"现有内容\n重要版本\n尺寸")
+        self.assertTrue(b.tools.purgeVersion(item["uid"]))
+        self.assertFalse(b.tools.versionText(item["uid"]))
+        b.selectPage("@tasks")
+        b.saveTask("","回收测试","2030-04-01","09:30",15)
+        old=b.tasks[0]["id"]
+        b.deleteTask(old)
+        self.assertTrue(b.tools.recover(b.tools.versions("回收测试")[0]["uid"]))
+        self.assertNotEqual(b.tasks[0]["id"],old)
+        self.assertEqual(b.tasks[0]["lead"],15)
+        self.assertNotIn("recovery",b.work.snapshot())
+
+    def test_archive_rollback_and_conflict_backup(self):
+        self.b.work.write("前一版")
+        self.store.db.execute("CREATE TRIGGER refuse BEFORE INSERT ON fields WHEN new.name='notes' BEGIN SELECT RAISE(ABORT,'test'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.b.work.write("")
+        self.assertFalse(self.b.tools.versions(""))
+        self.store.db.execute("DROP TRIGGER refuse")
+        self.b.apply_cloud(dict(notes=[],tasks=[]),True,1)
+        self.assertEqual(len(list(self.b.tools.folder.glob("lenny-*.json"))),1)
+        self.assertTrue(self.b.tools.versions("前一版"))
+
+    def test_repeat_until_read(self):
+        self.b.selectPage("@tasks")
+        self.b.tools.configure({"nag_minutes":5})
+        self.b.saveTask("","核价","2020-01-01","11:00",0)
+        calls=[]
+        self.b.notification.connect(lambda *args:calls.append(args))
+        self.b.tick()
+        row=self.b.inbox[0]
+        with patch("clipmini_qt.controller.datetime",wraps=datetime) as clock:
+            for minutes in [1,4,5,6]:
+                clock.now.return_value=datetime.now()+timedelta(minutes=minutes)
+                self.b.tick()
+            self.assertEqual(len(calls),2)
+            self.b.acknowledge(row["id"],row["stamp"])
+            clock.now.return_value=datetime.now()+timedelta(minutes=20)
+            self.b.tick()
+            self.assertEqual(len(calls),2)
+
+    def test_clip_classification_and_markdown(self):
+        from clipmini_qt.clip_rules import classify,sensitive
+        self.assertEqual(classify("a@example.com"),"邮箱")
+        self.assertEqual(classify("+56 912345678"),"电话")
+        self.assertEqual(classify("#abc123"),"色值")
+        self.assertTrue(sensitive("密码：fake-pass"))
+        self.assertFalse(sensitive("库存 123456 件"))
+        self.b.clipboard.setText("验证码为 146832")
+        self.assertNotIn("验证码为 146832",self.store.data["history"])
+        self.b.clipboard.setText("a@example.com")
+        self.b.pinClip("a@example.com")
+        self.b.tools.tag("clip","a@example.com","客户,智利")
+        self.load()
+        self.main.setProperty("section","clips")
+        choices=self.main.findChild(QObject,"clipKind")
+        self.assertEqual(choices.property("count"),11)
+        choices.setProperty("currentIndex",9)
+        self.assertEqual(choices.property("currentText"),"收藏 · 客户")
+        html=self.b.tools.markdown("# 标题\n![fake](https://example.invalid/x)\n<img src='x'>")
+        self.assertNotIn("<img",html)
+        self.assertIn("标题",html)
+
+    def test_queue_shortcut_and_change_of_focus(self):
+        from unittest.mock import MagicMock
+        s=self.b.services
+        user=MagicMock()
+        user.GetAsyncKeyState.return_value=0
+        self.store.commit(dict(self.store.data,history=["alpha","beta"]))
+        with patch("clipmini_qt.platform_services.WIN",True),patch.object(s,"started",True), \
+             patch("clipmini_qt.platform_services.ctypes.windll",create=True) as dll, \
+             patch("clipmini_qt.selection.foreground") as foreground:
+            dll.user32=user
+            try:
+                self.assertFalse(s.startQueue(["stale"]))
+                self.assertTrue(s.startQueue(["beta","alpha"]))
+                foreground.return_value=(9876,4567)
+                s.advanceQueue()
+                foreground.return_value=(9797,4567)
+                s.sendNext()
+                self.assertEqual(s.queueSize,2)
+                user.keybd_event.assert_not_called()
+                s.advanceQueue()
+                s.sendNext()
+                self.assertEqual(self.b.clipboard.text(),"beta")
+                self.assertEqual(s.queueSize,1)
+                self.assertEqual(user.keybd_event.call_count,4)
+                s.advanceQueue()
+                s.sendNext()
+                self.assertEqual(self.b.clipboard.text(),"alpha")
+                self.assertEqual(s.queueSize,0)
+                user.UnregisterHotKey.assert_called_once()
+            finally:s.stopQueue()
+
+    def test_board_and_page_drag(self):
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        def drag(window,name,delta):
+            QTest.qWait(120)
+            item=next(n for n in items(window.contentItem()) if n.objectName()==name and n.isVisible())
+            pos=item.mapToScene(QPoint(6,9)).toPoint()
+            QTest.mousePress(window,Qt.LeftButton,Qt.NoModifier,pos)
+            QTest.mouseMove(window,pos+delta,delay=30)
+            QTest.mouseRelease(window,Qt.LeftButton,Qt.NoModifier,pos+delta)
+            QTest.qWait(100)
+        b=self.b
+        b.selectPage("@tasks")
+        for title in ("第一项","第二项"):b.saveTask("",title,b.dateOffset(0),"",0)
+        a,c=[t["id"] for t in b.tasks]
+        self.load()
+        self.main.resize(945,650)
+        board=next(n for n in items(self.main.contentItem()) if n.property("text")=="看板" and n.isVisible() and n.inherits("QQuickAbstractButton"))
+        QMetaObject.invokeMethod(board,"clicked")
+        drag(self.main,"planGrip"+a,QPoint(0,117))
+        self.assertEqual(b.work.rows()[0]["id"],c)
+        b.undoAction("tasks")
+        self.assertEqual(b.work.rows()[0]["id"],a)
+        QTest.keyClick(self.main,Qt.Key_Escape)
+        b.newPage("notes","页面一")
+        b.newPage("tasks","页面二")
+        b.tools.configure(dict(width=530,reduce_motion=True))
+        self.main.close()
+        QTest.qWait(170)
+        drag(self.panel,"pageGrip3",QPoint(-113,0))
+        self.assertEqual(b.pages[2]["title"],"页面二")
+        self.assertEqual(b.pageId,b.pages[2]["id"])
+
     def test_history_retention(self):
         chat=self.b.assistant.chat
         for i in range(103):

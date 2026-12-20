@@ -8,6 +8,7 @@ import time
 from PySide6.QtCore import QObject, Signal, Slot, Property, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication, QImage, QDesktopServices, QCursor
 
+from .clip_rules import sensitive, classify
 import cloud_sync
 import image_cache
 import journal
@@ -198,7 +199,7 @@ class Controller(QObject):
     @Property("QVariantList", notify=changed)
     def clips(self):
         data = self.work.data
-        return [dict(text=t, pinned=pin, image=self.image_url(t),category=search_center.clip_kind(t),tags=data.get("clip_tags",{}).get(t,[]))
+        return [dict(text=t, pinned=pin, image=self.image_url(t),category=search_center.clip_kind(t),detail=classify(t),tags=data.get("clip_tags",{}).get(t,[]))
                 for pin,key in ((True,"pinned"),(False,"history")) for t in data[key]]
     @Property(bool, notify=changed)
     def paused(self): return bool(self.work.data.get("capture_paused"))
@@ -322,6 +323,8 @@ class Controller(QObject):
 
     def apply_cloud(self, doc, changed, conflicts):
         try:
+            if conflicts:
+                productivity.write_backup(self.tools.folder,self.tools.payload(),manual=True)
             self.work.apply_cloud(doc, self.cloud.state)
         except Exception:
             # SyncLoop advanced its baseline before durable apply. Restore last saved baseline.
@@ -407,11 +410,15 @@ class Controller(QObject):
             elif mime and mime.hasText(): text=mime.text()
             else: return
             if not text.strip() or len(text)>2_000_000 or text.strip().startswith("sk-") or self.assistant.containsKey(text): return
+            if not is_image and self.tools.prefs["sensitive_filter"] and sensitive(text):return
             data=deepcopy(self.work.data)
             if text in data["pinned"] or (data["history"] and text==data["history"][0]):
                 self.offer_capture(is_image,text)
                 return
             data["history"]=[text]+[t for t in data["history"] if t!=text][:199]
+            if data.get("clip_tags"):
+                kept=set(data["pinned"]+data["history"])
+                data["clip_tags"]={k:v for k,v in data["clip_tags"].items() if k in kept}
             self.work.store.commit(data)
             self.changed.emit()
             self.offer_capture(is_image,text)
@@ -496,10 +503,21 @@ class Controller(QObject):
             minute=now.replace(second=0,microsecond=0)
             pending=[] if self._minute==minute else list(productivity.reminders(
                 self.work.data["tasks"],self.work.data["task_options"],now))
+            interval=self.tools.prefs["nag_minutes"]
+            if interval in (5,15,30,60) and self._minute!=minute:
+                prior=self.work.data.get("repeat_sent",{})
+                for t in self.inbox:
+                    last=prior.get(t["id"],{})
+                    stamp=last.get("time") if last.get("stamp")==t["stamp"] else t["stamp"]
+                    if stamp and stamp<=(minute-timedelta(minutes=interval)).isoformat(timespec="minutes"):
+                        pending.append((t,t["stamp"]))
             if pending:
                 d=deepcopy(self.work.data)
                 for t,stamp in pending:
                     d["task_options"][t["id"]]["delivered"]=stamp
+                    d.setdefault("repeat_sent",{})[t["id"]]=dict(stamp=stamp,time=minute.isoformat(timespec="minutes"))
+                active={t["id"] for t in d["tasks"] if not t["completed"]}
+                d["repeat_sent"]={k:v for k,v in d["repeat_sent"].items() if k in active}
                 self.work.store.commit(d)
                 self.inboxChanged.emit()
                 if len(pending)==1:

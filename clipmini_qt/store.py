@@ -4,6 +4,7 @@ from datetime import date
 import json
 from pathlib import Path
 import sqlite3
+import time
 
 import journal
 import productivity
@@ -42,6 +43,11 @@ class Store:
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA synchronous=FULL")
             self.db.execute("CREATE TABLE IF NOT EXISTS local_draft (page TEXT PRIMARY KEY, body TEXT NOT NULL)")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS recovery(
+                id INTEGER PRIMARY KEY AUTOINCREMENT, stamp INTEGER, page TEXT,
+                day TEXT, kind TEXT, body TEXT)""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS recovery_lookup ON recovery(page,day,stamp)")
+            with self.db:self.prune()
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
             if version not in (0, 1):
                 raise ValueError("Unsupported database version")
@@ -83,9 +89,44 @@ class Store:
             self.db.close()
             raise
 
+    def prune(self):
+        self.db.execute("DELETE FROM recovery WHERE stamp<? OR id IN (SELECT id FROM recovery ORDER BY id DESC LIMIT -1 OFFSET 300)",
+                        (int(time.time())-30*86400,))
+
+    def archive(self, data):
+        before=self._persisted
+        now=int(time.time())
+        def save(page,day,kind,content):
+            self.db.execute("INSERT INTO recovery(stamp,page,day,kind,body) VALUES(?,?,?,?,?)",
+                            (now,page,day,kind,json.dumps(content,ensure_ascii=False)))
+        if before.get("notes")!=data["notes"]:
+            def groups(rows):
+                result={}
+                for row in rows:
+                    result.setdefault((row.get("page",""),row["date"]),[]).append(row)
+                return result
+            new=groups(data["notes"])
+            for (page,day),rows in groups(before.get("notes",[])).items():
+                after=new.get((page,day),[])
+                if rows==after:continue
+                shortened=sum(len(n["text"]) for n in after)<sum(len(n["text"]) for n in rows)
+                if not shortened and len(after)>=len(rows) and self.db.execute(
+                    "SELECT 1 FROM recovery WHERE page=? AND day=? AND stamp>? LIMIT 1",
+                    (page,day,now-60)).fetchone():continue
+                save(page,day,"记录版本" if after else "已清空记录",rows)
+        if before.get("tasks")!=data["tasks"]:
+            ids={t["id"] for t in data["tasks"]}
+            for task in before.get("tasks",[]):
+                if task["id"] not in ids:
+                    save(task.get("page",""),task["due"],"已删除待办",
+                         [task,before.get("task_options",{}).get(task["id"],{})])
+        self.prune()
+
     def commit(self, data):
         checked = validate(data)
         with self.db:
+            if checked["notes"]!=self._persisted.get("notes") or checked["tasks"]!=self._persisted.get("tasks"):
+                self.archive(checked)
             dirty = [(k,json.dumps(v,ensure_ascii=False)) for k,v in checked.items()
                      if k not in self._persisted or v != self._persisted[k]]
             self.db.executemany("INSERT OR REPLACE INTO fields VALUES (?,?)", dirty)

@@ -26,7 +26,12 @@ void main(){
     vec3 tint=mix(vec3(.91,.96,1.),vec3(1.,.94,.87),max(0.,tone));
     tint=mix(tint,vec3(.055,.097,.16),dark);
     float bevel=1.-smoothstep(0.,min(r,22.),d);
-    vec2 bend=n*power*bevel*(.32+.68*sin(bevel*2.2))/size;
+    vec2 toLight=pointer*size-p;
+    float glint=exp(-dot(toLight,toLight)/15000.);
+    // The rim bends more under the moving highlight, without moving the text layer.
+    vec2 tangent=vec2(-n.y,n.x);
+    float sweep=dot(tangent,normalize(toLight+vec2(.001)));
+    vec2 bend=(n*(1.+.12*glint)+tangent*.09*sweep*glint)*power*bevel*(.32+.68*sin(bevel*2.2))/size;
     vec2 uv=qt_TexCoord0-bend;
     vec3 c=texture(source,uv).rgb;
     c.r=texture(source,uv-bend*.055).r;
@@ -41,9 +46,7 @@ void main(){
         float frost=mix(.59,.80,dark);
         c=mix(c,tint,frost-(.37+.12*dark)*bevel);
     }
-    vec2 toLight=pointer*size-p;
     float light=pow(max(dot(n,normalize(toLight+vec2(.001))),0.),5.);
-    float glint=exp(-dot(toLight,toLight)/15000.);
     float sky=.5+.5*dot(n,vec2(-.60,-.80));
     // Narrow reflective lip, softer inner caustic and a faint opposing shadow.
     float lip=exp(-abs(d-1.2)*1.4);
@@ -51,7 +54,10 @@ void main(){
     c*=1.-.14*bevel*(1.-sky);
     c=mix(c,vec3(.95,.985,1.),(.48*lip+.19*caustic+.14*bevel)*
           (.23+.42*sky+.35*light+.24*glint)*(1.-.28*dark));
+    float streak=exp(-abs(d-2.4-1.8*glint)*1.1)*glint;
     c+=vec3(.033,.045,.06)*glint*(.14+.86*bevel);
+    c=mix(c,vec3(.91,.97,1.),streak*(.34-.12*dark));
+    c*=1.-.065*glint*exp(-abs(d-8.)*.45);
     float a=(1.-smoothstep(-.8,.4,sd))*qt_Opacity;
     fragColor=vec4(c*a,a);
 }

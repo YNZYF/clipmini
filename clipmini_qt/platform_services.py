@@ -23,6 +23,9 @@ class Keys(QAbstractNativeEventFilter):
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
+        if msg.message==0x312 and msg.wParam==0x4C12 and self.services.queueSize:
+            self.services.advanceQueue()
+            return True,0
         if msg.message==0x312 and msg.wParam==0x4C11 and self.services.translationActive:
             self.services.translate()
             return True,0
@@ -71,9 +74,72 @@ class Services(QObject):
         self.timer=QTimer(self,singleShot=True)
         self.timer.timeout.connect(self.check)
         self.started=False
+        self.queue=[]
+        self.queueTimer=QTimer(self,singleShot=True,interval=300000)
+        self.queueTimer.timeout.connect(self.stopQueue)
+        self.queueTarget=None
+        self.queueCheck=QTimer(self,interval=30)
+        self.queueCheck.timeout.connect(self.sendNext)
         self.target=None
         self.focusTimer=QTimer(self,interval=250)
         self.focusTimer.timeout.connect(self.trackTarget)
+
+    @Property(int,notify=changed)
+    def queueSize(self):return len(self.queue)
+
+    @Slot()
+    def stopQueue(self):
+        self.queueCheck.stop()
+        self.queueTimer.stop()
+        if self.queue:
+            ctypes.windll.user32.UnregisterHotKey(None,0x4C12)
+            self.queue=[]
+            self.changed.emit()
+
+    @Slot("QVariantList",result=bool)
+    def startQueue(self,items):
+        if not WIN or not self.started or self.queue or not items:return False
+        allowed={c["text"] for c in self.host.clips if c["category"]!="图片"}
+        if len(items)>50 or not all(t in allowed for t in items):
+            self.host.tools.message.emit("请选择最多 50 条有效文字")
+            return False
+        if not ctypes.windll.user32.RegisterHotKey(None,0x4C12,0x4003,ord("N")):
+            self.host.tools.message.emit("Ctrl+Alt+N 已被占用")
+            return False
+        self.queue=list(items)
+        self.queueTimer.start()
+        self.changed.emit()
+        return True
+
+    def advanceQueue(self):
+        from .selection import foreground
+        target=foreground()
+        if target[1] in (0,QGuiApplication.applicationPid()) or self.queueCheck.isActive():return
+        self.queueTarget=target
+        self.waitCount=0
+        self.queueCheck.start()
+
+    def sendNext(self):
+        from .selection import foreground
+        user=ctypes.windll.user32
+        self.waitCount+=1
+        if not self.queue or self.waitCount>55 or foreground()!=self.queueTarget:
+            self.queueCheck.stop()
+            return
+        if any(user.GetAsyncKeyState(k)&0x8000 for k in (16,17,18,78,91,92)):return
+        self.queueCheck.stop()
+        text=self.queue[0]
+        if text not in self.host.work.data["history"] and text not in self.host.work.data["pinned"]:
+            self.stopQueue()
+            return
+        self.host.copyClip(text)
+        if self.host.clipboard.text()!=text or foreground()!=self.queueTarget:return
+        for key,flag in ((17,0),(86,0),(86,2),(17,2)):user.keybd_event(key,0,flag,0)
+        if len(self.queue)==1:self.stopQueue()
+        else:
+            self.queue.pop(0)
+            self.queueTimer.start()
+            self.changed.emit()
 
     def trackTarget(self):
         from ctypes import wintypes
@@ -252,6 +318,7 @@ class Services(QObject):
         self.changed.emit()
 
     def stop(self):
+        self.stopQueue()
         self.keys.stop()
         if self._translation:ctypes.windll.user32.UnregisterHotKey(None,0x4C11)
         self._translation=False

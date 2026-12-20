@@ -43,7 +43,7 @@ Window {
         else backend.desktop.stop()
     }
     property bool passive: false
-    property bool busy: aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
+    property bool busy: tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
     property bool animatingEnabled:true
     function startDocked(){
         animatingEnabled=false
@@ -73,7 +73,7 @@ Window {
     visible:false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
-    opacity: Math.max(.8,Math.min(1,prefs.opacity/100))
+    opacity: Math.max(.55,Math.min(1,(prefs.tab_opacity*(1-progress)+prefs.opacity*progress)/100))
     width: Math.min(area.w,Math.round(58+(panelWidth-58)*progress))
     height: Math.min(area.h,Math.round(36+(panelHeight-36)*progress))
     x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
@@ -259,6 +259,7 @@ Window {
                 GlassButton {text:"收起";onClicked:floating.foldNow()}
             }
             PageBar {onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
+            PageTabs{id:tabs;Layout.fillWidth:true;Layout.preferredHeight:32}
             Editor {id:editor;compact:true;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

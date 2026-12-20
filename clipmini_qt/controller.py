@@ -6,7 +6,7 @@ import sys
 import time
 
 from PySide6.QtCore import QObject, Signal, Slot, Property, QTimer, QUrl
-from PySide6.QtGui import QGuiApplication, QImage, QDesktopServices
+from PySide6.QtGui import QGuiApplication, QImage, QDesktopServices, QCursor
 
 import cloud_sync
 import image_cache
@@ -26,6 +26,15 @@ class Controller(QObject):
     statusChanged = Signal()
     notification = Signal(str, str)
     inboxChanged = Signal()
+    offerAI = Signal(bool,str,"QVariantMap")
+
+    def offer_capture(self,image,text):
+        if self.assistant.panelOpen or self.assistant.busy or self.paused:return
+        if not self.tools.prefs["image_bar" if image else "text_bar"]:return
+        if not image and len(text)>12000:return
+        pos=QCursor.pos()
+        area=self.tools.screenAt(pos.x(),pos.y())
+        self.offerAI.emit(image,text,dict(area,cx=pos.x(),cy=pos.y()))
 
     @Property("QVariantList",notify=inboxChanged)
     def inbox(self):
@@ -360,7 +369,8 @@ class Controller(QObject):
         if self.paused or self._ignore_clip or self.assistant.configuring: return
         try:
             mime = self.clipboard.mimeData()
-            if mime.hasImage():
+            is_image=bool(mime and mime.hasImage())
+            if is_image:
                 original=self.clipboard.image()
                 w,h=original.width(),original.height()
                 stride=(w*3+3)&~3
@@ -387,14 +397,17 @@ class Controller(QObject):
                     except FileExistsError: continue
                 else: return
                 text="[图片] "+name
-            elif mime.hasText(): text=mime.text()
+            elif mime and mime.hasText(): text=mime.text()
             else: return
             if not text.strip() or len(text)>2_000_000 or text.strip().startswith("sk-") or self.assistant.containsKey(text): return
             data=deepcopy(self.work.data)
-            if text in data["pinned"] or (data["history"] and text==data["history"][0]): return
+            if text in data["pinned"] or (data["history"] and text==data["history"][0]):
+                self.offer_capture(is_image,text)
+                return
             data["history"]=[text]+[t for t in data["history"] if t!=text][:199]
             self.work.store.commit(data)
             self.changed.emit()
+            self.offer_capture(is_image,text)
         except Exception as exc: self.failed("clipboard.capture",exc)
 
     @Slot(str)

@@ -79,6 +79,11 @@ Window {
     x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
     y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
     function showPanel() { openPanel(false) }
+    function captureAction(index,value){
+        if(editor.composing || aiQuick.visible || editor.popupOpen || bell.opened)return
+        openPanel(false)
+        editor.fromCapture(index,value)
+    }
     function openQuickMenu(){
         if(editor.popupOpen || editor.composing || bell.opened || bar.popupOpen || backend.assistant.busy)return
         openPanel(false)

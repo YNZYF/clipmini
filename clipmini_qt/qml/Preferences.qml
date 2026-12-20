@@ -81,6 +81,18 @@ ScrollView {
             Slider {from:1;to:28;stepSize:1;value:root.prefs.strength;enabled:root.prefs.glass;onPressedChanged:if(!pressed)backend.tools.configure({strength:Math.round(value)})}
             GlassSwitch {checked:root.prefs.glass;onClicked:backend.tools.configure({glass:checked})}
         }
+        Label{text:"AI 与快捷操作";font.bold:true;font.pixelSize:17}
+        Repeater{
+            model:[["图片进入剪贴板后显示 AI 工具栏","image_bar"],["复制文字后显示翻译工具栏","text_bar"],
+                   ["AI 流式输出","ai_stream"],["保存本机 AI 文字对话","ai_history"]]
+            delegate:RowLayout{
+                required property var modelData
+                Layout.fillWidth:true
+                Label{text:modelData[0];Layout.fillWidth:true}
+                GlassSwitch{checked:root.prefs[modelData[1]];onClicked:{let option={};option[modelData[1]]=checked;backend.tools.configure(option)}}
+            }
+        }
+        Label{text:"历史仅保存文字。关闭后停止新增，已有内容可在 AI 助手的历史中清空。";Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:12}
         Label {text:"本机与云端";font.bold:true;font.pixelSize:17}
         Flow {
             Layout.fillWidth:true;spacing:6

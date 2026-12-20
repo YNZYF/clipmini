@@ -9,6 +9,26 @@ Popup {
     property bool compact:false
     property var service:backend.assistant
     property bool probing:false
+    property bool following:false
+    property bool streaming:false
+    property string previousAnswer:""
+    function stopWriting(){
+        service.cancel()
+        waiting=false
+        if(following)result.text=previousAnswer
+        else if(streaming)preview=false
+        streaming=false;following=false;error="已停止，未保存此次回复"
+    }
+    ChatHistory{
+        id:history
+        onResume:answer=>{
+            sheet.error=""
+            sheet.setup=false
+            mode.currentIndex=9
+            result.text=answer
+            sheet.preview=true
+        }
+    }
     property string notice:""
     property bool setup:false
     onSetupChanged:service.editing(setup)
@@ -30,6 +50,8 @@ Popup {
     readonly property string action:actions[mode.currentIndex]||"待办"
     property bool fromClips:false
     function reuse(index){
+        service.chat.reset()
+        question.clear()
         request.clear()
         vision.clear()
         source.text=result.text
@@ -50,7 +72,9 @@ Popup {
     padding:14
     background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
     function begin(selection,kind,clip){
-        if(service.busy)return
+        if(service.busy || service.panelOpen)return
+        service.panelOpen=true
+        service.chat.reset()
         vision.clear()
         if(kind!==undefined)mode.currentIndex=kind
         else if(visual)mode.currentIndex=0
@@ -69,7 +93,10 @@ Popup {
         if(!service.configured && mode.currentIndex!==2)configureApi()
     }
     onClosed:{
-        library.close();picker.close();confirmRemoval.close()
+        service.panelOpen=false
+        history.close();library.close();picker.close();confirmRemoval.close()
+        streaming=false;following=false;previousAnswer="";question.clear()
+        service.chat.reset()
         if(waiting)service.cancel()
         waiting=false
         setup=false
@@ -89,6 +116,13 @@ Popup {
     ListModel{id:items}
     Connections {
         target:sheet.service
+        function onPartial(value){
+            if(!sheet.waiting || sheet.probing || !sheet.reporting)return
+            sheet.streaming=true
+            sheet.preview=true
+            result.text=value
+            result.cursorPosition=result.length
+        }
         function onCompleted(message,rows,report){
             if(!sheet.waiting)return
             sheet.waiting=false
@@ -98,19 +132,30 @@ Popup {
                 sheet.notice=message?"":"接口已响应 · 生成结果仍需核对"
                 return
             }
-            if(message)return
+            if(message){
+                if(sheet.following)result.text=sheet.previousAnswer
+                else if(sheet.streaming)sheet.preview=false
+                sheet.following=false;sheet.streaming=false
+                return
+            }
+            sheet.following=false;sheet.streaming=false
+            sheet.previousAnswer="";question.clear()
             items.clear()
             for(let r of rows)items.append({chosen:true,title:r.text,due:r.due,clock:r.clock,lead:String(r.lead)})
             result.text=report
+            result.cursorPosition=0
             sheet.preview=true
         }
     }
     ColumnLayout{
         anchors.fill:parent;spacing:7
         RowLayout{
-            Label{text:sheet.setup?"API 设置":sheet.preview?(sheet.reporting?sheet.action+" · 预览":"确认内容"):"AI 助手";font.bold:true;font.pixelSize:18;Layout.fillWidth:true}
-            GlassButton{visible:sheet.preview;text:"返回";onClicked:{sheet.preview=false;sheet.error=""}}
-            GlassButton{text:sheet.waiting?"取消请求":"关闭";onClicked:sheet.close()}
+            Label{elide:Text.ElideRight;text:sheet.setup?"API 设置":sheet.preview?(sheet.reporting?(sheet.service.chat.label||sheet.action)+" · 预览":"确认内容"):"AI 助手";font.bold:true;font.pixelSize:18;Layout.fillWidth:true}
+            GlassButton{visible:!sheet.preview && !sheet.waiting;text:"历史";onClicked:history.open()}
+            GlassButton{visible:sheet.preview && !sheet.waiting && sheet.reporting && sheet.service.chat.messages.length>0
+                text:"上下文";objectName:"showContext";onClicked:history.inspect(sheet.service.chat.preview(result.text))}
+            GlassButton{visible:sheet.preview && !sheet.waiting;text:"返回";onClicked:{sheet.preview=false;sheet.error="";question.clear();sheet.service.chat.reset()}}
+            GlassButton{text:sheet.waiting?"停止":"关闭";onClicked:if(sheet.waiting && !sheet.probing)sheet.stopWriting();else sheet.close()}
         }
         ColumnLayout{
             visible:sheet.setup;enabled:!sheet.waiting;Layout.fillWidth:true;Layout.fillHeight:true
@@ -297,11 +342,28 @@ Popup {
         }
         ScrollView{
             visible:sheet.preview && sheet.reporting;Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-            TextArea{id:result;wrapMode:TextEdit.Wrap;textFormat:TextEdit.PlainText;selectByMouse:true;color:Theme.ink;padding:10
+            TextArea{id:result;readOnly:sheet.waiting;wrapMode:TextEdit.Wrap;textFormat:TextEdit.PlainText;selectByMouse:true;color:Theme.ink;padding:10
                 background:Rectangle{radius:14;color:Theme.paper}}
         }
+        Label{
+            visible:sheet.preview && sheet.reporting;Layout.fillWidth:true;elide:Text.ElideRight
+            textFormat:Text.PlainText;color:Theme.secondary;font.pixelSize:11
+            text:sheet.waiting?"正在生成…":sheet.service.chat.warning||("追问含近期文字 · "+sheet.service.endpoint+" · "+sheet.service.model)
+        }
         RowLayout{
-            visible:sheet.preview && sheet.reporting
+            visible:sheet.preview && sheet.reporting && !sheet.waiting && sheet.service.chat.messages.length>0
+            GlassField{id:question;objectName:"followQuestion";Layout.fillWidth:true;maximumLength:2000;placeholderText:"继续追问…";onAccepted:if(ask.enabled)ask.clicked()}
+            GlassButton{id:ask;text:"发送追问";accent:true;enabled:!!question.text.trim() && !!result.text.trim() && !sheet.waiting
+                onClicked:{
+                    sheet.error=""
+                    sheet.previousAnswer=result.text
+                    sheet.following=true
+                    sheet.waiting=true
+                    sheet.service.follow(question.text,result.text)
+                }}
+        }
+        RowLayout{
+            visible:sheet.preview && sheet.reporting && !sheet.waiting
             GlassButton{text:"复制";enabled:!!result.text.trim();onClicked:backend.copyClip(result.text)}
             GlassButton{text:"拆待办";enabled:!!result.text.trim();onClicked:sheet.reuse(0)}
             GlassButton{text:"再加工";enabled:!!result.text.trim();onClicked:sheet.reuse(9)}

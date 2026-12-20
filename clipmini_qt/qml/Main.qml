@@ -109,5 +109,14 @@ ApplicationWindow {
         Timer{id:toastTimer;interval:2400}
         Connections{target:backend.tools;function onMessage(value){toast.text=value;toastTimer.restart()}}
     }
+    CaptureBar{
+        onChosen:(mode,value)=>{
+            if(main.visible && main.visibility!==Window.Minimized){
+                main.requestActivate()
+                editor.fromCapture(mode,value)
+            }else if(backend.tools.prefs.enabled)floating.captureAction(mode,value)
+            else{main.restoreMain();editor.fromCapture(mode,value)}
+        }
+    }
     FloatingWindow { id:floating; mainWindow:main }
 }

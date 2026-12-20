@@ -6,6 +6,9 @@ ColumnLayout {
     id: view
     property bool selecting:false
     property var selectedIds:[]
+    function fromCapture(index,value){
+        if(!composing && backend.flush())assistantSheet.begin(index>=10?"":value,index,index>=10?value:"")
+    }
     function quickAI(index,clip){
         if(!composing && backend.flush())assistantSheet.begin(index>=10?"":backend.kind==="notes"?editor.selectedText:"",index,clip)
     }
@@ -99,6 +102,7 @@ ColumnLayout {
         GlassButton { text: "撤回"; onClicked: backend.undoNote() }
     }
     Rectangle {
+        id:paper
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: backend.kind === "notes"
@@ -111,6 +115,7 @@ ColumnLayout {
             clip: true
             TextArea {
                 id: editor
+                onSelectedTextChanged:selectionDelay.restart()
                 textFormat: TextEdit.PlainText
                 objectName: view.compact ? "floatingEditor" : "mainEditor"
                 text: backend.noteText
@@ -124,6 +129,22 @@ ColumnLayout {
                 persistentSelection: true
                 background: null
                 onTextChanged: if (activeFocus && text !== backend.noteText) backend.editNote(text)
+            }
+        }
+        Timer{id:selectionDelay;interval:220;onTriggered:selectionBar.settled=!!editor.selectedText.trim()}
+        Rectangle{
+            id:selectionBar;objectName:view.compact?"floatSelection":"mainSelection"
+            property bool settled:false
+            visible:settled && !view.popupOpen && !view.composing && !!editor.selectedText.trim()
+            color:Theme.sheet;radius:16;border.color:Theme.stroke
+            width:Math.min(parent.width-12,226);height:44
+            anchors.horizontalCenter:parent.horizontalCenter
+            y:editor.cursorRectangle.y+editor.y>parent.height/2?6:parent.height-height-6
+            RowLayout{
+                anchors.fill:parent;anchors.margins:4;spacing:3
+                GlassButton{text:"译中文";accent:true;Layout.fillWidth:true;onClicked:view.quickAI(8,"")}
+                GlassButton{text:"智利西语";Layout.fillWidth:true;onClicked:view.quickAI(7,"")}
+                GlassButton{text:"×";onClicked:selectionBar.settled=false}
             }
         }
     }

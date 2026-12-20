@@ -314,6 +314,147 @@ class Continuity(unittest.TestCase):
         QTest.qWait(70)
         self.assertFalse(ai.vision.data)
 
+    def test_stream_decoder_boundaries(self):
+        from clipmini_qt.dialogue import Stream
+        stream=Stream()
+        event=lambda text:("data: "+json.dumps({"choices":[{"delta":{"content":text}}]},ensure_ascii=False)+"\r\n\r\n").encode()
+        for byte in b": keep-alive\r\n\r\n"+event("你好")+event("，轻记")+b"data: [DONE]\n\n":
+            stream.feed(bytes([byte]))
+        stream.feed(b"",True)
+        self.assertEqual(stream.answer,"你好，轻记")
+        with self.assertRaises(ValueError):Stream().feed(event("断开"),True)
+        with self.assertRaises(ValueError):Stream().feed(b"data: bad\n\n",True)
+        with self.assertRaises(ValueError):Stream().feed(event("x"*16001),True)
+
+    def test_stream_and_followup(self):
+        from PySide6.QtNetwork import QNetworkAccessManager,QNetworkRequest
+        from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+        from threading import Thread,Event
+        gate=Event()
+        calls=[]
+        class Server(BaseHTTPRequestHandler):
+            def do_POST(self):
+                calls.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(200)
+                self.send_header("Content-Type","text/event-stream")
+                self.end_headers()
+                try:
+                    for i,text in enumerate(("你好","，世界")):
+                        delta=json.dumps({"choices":[{"delta":{"content":text}}]},ensure_ascii=False)
+                        self.wfile.write(("data: "+delta+"\n\n").encode())
+                        self.wfile.flush()
+                        if i==0:gate.wait(5)
+                    self.wfile.write(b"data: [DONE]\n\n")
+                except OSError:pass
+            def log_message(self,*args):pass
+        server=ThreadingHTTPServer(("127.0.0.1",0),Server)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(gate.set)
+        Thread(target=server.serve_forever,daemon=True).start()
+        class Local(QNetworkAccessManager):
+            def post(self,req,body):
+                req.setUrl(QUrl("http://127.0.0.1:%d/"%server.server_port))
+                return super().post(req,body)
+        ai=self.b.assistant
+        ai.network=Local(ai)
+        ai.configure("https://example.invalid","test","dummy-token",False)
+        parts=[];result=[]
+        ai.partial.connect(parts.append)
+        ai.completed.connect(lambda *args:result.append(args))
+        def until(check):
+            for _ in range(180):
+                QTest.qWait(15)
+                if check():return
+            self.fail("timeout")
+        ai.writeText("原始材料","润色","")
+        until(lambda:parts)
+        self.assertEqual(parts,["你好"])
+        self.assertFalse(result)
+        self.assertTrue(calls[0]["stream"])
+        gate.set()
+        until(lambda:result)
+        self.assertEqual(result[0][2],"你好，世界")
+        self.assertEqual(len(ai.chat.search("原始材料")),1)
+        ai.follow("再简短些","手动修订")
+        until(lambda:len(result)==2)
+        self.assertEqual(calls[1]["messages"][-2:],[
+            dict(role="assistant",content="手动修订"),dict(role="user",content="再简短些")])
+        records=ai.chat.search("简短")
+        self.assertEqual(len(records),1)
+        ai.chat.reset()
+        self.assertTrue(ai.chat.restore(records[0]["key"]))
+        self.assertEqual(len(ai.chat.messages),4)
+        self.assertEqual(ai.chat.messages[1]["content"],"手动修订")
+        self.assertNotIn("原始材料",str(self.b.tools.payload()))
+        self.assertTrue(ai.chat.remove(records[0]["key"]))
+        self.assertFalse(ai.chat.search(""))
+        gate.clear();parts.clear()
+        ai.writeText("停止","摘要","")
+        until(lambda:parts)
+        ai.cancel();gate.set()
+        QTest.qWait(90)
+        self.assertFalse(ai.chat.search(""))
+        self.assertFalse(ai.busy)
+        self.assertEqual(len(result),2)
+
+    def test_history_retention(self):
+        chat=self.b.assistant.chat
+        for i in range(103):
+            chat.record("摘要","test",[],"第%d条"%i,"结果")
+        self.assertEqual(len(chat.search("")),100)
+        self.assertFalse(chat.search("第0条"))
+        self.assertTrue(chat.remove(""))
+        self.b.tools.configure(dict(ai_history=False))
+        chat.record("摘要","test",[],"不留存","回复")
+        self.assertFalse(chat.search(""))
+        self.assertEqual(len(chat.messages),2)
+
+    def test_select_translate_and_capture_toolbar(self):
+        self.b.assistant.configure("https://example.invalid","unit","dummy",False)
+        self.b.tools.configure(dict(reduce_motion=True,pinned=True))
+        self.load()
+        self.b.editNote("第一行\nBuenos días\n第三行")
+        self.b.flush()
+        field=self.main.findChild(QObject,"mainEditor")
+        field.forceActiveFocus()
+        field.select(4,15)
+        QTest.qWait(300)
+        sel=self.main.findChild(QObject,"mainSelection")
+        self.assertTrue(sel.isVisible())
+        button=next(x for x in sel.findChildren(QObject) if x.property("text")=="译中文" and hasattr(x,"clicked"))
+        QMetaObject.invokeMethod(button,"clicked")
+        QTest.qWait(80)
+        self.assertEqual(self.main.findChild(QObject,"mainAiSource").property("text"),"Buenos días")
+        self.assertEqual(self.main.findChild(QObject,"mainAiMode").property("currentIndex"),8)
+        self.main.close()
+        QTest.qWait(100)
+        QMetaObject.invokeMethod(self.panel,"foldNow")
+        image=QImage(240,140,QImage.Format_RGB32)
+        image.fill(QColor("red"))
+        bar=self.main.findChild(QObject,"captureBar")
+        with patch.object(self.b,"clipboard") as clip:
+            clip.mimeData.return_value.hasImage.return_value=True
+            clip.image.return_value=image
+            self.b.capture()
+            QTest.qWait(70)
+            self.assertTrue(bar.isVisible())
+            self.assertFalse(self.panel.property("expanded"))
+            QMetaObject.invokeMethod(bar.findChild(QObject,"capturePrimary"),"clicked")
+            for _ in range(100):
+                QTest.qWait(20)
+                if self.b.assistant.vision.preview:break
+            self.assertTrue(self.b.assistant.vision.preview)
+            self.assertFalse(bar.isVisible())
+            self.assertTrue(self.panel.property("expanded"))
+            self.assertEqual(self.panel.findChild(QObject,"floatAiMode").property("currentIndex"),11)
+            self.assertIsNone(self.b.assistant.network)
+            QMetaObject.invokeMethod(self.panel.findChild(QObject,"floatAssistant"),"close")
+            QTest.qWait(50)
+            self.b.tools.configure(dict(image_bar=False))
+            self.b.capture()
+            self.assertFalse(bar.isVisible())
+
     def test_api_request_and_review(self):
         from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

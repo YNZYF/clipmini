@@ -5,6 +5,20 @@ import QtQuick.Dialogs
 ColumnLayout {
     id:root
     property var chosen:[]
+    property var results:{
+        let words=query.text.toLowerCase().trim().split(/\s+/)
+        return backend.clips.filter(c=>{
+            if(filter.currentIndex!==0 && filter.currentText!==c.category && !(filter.currentIndex===4 && c.pinned))return false
+            let body=(c.text+" "+c.tags.join(" ")).toLowerCase()
+            return words.every(w=>body.includes(w))
+        })
+    }
+    property var selectable:Array.from(new Set(results.filter(c=>c.category!=="图片").map(c=>c.text)))
+    onSelectableChanged:{
+        let kept=chosen.filter(t=>selectable.includes(t))
+        if(kept.length!==chosen.length){chosen=kept;remove.close();toTasks.close()}
+    }
+    Shortcut{sequence:"Ctrl+F";enabled:root.visible && !preview.visible && !clipAssistant.visible && !remove.visible;onActivated:{query.forceActiveFocus();query.selectAll()}}
     property var current:({})
     AssistantSheet{id:clipAssistant;fromClips:true}
     onVisibleChanged:if(!visible && clipAssistant.visible)clipAssistant.close()
@@ -13,29 +27,32 @@ ColumnLayout {
         function onVisibleChanged(){if(!root.Window.window.visible && clipAssistant.visible)clipAssistant.close()}
     }
     RowLayout {
-        TextField {id:query;Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
-        ComboBox {id:filter;model:["全部","文字","图片","链接","收藏"]}
+        GlassField {id:query;objectName:"clipFilter";Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
+        GlassChoice {id:filter;model:["全部","文字","图片","链接","收藏"]}
+        GlassButton{text:"全选文字";enabled:root.selectable.length>0;onClicked:root.chosen=root.selectable.slice()}
         GlassButton{text:"撤回";onClicked:backend.undoAction("clips")}
     }
-    RowLayout {
+    Flow {
+        Layout.fillWidth:true;spacing:5
         visible:root.chosen.length>0
-        Label{text:"已选 "+root.chosen.length;Layout.fillWidth:true}
-        ComboBox{id:sep;model:["换行","空格","逗号","无分隔"]}
+        Label{text:"已选 "+root.chosen.length;height:36;verticalAlignment:Text.AlignVCenter;color:Theme.secondary}
+        GlassChoice{id:sep;width:96;model:["换行","空格","逗号","无分隔"]}
         GlassButton{text:"AI";enabled:!backend.assistant.busy;onClicked:clipAssistant.begin(root.chosen.join("\n"))}
         GlassButton{text:"拼接复制";onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
+        GlassButton{text:"转待办";onClicked:toTasks.open()}
         GlassButton{text:"删除";onClicked:remove.open()}
         GlassButton{text:"取消";onClicked:root.chosen=[]}
     }
     ListView {
         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:7
-        model:backend.clips.filter(c=>(filter.currentIndex===0||filter.currentText===c.category||(filter.currentIndex===4&&c.pinned))&&(c.text+" "+c.tags.join(" ")).toLowerCase().includes(query.text.toLowerCase()))
+        model:root.results
         delegate:Rectangle {
             required property var modelData
             width:ListView.view.width;height:modelData.image?100:79
             radius:16;color:Theme.card
             RowLayout {
                 anchors.fill:parent;anchors.margins:8
-                CheckBox{visible:!modelData.image;checked:root.chosen.includes(modelData.text);onClicked:root.chosen=checked?root.chosen.concat([modelData.text]):root.chosen.filter(t=>t!==modelData.text)}
+                CheckBox{visible:modelData.category!=="图片";checked:root.chosen.includes(modelData.text);onClicked:root.chosen=checked?root.chosen.concat([modelData.text]):root.chosen.filter(t=>t!==modelData.text)}
                 Image{visible:!!modelData.image;source:modelData.image;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
                 Label{
                     Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight;color:Theme.ink
@@ -74,7 +91,14 @@ ColumnLayout {
         }
     }
     Dialog {
-        id:remove;parent:Overlay.overlay;anchors.centerIn:parent
+        id:toTasks;implicitWidth:390;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
+        title:"将 "+root.chosen.length+" 条内容转为待办？"
+        contentItem:Label{text:"每条一项，跳过重复的未完成待办。\n保留剪贴板原文。已开启同步时，新增待办会同步。";color:Theme.ink}
+        standardButtons:Dialog.Ok|Dialog.Cancel
+        onAccepted:if(backend.tools.clipsToTasks(root.chosen))root.chosen=[]
+    }
+    Dialog {
+        id:remove;modal:true;parent:Overlay.overlay;anchors.centerIn:parent
         title:"删除选中的剪贴板历史？";standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:if(backend.tools.batch(root.chosen,"删除剪贴"))root.chosen=[]
     }

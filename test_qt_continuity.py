@@ -344,6 +344,7 @@ class Continuity(unittest.TestCase):
                         self.wfile.write(("data: "+delta+"\n\n").encode())
                         self.wfile.flush()
                         if i==0:gate.wait(5)
+                    self.wfile.write(b'data: {"choices":[],"usage":{"total_tokens":17}}\n\n')
                     self.wfile.write(b"data: [DONE]\n\n")
                 except OSError:pass
             def log_message(self,*args):pass
@@ -380,6 +381,7 @@ class Continuity(unittest.TestCase):
         until(lambda:len(result)==2)
         self.assertEqual(calls[1]["messages"][-2:],[
             dict(role="assistant",content="手动修订"),dict(role="user",content="再简短些")])
+        self.assertEqual(ai.usage.summary(7)[0]["tokens"],"34")
         records=ai.chat.search("简短")
         self.assertEqual(len(records),1)
         ai.chat.reset()
@@ -397,6 +399,93 @@ class Continuity(unittest.TestCase):
         self.assertFalse(ai.chat.search(""))
         self.assertFalse(ai.busy)
         self.assertEqual(len(result),2)
+
+    @unittest.skipUnless(os.name=="nt","Windows UI Automation")
+    def test_uia_client(self):
+        from clipmini_qt.selection import automation
+        client,api=automation()
+        self.assertTrue(client.GetRootElement())
+        self.assertTrue(api.IUIAutomationTextPattern)
+
+    @unittest.skipUnless(os.name=="nt","DPAPI")
+    def test_encrypted_history_migration(self):
+        from clipmini_qt.dialogue import Dialogue
+        db=self.store.db
+        turns=[dict(role="user",content="private-data"),dict(role="assistant",content="answer")]
+        with db:db.execute("INSERT INTO ai_history VALUES(?,?,?,?,?)",("old","2026","摘要","model",json.dumps(turns)))
+        chat=Dialogue(self.b)
+        kind,model,blob=db.execute("SELECT kind,model,turns FROM ai_history").fetchone()
+        self.assertEqual((kind,model),("",""))
+        self.assertIsInstance(blob,bytes)
+        self.assertNotIn(b"private-data",blob)
+        self.assertTrue(chat.restore("old"))
+        self.assertEqual(chat.messages,turns)
+        with patch("clipmini_qt.dialogue.protect",side_effect=OSError):
+            chat.record("对话","model",[],"sensitive","reply")
+        self.assertTrue(chat.warning)
+        self.assertEqual(len(chat.search("")),1)
+
+    def test_selection_desk_and_usage(self):
+        from types import SimpleNamespace
+        from clipmini_qt.selection import selected_text
+        element=SimpleNamespace(CurrentIsPassword=True,CurrentProcessId=41)
+        self.assertFalse(selected_text(element,None,41))
+        self.assertFalse(selected_text(element,None,42))
+        usage=self.b.assistant.usage
+        usage.add("test",None)
+        usage.add("test",dict(prompt_tokens=12,completion_tokens=7))
+        self.assertEqual(usage.summary(1),[dict(model="test",calls=2,missing=1,tokens="19")])
+        self.assertTrue(usage.clear())
+        self.assertFalse(usage.summary(0))
+        self.b.assistant.configure("https://api.example.invalid","vision","dummy-secret",False)
+        self.load()
+        self.b.services.selectionReady.emit("Buenos días")
+        QTest.qWait(150)
+        desk=self.main.findChild(QObject,"deskChat")
+        self.assertTrue(desk.isVisible())
+        self.assertEqual(self.main.findChild(QObject,"deskAiSource").property("text"),"Buenos días")
+        self.assertEqual(self.main.findChild(QObject,"deskAiMode").property("currentIndex"),8)
+        self.assertFalse(self.b.assistant.busy)
+        desk.close()
+        QTest.qWait(100)
+        self.assertFalse(self.b.assistant.panelOpen)
+
+    def test_clip_batch_and_find(self):
+        values=["SKU A","sku  a","打电话","[图片] x.bmp"]
+        self.store.commit(dict(self.store.data,history=values))
+        self.assertTrue(self.b.tools.clipsToTasks(values+["stale"]))
+        self.assertEqual([t["text"] for t in self.store.data["tasks"]],["SKU A","打电话"])
+        self.assertFalse(self.b.tools.clipsToTasks(values))
+        self.b.undoAction("tasks")
+        self.assertFalse(self.store.data["tasks"])
+        self.assertEqual(self.store.data["history"],values)
+        self.load()
+        field=self.main.findChild(QObject,"mainFind")
+        editor=self.main.findChild(QObject,"mainEditor")
+        editor.forceActiveFocus()
+        editor.setProperty("text","一.[a] 二.[A]")
+        QTest.keyClick(self.main,Qt.Key_F,Qt.ControlModifier)
+        QTest.qWait(50)
+        self.assertTrue(field.property("visible"))
+        field.setProperty("text",".[a]")
+        self.assertEqual(editor.property("selectedText"),".[a]")
+        QTest.keyClick(self.main,Qt.Key_Return)
+        self.assertEqual(editor.property("selectedText"),".[A]")
+        QTest.keyClick(self.main,Qt.Key_Escape)
+        self.assertFalse(field.property("visible"))
+        self.b.selectPage("@tasks")
+        self.main.findChild(QObject,"mainQuick").setProperty("text","核对报价")
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        button=next(n for n in items(self.main.contentItem()) if n.objectName()=="mainQuickDue2")
+        QMetaObject.invokeMethod(button,"clicked")
+        self.assertTrue(self.b.tasks[0]["clock"])
+        QTest.keyClick(self.main,Qt.Key_F,Qt.ControlModifier)
+        field.setProperty("text","其他")
+        self.assertEqual(self.main.findChild(QObject,"mainTasks").property("count"),0)
+        field.setProperty("text","核对 报价")
+        self.assertEqual(self.main.findChild(QObject,"mainTasks").property("count"),1)
 
     def test_history_retention(self):
         chat=self.b.assistant.chat
@@ -538,17 +627,25 @@ class Continuity(unittest.TestCase):
         self.assertEqual(calls[3][2]["model"],"vision")
         self.assertIn("转录",calls[3][2]["messages"][0]["content"])
         self.assertEqual(calls[3][2]["messages"][1]["content"][1]["image_url"]["url"],ai.vision.data)
-        ai.switchModel(0)
-        ai.writeText("plain","摘要","")
+        ai.follow("再看数字","已校对",True)
         for _ in range(100):
             if len(output)>4:break
             QTest.qWait(25)
-        self.assertEqual(calls[4][1],"Bearer dummy-secret")
-        self.assertEqual(calls[4][2]["messages"][1]["content"],"plain")
+        msgs=calls[4][2]["messages"]
+        self.assertEqual(msgs[-2]["content"],"已校对")
+        self.assertEqual(msgs[-1]["content"][1]["image_url"]["url"],ai.vision.data)
+        self.assertNotIn("base64",str(ai.chat.messages))
+        ai.switchModel(0)
+        ai.writeText("plain","摘要","")
+        for _ in range(100):
+            if len(output)>5:break
+            QTest.qWait(25)
+        self.assertEqual(calls[5][1],"Bearer dummy-secret")
+        self.assertEqual(calls[5][2]["messages"][1]["content"],"plain")
         ai.generate("cancel","api",True)
         ai.cancel()
         self.assertFalse(ai.busy)
-        self.assertEqual(len(output),5)
+        self.assertEqual(len(output),6)
         ai.forget()
         self.assertFalse(ai.configured)
         with self.assertRaises(ValueError):

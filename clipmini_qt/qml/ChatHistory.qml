@@ -69,7 +69,7 @@ Popup {
             }
         }
         Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:history.error?Theme.warning:Theme.secondary;font.pixelSize:12
-            text:history.error||(history.current?"下次追问会附带以上文字，不含原图。":history.reading?"继续时使用当前模型，发送前请核对接口。":"仅本机 · 最多 100 个对话 · 不保存原图")}
+            text:history.error||(history.current?"追问会附带以上文字，图片仅在勾选附图时发送。":history.reading?"继续时使用当前模型，发送前请核对接口。":history.chat.storage)}
         GlassButton{visible:history.reading && !history.current && backend.assistant.configured;text:"打开结果并继续";accent:true;Layout.fillWidth:true
             onClicked:{let rows=history.chat.messages;if(rows.length){history.resume(rows[rows.length-1].content);history.close()}}}
     }

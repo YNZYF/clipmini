@@ -4,6 +4,53 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: view
+    property bool finding:false
+    property bool notes:backend.kind==="notes"
+    property int hit:-1
+    property var matches:{
+        if(!finding || !notes || !findField.text)return []
+        let items=[], pattern=new RegExp(findField.text.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi"), m
+        while((m=pattern.exec(editor.text))!==null)items.push(m.index)
+        return items
+    }
+    onMatchesChanged:if(finding && notes){hit=-1;moveHit(1)}
+    function moveHit(step){
+        if(!matches.length){hit=-1;editor.deselect();return}
+        hit=(hit+step+matches.length)%matches.length
+        let pos=matches[hit]
+        editor.select(pos,pos+findField.text.length)
+        let box=editor.positionToRectangle(pos), flick=paperScroll.contentItem
+        flick.contentY=Math.max(0,Math.min(flick.contentHeight-flick.height,box.y-flick.height/3))
+    }
+    function find(){
+        finding=true
+        findField.forceActiveFocus()
+        findField.selectAll()
+    }
+    function finishFind(){
+        finding=false;findField.clear()
+        if(notes)editor.deselect()
+        focusInput()
+    }
+    Shortcut{sequence:"Ctrl+F";enabled:view.visible && view.surfaceVisible && !view.composing && !view.taskFormOpen && !view.selecting && (!view.popupOpen || view.finding);onActivated:view.find()}
+    Shortcut{sequence:"Escape";enabled:view.visible && view.finding && !view.composing && !view.taskFormOpen && !view.selecting && !assistantSheet.visible;onActivated:view.finishFind()}
+    RowLayout{
+        visible:view.finding && !view.taskFormOpen
+        Layout.fillWidth:true
+        GlassField{
+            id:findField;objectName:view.compact?"floatFind":"mainFind"
+            Layout.fillWidth:true;maximumLength:256
+            placeholderText:view.notes?"查找当前记录":"待办、子任务或日期"
+            onTextChanged:{
+                if(view.selecting)view.finishSelection()
+            }
+            Keys.onReturnPressed:event=>{if(view.notes)view.moveHit(event.modifiers & Qt.ShiftModifier?-1:1)}
+        }
+        Label{color:Theme.secondary;text:view.notes?(view.hit+1)+"/"+view.matches.length:taskList.count+" 项"}
+        GlassButton{visible:view.notes;text:"↑";enabled:view.matches.length>0;onClicked:view.moveHit(-1)}
+        GlassButton{visible:view.notes;text:"↓";enabled:view.matches.length>0;onClicked:view.moveHit(1)}
+        GlassButton{text:"完成";onClicked:view.finishFind()}
+    }
     property bool selecting:false
     property var selectedIds:[]
     function fromCapture(index,value){
@@ -23,8 +70,8 @@ ColumnLayout {
     }
     function finishSelection(){ selecting=false;selectedIds=[] }
     property bool compact: false
-    property bool popupOpen: assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
-    property bool composing: editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
+    property bool popupOpen: finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool composing: findField.inputMethodComposing || editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
     property bool surfaceVisible: Window.window ? Window.window.visible : false
@@ -77,6 +124,7 @@ ColumnLayout {
         }
         function onChanged() {
             if(view.previousPage!==backend.pageId){
+                view.finding=false;findField.clear()
                 view.restoreDraft()
                 view.finishSelection()
                 mode.currentIndex=0
@@ -95,6 +143,7 @@ ColumnLayout {
         GlassButton { text: backend.day; onClicked: calendar.open() }
         GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
         Item { Layout.fillWidth: true }
+        GlassButton { visible:!view.finding;text:"查找";onClicked:view.find() }
         GlassButton { text:"•••";onClicked:{
             let row=backend.tools.line(editor.text.slice(0,editor.cursorPosition).split("\n").length)
             if(row.id){noteMenu.entry=row;tagText.text=row.tags.join(",");noteMenu.open()}
@@ -110,6 +159,7 @@ ColumnLayout {
         radius: 19
         border.color: Theme.stroke
         ScrollView {
+            id:paperScroll
             anchors.fill: parent
             anchors.margins: 8
             clip: true
@@ -163,9 +213,29 @@ ColumnLayout {
         }
         GlassButton { objectName: view.compact ? "floatingNewTask" : "mainNewTask"; text: "设提醒"; accent:true; onClicked: { view.resetForm(); view.pageAtOpen=backend.pageId; view.taskFormOpen=true; taskTitle.text=quick.text; quick.clear(); taskTitle.forceActiveFocus() } }
     }
+    RowLayout{
+        visible:!view.notes && !view.finding && !view.taskFormOpen && !!quick.text.trim() && !quick.inputMethodComposing
+        Label{text:"快速添加";color:Theme.secondary}
+        Repeater{
+            model:["今天","明天","30 分后提醒"]
+            GlassButton{
+                required property int index
+                required property string modelData
+                objectName:(view.compact?"floatQuickDue":"mainQuickDue")+index
+                text:modelData
+                onClicked:{
+                    let at=index===2?backend.dueIn(30):{day:backend.dateOffset(index),clock:""}
+                    if(backend.saveTask("",quick.text,at.day,at.clock,0)){
+                        quick.clear();backend.persistDrafts();mode.currentIndex=0;quick.forceActiveFocus()
+                    }
+                }
+            }
+        }
+    }
     RowLayout {
         visible:backend.kind==="tasks" && !view.taskFormOpen
-        GlassChoice {id:mode;Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级"]}
+        GlassButton{visible:!view.finding && !view.selecting;text:"查找";onClicked:view.find()}
+        GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
         GlassButton{text:view.selecting?"取消":"多选";onClicked:if(view.selecting)view.finishSelection();else view.selecting=true}
         GlassButton{visible:!view.selecting;text:"撤回";onClicked:backend.undoAction()}
         GlassButton{
@@ -184,17 +254,23 @@ ColumnLayout {
         }
     }
     ListView {
+        id:taskList; objectName:view.compact?"floatTasks":"mainTasks"
         visible: backend.kind === "tasks" && !view.taskFormOpen
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
         spacing: 7
         model: {
-            let tasks=backend.tasks
+            let terms=findField.text.trim().toLowerCase().split(/\s+/)
+            let tasks=!findField.text.trim()?backend.tasks:backend.tasks.filter(t=>{
+                let body=[t.text,t.due,t.clock,...(t.options.checklist||[]).map(c=>c.text)].join(" ").toLowerCase()
+                return terms.every(word=>body.includes(word))
+            })
             let today=backend.dateOffset(0), nextWeek=backend.dateOffset(7)
             switch(mode.currentIndex){
                 case 1:return tasks.filter(t=>!t.completed)
-                case 2:return tasks.filter(t=>!t.completed && t.due && t.due<=today)
+                case 2:return tasks.filter(t=>!t.completed && t.due===today)
+                case 7:return tasks.filter(t=>!t.completed && t.due && t.due<today)
                 case 3:return tasks.filter(t=>!t.completed && t.due>today && t.due<=nextWeek)
                 case 4:return tasks.filter(t=>!t.completed && !t.due)
                 case 5:return tasks.filter(t=>!!t.completed)
@@ -247,7 +323,7 @@ ColumnLayout {
                 GlassButton { visible:!view.taskFormOpen; text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
             }
         }
-        Label { anchors.centerIn: parent; visible: parent.count===0; text: "没有待办，给今天安排一件事吧"; color: Theme.hint; font.pixelSize: 13 }
+        Label { anchors.centerIn: parent; visible: parent.count===0; text: findField.text || mode.currentIndex ? "没有符合条件的待办" : "没有待办，给今天安排一件事吧"; color: Theme.hint; font.pixelSize: 13 }
     }
     Rectangle {
         visible: backend.kind === "tasks" && view.taskFormOpen

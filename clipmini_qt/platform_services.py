@@ -23,7 +23,10 @@ class Keys(QAbstractNativeEventFilter):
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
-        if msg.message==0x312 and msg.wParam==self.ident:
+        if msg.message==0x312 and msg.wParam==0x4C11 and self.services.translationActive:
+            self.services.translate()
+            return True,0
+        if msg.message==0x312 and self.ident and msg.wParam==self.ident:
             self.services.showRequested.emit()
             return True,0
         return False,0
@@ -50,12 +53,17 @@ class Keys(QAbstractNativeEventFilter):
 
 class Services(QObject):
     showRequested=Signal()
+    selectionReady=Signal(str)
+    selectionRead=Signal(str)
     changed=Signal()
     ready=Signal(object)
     def __init__(self,host):
         super().__init__(host)
         self.host=host
         self.keys=Keys(self)
+        self._translation=False
+        self.reading=False
+        self.selectionRead.connect(self.selectionDone)
         self.pending=None
         self.busy=False
         self.label="检查更新"
@@ -83,7 +91,47 @@ class Services(QObject):
         self.focusTimer.start()
         QGuiApplication.instance().installNativeEventFilter(self.keys)
         if not self.keys.register(self.hotkey): self.host.set_error("快捷键已占用，请在设置中更换")
+        if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
         if FROZEN and self.autoUpdate:self.timer.start(12000)
+
+    @Property(bool,notify=changed)
+    def translationActive(self):return self._translation
+
+    @Slot(bool)
+    def setTranslation(self,enabled):
+        if not WIN or not self.started or self._translation==enabled:return
+        user=ctypes.windll.user32
+        if enabled and not user.RegisterHotKey(None,0x4C11,0x4003,ord("T")):
+            self.host.set_error("Ctrl+Alt+T 已被占用，请更换冲突快捷键")
+            self.changed.emit()
+            return
+        if self.host.tools.prefs["translation_key"]!=enabled and not self.host.tools.change(
+            "translation.shortcut",lambda data:data.update(floating={**self.host.tools.prefs,"translation_key":enabled})):
+            if enabled:user.UnregisterHotKey(None,0x4C11)
+            return
+        if not enabled:user.UnregisterHotKey(None,0x4C11)
+        self._translation=enabled
+        self.changed.emit()
+
+    def translate(self):
+        from .selection import foreground, read_selection
+        if self.reading or self.host.assistant.busy or self.host.assistant.panelOpen:return
+        target=foreground()
+        if target[1] in (0,QGuiApplication.applicationPid()):return
+        self.reading=True
+        def work():
+            try:text=read_selection(target)
+            except Exception:text=""
+            try:self.selectionRead.emit(text)
+            except RuntimeError:pass
+        threading.Thread(target=work,daemon=True).start()
+
+    @Slot(str)
+    def selectionDone(self,text):
+        self.reading=False
+        if not self._translation or self.host.assistant.panelOpen:return
+        if self.host.assistant.containsKey(text) or text.startswith("sk-"):text=""
+        self.selectionReady.emit(text)
 
     @Property(bool,constant=True)
     def windows(self):return WIN
@@ -199,11 +247,14 @@ class Services(QObject):
             self.host.notification.emit("新版已下载并校验","请在设置中点「立即更新」重启")
         else:
             self.label=result
-            if FROZEN and self.autoUpdate:self.timer.start(12*3600000)
+            if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
+        if FROZEN and self.autoUpdate:self.timer.start(12*3600000)
         self.changed.emit()
 
     def stop(self):
         self.keys.stop()
+        if self._translation:ctypes.windll.user32.UnregisterHotKey(None,0x4C11)
+        self._translation=False
         if self.started:QGuiApplication.instance().removeNativeEventFilter(self.keys)
         if self.pending:
             try:updater.discard(self.pending[1],EXE.name)

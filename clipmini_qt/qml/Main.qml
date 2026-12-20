@@ -86,6 +86,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
+                GlassButton{text:"AI 对话";onClicked:main.openDesk()}
                 ReminderBell {}
                 Label { text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
             }
@@ -109,6 +110,10 @@ ApplicationWindow {
         Timer{id:toastTimer;interval:2400}
         Connections{target:backend.tools;function onMessage(value){toast.text=value;toastTimer.restart()}}
     }
+    DeskChat{id:desk}
+    function openDesk(){desk.launch("",false)}
+    Shortcut{sequence:"Ctrl+Shift+J";onActivated:main.openDesk()}
+    Connections{target:backend.services;function onSelectionReady(text){desk.launch(text,true)}}
     CaptureBar{
         onChosen:(mode,value)=>{
             if(main.visible && main.visibility!==Window.Minimized){

@@ -13,7 +13,7 @@ from .displays import Displays, nearest, resolve, dock_target
 
 DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
-                ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
+                translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
                 hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 
@@ -152,6 +152,29 @@ class Features(QObject):
             if kind=="tasks": d["tasks"].append(journal.new_task(text))
             else: d["notes"].append(dict(id=journal.identifier(),date=journal.today(),time=datetime.now().strftime("%H:%M"),text=text,tags=[]))
         if self.change("transfer",apply,True): self.message.emit("已添加至待办" if kind=="tasks" else "已添加至今日记录")
+
+    @Slot("QVariantList",result=bool)
+    def clipsToTasks(self,values):
+        if not values:return False
+        if len(values)>50 or any(not isinstance(x,str) or len(x.strip())>500 for x in values):
+            self.message.emit("每批最多 50 条，每条最多 500 字，请缩小选择")
+            return False
+        if not self.host.flush():return False
+        available=set(self.data["history"])|set(self.data["pinned"])
+        def key(text):return " ".join(text.split()).casefold()
+        seen={key(t["text"]) for t in self.data["tasks"] if not t["completed"] and not t.get("page")}
+        rows=[]
+        for value in values:
+            k=key(value)
+            if not k or k in seen or value not in available or search_center.clip_kind(value)=="图片":continue
+            rows.append(journal.new_task(value))
+            seen.add(k)
+        if not rows:
+            self.message.emit("没有可新增的待办，重复或失效内容已跳过")
+            return False
+        if not self.change("task.save",lambda d:d["tasks"].extend(rows),True):return False
+        self.message.emit(f"已添加 {len(rows)} 条待办，跳过 {len(values)-len(rows)} 条，可在待办页撤回")
+        return True
 
     @Slot("QVariantList",str)
     def join(self,values,sep):

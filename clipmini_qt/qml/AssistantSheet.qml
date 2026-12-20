@@ -5,8 +5,9 @@ import QtQuick.Dialogs as Dialogs
 
 Popup {
     id: sheet
-    objectName:fromClips?"clipAssistant":compact?"floatAssistant":"mainAssistant"
+    objectName:detached?"deskAssistant":fromClips?"clipAssistant":compact?"floatAssistant":"mainAssistant"
     property bool compact:false
+    property bool detached:false
     property var service:backend.assistant
     property bool probing:false
     property bool following:false
@@ -19,10 +20,12 @@ Popup {
         else if(streaming)preview=false
         streaming=false;following=false;error="已停止，未保存此次回复"
     }
+    UsagePanel{id:usagePanel}
     ChatHistory{
         id:history
         onResume:answer=>{
             sheet.error=""
+            attach.checked=false;vision.clear()
             sheet.setup=false
             mode.currentIndex=9
             result.text=answer
@@ -46,13 +49,14 @@ Popup {
     }
     property bool preview:false
     property bool reporting:mode.currentIndex!==0 && mode.currentIndex!==2
-    readonly property var actions:["待办","日报","离线","周报","纪要","摘要","润色","西语","中文","自定义","识图","提取文字"]
+    readonly property var actions:["待办","日报","离线","周报","纪要","摘要","润色","西语","中文","自定义","识图","提取文字","对话"]
     readonly property string action:actions[mode.currentIndex]||"待办"
     property bool fromClips:false
     function reuse(index){
         service.chat.reset()
         question.clear()
         request.clear()
+        attach.checked=false
         vision.clear()
         source.text=result.text
         mode.currentIndex=index
@@ -64,11 +68,12 @@ Popup {
     property string error:""
     property bool waiting:false
     parent:Overlay.overlay
-    anchors.centerIn:parent
-    modal:true
+    anchors.centerIn:detached?null:parent
+    x:detached?5:0;y:detached?44:0
+    modal:!detached
     closePolicy:Popup.CloseOnEscape
-    width:Math.min(560,parent.width-18)
-    height:Math.min(590,parent.height-18)
+    width:detached?parent.width-10:Math.min(560,parent.width-18)
+    height:detached?parent.height-52:Math.min(590,parent.height-18)
     padding:14
     background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
     function begin(selection,kind,clip){
@@ -83,6 +88,7 @@ Popup {
         if(service.busy)return
         notice=""
         setup=false
+        attach.checked=false
         sourcePage=backend.pageId
         sourceDay=backend.day
         source.text=selection
@@ -94,7 +100,7 @@ Popup {
     }
     onClosed:{
         service.panelOpen=false
-        history.close();library.close();picker.close();confirmRemoval.close()
+        usagePanel.close();history.close();library.close();picker.close();confirmRemoval.close()
         streaming=false;following=false;previousAnswer="";question.clear()
         service.chat.reset()
         if(waiting)service.cancel()
@@ -110,7 +116,7 @@ Popup {
     }
     Dialogs.FileDialog{
         id:picker;nameFilters:["图片 (*.png *.jpg *.jpeg *.webp *.bmp)"]
-        onAccepted:if(sheet.visible && sheet.visual)sheet.vision.file(selectedFile)
+        onAccepted:if(sheet.visible && (sheet.visual || sheet.preview))sheet.vision.file(selectedFile)
     }
     PromptLibrary{id:library;onChosen:value=>request.text=value}
     ListModel{id:items}
@@ -138,6 +144,7 @@ Popup {
                 sheet.following=false;sheet.streaming=false
                 return
             }
+            attach.checked=false
             sheet.following=false;sheet.streaming=false
             sheet.previousAnswer="";question.clear()
             items.clear()
@@ -151,10 +158,11 @@ Popup {
         anchors.fill:parent;spacing:7
         RowLayout{
             Label{elide:Text.ElideRight;text:sheet.setup?"API 设置":sheet.preview?(sheet.reporting?(sheet.service.chat.label||sheet.action)+" · 预览":"确认内容"):"AI 助手";font.bold:true;font.pixelSize:18;Layout.fillWidth:true}
+            GlassButton{visible:!sheet.preview && !sheet.waiting;text:"用量";onClicked:usagePanel.open()}
             GlassButton{visible:!sheet.preview && !sheet.waiting;text:"历史";onClicked:history.open()}
             GlassButton{visible:sheet.preview && !sheet.waiting && sheet.reporting && sheet.service.chat.messages.length>0
                 text:"上下文";objectName:"showContext";onClicked:history.inspect(sheet.service.chat.preview(result.text))}
-            GlassButton{visible:sheet.preview && !sheet.waiting;text:"返回";onClicked:{sheet.preview=false;sheet.error="";question.clear();sheet.service.chat.reset()}}
+            GlassButton{visible:sheet.preview && !sheet.waiting;text:"返回";onClicked:{sheet.preview=false;sheet.error="";question.clear();sheet.service.chat.reset();attach.checked=false;vision.clear()}}
             GlassButton{text:sheet.waiting?"停止":"关闭";onClicked:if(sheet.waiting && !sheet.probing)sheet.stopWriting();else sheet.close()}
         }
         ColumnLayout{
@@ -179,7 +187,7 @@ Popup {
             RowLayout{
                 visible:sheet.service.canSave
                 Label{text:"在此电脑加密保存";Layout.fillWidth:true;color:Theme.ink}
-                GlassSwitch{id:remember;objectName:sheet.fromClips?"clipRemember":sheet.compact?"floatRemember":"mainRemember"}
+                GlassSwitch{id:remember;objectName:sheet.detached?"deskRemember":sheet.fromClips?"clipRemember":sheet.compact?"floatRemember":"mainRemember"}
             }
             GlassField{id:endpoint;onTextEdited:{sheet.notice="";secret.clear()} Layout.fillWidth:true;placeholderText:"https://服务地址/v1";selectByMouse:true}
             GlassField{id:modelName;onTextEdited:sheet.notice="";Layout.fillWidth:true;placeholderText:"模型名称"}
@@ -227,7 +235,7 @@ Popup {
             visible:!sheet.preview && !sheet.setup;enabled:!sheet.waiting
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:6
             RowLayout{
-                GlassChoice{id:mode;objectName:sheet.fromClips?"clipAiMode":sheet.compact?"floatAiMode":"mainAiMode";onActivated:{sheet.error="";request.clear();if(!sheet.visual)sheet.vision.clear()} model:["提取待办","整理日报","离线拆行","生成周报","会议纪要","提炼要点","润色文字","译为智利西语","译为简体中文","自定义指令","图片识别","截图提取文字"];Layout.fillWidth:true}
+                GlassChoice{id:mode;objectName:sheet.detached?"deskAiMode":sheet.fromClips?"clipAiMode":sheet.compact?"floatAiMode":"mainAiMode";onActivated:{sheet.error="";request.clear();if(!sheet.visual)sheet.vision.clear()} model:["提取待办","整理日报","离线拆行","生成周报","会议纪要","提炼要点","润色文字","译为智利西语","译为简体中文","自定义指令","图片识别","截图提取文字","直接对话"];Layout.fillWidth:true}
                 GlassButton{text:sheet.service.saved?"API · 已加密":"API 设置";onClicked:sheet.configureApi()}
             }
             GlassChoice{
@@ -244,7 +252,7 @@ Popup {
             Label{visible:mode.currentIndex!==2;Layout.fillWidth:true;elide:Text.ElideRight;textFormat:Text.PlainText
                 text:sheet.service.endpoint+" · "+sheet.service.model;font.pixelSize:12;color:Theme.accent}
             RowLayout{
-                visible:sheet.reporting
+                visible:sheet.reporting && sheet.action!=="对话"
                 GlassField{
                     id:request;objectName:"aiInstructions"
                     Layout.fillWidth:true;maximumLength:600
@@ -267,9 +275,9 @@ Popup {
             ScrollView{
                 visible:!sheet.visual;Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                 TextArea{
-                    id:source;objectName:sheet.fromClips?"clipAiSource":sheet.compact?"floatAiSource":"mainAiSource"
+                    id:source;objectName:sheet.detached?"deskAiSource":sheet.fromClips?"clipAiSource":sheet.compact?"floatAiSource":"mainAiSource"
                     wrapMode:TextEdit.Wrap;textFormat:TextEdit.PlainText;selectByMouse:true
-                    color:Theme.ink;placeholderText:"粘贴文字，或选择当前记录中的内容再打开";padding:10
+                    color:Theme.ink;placeholderText:sheet.action==="对话"?"输入你的问题…":"粘贴文字，或选择当前记录中的内容再打开";padding:10
                     background:Rectangle{radius:13;color:Theme.paper}
                 }
             }
@@ -281,13 +289,13 @@ Popup {
                 }
                 Label{text:sheet.visual?"":source.length+(source.length>12000?" / 12000":" 字");color:source.length>12000?Theme.warning:Theme.secondary;Layout.fillWidth:true}
                 GlassButton{
-                    objectName:sheet.fromClips?"clipAiRun":sheet.compact?"floatAiRun":"mainAiRun"
+                    objectName:sheet.detached?"deskAiRun":sheet.fromClips?"clipAiRun":sheet.compact?"floatAiRun":"mainAiRun"
                     accent:true;enabled:(sheet.visual?!!sheet.vision.preview:!!source.text.trim() && source.length<=12000) && !sheet.service.busy
                     text:sheet.waiting?"处理中…":mode.currentIndex===2?"拆分预览":sheet.visual?"发送这张图片":"发送给 API"
                     onClicked:{
                         sheet.waiting=true;sheet.error=""
                         if(sheet.visual)sheet.service.inspectImage(sheet.action,request.text)
-                        else if(sheet.reporting)sheet.service.writeText(source.text,sheet.action,request.text)
+                        else if(sheet.reporting)sheet.service.writeText(source.text,sheet.action,sheet.action==="对话"?"":request.text)
                         else sheet.service.generate(source.text,mode.currentIndex===2?"rules":"api",false)
                     }
                 }
@@ -326,7 +334,7 @@ Popup {
             }
             Label{text:"日期 · 时间 · 提前分钟    相同条目自动合并";font.pixelSize:11;color:Theme.secondary}
             GlassButton{
-                objectName:sheet.fromClips?"clipAiAdd":sheet.compact?"floatAiAdd":"mainAiAdd"
+                objectName:sheet.detached?"deskAiAdd":sheet.fromClips?"clipAiAdd":sheet.compact?"floatAiAdd":"mainAiAdd"
                 Layout.fillWidth:true;text:"添加勾选的待办";accent:true
                 onClicked:{
                     let rows=[]
@@ -352,14 +360,22 @@ Popup {
         }
         RowLayout{
             visible:sheet.preview && sheet.reporting && !sheet.waiting && sheet.service.chat.messages.length>0
+            Image{visible:!!sheet.vision.preview;source:visible?sheet.vision.preview:"";Layout.preferredWidth:44;Layout.preferredHeight:36;fillMode:Image.PreserveAspectFit;cache:false}
+            CheckBox{id:attach;visible:!!sheet.vision.preview;text:"附图";enabled:!sheet.vision.busy}
+            GlassButton{text:sheet.vision.preview?"换图":"加图";onClicked:{attach.checked=false;picker.open()}}
+            GlassButton{text:"粘贴图";onClicked:{attach.checked=false;sheet.vision.clipboard()}}
+            Label{visible:!sheet.vision.preview;Layout.fillWidth:true;text:sheet.vision.status;color:Theme.secondary;elide:Text.ElideRight}
+        }
+        RowLayout{
+            visible:sheet.preview && sheet.reporting && !sheet.waiting && sheet.service.chat.messages.length>0
             GlassField{id:question;objectName:"followQuestion";Layout.fillWidth:true;maximumLength:2000;placeholderText:"继续追问…";onAccepted:if(ask.enabled)ask.clicked()}
-            GlassButton{id:ask;text:"发送追问";accent:true;enabled:!!question.text.trim() && !!result.text.trim() && !sheet.waiting
+            GlassButton{id:ask;text:attach.checked && sheet.vision.preview?"附图追问":"发送追问";accent:true;enabled:!sheet.vision.busy && !!question.text.trim() && !!result.text.trim() && !sheet.waiting
                 onClicked:{
                     sheet.error=""
                     sheet.previousAnswer=result.text
                     sheet.following=true
                     sheet.waiting=true
-                    sheet.service.follow(question.text,result.text)
+                    sheet.service.follow(question.text,result.text,attach.checked && !!sheet.vision.preview)
                 }}
         }
         RowLayout{

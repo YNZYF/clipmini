@@ -82,6 +82,8 @@ def main():
         def show_main():
             QMetaObject.invokeMethod(window,"restoreMain")
         show.triggered.connect(show_main)
+        chat=menu.addAction("独立 AI 对话")
+        chat.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openDesk"))
         panel=menu.addAction("展开悬浮窗")
         panel.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openPanel"))
         def summon():

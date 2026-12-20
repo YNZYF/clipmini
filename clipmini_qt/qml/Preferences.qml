@@ -93,6 +93,16 @@ ScrollView {
             }
         }
         Label{text:"历史仅保存文字。关闭后停止新增，已有内容可在 AI 助手的历史中清空。";Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:12}
+        RowLayout{
+            visible:root.service.windows
+            Label{text:"跨应用选词翻译  Ctrl+Alt+T";Layout.fillWidth:true}
+            GlassSwitch{checked:root.service.translationActive;onClicked:root.service.setTranslation(checked)}
+        }
+        RowLayout{
+            Label{text:"向兼容接口请求流式 Token 用量";Layout.fillWidth:true}
+            GlassSwitch{checked:root.prefs.usage_detail;onClicked:backend.tools.configure({usage_detail:checked})}
+        }
+        Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;text:backend.assistant.chat.storage}
         Label {text:"本机与云端";font.bold:true;font.pixelSize:17}
         Flow {
             Layout.fillWidth:true;spacing:6

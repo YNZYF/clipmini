@@ -67,15 +67,15 @@ ApplicationWindow {
                 Label { text: "Lenny 轻记"; color: Theme.ink; font.pixelSize: 25; font.bold:true }
 
                 Item { height: 12 }
-                GlassButton { Layout.fillWidth:true; text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.selectPage("")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.selectPage("@tasks")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; text:"剪贴板"; accent:main.section==="clips"; onClicked:main.section="clips" }
+                GlassButton { Layout.fillWidth:true; glyph:"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.selectPage("")) main.section="workspace" } }
+                GlassButton { Layout.fillWidth:true; glyph:"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.selectPage("@tasks")) main.section="workspace" } }
+                GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:main.section="clips" }
                 Repeater {
                     model:["全局搜索","常用语","工作报表","恢复中心"]
-                    GlassButton {required property string modelData;Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
+                    GlassButton {required property string modelData;required property int index;glyph:["search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
-                GlassButton { Layout.fillWidth:true; text:"设置"; accent:main.section==="settings"; onClicked:main.section="settings" }
+                GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:main.section="settings" }
                 GlassButton { Layout.fillWidth:true; text:"退出轻记"; onClicked: if(backend.flush()) Qt.quit() }
                 GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: main.openPanel() }
             }
@@ -86,6 +86,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
+                GlassButton{visible:main.width>=785;text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
                 GlassButton{text:"AI 对话";onClicked:main.openDesk()}
                 ReminderBell {}
                 Label { text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
@@ -104,7 +105,22 @@ ApplicationWindow {
             }
         }
     }
-    Shortcut {sequence:"Ctrl+K";onActivated:main.section="全局搜索"}
+    Commands{id:commands;host:main}
+    function focusEditor(kind,key){
+        Qt.callLater(()=>{
+            if(kind==="记录")editor.focusNote(key)
+            else if(kind==="待办")editor.focusTask(key)
+            else editor.focusInput()
+        })
+    }
+    function openCommands(){
+        if(editor.composing || backend.assistant.panelOpen || !backend.flush())return
+        if(!visible || visibility===Window.Minimized)restoreMain()
+        else {raise();requestActivate()}
+        commands.open()
+    }
+    Connections{target:backend.services;function onCommandRequested(){main.openCommands()}}
+    Shortcut {sequence:"Ctrl+K";onActivated:main.openCommands()}
     Label {
         id:toast;anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom;anchors.bottomMargin:28;visible:toastTimer.running
         padding:12;color:"white";background:Rectangle{radius:15;color:"#263c55"}

@@ -4,6 +4,13 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: view
+    property var parsed:quick.text && !quick.inputMethodComposing?backend.tools.quickTime(quick.text):({})
+    function addQuick(literal){
+        let t=literal?{}:view.parsed
+        if(quick.text.trim() && backend.saveTask("",t.text||quick.text,t.due||"",t.clock||"",t.lead||0)){
+            quick.clear();mode.currentIndex=0;backend.persistDrafts();quick.forceActiveFocus()
+        }
+    }
     property bool finding:false
     property bool notes:backend.kind==="notes"
     property int hit:-1
@@ -149,7 +156,7 @@ ColumnLayout {
         GlassButton { visible:!view.finding && (!view.compact || view.width>385);text:"查找";onClicked:view.find() }
         GlassButton { text:"•••";onClicked:{
             let row=backend.tools.line(editor.text.slice(0,editor.cursorPosition).split("\n").length)
-            if(row.id){noteMenu.entry=row;tagText.text=row.tags.join(",");noteMenu.open()}
+            if(row.id)noteMenu.begin(row);else backend.tools.message("请先输入一条记录")
         }}
         GlassButton { text: "撤回"; onClicked: backend.undoNote() }
     }
@@ -209,15 +216,24 @@ ColumnLayout {
             onTextChanged:view.stage()
             objectName: view.compact ? "floatingQuick" : "mainQuick"
             Layout.fillWidth:true; implicitHeight:40
-            placeholderText:"输入待办，回车添加"
+            placeholderText:"明天下午三点提醒我开会"
             leftPadding:13; font.pixelSize:15
             background: Rectangle { radius:14; color:Theme.card; border.color:quick.activeFocus?Theme.ring:Theme.stroke }
-            onAccepted: if (text.trim() && backend.saveTask("",text,"","",0)) { clear(); backend.persistDrafts() }
+            onAccepted:if(!inputMethodComposing)view.addQuick(false)
         }
-        GlassButton { objectName: view.compact ? "floatingNewTask" : "mainNewTask"; text: "设提醒"; accent:true; onClicked: { view.resetForm(); view.pageAtOpen=backend.pageId; view.taskFormOpen=true; taskTitle.text=quick.text; quick.clear(); taskTitle.forceActiveFocus() } }
+        GlassButton { objectName: view.compact ? "floatingNewTask" : "mainNewTask"; text: "设提醒"; accent:true; onClicked: { view.resetForm(); view.pageAtOpen=backend.pageId; view.taskFormOpen=true; taskTitle.text=view.parsed.text||quick.text
+            if(view.parsed.clock){due.text=view.parsed.due;clock.text=view.parsed.clock;lead.value=view.parsed.lead}
+            quick.clear(); taskTitle.forceActiveFocus() } }
     }
     RowLayout{
-        visible:!view.notes && !view.finding && !view.taskFormOpen && !!quick.text.trim() && !quick.inputMethodComposing
+        visible:!view.notes && !view.taskFormOpen && !!view.parsed.clock
+        GlassButton{accent:true;Layout.fillWidth:true;objectName:view.compact?"floatSmart":"mainSmart"
+            text:view.parsed.clock?view.parsed.due+"  "+view.parsed.clock+(view.parsed.lead?" · 提前 "+view.parsed.lead+" 分":"")+"  添加":""
+            onClicked:view.addQuick(false)}
+        GlassButton{text:"按原文添加";onClicked:view.addQuick(true)}
+    }
+    RowLayout{
+        visible:!view.notes && !view.parsed.clock && !view.finding && !view.taskFormOpen && !!quick.text.trim() && !quick.inputMethodComposing
         Label{text:"快速添加";color:Theme.secondary}
         Repeater{
             model:["今天","明天","30 分后提醒"]
@@ -286,6 +302,8 @@ ColumnLayout {
             required property var modelData
             width: ListView.view.width
             height: Math.max(58, taskRow.implicitHeight+16)
+            border.color: view.flashKey===modelData.id?Theme.ring:"transparent"
+            border.width: 2
             radius: 15
             color: Theme.card
             RowLayout {
@@ -417,18 +435,28 @@ ColumnLayout {
     CalendarPanel {id:calendar;onSelected:value=>backend.tools.goDay(value)}
     CalendarPanel {id:datePicker;onSelected:value=>due.text=value}
     TaskPanel {id:taskPanel}
-    Popup {
-        id:noteMenu;parent:Overlay.overlay;anchors.centerIn:parent;width:328;height:122
-        property var entry:({})
-        ColumnLayout{
-            anchors.fill:parent
-            TextField{id:tagText;Layout.fillWidth:true;placeholderText:"多个标签用逗号分隔"}
-            RowLayout{
-                GlassButton{text:"转待办";onClicked:{backend.tools.transfer("tasks",noteMenu.entry.text);noteMenu.close()}}
-                GlassButton{text:"取消";onClicked:noteMenu.close()}
-                GlassButton{text:"保存标签";accent:true;onClicked:{backend.tools.tag("note",noteMenu.entry.id,tagText.text);noteMenu.close()}}
-            }
+    function focusTask(key){
+        if(taskFormOpen)return
+        mode.currentIndex=0
+        finishSelection()
+        if(finding)finishFind()
+        let index=taskList.model.findIndex(t=>t.id===key)
+        if(index>=0){
+            taskList.positionViewAtIndex(index,ListView.Center)
+            taskList.currentIndex=index
+            taskList.forceActiveFocus()
+            flashKey=key;highlightDelay.restart()
         }
+    }
+    property string flashKey:""
+    Timer{id:highlightDelay;interval:1800;onTriggered:view.flashKey=""}
+    function focusNote(key){
+        editor.forceActiveFocus()
+        editor.cursorPosition=backend.tools.noteOffset(key)
+    }
+    Relations{
+        id:noteMenu
+        onNavigate:key=>{backend.tools.jump("记录",key);view.focusNote(key)}
     }
     Dialog {
         id:confirmBatch;parent:Overlay.overlay;anchors.centerIn:parent

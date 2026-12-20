@@ -82,7 +82,10 @@ class Features(QObject):
             # Window-local event coordinates may still be in the old monitor's DPI.
             pos=QCursor.pos()
             x,y=pos.x(),pos.y()
-        return dock_target(self.screens,x,y,gx,gy,screen,edge)
+        areas=self.screens
+        target=dock_target(areas,x,y,gx,gy,screen,edge)
+        target["area"]=nearest(areas,x,y)
+        return target
 
     @Slot(int,int,result="QVariantMap")
     def screenAt(self,x,y):
@@ -97,6 +100,11 @@ class Features(QObject):
             if title.strip(): rows[i]["title"]=title.strip()
             rows.insert(max(0,min(len(rows)-1,i+step)),rows.pop(i))
         self.change("page.modify",apply,True)
+
+    @Slot(str,result="QVariantMap")
+    def quickTime(self,text):
+        from .quick_time import parse
+        return parse(text)
 
     @Slot(str,result="QVariantList")
     def search(self,query):
@@ -136,10 +144,41 @@ class Features(QObject):
     def tag(self,kind,key,tag):
         def apply(d):
             tags=list(dict.fromkeys(tag.replace("，",",").split(",")))
-            tags=[v.strip() for v in tags if v.strip()]
+            tags=list(dict.fromkeys(v.strip().lstrip("#") for v in tags if v.strip().lstrip("#")))
             if kind=="clip": d.setdefault("clip_tags",{})[key]=tags
             else: next(n for n in d["notes"] if n["id"]==key)["tags"]=tags
         self.change("tags.edit",apply,kind!="clip")
+
+    @Slot(str,bool,str,result="QVariantList")
+    def relations(self,key,browsing,query):
+        linked={b if a==key else a for a,b in self.data.get("note_links",[]) if key in (a,b)}
+        names={p["id"]:p["title"] for p in self.host.pages}
+        result=[]
+        for n in sorted(self.data["notes"],key=lambda n:(n["date"],n["time"]),reverse=True):
+            if n["id"]==key or (n["id"] in linked)==browsing:continue
+            detail=n["date"]+"  "+names.get(n.get("page",""),"今日记录")+"  "+" ".join("#"+x for x in n["tags"])
+            if query.strip().casefold() not in (detail+" "+n["text"]).casefold():continue
+            result.append(dict(id=n["id"],detail=detail,text=n["text"][:150].replace("\n"," ")))
+            if len(result)>=100:break
+        return result
+
+    @Slot(str,str,bool,result=bool)
+    def linkNotes(self,a,b,add):
+        def apply(d):
+            if a==b or not {a,b}<={n["id"] for n in d["notes"]}:raise ValueError
+            pair=sorted([a,b])
+            links=d.setdefault("note_links",[])
+            if add and pair not in links:links.append(pair)
+            if not add and pair in links:links.remove(pair)
+        return self.change("note.link",apply)
+
+    @Slot(str,result=int)
+    def noteOffset(self,key):
+        offset=0
+        for n in self.host.work.rows():
+            if n["id"]==key:return offset
+            offset+=len(n["text"].encode("utf-16-le"))//2+1
+        return 0
 
     @Slot(int,result="QVariantMap")
     def line(self,index):
@@ -263,6 +302,23 @@ class Features(QObject):
         for n in rows: lines.append(n["text"]+"".join(" #"+tag for tag in n["tags"]))
         if done: lines+=["","已完成"]+[t["text"] for t in done]
         return "\n".join(lines)
+
+    @Slot(str,"QVariantList",QUrl,result=str)
+    def editPicture(self,key,steps,url):
+        from . import picture
+        path=self.host.image_path(key)
+        if not path:return "原图已失效"
+        try:
+            image=picture.render(path,steps)
+            if url.isEmpty():
+                self.host.clipboard.setImage(image)
+                return "已复制到剪贴板"
+            dest=url.toLocalFile()
+            if not dest.lower().endswith(".png"):return "请选择 PNG 文件"
+            picture.export(image,dest)
+            return "已另存 PNG"
+        except (TypeError,ValueError,KeyError,OSError,RuntimeError,OverflowError):
+            return "请检查选框、原图和保存路径"
 
     @Slot(QUrl,str)
     def exportReport(self,url,text):

@@ -163,9 +163,9 @@ class DesktopGlass(QObject):
                 self.idle += 1
             self.failures = 0
             self.status("桌面折射")
-            interval = 550 if self.idle >= 8 else 100
+            interval = 1150 if self.idle>=45 else 550 if self.idle>=8 else 100
             if self.host.tools.prefs["reduce_motion"]:
-                interval = 650
+                interval = max(interval,650)
             self.timer.start(max(interval, min(2000, int((monotonic()-start)*6000))))
         except (OSError, ValueError, RuntimeError, OverflowError) as exc:
             self.affinity.release()

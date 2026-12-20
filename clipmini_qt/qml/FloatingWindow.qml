@@ -24,8 +24,26 @@ Window {
     property var area: backend.tools.screenAt(-99999,0)
     property string edge: area.edge
     property bool vertical: edge==="left" || edge==="right"
-    property int panelWidth: area.width
-    property int panelHeight: area.height
+    property bool free:false
+    property real freeX:0
+    property real freeY:0
+    property int panelWidth:resize.active?resize.previewW:area.width
+    property int panelHeight:resize.active?resize.previewH:area.height
+    function anchor(){free=false;reposition()}
+    function isFree(s){
+        let a=s.area
+        let gaps=[s.x-a.x,a.x+a.w-s.x-panelWidth,s.y-a.y,a.y+a.h-s.y-panelHeight]
+        let i=gaps.indexOf(Math.min(...gaps))
+        if(gaps[i]>28)return true
+        s.edge=["left","right","top","bottom"][i]
+        s.offset=i<2?s.y-a.y:s.x-a.x
+        s.label=["左侧","右侧","顶部","底部"][i]
+        return false
+    }
+    function floatAt(s){
+        area=Object.assign({},area,s.area)
+        freeX=s.x;freeY=s.y;free=true
+    }
     property real progress: 1
     property bool dragging: dragTitle.pressed || resize.active
     property bool moving: false
@@ -76,8 +94,8 @@ Window {
     opacity: Math.max(.55,Math.min(1,(prefs.tab_opacity*(1-progress)+prefs.opacity*progress)/100))
     width: Math.min(area.w,Math.round(58+(panelWidth-58)*progress))
     height: Math.min(area.h,Math.round(36+(panelHeight-36)*progress))
-    x: moving ? dragX : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
-    y: moving ? dragY : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
+    x: moving ? dragX : free ? Math.min(area.x+area.w-width,Math.max(freeX,area.x)) : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
+    y: moving ? dragY : free ? Math.min(area.y+area.h-height,Math.max(freeY,area.y)) : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
     function showPanel() { openPanel(false) }
     function captureAction(index,value){
         if(editor.composing || aiQuick.visible || editor.popupOpen || bell.opened)return
@@ -119,7 +137,7 @@ Window {
         }
     }
     function openPanel(quiet) {
-        area=backend.tools.screenAt(-99999,0)
+        if(!free)area=backend.tools.screenAt(-99999,0)
         passive=!!quiet
         reveal.stop()
         expanded=true
@@ -138,19 +156,19 @@ Window {
     }
     function collapse() {
         if (pinned || busy || !backend.flush()) return
-        expanded=false
+        anchor();expanded=false
     }
     function foldNow() {
-        if (backend.flush()) { expanded=false; reveal.stop() }
+        if (backend.flush()) { anchor();expanded=false; reveal.stop() }
     }
     onClosing:function(event){event.accepted=false;foldNow()}
-    onVisibleChanged:if(!visible){reveal.stop();focusDelay.stop();settle()}
+    onVisibleChanged:if(!visible){if(free)anchor();reveal.stop();focusDelay.stop();settle()}
     onActiveChanged:if(active && expanded && !passive) focusDelay.restart()
-    onVisibilityChanged:if(floating.visibility===Window.Minimized){expanded=false;showNormal()}
+    onVisibilityChanged:if(floating.visibility===Window.Minimized){anchor();expanded=false;showNormal()}
     Connections {
         target:backend.tools
         function onChanged(){if(!floating.dragging)floating.reposition()}
-        function onTopologyChanged(){floating.reposition()}
+        function onTopologyChanged(){floating.anchor()}
         function onMessage(value){if(floating.visible && floating.expanded){toast.text=value;toastTimer.restart()}}
     }
     Label{
@@ -160,6 +178,7 @@ Window {
         Timer{id:toastTimer;interval:1900}
     }
     function reposition(){
+        if(free)return
         let next=backend.tools.screenAt(-99999,0)
         if(JSON.stringify(next)!==JSON.stringify(area)){
             backend.desktop.stop()
@@ -237,14 +256,18 @@ Window {
                             snap=next
                             floating.dragX=next.x
                             floating.dragY=next.y
-                            floating.previewEdge=next.label
+                            floating.previewEdge=floating.isFree(next)?"自由悬浮":next.label
                             floating.moving=true
                         }
                         onPositionChanged:event=>{if(pressed)track(event.x,event.y)}
                         onReleased:event=>{
                             if(floating.moving){
                                 track(event.x,event.y)
-                                backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.screen})
+                                if(floating.isFree(snap))floating.floatAt(snap)
+                                else{
+                                    floating.free=false
+                                    backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.screen})
+                                }
                             }
                             floating.moving=false
                             snap=null
@@ -267,17 +290,40 @@ Window {
                 Item {Layout.fillWidth:true}
                 Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:Theme.secondary;font.pixelSize:11}
                 Label {
-                    text:"◢"; color:Theme.secondary; padding:4
-                    DragHandler {
-                        id:resize;target:null
-                        onCanceled:floating.reposition()
-                        onActiveChanged:if(active) persistentTranslation=Qt.vector2d(0,0); else backend.tools.configure({
-                            width:Math.round(Math.max(380,Math.min(floating.area.w,floating.panelWidth+translation.x*(floating.edge==="right"?-1:1)))),
-                            height:Math.round(Math.max(510,Math.min(floating.area.h,floating.panelHeight+translation.y*(floating.edge==="bottom"?-1:1))))})
+                    id:grip;objectName:"resizeGrip";text:"◢"; color:Theme.secondary; padding:4
+                    MouseArea {
+                        id:resize;anchors.fill:parent;anchors.margins:-4
+                        cursorShape:Qt.SizeFDiagCursor
+                        property bool active:false
+                        property point start
+                        property int startW
+                        property int startH
+                        property int previewW
+                        property int previewH
+                        onPressed:e=>{
+                            start=mapToGlobal(e.x,e.y)
+                            startW=previewW=floating.width;startH=previewH=floating.height;active=true
+                        }
+                        onPositionChanged:e=>{
+                            if(!active)return
+                            let pt=mapToGlobal(e.x,e.y),a=floating.area
+                            let dx=(pt.x-start.x)*(!floating.free && floating.edge==="right"?-1:1)
+                            let dy=(pt.y-start.y)*(!floating.free && floating.edge==="bottom"?-1:1)
+                            previewW=Math.min(a.w,Math.max(380,startW+dx))
+                            previewH=Math.min(a.h,Math.max(510,startH+dy))
+                        }
+                        onCanceled:active=false
+                        onReleased:{
+                            if(floating.free){
+                                floating.area=Object.assign({},floating.area,{width:previewW,height:previewH})
+                            }else backend.tools.configure({width:previewW,height:previewH})
+                            active=false
+                            floating.reposition()
+                        }
                     }
                 }
             }
         }
-        Label {anchors.centerIn:parent;visible:floating.moving; text:"松开停靠  "+floating.previewEdge;padding:12;background:Rectangle{radius:15;color:Theme.sheet}}
+        Label {anchors.centerIn:parent;visible:floating.moving; text:"松开 · "+floating.previewEdge;padding:12;background:Rectangle{radius:15;color:Theme.sheet}}
     }
 }

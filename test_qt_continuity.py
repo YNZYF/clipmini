@@ -612,6 +612,93 @@ class Continuity(unittest.TestCase):
                 user.UnregisterHotKey.assert_called_once()
             finally:s.stopQueue()
 
+    def test_quick_time_and_commands(self):
+        from clipmini_qt.quick_time import parse
+        now=datetime(2026,12,31,23,45)
+        self.assertEqual(parse("明天下午三点提醒我开会，提前十分钟",now),
+                         dict(text="开会",due="2027-01-01",clock="15:00",lead=10))
+        self.assertEqual(parse("半小时后发货",now)["clock"],"00:15")
+        self.assertEqual(parse("下周一早上九点半签收",now)["due"],"2027-01-04")
+        for text in ("明天25:50开会","2026-02-30 12:00测试","三点建议","核对数量"):
+            self.assertFalse(parse(text,now))
+        self.load()
+        self.b.services.commandRequested.emit()
+        QTest.qWait(160)
+        self.assertTrue(self.main.findChild(QObject,"commands").property("visible"))
+        QTest.keyClick(self.main,Qt.Key_Down)
+        QTest.keyClick(self.main,Qt.Key_Return)
+        QTest.qWait(120)
+        self.assertEqual(self.b.pageId,"@tasks")
+        quick=self.main.findChild(QObject,"mainQuick")
+        quick.setProperty("text","明天下午三点提醒我开会，提前十分钟")
+        self.assertTrue(self.main.findChild(QObject,"mainSmart").property("visible"))
+        QMetaObject.invokeMethod(quick,"accepted")
+        row=self.b.tasks[0]
+        self.assertEqual((row["text"],row["clock"],row["lead"]),("开会","15:00",10))
+
+    def test_link_navigation_and_tags(self):
+        b=self.b
+        b.editNote("📌 第一行\n第二行");b.flush()
+        first,second=b.work.rows()
+        self.assertEqual(b.tools.noteOffset(second["id"]),7)
+        b.tools.tag("note",second["id"],"#报价，报价, 智利")
+        self.assertEqual(b.work.rows()[1]["tags"],["报价","智利"])
+        b.newPage("notes","物流")
+        b.editNote("跟单");b.flush()
+        key=b.work.rows()[0]["id"]
+        self.assertTrue(b.tools.linkNotes(key,second["id"],True))
+        self.assertEqual(b.tools.relations(key,False,"#智利")[0]["id"],second["id"])
+        self.assertEqual(b.tools.relations(second["id"],False,"物流")[0]["id"],key)
+        self.assertNotIn("note_links",b.work.snapshot())
+        self.assertTrue(b.tools.linkNotes(second["id"],key,False))
+        self.assertFalse(b.tools.relations(key,False,""))
+
+    def test_image_crop_annotation_and_copy(self):
+        image=QImage(400,240,QImage.Format_RGB32)
+        image.fill(QColor("white"))
+        self.b.clipboard.setImage(image)
+        key=self.b.clips[0]["text"]
+        target=self.folder/"proof.png"
+        marks=[dict(tool="方框",color="#ff0000",pen=.01,x1=.3,y1=.3,x2=.6,y2=.6),
+               dict(tool="箭头",color="#ff0000",pen=.01,x1=.35,y1=.35,x2=.45,y2=.45),
+               dict(tool="裁剪",x1=.75,y1=.75,x2=.25,y2=.25)]
+        self.assertIn("PNG",self.b.tools.editPicture(key,marks,QUrl.fromLocalFile(str(target))))
+        result=QImage(str(target))
+        self.assertEqual((result.width(),result.height()),(200,120))
+        self.assertEqual(result.pixelColor(20,35).name(),"#ff0000")
+        self.assertEqual(QImage(str(self.b.image_path(key))).pixelColor(120,95).name(),"#ffffff")
+        self.assertIn("已复制",self.b.tools.editPicture(key,marks,QUrl()))
+        self.assertEqual(self.b.clipboard.image().size(),result.size())
+
+    @unittest.skipUnless(os.environ.get("QT_QPA_PLATFORM")=="offscreen","synthetic desktop")
+    def test_free_drag_then_fold(self):
+        self.b.tools.configure(dict(pinned=True,reduce_motion=True,edge="right",width=380,height=510))
+        self.load()
+        self.main.close()
+        QTest.qWait(120)
+        w=self.panel
+        dest=w.screen().availableGeometry().center()-QPoint(w.width()//2,w.height()//2)
+        handle=w.findChild(QObject,"dockHandle")
+        start=handle.mapToScene(QPoint(9,12)).toPoint()
+        delta=dest-w.position()
+        QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.mouseMove(w,start+delta,delay=30)
+        QTest.qWait(60)
+        QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.qWait(50)
+        self.assertTrue(w.property("free"))
+        self.assertEqual(w.position(),dest)
+        grip=w.findChild(QObject,"resizeGrip")
+        point=grip.mapToScene(QPoint(6,6)).toPoint()
+        QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,point)
+        QTest.mouseMove(w,point+QPoint(24,13),delay=30)
+        QTest.qWait(60)
+        self.assertEqual(w.width(),404)
+        QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,point+QPoint(24,13))
+        QMetaObject.invokeMethod(w,"foldNow")
+        self.assertFalse(w.property("free"))
+        self.assertEqual(w.width(),58)
+
     def test_board_and_page_drag(self):
         def items(node):
             yield node

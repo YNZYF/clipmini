@@ -1,0 +1,77 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Popup {
+    id:box
+    objectName:"commands"
+    parent:Overlay.overlay;anchors.centerIn:parent;modal:true;padding:16
+    width:Math.min(610,parent.width-40);height:Math.min(492,parent.height-48)
+    property var host
+    property var actions:[
+        ["今日记录","notes","写记录 日报"],["待办事项","tasks","任务 提醒"],
+        ["剪贴板","clips","复制 图片"],["恢复中心","恢复中心","版本 找回"],
+        ["常用语","常用语","短语"],["工作报表","工作报表","周报"],
+        ["独立 AI 对话","ai","聊天"],["收起到悬浮窗","float","贴边"],
+        ["设置","settings","外观 快捷键"]]
+    function refresh(){
+        let q=input.text.trim().toLowerCase()
+        let rows=actions.filter(a=>(a[0]+" "+a[2]).toLowerCase().includes(q)).map(a=>({title:a[0],action:a[1],kind:"指令"}))
+        for(let p of backend.pages.slice(2))if(p.title.toLowerCase().includes(q))rows.push({title:p.title,page:p.id,kind:"页面"})
+        if(q)rows=rows.concat(backend.tools.search(q).slice(0,24))
+        results.model=rows;results.currentIndex=rows.length?0:-1
+    }
+    function run(row){
+        if(!row || !backend.flush())return
+        close()
+        if(row.action==="float"){host.openPanel();return}
+        if(row.action==="ai"){host.openDesk();return}
+        if(row.action==="notes" || row.action==="tasks" || row.page){
+            if(!backend.selectPage(row.page || (row.action==="notes"?"":"@tasks")))return
+            if(row.action==="notes")backend.today()
+        }else if(row.action){host.section=row.action;return}
+        else{
+            backend.tools.jump(row.kind,row.value)
+            if(row.kind==="剪贴板" || row.kind==="常用"){backend.tools.message("已复制");return}
+        }
+        host.section="workspace"
+        host.focusEditor(row.kind,row.value)
+    }
+    onOpened:{input.clear();refresh();input.forceActiveFocus()}
+    onClosed:{delay.stop();results.model=[];input.clear()}
+    Timer{id:delay;interval:140;onTriggered:if(box.visible)box.refresh()}
+    background:Rectangle{radius:24;color:Theme.sheet;border.color:Theme.stroke}
+    ColumnLayout{
+        anchors.fill:parent;spacing:9
+        RowLayout{
+            GlassField{
+                id:input;objectName:"commandInput";Layout.fillWidth:true;implicitHeight:46;font.pixelSize:17
+                placeholderText:"搜索指令、记录、待办或剪贴板"
+                onTextEdited:delay.restart()
+                Keys.onDownPressed:if(results.count)results.currentIndex=(results.currentIndex+1)%results.count
+                Keys.onUpPressed:if(results.count)results.currentIndex=(results.currentIndex+results.count-1)%results.count
+                onAccepted:{if(delay.running){delay.stop();box.refresh()}box.run(results.model[results.currentIndex])}
+            }
+            GlassButton{text:"关闭";onClicked:box.close()}
+        }
+        ListView{
+            id:results;clip:true;Layout.fillWidth:true;Layout.fillHeight:true;spacing:4
+            Label{visible:!results.count;anchors.centerIn:parent;color:Theme.secondary;text:"没有匹配项"}
+            delegate:Rectangle{
+                id:choice;required property var modelData
+                width:results.width;height:49;radius:14
+                property bool focused:ListView.isCurrentItem
+                color:focused?Theme.selected:hover.hovered?Theme.hover:Theme.card
+                HoverHandler{id:hover}
+                TapHandler{onTapped:box.run(choice.modelData)}
+                RowLayout{
+                    anchors.fill:parent;anchors.margins:11;spacing:12
+                    Label{text:choice.modelData.kind;color:choice.focused?"white":Theme.accent}
+                    Label{Layout.fillWidth:true;text:choice.modelData.title.slice(0,120).replace(/\s+/g," ");textFormat:Text.PlainText;color:choice.focused?"white":Theme.ink;elide:Text.ElideRight}
+                    Label{text:choice.modelData.kind==="剪贴板"||choice.modelData.kind==="常用"?"复制":choice.modelData.detail?.slice(0,10)||"打开";textFormat:Text.PlainText;color:choice.focused?"white":Theme.secondary}
+                }
+            }
+        }
+        Label{text:"↑ ↓ 选择    回车执行    Esc 退出";color:Theme.secondary}
+    }
+}

@@ -30,6 +30,11 @@ def validate(raw):
         if not isinstance(data[key], list) or not all(isinstance(x, str) for x in data[key]):
             raise ValueError("Invalid clipboard")
     data.setdefault("sync", {})
+    if "note_links" in data:
+        ids={n["id"] for n in data["notes"]}
+        links=data["note_links"]
+        data["note_links"]=[pair for pair in links if isinstance(pair,list) and len(pair)==2
+                            and all(isinstance(k,str) and k in ids for k in pair)] if isinstance(links,list) else []
     data["task_options"] = productivity.options(data.get("task_options"))
     return data
 
@@ -208,7 +213,12 @@ class Workspace:
         after = [r for r in before if r["id"] not in ids] + changed
         data["notes"] = after
         self.store.commit(data)
-        self.histories.setdefault((self.page,self.day),journal.Changes()).remember(before, after, "编辑记录", self.day)
+        # Keep per-day undo stacks bounded across long-running sessions.
+        key=(self.page,self.day)
+        changes=self.histories.pop(key,None) or journal.Changes()
+        changes.remember(before,after,"编辑记录",self.day)
+        self.histories[key]=changes
+        if len(self.histories)>32:del self.histories[next(iter(self.histories))]
 
     def undo(self):
         data = deepcopy(self.data)

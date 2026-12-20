@@ -4,6 +4,9 @@ import QtQuick
 QtObject {
     readonly property bool dark: backend.tools.prefs.appearance==="深色" || (backend.tools.prefs.appearance==="跟随系统" && Qt.styleHints.colorScheme===Qt.Dark)
     readonly property bool warm: backend.tools.prefs.appearance==="暖色"
+    readonly property int radius:14
+    readonly property int gap:8
+    readonly property int duration:145
     readonly property bool motion: !backend.tools.prefs.reduce_motion
     readonly property color ink: dark?"#f0f5fc":"#20364d"
     readonly property color secondary: dark?"#bdcde3":"#465f77"

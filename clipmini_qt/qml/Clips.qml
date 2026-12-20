@@ -4,11 +4,13 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ColumnLayout {
     id:root
+    Picture{id:picture}
     property var chosen:[]
-    property var groups:Array.from(new Set(backend.clips.filter(c=>c.pinned).reduce((groups,c)=>groups.concat(c.tags),[])))
+    property var library:visible && Window.window && Window.window.visible?backend.clips:[]
+    property var groups:Array.from(new Set(library.filter(c=>c.pinned).reduce((groups,c)=>groups.concat(c.tags),[])))
     property var results:{
         let words=query.text.toLowerCase().trim().split(/\s+/)
-        return backend.clips.filter(c=>{
+        return library.filter(c=>{
             if(filter.currentIndex>=9){
                 if(!c.pinned || !c.tags.includes(filter.currentText.slice(5)))return false
             }else if(filter.currentIndex>0 && filter.currentText!==c.category && filter.currentText!==c.detail && !(filter.currentIndex===4 && c.pinned))return false
@@ -18,13 +20,14 @@ ColumnLayout {
     }
     property var selectable:Array.from(new Set(results.filter(c=>c.category!=="图片").map(c=>c.text)))
     onSelectableChanged:{
-        let kept=chosen.filter(t=>selectable.includes(t))
+        let remaining=new Set(selectable)
+        let kept=chosen.filter(t=>remaining.has(t))
         if(kept.length!==chosen.length){chosen=kept;remove.close();toTasks.close()}
     }
     Shortcut{sequence:"Ctrl+F";enabled:root.visible && !preview.visible && !clipAssistant.visible && !remove.visible;onActivated:{query.forceActiveFocus();query.selectAll()}}
     property var current:({})
     AssistantSheet{id:clipAssistant;fromClips:true}
-    onVisibleChanged:if(!visible && clipAssistant.visible)clipAssistant.close()
+    onVisibleChanged:if(!visible){clipAssistant.close();picture.close();preview.close();current={}}
     Connections{
         target:root.Window.window
         function onVisibleChanged(){if(!root.Window.window.visible && clipAssistant.visible)clipAssistant.close()}
@@ -78,7 +81,7 @@ ColumnLayout {
             RowLayout {
                 anchors.fill:parent;anchors.margins:8
                 CheckBox{visible:modelData.category!=="图片";checked:root.chosen.includes(modelData.text);onClicked:root.chosen=checked?root.chosen.concat([modelData.text]):root.chosen.filter(t=>t!==modelData.text)}
-                Image{visible:!!modelData.image;source:modelData.image;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
+                Image{visible:!!modelData.image;TapHandler{onTapped:picture.begin(modelData)} source:modelData.image;cache:false;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
                 Label{
                     Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight;color:Theme.ink
                     TapHandler{onTapped:{root.current=modelData;preview.open()}}
@@ -94,7 +97,7 @@ ColumnLayout {
         onOpened:tags.text=root.current.tags.join(",")
         ColumnLayout{
             anchors.fill:parent
-            Image{visible:!!root.current.image;source:root.current.image||"";Layout.fillWidth:true;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
+            Image{visible:!!root.current.image;source:preview.visible?(root.current.image||""):"";sourceSize.width:900;cache:false;Layout.fillWidth:true;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
             ScrollView{visible:!root.current.image;Layout.fillWidth:true;Layout.fillHeight:true;TextArea{text:root.current.text||"";textFormat:TextEdit.PlainText;wrapMode:TextEdit.Wrap;readOnly:true;selectByMouse:true}}
             RowLayout{
                 TextField{id:tags;Layout.fillWidth:true;placeholderText:"置顶后按标签分组，逗号分隔"}
@@ -105,6 +108,7 @@ ColumnLayout {
                 GlassButton{text:"AI 处理";visible:!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin(root.current.text)}}
                 GlassButton{text:"提取文字";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",11,root.current.text)}}
                 GlassButton{text:"图片识别";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",10,root.current.text)}}
+                GlassButton{text:"裁剪与标注";visible:!!root.current.image;onClicked:{preview.close();picture.begin(root.current)}}
                 GlassButton{text:"导出图片";visible:!!root.current.image;onClicked:save.open()}
                 GlassButton{text:"转记录";visible:!root.current.image;onClicked:{backend.tools.transfer("notes",root.current.text);preview.close()}}
                 GlassButton{text:"转待办";visible:!root.current.image;onClicked:{backend.tools.transfer("tasks",root.current.text);preview.close()}}

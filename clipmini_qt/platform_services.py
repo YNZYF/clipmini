@@ -23,6 +23,9 @@ class Keys(QAbstractNativeEventFilter):
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
+        if msg.message==0x312 and msg.wParam==0x4C13 and self.services.commandKey:
+            self.services.commandRequested.emit()
+            return True,0
         if msg.message==0x312 and msg.wParam==0x4C12 and self.services.queueSize:
             self.services.advanceQueue()
             return True,0
@@ -55,6 +58,7 @@ class Keys(QAbstractNativeEventFilter):
 
 
 class Services(QObject):
+    commandRequested=Signal()
     showRequested=Signal()
     selectionReady=Signal(str)
     selectionRead=Signal(str)
@@ -73,6 +77,7 @@ class Services(QObject):
         self.ready.connect(self.received)
         self.timer=QTimer(self,singleShot=True)
         self.timer.timeout.connect(self.check)
+        self.commandKey=False
         self.started=False
         self.queue=[]
         self.queueTimer=QTimer(self,singleShot=True,interval=300000)
@@ -158,6 +163,8 @@ class Services(QObject):
         QGuiApplication.instance().installNativeEventFilter(self.keys)
         if not self.keys.register(self.hotkey): self.host.set_error("快捷键已占用，请在设置中更换")
         if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
+        self.commandKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C13,0x4003,ord("K")))
+        if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
         if FROZEN and self.autoUpdate:self.timer.start(12000)
 
     @Property(bool,notify=changed)
@@ -318,6 +325,8 @@ class Services(QObject):
         self.changed.emit()
 
     def stop(self):
+        if self.commandKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C13)
+        self.commandKey=False
         self.stopQueue()
         self.keys.stop()
         if self._translation:ctypes.windll.user32.UnregisterHotKey(None,0x4C11)

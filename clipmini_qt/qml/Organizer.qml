@@ -16,7 +16,10 @@ ColumnLayout {
         if(section==="全局搜索") results=tools.search(query.text)
         if(reporting) report.text=tools.report(period.currentText)
     }
-    onSectionChanged:Qt.callLater(refresh)
+    onSectionChanged:{
+        if(section!=="全局搜索")results=[]
+        Qt.callLater(refresh)
+    }
     Connections {target:backend;function onChanged(){if(root.visible)root.refresh()}}
     RowLayout {
         visible: !root.reporting

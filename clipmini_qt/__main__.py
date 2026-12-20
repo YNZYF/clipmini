@@ -82,6 +82,8 @@ def main():
         def show_main():
             QMetaObject.invokeMethod(window,"restoreMain")
         show.triggered.connect(show_main)
+        commands=menu.addAction("快捷指令  Ctrl+Alt+K")
+        commands.triggered.connect(lambda:backend.services.commandRequested.emit())
         chat=menu.addAction("独立 AI 对话")
         chat.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openDesk"))
         panel=menu.addAction("展开悬浮窗")

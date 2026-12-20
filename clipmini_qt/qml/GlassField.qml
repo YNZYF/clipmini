@@ -11,10 +11,10 @@ TextField {
     placeholderTextColor: Theme.hint
     selectByMouse: true
     background: Rectangle {
-        radius: 12
+        radius: Theme.radius
         color: field.activeFocus ? Theme.focused : Theme.field
         border.width: field.activeFocus ? 1.5 : 1
         border.color: field.activeFocus ? Theme.ring : Theme.stroke
-        Behavior on border.color {enabled:Theme.motion;ColorAnimation {duration:120}}
+        Behavior on border.color {enabled:Theme.motion;ColorAnimation {duration:Theme.duration}}
     }
 }

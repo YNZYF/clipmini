@@ -289,38 +289,43 @@ Window {
                 Label {visible:!backend.desktop.state || backend.status!=="本机已保存";text:backend.status;color:Theme.secondary;font.pixelSize:11}
                 Item {Layout.fillWidth:true}
                 Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:Theme.secondary;font.pixelSize:11}
-                Label {
-                    id:grip;objectName:"resizeGrip";text:"◢"; color:Theme.secondary; padding:4
-                    MouseArea {
-                        id:resize;anchors.fill:parent;anchors.margins:-4
-                        cursorShape:Qt.SizeFDiagCursor
-                        property bool active:false
-                        property point start
-                        property int startW
-                        property int startH
-                        property int previewW
-                        property int previewH
-                        onPressed:e=>{
-                            start=mapToGlobal(e.x,e.y)
-                            startW=previewW=floating.width;startH=previewH=floating.height;active=true
-                        }
-                        onPositionChanged:e=>{
-                            if(!active)return
-                            let pt=mapToGlobal(e.x,e.y),a=floating.area
-                            let dx=(pt.x-start.x)*(!floating.free && floating.edge==="right"?-1:1)
-                            let dy=(pt.y-start.y)*(!floating.free && floating.edge==="bottom"?-1:1)
-                            previewW=Math.min(a.w,Math.max(380,startW+dx))
-                            previewH=Math.min(a.h,Math.max(510,startH+dy))
-                        }
-                        onCanceled:active=false
-                        onReleased:{
-                            if(floating.free){
-                                floating.area=Object.assign({},floating.area,{width:previewW,height:previewH})
-                            }else backend.tools.configure({width:previewW,height:previewH})
-                            active=false
-                            floating.reposition()
-                        }
-                    }
+                Item{Layout.preferredWidth:30;Layout.preferredHeight:25}
+            }
+        }
+        Item {
+            id:grip;objectName:"resizeGrip"
+            anchors.right:parent.right;anchors.bottom:parent.bottom
+            width:42;height:38
+            visible:floating.expanded && floating.progress>.98
+            Label{anchors.centerIn:parent;text:"◢";color:Theme.secondary}
+            MouseArea {
+                id:resize;objectName:"resizeArea";anchors.fill:parent;preventStealing:true
+                cursorShape:Qt.SizeFDiagCursor
+                property bool active:false
+                property point start
+                property int startW
+                property int startH
+                property int previewW
+                property int previewH
+                onPressed:e=>{
+                    start=mapToGlobal(e.x,e.y)
+                    startW=previewW=floating.width;startH=previewH=floating.height;active=true
+                }
+                onPositionChanged:e=>{
+                    if(!active)return
+                    let pt=mapToGlobal(e.x,e.y),a=floating.area
+                    let dx=(pt.x-start.x)*(!floating.free && floating.edge==="right"?-1:1)
+                    let dy=(pt.y-start.y)*(!floating.free && floating.edge==="bottom"?-1:1)
+                    previewW=Math.min(a.w,Math.max(380,startW+dx))
+                    previewH=Math.min(a.h,Math.max(510,startH+dy))
+                }
+                onCanceled:active=false
+                onReleased:{
+                    if(floating.free){
+                        floating.area=Object.assign({},floating.area,{width:previewW,height:previewH})
+                    }else backend.tools.configure({width:previewW,height:previewH})
+                    active=false
+                    floating.reposition()
                 }
             }
         }

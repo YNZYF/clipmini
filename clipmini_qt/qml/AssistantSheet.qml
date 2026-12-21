@@ -21,6 +21,7 @@ Popup {
         streaming=false;following=false;error="已停止，未保存此次回复"
     }
     UsagePanel{id:usagePanel}
+    ModelComparison{id:comparison}
     ChatHistory{
         id:history
         onResume:answer=>{
@@ -38,7 +39,25 @@ Popup {
     property bool adding:false
     property bool visual:mode.currentIndex===10 || mode.currentIndex===11
     property var vision:service.vision
+    readonly property var providers:[
+        {name:"OpenAI",url:"https://api.openai.com/v1/chat/completions",model:"gpt-4o-mini"},
+        {name:"DeepSeek",url:"https://api.deepseek.com/chat/completions",model:"deepseek-flash"},
+        {name:"Grok",url:"https://api.grok.com/v1/chat/completions",model:"grok-4.7"},
+        {name:"自定义",url:"",model:""}
+    ]
+    function preset(index){
+        let provider=providers[index]
+        secret.clear();error="";notice=""
+        if(service.configured && provider.url!==service.endpoint)adding=true
+        endpoint.text=provider.url
+        modelName.text=provider.model
+        remember.checked=service.canSave
+        if(index===3)endpoint.forceActiveFocus()
+        else secret.forceActiveFocus()
+    }
     function configureApi(){
+        let i=providers.findIndex(p=>p.url===service.endpoint)
+        providerBox.currentIndex=i<0?3:i
         adding=false
         endpoint.text=service.endpoint
         modelName.text=service.model
@@ -100,7 +119,7 @@ Popup {
     }
     onClosed:{
         service.panelOpen=false
-        usagePanel.close();history.close();library.close();picker.close();confirmRemoval.close()
+        comparison.close();usagePanel.close();history.close();library.close();picker.close();confirmRemoval.close()
         streaming=false;following=false;previousAnswer="";question.clear()
         service.chat.reset()
         if(waiting)service.cancel()
@@ -178,10 +197,14 @@ Popup {
             }
             id:configuration
             RowLayout{
-                Label{text:sheet.adding?"新增模型":"Chat Completions";font.bold:true;Layout.fillWidth:true}
+                GlassChoice{
+                    id:providerBox;objectName:"providerBox";Layout.fillWidth:true
+                    textRole:"name";model:sheet.providers
+                    onActivated:index=>sheet.preset(index)
+                }
                 GlassButton{visible:sheet.service.configured;text:sheet.adding?"取消新增":"＋ 新增模型";onClicked:{
                     if(sheet.adding)sheet.configureApi()
-                    else {sheet.adding=true;secret.clear();modelName.clear();modelName.forceActiveFocus();sheet.notice="";sheet.error=""}
+                    else {sheet.adding=true;secret.clear();modelName.clear();providerBox.popup.open();sheet.notice="";sheet.error=""}
                 }}
             }
             RowLayout{
@@ -189,9 +212,9 @@ Popup {
                 Label{text:"在此电脑加密保存";Layout.fillWidth:true;color:Theme.ink}
                 GlassSwitch{id:remember;objectName:sheet.detached?"deskRemember":sheet.fromClips?"clipRemember":sheet.compact?"floatRemember":"mainRemember"}
             }
-            GlassField{id:endpoint;onTextEdited:{sheet.notice="";secret.clear()} Layout.fillWidth:true;placeholderText:"https://服务地址/v1";selectByMouse:true}
-            GlassField{id:modelName;onTextEdited:sheet.notice="";Layout.fillWidth:true;placeholderText:"模型名称"}
-            GlassField{id:secret;onTextEdited:sheet.notice="";Layout.fillWidth:true;echoMode:TextInput.Password
+            GlassField{id:endpoint;objectName:"apiEndpoint";readOnly:providerBox.currentIndex!==3;onTextEdited:{sheet.notice="";secret.clear()} Layout.fillWidth:true;placeholderText:"https://服务地址/v1";selectByMouse:true}
+            GlassField{id:modelName;objectName:"apiModel";onTextEdited:sheet.notice="";Layout.fillWidth:true;placeholderText:"模型名称"}
+            GlassField{id:secret;objectName:"apiSecret";onTextEdited:sheet.notice="";Layout.fillWidth:true;echoMode:TextInput.Password
                 placeholderText:sheet.service.configured && endpoint.text===sheet.service.endpoint?"已配置 · 留空沿用原密钥":"API 密钥"
                 inputMethodHints:Qt.ImhSensitiveData | Qt.ImhNoPredictiveText}
             Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
@@ -238,10 +261,17 @@ Popup {
                 GlassChoice{id:mode;objectName:sheet.detached?"deskAiMode":sheet.fromClips?"clipAiMode":sheet.compact?"floatAiMode":"mainAiMode";onActivated:{sheet.error="";request.clear();if(!sheet.visual)sheet.vision.clear()} model:["提取待办","整理日报","离线拆行","生成周报","会议纪要","提炼要点","润色文字","译为智利西语","译为简体中文","自定义指令","图片识别","截图提取文字","直接对话"];Layout.fillWidth:true}
                 GlassButton{text:sheet.service.saved?"API · 已加密":"API 设置";onClicked:sheet.configureApi()}
             }
-            GlassChoice{
+            RowLayout{
                 visible:mode.currentIndex!==2 && sheet.service.models.length>1;Layout.fillWidth:true
-                objectName:"aiModels";model:sheet.service.models;currentIndex:sheet.service.modelIndex
-                onActivated:{sheet.error=sheet.service.switchModel(currentIndex);currentIndex=Qt.binding(()=>sheet.service.modelIndex)}
+                GlassChoice{
+                    objectName:"aiModels";Layout.fillWidth:true;model:sheet.service.models;currentIndex:sheet.service.modelIndex
+                    onActivated:{sheet.error=sheet.service.switchModel(currentIndex);currentIndex=Qt.binding(()=>sheet.service.modelIndex)}
+                }
+                GlassButton{
+                    visible:sheet.reporting && !sheet.visual
+                    text:"多选对比";enabled:!!source.text.trim() && source.length<=12000
+                    onClicked:comparison.begin(source.text,sheet.action,sheet.action==="对话"?"":request.text)
+                }
             }
             Label{
                 Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;textFormat:Text.PlainText

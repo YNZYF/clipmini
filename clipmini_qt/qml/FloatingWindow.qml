@@ -60,6 +60,17 @@ Window {
     property real dragY: 0
     property string previewEdge: ""
     property int pageIndex: Math.max(0,backend.tools.spacePages.findIndex(p=>p.id===backend.pageId))
+    property var recentPages:({})
+    function miniSwitch(kind){
+        if(editor.composing || !backend.flush())return
+        let space=backend.tools.space
+        recentPages[space+"/"+backend.kind]=backend.pageId
+        let previous=recentPages[space+"/"+kind]
+        let found=backend.tools.spacePages.find(p=>p.id===previous && p.kind===kind)
+        if(!(found?backend.selectPage(previous):backend.tools.switchSpace(space,kind)))return
+        if(kind==="notes" && backend.day!==backend.dateOffset(0))backend.today()
+        Qt.callLater(()=>editor.focusInput())
+    }
     function cycle(by) {
         let pages=backend.tools.spacePages
         if(!busy && pages.length>1) backend.selectPage(pages[(pageIndex+by+pages.length)%pages.length].id)
@@ -303,6 +314,14 @@ Window {
                 GlassButton {visible:!floating.displayMode;text:floating.pinned?"取消固定":"固定"; accent:floating.pinned; onClicked:backend.tools.configure({pinned:!floating.pinned}) }
                 GlassButton {text:"主窗";onClicked:floating.showMain()}
                 GlassButton {text:"收起";onClicked:floating.foldNow()}
+            }
+            RowLayout{
+                visible:floating.displayMode===1 && !editor.taskFormOpen
+                Layout.fillWidth:true;spacing:5
+                GlassButton{objectName:"miniNotes";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:31
+                    text:"今日记录";accent:backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
+                GlassButton{objectName:"miniTasks";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:31
+                    text:"待办事项";accent:backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
             }
             PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}

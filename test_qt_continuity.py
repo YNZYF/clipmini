@@ -60,6 +60,70 @@ class Continuity(unittest.TestCase):
         QTest.qWait(120)
 
     # Stage 15
+    def test_mini_switch_drafts(self):
+        b=self.b
+        b.tools.configure(dict(reduce_motion=True,pinned=True))
+        b.tools.createSpace("项目")
+        note=b.pageId
+        b.editNote("今日数据")
+        self.load()
+        self.main.close()
+        QMetaObject.invokeMethod(self.panel.findChild(QObject,"miniMode"),"triggered")
+        def click(name):
+            QTest.qWait(100)
+            item=self.panel.findChild(QObject,name)
+            self.assertTrue(item.isVisible())
+            QTest.mouseClick(self.panel,Qt.LeftButton,Qt.NoModifier,item.mapToScene(QPoint(22,14)).toPoint())
+            QTest.qWait(100)
+            self.assertTrue(self.panel.property("mini"))
+            self.assertEqual(b.tools.space,"项目")
+        click("miniTasks")
+        self.assertEqual(b.kind,"tasks")
+        quick=self.panel.findChild(QObject,"floatingQuick")
+        quick.setProperty("text","待办草稿")
+        click("miniNotes")
+        self.assertEqual(b.pageId,note)
+        self.assertEqual(b.noteText,"今日数据")
+        b.shiftDay(-1)
+        click("miniTasks")
+        self.assertEqual(quick.property("text"),"待办草稿")
+        click("miniNotes")
+        self.assertEqual(b.day,b.dateOffset(0))
+        self.assertEqual(b.noteText,"今日数据")
+
+    def test_provider_picker_and_isolation(self):
+        from unittest.mock import MagicMock
+        ai=self.b.assistant
+        self.load()
+        self.main.openDesk()
+        QTest.qWait(120)
+        sheet=self.main.findChild(QObject,"deskAssistant")
+        for i,host,model in [(1,"api.deepseek.com","deepseek-flash"),(2,"api.grok.com","grok-4.7")]:
+            sheet.preset(i)
+            get=lambda key:sheet.findChild(QObject,key).property("text")
+            self.assertEqual(get("apiModel"),model)
+            self.assertEqual(QUrl(get("apiEndpoint")).host(),host)
+            self.assertEqual(get("apiSecret"),"")
+            sheet.findChild(QObject,"apiSecret").setProperty("text","dummy-key-"+str(i))
+            sheet.findChild(QObject,"deskRemember").setProperty("checked",False)
+            button=next(x for x in sheet.findChildren(QObject) if x.property("text")=="应用" and hasattr(x,"clicked"))
+            QMetaObject.invokeMethod(button,"clicked")
+            self.assertEqual(ai.model,model)
+            sheet.configureApi()
+        self.assertEqual(len(ai.models),2)
+        sheet.close()
+        ai.network=MagicMock()
+        for i,host in enumerate(("api.deepseek.com","api.grok.com")):
+            ai.compareText(i,"对比文本","对话","")
+            req,body=ai.network.post.call_args.args
+            self.assertEqual(req.url().host(),host)
+            self.assertEqual(bytes(req.rawHeader("Authorization")),("Bearer dummy-key-"+str(i+1)).encode())
+            self.assertEqual(json.loads(body)["messages"][-1]["content"],"对比文本")
+            self.assertIsNone(ai.pending)
+            ai.cancel()
+        self.assertEqual(ai.modelIndex,1)
+        self.assertNotIn("dummy-key",json.dumps(self.store.data))
+
     def test_shortcut_record(self):
         import ctypes
         import clipmini_qt.platform_services as platform

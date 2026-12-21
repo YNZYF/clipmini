@@ -358,7 +358,7 @@ class Services(QObject):
         self.changed.emit()
         def run():
             try:
-                release=updater.latest("3.0.0")
+                release=updater.latest("3.0.1")
                 if not release: result="没有更高的正式版"
                 elif not FROZEN:result=release.tag+" 可用（源码版）"
                 else:result=(release,updater.prepare(EXE,release,lambda _:None))

@@ -327,7 +327,15 @@ class Assistant(QObject):
             return
         self.run(question.strip(),"image" if withImage else "api","追问","",previous)
 
-    def run(self,source,provider,mode,request,previous=None):
+    @Slot(int,str,str,str)
+    def compareText(self,index,source,mode,instruction):
+        if (not 0<=index<len(self._models) or mode not in WRITING or mode in ("识图","提取文字")
+                or len(instruction)>600 or (mode=="自定义" and not instruction.strip())):
+            self.completed.emit("请检查模型与文字要求",[],"")
+            return
+        self.run(source,"api",mode,instruction,compare=index)
+
+    def run(self,source,provider,mode,request,previous=None,compare=None):
         report=mode!="待办"
         if self.busy: return
         if not source.strip() or len(source)>12000:
@@ -350,11 +358,13 @@ class Assistant(QObject):
         if provider!="probe" and (self.containsKey(source) or self.containsKey(request)):
             self.completed.emit("文字中含有配对或 API 密钥，请移除后再发送",[],"")
             return
-        req=QNetworkRequest(self._url)
+        url,model,key=(self._url,self._model,self._key) if compare is None else self._models[compare][:3]
+        self.requestModel=model
+        req=QNetworkRequest(url)
         req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
                          QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
         req.setRawHeader(b"Content-Type",b"application/json")
-        req.setRawHeader(b"Authorization",b"Bearer "+self._key.encode("ascii"))
+        req.setRawHeader(b"Authorization",b"Bearer "+key.encode("ascii"))
         instruction=(WRITING.get(mode,"结合之前的文字对话回答最新问题。无法访问原始图片。")+"保留关键数字，不编造事实或进展，只输出正文。"
                      if report else '只提取明确未完成的事项。只输出 JSON 对象 {"tasks":[{"text":"标题","due":"YYYY-MM-DD","clock":"HH:MM","lead":0}]}。'
                      '最多30项。没有日期或时间用空字符串，只有时间时日期为今天。lead 为提前提醒分钟整数，默认0。不要推测未指定的时间。')
@@ -364,7 +374,7 @@ class Assistant(QObject):
         if mode in ("对话","追问"):system=f"当前本地时间 {datetime.now():%Y-%m-%d %H:%M}。"+instruction
         if request:
             system+=" 处理要求："+request
-        payload=dict(model=self._model,messages=[dict(role="system",content=system),dict(role="user",content=source)])
+        payload=dict(model=model,messages=[dict(role="system",content=system),dict(role="user",content=source)])
         if provider=="image":
             payload["messages"][1]["content"]=[
                 {"type":"text","text":source},
@@ -376,7 +386,7 @@ class Assistant(QObject):
         self.pending=None
         if previous:
             payload["messages"][1:1]=previous
-        if report and provider!="probe":
+        if report and provider!="probe" and compare is None:
             question=(mode+(" · "+request if request else "")+"\n"+("［图片未保留］" if provider=="image" else source))
             self.pending=(mode,self._model,previous or [],source if previous else question)
             if self.host.tools.prefs["ai_stream"]:
@@ -436,11 +446,11 @@ class Assistant(QObject):
         except (ValueError,TypeError,IndexError,KeyError,OverflowError,RecursionError,AttributeError):
             self.completed.emit("模型返回不完整或格式有误，未写入任何内容",[],"")
             return
-        self.usage.add(self._model,usage)
+        self.usage.add(self.requestModel,usage)
+        if report and value and self.containsKey(value):
+            self.completed.emit("回复含有本机密钥，已丢弃",[],"")
+            return
         if pending and value:
-            if self.containsKey(value):
-                self.completed.emit("回复含有本机密钥，已丢弃",[],"")
-                return
             self.chat.record(*pending,value)
         self.completed.emit("" if value else "没有识别到待办",[] if report else value,value if report else "")
 

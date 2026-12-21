@@ -15,7 +15,7 @@ from .displays import Displays, nearest, resolve, dock_target
 DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
-                hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
+                mini_hotkey="Ctrl+Alt+M", display_mode=0, hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 
 class Features(QObject):
@@ -62,6 +62,12 @@ class Features(QObject):
     @Property("QVariantList",notify=topologyChanged)
     def screens(self):
         return self.displays.areas
+
+    @Slot(int,result=bool)
+    def saveMode(self,mode):
+        if mode not in (0,1,2):return False
+        if self.prefs["display_mode"]==mode:return self.host.flush()
+        return self.change("panel.mode",lambda d:d.update(floating={**self.prefs,"display_mode":mode}))
 
     @Slot("QVariantMap")
     def configure(self,values):

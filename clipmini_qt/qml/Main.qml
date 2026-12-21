@@ -30,7 +30,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
-    title: "Lenny 轻记 · 3.0.2"
+    title: "Lenny 轻记 · 3.0.3"
     color: Theme.dark?"#101b2b":Theme.warm?"#fff6ed":"#e1ebf4"
     function openPanel(){
         if(!backend.flush())return

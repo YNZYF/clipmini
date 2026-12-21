@@ -30,9 +30,10 @@ ScrollView {
         ShortcutRecorder{visible:root.service.windows;Layout.fillWidth:true}
         RowLayout{
             visible:root.service.windows
-            Label{text:"快捷键直接展开悬浮窗";Layout.fillWidth:true}
+            Label{text:"唤起快捷键直接展开悬浮窗";Layout.fillWidth:true}
             GlassSwitch{checked:root.prefs.hotkey_panel;onClicked:backend.tools.configure({hotkey_panel:checked})}
         }
+        ShortcutRecorder{mini:true;visible:root.service.windows;Layout.fillWidth:true}
         RowLayout {
             Label{text:"启动时只显示贴边标签";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}

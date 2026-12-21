@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id:root
+    property bool mini:false
     property string candidate:""
     property string feedback:""
     property bool failed:false
@@ -20,7 +21,7 @@ ColumnLayout {
     }
     function apply(){
         if(!candidate)return
-        failed=!backend.services.shortcut(candidate)
+        failed=!(mini?backend.services.miniShortcut(candidate):backend.services.shortcut(candidate))
         feedback=failed?"注册或保存失败，未更改原设置":"已应用 "+candidate
         if(!failed)candidate=""
         box.focus=false
@@ -29,16 +30,16 @@ ColumnLayout {
     onVisibleChanged:if(!visible)reset()
     Connections{target:backend.services;function onRecorded(value){if(root.recording)root.acceptKey(value)}}
     RowLayout{
-        Label{text:"唤起快捷键";Layout.fillWidth:true;color:Theme.ink}
+        Label{text:root.mini?"迷你窗快捷键":"唤起快捷键";Layout.fillWidth:true;color:Theme.ink}
         Rectangle{
-            id:box;objectName:"shortcutRecorder";activeFocusOnTab:true
+            id:box;objectName:root.mini?"miniShortcutRecorder":"shortcutRecorder";activeFocusOnTab:true
             Layout.preferredWidth:174;implicitHeight:36;radius:12
             color:Theme.field;border.color:activeFocus?Theme.ring:Theme.stroke
-            Accessible.role:Accessible.Button;Accessible.name:"录入唤起快捷键"
+            Accessible.role:Accessible.Button;Accessible.name:root.mini?"录入迷你窗快捷键":"录入唤起快捷键"
             onActiveFocusChanged:root.armed=activeFocus
             Label{
-                objectName:"shortcutValue";anchors.centerIn:parent;color:Theme.accent
-                text:root.recording?"请按组合键…":(root.candidate||backend.services.hotkey).replace("Meta+","Win+")
+                objectName:root.mini?"miniShortcutValue":"shortcutValue";anchors.centerIn:parent;color:Theme.accent
+                text:root.recording?"请按组合键…":(root.candidate||(root.mini?backend.services.miniHotkey:backend.services.hotkey)).replace("Meta+","Win+")
             }
             MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor
                 onClicked:{root.reset();box.forceActiveFocus();root.armed=true}}
@@ -53,8 +54,8 @@ ColumnLayout {
                 root.acceptKey(backend.services.keyName(e.key,e.modifiers))
             }
         }
-        GlassButton{objectName:"applyShortcut";text:"应用";accent:true;enabled:!!root.candidate;onClicked:root.apply()}
+        GlassButton{objectName:root.mini?"miniApplyShortcut":"applyShortcut";text:"应用";accent:true;enabled:!!root.candidate;onClicked:root.apply()}
     }
-    Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:root.failed?Theme.warning:Theme.secondary
-        text:root.feedback||"点击上方按键框，再按修饰键和字母、数字、空格或功能键（F12 除外）。Esc 取消。"}
+    Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:root.failed || (root.mini && backend.services.miniUnavailable)?Theme.warning:Theme.secondary
+        text:root.feedback||(root.mini?(backend.services.miniUnavailable?"此快捷键已被占用，请重新录入。":"按一次展开迷你窗，再按一次收至屏幕边缘。"):"点击上方按键框，再按修饰键和字母、数字、空格或功能键（F12 除外）。Esc 取消。")}
 }

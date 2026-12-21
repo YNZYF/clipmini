@@ -124,6 +124,68 @@ class Continuity(unittest.TestCase):
         self.assertEqual(ai.modelIndex,1)
         self.assertNotIn("dummy-key",json.dumps(self.store.data))
 
+    def test_mini_hotkey_record_toggle_restart(self):
+        import ctypes, sys
+        from ctypes.wintypes import MSG
+        from unittest.mock import MagicMock
+        import clipmini_qt.platform_services as platform
+        svc=self.b.services
+        self.assertEqual(svc.miniHotkey,"Ctrl+Alt+M")
+        self.b.tools.configure(dict(reduce_motion=True,pinned=True))
+        with patch.dict(sys.modules,winreg=MagicMock()),patch.object(platform,"WIN",True),patch.object(ctypes,"windll",create=True) as native:
+            user=native.user32
+            user.RegisterHotKey.return_value=True
+            self.load()
+            self.main.setProperty("section","settings")
+            self.main.requestActivate()
+            QTest.qWait(120)
+            box=self.main.findChild(QObject,"miniShortcutRecorder")
+            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,box.mapToScene(QPoint(20,15)).toPoint())
+            QTest.qWait(40)
+            self.assertTrue(svc.recording)
+            QTest.keyClick(self.main,Qt.Key_M,Qt.ControlModifier|Qt.ShiftModifier)
+            QTest.keyClick(self.main,Qt.Key_Return)
+            self.assertEqual(svc.miniHotkey,"Ctrl+Shift+M")
+            user.RegisterHotKey.assert_called_once_with(None,0x4C15,0x4006,77)
+            self.assertFalse(svc.miniShortcut(svc.hotkey))
+            self.assertFalse(svc.shortcut(svc.miniHotkey))
+            self.assertTrue(svc.shortcut("Ctrl+Alt+V"))
+            self.assertTrue(svc.miniShortcut("Ctrl+Alt+F7"))
+            self.assertEqual(svc.keys.ident,1)
+            self.assertEqual(svc.keys.miniIdent,0x4C16)
+            with patch.object(self.b.tools,"change",return_value=False):
+                self.assertFalse(svc.miniShortcut("Ctrl+Shift+Y"))
+            user.RegisterHotKey.return_value=False
+            self.assertFalse(svc.miniShortcut("Ctrl+Shift+P"))
+            self.assertEqual(svc.keys.miniIdent,0x4C16)
+            msg=MSG()
+            msg.message=0x312
+            msg.wParam=svc.keys.miniIdent
+            def toggle():
+                self.assertTrue(svc.keys.nativeEventFilter(None,ctypes.addressof(msg))[0])
+                QTest.qWait(30)
+            toggle()
+            self.assertFalse(self.main.isVisible())
+            self.assertTrue(self.panel.isVisible())
+            self.assertTrue(self.panel.property("mini"))
+            self.b.editNote("切换保留记录")
+            toggle()
+            self.assertFalse(self.panel.property("expanded"))
+            toggle()
+            self.assertTrue(self.panel.property("expanded"))
+            self.assertEqual(self.b.work.note_text(),"切换保留记录")
+            svc.keys.stop()
+        for mode in (1,2,0):
+            self.panel.setMode(mode)
+            self.engine.deleteLater()
+            QTest.qWait(60)
+            self.store.close()
+            self.store=Store(self.folder/"store.sqlite",self.folder/"none")
+            self.b.work.store=self.store
+            self.assertEqual(svc.miniHotkey,"Ctrl+Alt+F7")
+            self.load()
+            self.assertEqual(self.panel.property("displayMode"),mode)
+
     def test_shortcut_record(self):
         import ctypes
         import clipmini_qt.platform_services as platform
@@ -173,6 +235,10 @@ class Continuity(unittest.TestCase):
             self.assertTrue(svc.shortcut("Ctrl+Shift+F9"))
             self.assertTrue(svc.shortcut("Ctrl+Shift+F10"))
             self.assertTrue(svc.keys.ident)
+            self.assertTrue(svc.miniShortcut("Ctrl+Shift+F8"))
+            self.assertTrue(svc.miniShortcut("Ctrl+Shift+F7"))
+            self.assertNotEqual(svc.keys.ident,svc.keys.miniIdent)
+            self.assertFalse(svc.shortcut(svc.miniHotkey))
         finally:svc.keys.stop()
 
     def test_close_always_opens_panel(self):

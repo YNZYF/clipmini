@@ -21,14 +21,15 @@ Window {
     property var mainWindow
     property bool expanded: true
     property var prefs: backend.tools.prefs
-    property int displayMode:0
+    property int displayMode:[0,1,2].includes(prefs.display_mode)?prefs.display_mode:0
     readonly property bool focusMode:displayMode===2
     readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
     property bool pinned: prefs.pinned || focusMode
     function setMode(n){
-        if(editor.composing || !backend.flush())return
+        if(editor.composing || !backend.tools.saveMode(n))return false
         displayMode=n
         focusDelay.restart()
+        return true
     }
     property var area: backend.tools.screenAt(-99999,0)
     property string edge: area.edge
@@ -118,6 +119,19 @@ Window {
     y: moving ? dragY : free ? Math.min(area.y+area.h-height,Math.max(freeY,area.y)) : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
     FocusPanel{id:floatClock}
     function showPanel() { openPanel(false) }
+    function toggleMini(){
+        if(visible && expanded && displayMode===1){
+            if(!editor.composing && !dragging && !editor.popupOpen && !bell.opened && !aiQuick.visible && !floatClock.visible){
+                focusDelay.stop()
+                suppressReveal.restart()
+                foldNow()
+            }
+            return
+        }
+        if(busy || !setMode(1))return
+        mainWindow.openPanel()
+    }
+    Connections{target:backend.services;function onMiniRequested(){floating.toggleMini()}}
     function captureAction(index,value){
         if(editor.composing || aiQuick.visible || editor.popupOpen || bell.opened)return
         openPanel(false)
@@ -218,6 +232,7 @@ Window {
         running: floating.visible && floating.expanded && !floating.pinned && !hover.hovered && !floating.busy && (!floating.active || floating.passive)
         onTriggered:floating.collapse()
     }
+    Timer { id:suppressReveal; interval:350 }
     Timer { id:reveal; interval:Math.max(100,floating.prefs.hover_ms); onTriggered:if(tab.containsMouse && floating.visible) floating.openPanel(true) }
     Shortcut {sequence:"Ctrl+Tab";enabled:floating.active;onActivated:floating.cycle(1)}
     Shortcut {sequence:"Ctrl+Shift+Tab";enabled:floating.active;onActivated:floating.cycle(-1)}
@@ -232,7 +247,7 @@ Window {
             opacity:Math.max(0,1-floating.progress*3)
             visible:opacity>0; enabled:!floating.expanded && floating.progress<.05
             hoverEnabled:true
-            onEntered:if(floating.prefs.activation!=="仅点击") reveal.restart()
+            onEntered:if(!suppressReveal.running && floating.prefs.activation!=="仅点击") reveal.restart()
             onExited:reveal.stop()
             acceptedButtons:Qt.LeftButton | Qt.RightButton
             onPressed:event=>{if(event.button===Qt.RightButton)reveal.stop()}

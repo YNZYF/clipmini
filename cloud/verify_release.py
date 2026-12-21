@@ -15,8 +15,8 @@ from clipmini_qt.update_check import check_release
 def verify(tag, digest):
     for i in range(22):
         try:
-            direct = updater.latest("3.0.1")
-            cloud = updater.mirror_latest("3.0.1")
+            direct = updater.latest("3.0.2")
+            cloud = updater.mirror_latest("3.0.2")
             if not all(r and r.tag == tag and r.digest == digest for r in (direct, cloud)):
                 raise ValueError("Publication still propagating")
             assert not updater.latest(tag[1:])
@@ -38,7 +38,7 @@ def verify(tag, digest):
             assert url in (updater.MIRROR+"/latest", updater.MIRROR+"/"+tag+"/clipmini.exe")
             return fetch(url)
         with patch.object(updater, "fetch", offline_github):
-            result = check_release("3.0.1", root / "clipmini.exe", lambda s: None, logging.getLogger("check"))
+            result = check_release("3.0.2", root / "clipmini.exe", lambda s: None, logging.getLogger("check"))
             assert isinstance(result, tuple), result
             version, stage = result
             assert version.digest == digest and version.tag == tag

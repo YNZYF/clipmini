@@ -20,17 +20,24 @@ class Keys(QAbstractNativeEventFilter):
         super().__init__()
         self.services=services
         self.ident=0
+        self.miniIdent=0
 
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
         if msg.message==0x312 and self.services.recording:
+            if self.miniIdent and msg.wParam==self.miniIdent:
+                self.services.recorded.emit(self.services.miniHotkey)
+                return True,0
             if self.ident and msg.wParam==self.ident:
                 self.services.recorded.emit(self.services.hotkey)
                 return True,0
             if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14):
                 self.services.recorded.emit("")
                 return True,0
+        if msg.message==0x312 and self.miniIdent and msg.wParam==self.miniIdent:
+            self.services.miniRequested.emit()
+            return True,0
         if msg.message==0x312 and msg.wParam==0x4C14 and self.services.regionKey:
             self.services.regionRequested.emit()
             return True,0
@@ -64,25 +71,29 @@ class Keys(QAbstractNativeEventFilter):
         if name in ("Alt+F4","Ctrl+Alt+K","Ctrl+Alt+T","Ctrl+Alt+X","Ctrl+Alt+N"):return None
         return name,mods,key
 
-    def register(self,value,save=None):
+    def register(self,value,save=None,mini=False):
         parsed=self.parse(value)
         if not parsed:return False
         name,mods,key=parsed
-        ident=2 if self.ident==1 else 1
+        attr="miniIdent" if mini else "ident"
+        old=getattr(self,attr)
+        first=0x4C15 if mini else 1
+        ident=first+1 if old==first else first
         user=ctypes.windll.user32
         if not user.RegisterHotKey(None,ident,mods|0x4000,key):return False
         # Keep the old binding until both Windows and the database accept the new one.
         try:
             if save and not save(name):return False
-            self.stop()
-            self.ident=ident
+            if old:user.UnregisterHotKey(None,old)
+            setattr(self,attr,ident)
             return True
         finally:
-            if self.ident!=ident:user.UnregisterHotKey(None,ident)
+            if getattr(self,attr)!=ident:user.UnregisterHotKey(None,ident)
 
     def stop(self):
         if self.ident: ctypes.windll.user32.UnregisterHotKey(None,self.ident)
-        self.ident=0
+        if self.miniIdent:ctypes.windll.user32.UnregisterHotKey(None,self.miniIdent)
+        self.ident=self.miniIdent=0
 
 
 class Services(QObject):
@@ -90,6 +101,7 @@ class Services(QObject):
     regionRequested=Signal()
     commandRequested=Signal()
     showRequested=Signal()
+    miniRequested=Signal()
     selectionReady=Signal(str)
     selectionRead=Signal(str)
     changed=Signal()
@@ -197,6 +209,9 @@ class Services(QObject):
         self.focusTimer.start()
         QGuiApplication.instance().installNativeEventFilter(self.keys)
         if not self.keys.register(self.hotkey): self.host.set_error("快捷键已占用，请在设置中更换")
+        if Keys.parse(self.miniHotkey)==Keys.parse(self.hotkey) or not self.keys.register(self.miniHotkey,mini=True):
+            self.host.set_error("迷你窗快捷键已占用，请在设置中更换")
+        self.changed.emit()
         if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
         self.commandKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C13,0x4003,ord("K")))
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
@@ -249,6 +264,14 @@ class Services(QObject):
     @Property(str,notify=changed)
     def hotkey(self):return self.host.work.data.get("hotkey") or "Ctrl+Alt+V"
 
+    @Property(str,notify=changed)
+    def miniHotkey(self):
+        return self.host.tools.prefs["mini_hotkey"]
+
+    @Property(bool,notify=changed)
+    def miniUnavailable(self):
+        return self.started and not self.keys.miniIdent
+
     @Slot(bool)
     def setRecording(self,active):
         self.recording=active
@@ -261,17 +284,27 @@ class Services(QObject):
 
     @Slot(str,result=bool)
     def shortcut(self,value):
+        return self._shortcut(value,False)
+
+    @Slot(str,result=bool)
+    def miniShortcut(self,value):
+        return self._shortcut(value,True)
+
+    def _shortcut(self,value,mini):
         parsed=Keys.parse(value)
-        if not parsed or not WIN:
+        other=self.hotkey if mini else self.miniHotkey
+        if not parsed or not WIN or parsed==Keys.parse(other):
             self.host.set_error("此组合无效或已由轻记使用")
             return False
         name=parsed[0]
-        if self.keys.ident and parsed==Keys.parse(self.hotkey):
+        if (self.keys.miniIdent if mini else self.keys.ident) and parsed==Keys.parse(self.miniHotkey if mini else self.hotkey):
             self.host.set_error("")
             return True
         def save(canonical):
+            if mini:
+                return self.host.tools.change("mini.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"mini_hotkey":canonical}))
             return self.host.tools.change("shortcut",lambda d:d.update(hotkey=canonical))
-        if not self.keys.register(name,save):
+        if not self.keys.register(name,save,mini):
             self.host.set_error("无法注册或保存快捷键，请检查占用情况")
             return False
         self.changed.emit()
@@ -366,7 +399,7 @@ class Services(QObject):
         self.label="检查中…"
         self.changed.emit()
         def run():
-            result=check_release("3.0.2",EXE if FROZEN else None,self.progress.emit,self.host.log)
+            result=check_release("3.0.3",EXE if FROZEN else None,self.progress.emit,self.host.log)
             self.ready.emit(result)
         threading.Thread(target=run,daemon=True).start()
 

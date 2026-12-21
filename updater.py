@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 REPO = "YNZYF/clipmini"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
+MIRROR = "https://clipmini-updates.amberlynnlester058.workers.dev"
 LIMIT = 128 * 1024 * 1024
 STAGE = re.compile(r"\.clipmini-update-[a-z0-9_]{8,32}")
 INSTALL = "--clipmini-install"
@@ -59,6 +60,8 @@ def parse(data, current):
 
 class TrustedRedirect(request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req is not None and req.full_url.startswith(MIRROR + "/"):
+            raise ValueError("更新服务不接受重定向")
         dest = urlsplit(newurl)
         if dest.scheme != "https" or dest.netloc not in (
                 "release-assets.githubusercontent.com", "objects.githubusercontent.com",
@@ -69,14 +72,19 @@ class TrustedRedirect(request.HTTPRedirectHandler):
 
 def fetch(url):
     req = request.Request(url, headers={"User-Agent": "Clipmini-Windows-Updater",
-                                         "Accept": "application/vnd.github+json" if url == API else
+                                         "Accept": "application/vnd.github+json" if url in (API, MIRROR + "/latest") else
                                          "application/octet-stream", "Cache-Control": "no-cache"})
-    return request.build_opener(TrustedRedirect).open(req, timeout=25)
+    return request.build_opener(TrustedRedirect).open(req, timeout=10 if url in (API, MIRROR + "/latest") else 30)
 
 
 def latest(current):
     with fetch(API) as response:
         return parse(json.loads(response.read(2**20)), current)
+
+
+def mirror_latest(current):
+    with fetch(MIRROR + "/latest") as response:
+        return parse(json.loads(response.read(65536)), current)
 
 
 def sha(path):

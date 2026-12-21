@@ -60,33 +60,28 @@ jobs:
           compression-level: 0
           retention-days: 30
 
-  relay_test:
-    if: contains(github.event.head_commit.message, '[relay]')
-    runs-on: windows-latest
-    timeout-minutes: 5
+  scan:
+    needs: desktop
+    if: contains(github.event.head_commit.message, '[preview]')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Validate existing EXE through Cloudflare only
-        shell: python
+      - name: Scan exact artifact locally with ClamAV
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          import os,sys,json,pathlib,tempfile,dataclasses,time
-          sys.path.insert(0,os.getcwd())
-          import updater
-          host="https://clipmini-updates.amberlynnlester058.workers.dev"
-          for i in range(6):
-              try:
-                  with updater.fetch(host+"/latest") as r:
-                      data=json.load(r)
-                  release=updater.parse(data,"3.0.0")
-                  print(release)
-                  assert release.digest=="1c793e5960523346bcb6a1b894febd8b97f37f2bc14df696a63b543f132d81f7"
-                  with tempfile.TemporaryDirectory() as tmp:
-                      updater.download(dataclasses.replace(release,url=host+"/v3.0.1/clipmini.exe"),pathlib.Path(tmp)/"verified.exe",lambda p:None)
-                  print("Verified Cloudflare mirror")
-                  break
-              except Exception as e:
-                  print(repr(e),getattr(e,"read",lambda n:b"")(100))
-                  if i==5: raise
-                  time.sleep(10)
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -n Lenny-3-Preview-Windows-x64 -D candidate
+          cd candidate
+          sha256sum Lenny-3-Preview.exe
+          stat -c %s Lenny-3-Preview.exe
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --stdout || sudo freshclam --stdout
+          clamscan --version
+          clamscan --max-filesize=256M --max-scansize=1G Lenny-3-Preview.exe

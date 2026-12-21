@@ -30,23 +30,30 @@ def describe(exc):
 
 def check_release(current, exe, notify, log):
     release = None
+    via_cloud = False
     for phase in ("查询", "下载"):
+        blocked = False
         for attempt in range(3):
             try:
                 if phase == "查询":
-                    release = updater.latest(current)
+                    via_cloud = attempt == 1
+                    notify("Cloudflare 查询中…" if via_cloud else "GitHub 查询中…")
+                    release = (updater.mirror_latest if via_cloud else updater.latest)(current)
                     if release is None:
                         return "没有更高的正式版"
                     if exe is None:
                         return release.tag + " 可用（源码版）"
                     break
                 source = release
-                if attempt == 1 and release.asset_id:
+                cloud = (attempt == 0 if via_cloud else attempt == 1)
+                if cloud:
+                    source = replace(release, url=f"{updater.MIRROR}/{release.tag}/clipmini.exe")
+                elif attempt == 2 and release.asset_id:
                     # The API ID comes from the same validated release. Never use
                     # an arbitrary alternate URL or change the expected hash.
                     source = replace(release, url=f"https://api.github.com/repos/{updater.REPO}/releases/assets/{release.asset_id}")
                 def progress(percent):
-                    notify(f"{release.tag} 下载 {min(percent, 99)}%")
+                    notify(f"{release.tag} {'Cloudflare' if cloud else 'GitHub'} 下载 {min(percent, 99)}%")
                 progress(0)
                 stage = updater.prepare(exe, source, progress)
                 return release, stage
@@ -56,8 +63,11 @@ def check_release(current, exe, notify, log):
                 failure(log, f"{event} attempt={attempt+1} {reason}", exc)
                 if isinstance(exc, HTTPError):
                     exc.close()
-                if not retry or attempt == 2:
+                # On a rate limit, switch routes once without retrying the blocked host.
+                alternate = isinstance(exc, HTTPError) and exc.code in (403, 429) and attempt == 0
+                if blocked or (not retry and not alternate) or attempt == 2:
                     prefix = "查询" if phase == "查询" else release.tag + " 下载"
                     return f"{prefix} · {reason} · 重试"
+                blocked = alternate
                 notify(f"{phase}中断 · 重试 {attempt+1}/2")
                 time.sleep(2 ** (attempt+1))

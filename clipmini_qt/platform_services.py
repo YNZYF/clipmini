@@ -366,7 +366,7 @@ class Services(QObject):
         self.label="检查中…"
         self.changed.emit()
         def run():
-            result=check_release("3.0.1",EXE if FROZEN else None,self.progress.emit,self.host.log)
+            result=check_release("3.0.2",EXE if FROZEN else None,self.progress.emit,self.host.log)
             self.ready.emit(result)
         threading.Thread(target=run,daemon=True).start()
 

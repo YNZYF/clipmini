@@ -1525,14 +1525,15 @@ class UpdateRecovery(unittest.TestCase):
                                   hashlib.sha256(payload).hexdigest(), 42)
         messages = []
         with TemporaryDirectory() as tmp, patch("clipmini_qt.update_check.time.sleep"), \
-             patch.object(updater, "latest", side_effect=[RemoteDisconnected(), version]), \
+             patch.object(updater, "latest", side_effect=RemoteDisconnected()), patch.object(updater, "mirror_latest", return_value=version), \
              patch.object(updater, "fetch", side_effect=[RemoteDisconnected(), io.BytesIO(payload)]) as fetch:
             exe = Path(tmp)/"app.exe"
             release, stage = check_release("3.0.1", exe, messages.append, Mock())
             self.assertEqual(release, version)
             self.assertEqual((stage/"release.bin").read_bytes(), payload)
             self.assertEqual(list(exe.parent.iterdir()), [stage])
-            self.assertEqual(fetch.call_args.args[0], "https://api.github.com/repos/YNZYF/clipmini/releases/assets/42")
+            self.assertEqual(fetch.call_args_list[0].args[0], updater.MIRROR+"/v3.0.2/clipmini.exe")
+            self.assertEqual(fetch.call_args.args[0], version.url)
             self.assertIn("查询中断 · 重试 1/2", messages)
             self.assertIn("下载中断 · 重试 1/2", messages)
 
@@ -1541,17 +1542,46 @@ class UpdateRecovery(unittest.TestCase):
         from unittest.mock import Mock
         from urllib.error import HTTPError
         from clipmini_qt.update_check import check_release
-        with patch("clipmini_qt.update_check.time.sleep"), patch.object(updater, "latest") as latest:
+        with patch("clipmini_qt.update_check.time.sleep"), patch.object(updater, "latest") as latest, patch.object(updater, "mirror_latest") as mirror:
             latest.side_effect = HTTPError("https://example.org", 403, "private", {}, None)
+            mirror.side_effect = latest.side_effect
             log = Mock()
             self.assertIn("查询 · HTTP 403", check_release("3.0.1", Path("test"), Mock(), log))
             self.assertNotIn("private", str(log.mock_calls))
             self.assertEqual(latest.call_count, 1)
-            latest.side_effect = TimeoutError()
+            latest.side_effect = mirror.side_effect = TimeoutError()
             self.assertIn("连接超时", check_release("3.0.1", Path("test"), Mock(), log))
-            self.assertEqual(latest.call_count, 4)
+            self.assertEqual(latest.call_count, 3)
+            self.assertEqual(mirror.call_count, 2)
             latest.side_effect = None
             latest.return_value = updater.Release("v3.0.2", "https://github.com/test", 8, "0"*64)
             with patch.object(updater, "prepare", side_effect=ValueError()) as prepare:
                 self.assertIn("v3.0.2 下载 · 数据校验失败", check_release("3.0.1", Path("test"), Mock(), log))
                 self.assertEqual(prepare.call_count, 1)
+
+    def test_mirror_routes_and_integrity(self):
+        import io, updater, hashlib
+        from unittest.mock import Mock
+        from urllib.error import HTTPError
+        from clipmini_qt.update_check import check_release
+        payload = b"verified"
+        version = updater.Release("v3.0.2", "https://github.com/test", len(payload),
+                                  hashlib.sha256(payload).hexdigest(), 42)
+        with TemporaryDirectory() as tmp, patch("clipmini_qt.update_check.time.sleep"), \
+             patch.object(updater, "latest", return_value=version), \
+             patch.object(updater, "fetch", side_effect=[ConnectionResetError(), io.BytesIO(payload)]) as fetch:
+            exe = Path(tmp)/"app.exe"
+            release, stage = check_release("3.0.1", exe, Mock(), Mock())
+            self.assertEqual(fetch.call_args.args[0], updater.MIRROR+"/v3.0.2/clipmini.exe")
+            self.assertEqual((stage/"release.bin").read_bytes(), payload)
+        with TemporaryDirectory() as tmp, patch("clipmini_qt.update_check.time.sleep"), \
+             patch.object(updater, "latest", side_effect=HTTPError("https://github.com",403,"",{},None)), \
+             patch.object(updater, "mirror_latest", return_value=version), \
+             patch.object(updater, "fetch", return_value=io.BytesIO(b"tampered")) as fetch:
+            result = check_release("3.0.1", Path(tmp)/"app.exe", Mock(), Mock())
+            self.assertIn("校验失败", result)
+            self.assertEqual(fetch.call_count, 1)
+            self.assertFalse(list(Path(tmp).iterdir()))
+        with self.assertRaises(ValueError):
+            updater.TrustedRedirect().redirect_request(updater.request.Request(updater.MIRROR+"/latest"),
+                None,302,"",{},"https://github.com/other")

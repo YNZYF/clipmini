@@ -53,6 +53,7 @@ ScrollView {
         GlassButton {text:"将悬浮窗移回主屏";onClicked:backend.tools.configure({screen:"",offset:85,edge:"right",width:424,height:560})}
         Repeater {
             model:[
+                ["日报预览（手动发送）","report_time",["关闭","17:00","18:00","20:00","22:00"],["","17:00","18:00","20:00","22:00"]],
                 ["吸附位置","edge",["右侧","左侧","顶部","底部"],["right","left","top","bottom"]],
                 ["展开方式","activation",["悬停或点击","仅点击"]],
                 ["悬停展开","hover_ms",["250 ms","350 ms","650 ms"],[250,350,650]],
@@ -109,9 +110,11 @@ ScrollView {
             GlassSwitch{checked:root.prefs.usage_detail;onClicked:backend.tools.configure({usage_detail:checked})}
         }
         Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;text:backend.assistant.chat.storage}
+        SyncPanel{id:syncPanel}
         Label {text:"本机与云端";font.bold:true;font.pixelSize:17}
         Flow {
             Layout.fillWidth:true;spacing:6
+            GlassButton{text:"同步诊断";onClicked:syncPanel.open()}
             GlassButton{text:"导入配对";onClicked:pair.open()}
             GlassButton{text:"立即同步";onClicked:backend.syncNow()}
             GlassButton{text:"暂停同步";onClicked:backend.tools.disconnectSync()}

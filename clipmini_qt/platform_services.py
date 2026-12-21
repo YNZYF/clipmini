@@ -23,6 +23,9 @@ class Keys(QAbstractNativeEventFilter):
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
+        if msg.message==0x312 and msg.wParam==0x4C14 and self.services.regionKey:
+            self.services.regionRequested.emit()
+            return True,0
         if msg.message==0x312 and msg.wParam==0x4C13 and self.services.commandKey:
             self.services.commandRequested.emit()
             return True,0
@@ -58,6 +61,7 @@ class Keys(QAbstractNativeEventFilter):
 
 
 class Services(QObject):
+    regionRequested=Signal()
     commandRequested=Signal()
     showRequested=Signal()
     selectionReady=Signal(str)
@@ -76,7 +80,9 @@ class Services(QObject):
         self.label="检查更新"
         self.ready.connect(self.received)
         self.timer=QTimer(self,singleShot=True)
-        self.timer.timeout.connect(self.check)
+        self.timer.timeout.connect(self.checkAutomatically)
+        self.flushSheets=None
+        self.regionKey=False
         self.commandKey=False
         self.started=False
         self.queue=[]
@@ -165,6 +171,8 @@ class Services(QObject):
         if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
         self.commandKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C13,0x4003,ord("K")))
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
+        self.regionKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C14,0x4003,ord("X")))
+        if not self.regionKey:self.host.set_error("Ctrl+Alt+X 已被占用，可从剪贴板页框选提字")
         if FROZEN and self.autoUpdate:self.timer.start(12000)
 
     @Property(bool,notify=changed)
@@ -283,10 +291,14 @@ class Services(QObject):
     @Property(str,notify=changed)
     def updateLabel(self):return self.label
 
+    def checkAutomatically(self):
+        if not self.pending:self.check()
+
     @Slot()
     def check(self):
         if self.busy:return
         if self.pending:
+            if self.flushSheets and not self.flushSheets():return
             if not self.host.flush():return
             try:
                 release,stage=self.pending
@@ -321,10 +333,12 @@ class Services(QObject):
         else:
             self.label=result
             if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
-        if FROZEN and self.autoUpdate:self.timer.start(12*3600000)
+        if FROZEN and self.autoUpdate and not self.pending:self.timer.start(12*3600000)
         self.changed.emit()
 
     def stop(self):
+        if self.regionKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C14)
+        self.regionKey=False
         if self.commandKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C13)
         self.commandKey=False
         self.stopQueue()

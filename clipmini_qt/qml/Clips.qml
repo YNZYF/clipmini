@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ColumnLayout {
     id:root
+    Rules{id:rules}
     Picture{id:picture}
     Component{id:sticker;Sticker{}}
     property bool album:false
@@ -14,6 +15,8 @@ ColumnLayout {
     RowLayout{
         GlassButton{text:"历史记录";accent:!root.album;onClicked:root.album=false}
         GlassButton{objectName:"albumToggle";text:"收藏相册";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
+        GlassButton{text:"规则";onClicked:rules.open()}
+        GlassButton{text:"区域提字";visible:!root.album;onClicked:backend.services.regionRequested()}
         Label{visible:root.album;text:"滚轮缩放 · 拖动贴图";color:Theme.secondary;Layout.fillWidth:true;elide:Text.ElideRight}
     }
     GridView{

@@ -59,6 +59,137 @@ class Continuity(unittest.TestCase):
         self.panel=self.main.findChild(QObject,"floatingWindow")
         QTest.qWait(120)
 
+    def test_pending_update_requires_click_and_clean_windows(self):
+        svc=self.b.services
+        svc.pending=(unittest.mock.Mock(),self.folder/"stage")
+        try:
+            with patch("clipmini_qt.platform_services.updater.handoff") as handoff, patch("clipmini_qt.platform_services.QGuiApplication"):
+                svc.checkAutomatically()
+                handoff.assert_not_called()
+                svc.flushSheets=lambda:False
+                svc.check()
+                handoff.assert_not_called()
+                svc.flushSheets=lambda:True
+                svc.check()
+                handoff.assert_called_once()
+        finally:
+            svc.pending=None
+
+    def test_focus_resume_and_break(self):
+        from clipmini_qt.focus import Focus
+        f=self.b.focusClock
+        self.assertTrue(self.b.tools.sheetTask("@tasks","测试"))
+        key=self.store.data["tasks"][0]["id"]
+        now=datetime.now().replace(hour=11).timestamp()
+        with patch("clipmini_qt.focus.time.time",return_value=now) as timer:
+            self.assertTrue(f.start(key,2,False))
+            timer.return_value+=20
+            self.assertTrue(f.toggle())
+            timer.return_value+=200
+            resumed=Focus(self.b)
+            self.assertEqual(resumed.state["display"],"01:40")
+            self.assertTrue(resumed.toggle())
+            timer.return_value+=120
+            resumed.tick()
+            resumed.tick()
+            self.assertTrue(resumed.start("",1,True))
+            timer.return_value+=90
+            resumed.tick()
+            self.assertEqual(resumed.stats(1)["minutes"],2)
+            self.assertEqual(resumed.stats(7)["rounds"],1)
+
+    def test_rules_and_shorthand_keys(self):
+        t=self.b.tools
+        self.assertTrue(t.rule("SKU","商品","添加标签"))
+        self.assertTrue(t.rule("私密","","忽略"))
+        self.assertIsNone(t.classifyClip("sku 私密"))
+        self.assertEqual(t.classifyClip("sku 编号"),["商品"])
+        self.b.work.store.capture("sku 编号",["商品"])
+        self.assertEqual(self.b.clips[0]["tags"],["商品"])
+        self.assertTrue(t.snippet("","报价","","报价单","bj"))
+        self.assertFalse(t.snippet("","重复","","重复","BJ"))
+        self.load()
+        field=self.main.findChild(QObject,"mainEditor")
+        self.main.requestActivate()
+        field.forceActiveFocus()
+        field.setProperty("text","/bj")
+        field.setProperty("cursorPosition",3)
+        QTest.qWait(50)
+        QTest.keyClick(self.main,Qt.Key_Space)
+        self.assertEqual(field.property("text"),"报价单")
+
+    def test_sheet_window_and_stale_edits(self):
+        self.load()
+        self.main.detachPage("")
+        self.main.detachPage("")
+        QTest.qWait(50)
+        sheets=[w for w in self.app.topLevelWindows() if w.objectName()=="detachedSheet" and w.isVisible()]
+        self.assertEqual(len(sheets),1)
+        w=sheets[0]
+        note=w.findChild(QObject,"separateEditor")
+        note.setProperty("text","独立窗口")
+        self.assertTrue(w.save())
+        self.assertEqual(self.b.noteText,"独立窗口")
+        note.setProperty("text","草稿")
+        self.b.editNote("主窗口")
+        self.assertFalse(w.save())
+        self.assertEqual(self.b.noteText,"主窗口")
+        self.assertEqual(note.property("text"),"草稿")
+        w.setProperty("dirty",False)
+        w.close()
+        QTest.qWait(30)
+
+    def test_conflicts_review_and_backup(self):
+        import journal
+        from copy import deepcopy
+        self.b.editNote("本机")
+        self.b.flush()
+        local=self.b.work.snapshot()
+        remote=deepcopy(local)
+        remote["notes"][0]["text"]="云端"
+        merged,n=journal.merge({},local,remote)
+        self.b.apply_cloud(merged,True,n)
+        t=self.b.tools
+        pair=t.diagnostics()["pairs"][0]
+        self.assertTrue(pair["safe"])
+        self.assertIn("本机",pair["local"])
+        self.assertTrue(t.resolveConflict(pair["key"],"remote"))
+        self.assertEqual(self.b.noteText,"云端")
+        self.assertNotIn("sync_pairs",self.b.work.snapshot())
+        merged,n=journal.merge({},remote,local)
+        self.b.apply_cloud(merged,True,n)
+        key=t.diagnostics()["pairs"][0]["key"]
+        t.change("edit",lambda d:d["notes"][0].update(text="新修改"))
+        self.assertFalse(t.resolveConflict(key,"local"))
+        self.assertTrue(t.resolveConflict(key,"both"))
+        self.assertEqual(len(self.b.work.snapshot()["notes"]),2)
+
+    def test_daily_preview_and_region(self):
+        from PySide6.QtCore import QSize
+        t=self.b.tools
+        previews=[]
+        self.b.dailyReady.connect(previews.append)
+        self.b.editNote("预览")
+        self.b.tick()
+        self.assertFalse(previews)
+        t.configure({"report_time":"00:00"})
+        self.b.tick()
+        self.b.tick()
+        self.assertEqual(len(previews),1)
+        self.assertIn("预览",previews[0])
+        self.assertFalse(self.b.assistant.busy)
+        with patch("clipmini_qt.features.QGuiApplication") as gui,patch.object(self.b.assistant.vision,"load") as load:
+            screen=gui.primaryScreen()
+            gui.screens.return_value=[screen]
+            screen.name.return_value="unit"
+            screen.size.return_value=QSize(500,500)
+            screen.devicePixelRatio.return_value=2
+            screen.grabWindow.return_value.toImage.return_value=QImage(60,60,QImage.Format_RGB32)
+            self.assertFalse(t.readRegion(["unit",480,480,30,30]))
+            self.assertTrue(t.readRegion(["unit",10,20,30,30]))
+            screen.grabWindow.assert_called_once_with(0,10,20,30,30)
+            load.assert_called_once()
+
     def test_migration_partial_writes_and_rollback(self):
         path=self.folder/"old.sqlite"
         db=sqlite3.connect(path)

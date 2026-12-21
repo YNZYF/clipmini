@@ -18,7 +18,7 @@ Window {
     palette.buttonText:Theme.ink
     palette.button:Theme.sheet
     palette.placeholderText:Theme.hint
-    function launch(value,translate){
+    function launch(value,translate,kind){
         if(sheet.visible){showNormal();raise();requestActivate();return}
         if(backend.assistant.panelOpen || backend.assistant.busy){
             backend.tools.message("请先关闭当前 AI 面板")
@@ -28,7 +28,7 @@ Window {
         width=Math.min(456,a.w);height=Math.min(620,a.h)
         x=a.x+Math.round((a.w-width)/2);y=a.y+Math.round((a.h-height)/2)
         showNormal();raise();requestActivate()
-        sheet.begin(value,translate?8:12)
+        sheet.begin(value,kind===undefined?(translate?8:12):kind,kind===11?"region":"")
         if(translate && !value)sheet.error="没有读到选区，请复制文字后粘贴。"
     }
     onClosing:event=>{event.accepted=false;sheet.close();hide()}

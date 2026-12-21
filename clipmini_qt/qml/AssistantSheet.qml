@@ -80,11 +80,11 @@ Popup {
         if(service.busy || service.panelOpen)return
         service.panelOpen=true
         service.chat.reset()
-        vision.clear()
+        if(clip!=="region")vision.clear()
         if(kind!==undefined)mode.currentIndex=kind
         else if(visual)mode.currentIndex=0
         if(visual && clip==="clipboard")vision.clipboard()
-        else if(visual && clip)vision.history(clip)
+        else if(visual && clip && clip!=="region")vision.history(clip)
         if(service.busy)return
         notice=""
         setup=false

@@ -22,7 +22,7 @@ Window {
     property var prefs: backend.tools.prefs
     property int displayMode:0
     readonly property bool focusMode:displayMode===2
-    readonly property bool mini:displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
+    readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
     property bool pinned: prefs.pinned || focusMode
     function setMode(n){
         if(editor.composing || !backend.flush())return
@@ -69,7 +69,7 @@ Window {
         else backend.desktop.stop()
     }
     property bool passive: false
-    property bool busy: modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
+    property bool busy: floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
     property bool animatingEnabled:true
     function startDocked(){
         animatingEnabled=false
@@ -104,6 +104,7 @@ Window {
     height: Math.min(area.h,Math.round(36+(panelHeight-36)*progress))
     x: moving ? dragX : free ? Math.min(area.x+area.w-width,Math.max(freeX,area.x)) : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
     y: moving ? dragY : free ? Math.min(area.y+area.h-height,Math.max(freeY,area.y)) : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
+    FocusPanel{id:floatClock}
     function showPanel() { openPanel(false) }
     function captureAction(index,value){
         if(editor.composing || aiQuick.visible || editor.popupOpen || bell.opened)return
@@ -291,6 +292,7 @@ Window {
                     text:["模式","迷你","专注"][floating.displayMode];onClicked:modes.open()
                     Menu{
                         id:modes
+                        MenuItem{text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
                         MenuItem{objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
                         MenuItem{objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
                         MenuItem{objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
@@ -301,7 +303,7 @@ Window {
                 GlassButton {text:"主窗";onClicked:floating.showMain()}
                 GlassButton {text:"收起";onClicked:floating.foldNow()}
             }
-            PageBar {visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
+            PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
             Editor {id:editor;compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {

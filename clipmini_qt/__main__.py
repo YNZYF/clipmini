@@ -74,6 +74,7 @@ def main():
         if not engine.rootObjects():
             raise RuntimeError("QML failed to create root")
         window=engine.rootObjects()[0]
+        backend.services.flushSheets=window.flushSheets
         icon=QIcon(str(root.parent/"icon.ico"))
         app.setWindowIcon(icon)
         tray=QSystemTrayIcon(icon,app)
@@ -101,7 +102,7 @@ def main():
             acknowledge(ack)
         quit_action=menu.addAction("退出")
         def quit_app():
-            if backend.flush(): app.quit()
+            QMetaObject.invokeMethod(window,"quitSafely")
         quit_action.triggered.connect(quit_app)
         tray.setContextMenu(menu)
         tray.setToolTip("Lenny 轻记")

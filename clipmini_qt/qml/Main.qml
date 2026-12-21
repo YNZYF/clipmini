@@ -43,7 +43,7 @@ ApplicationWindow {
     property string section: "workspace"
     onClosing: function(close) {
         close.accepted=false
-        if (!backend.tools.prefs.enabled) { if(backend.flush()) Qt.quit(); return }
+        if (!backend.tools.prefs.enabled) { quitSafely(); return }
         openPanel()
     }
     background: Rectangle {
@@ -78,7 +78,7 @@ ApplicationWindow {
                 }
                 Item { Layout.fillHeight: true }
                 GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:main.section="settings" }
-                GlassButton { Layout.fillWidth:true; text:"退出轻记"; onClicked: if(backend.flush()) Qt.quit() }
+                GlassButton { Layout.fillWidth:true; text:"退出轻记"; onClicked: main.quitSafely() }
                 GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: main.openPanel() }
             }
         }
@@ -96,14 +96,16 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 GlassButton{visible:main.width>=785;text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
                 GlassButton{text:"AI 对话";onClicked:main.openDesk()}
+                GlassButton{objectName:"focusEntry";text:backend.focusClock.state.display;accent:backend.focusClock.state.active;onClicked:clockPanel.begin("")}
                 ReminderBell {}
-                Label { text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
+                Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
             }
-            PageBar {onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
+            PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
             Preferences { visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
             Daily {
+                onSummary:value=>desk.launch(value,false,1)
                 visible:main.section==="每日回顾";Layout.fillWidth:true;Layout.fillHeight:true
                 onJump:(kind,key)=>{backend.tools.jump(kind,key);main.section="workspace";main.focusEditor(kind,key)}
             }
@@ -117,6 +119,7 @@ ApplicationWindow {
             }
         }
     }
+    FocusPanel{id:clockPanel}
     Commands{id:commands;host:main}
     function focusEditor(kind,key){
         Qt.callLater(()=>{
@@ -138,6 +141,38 @@ ApplicationWindow {
         padding:12;color:"white";background:Rectangle{radius:15;color:"#263c55"}
         Timer{id:toastTimer;interval:2400}
         Connections{target:backend.tools;function onMessage(value){toast.text=value;toastTimer.restart()}}
+    }
+    Region{
+        id:region
+        onSelected:box=>{
+            if(backend.assistant.panelOpen || backend.assistant.busy)return
+            if(!backend.tools.readRegion(box)){backend.tools.message("截图失败，请检查屏幕权限或缩小范围");return}
+            desk.launch("",false,11)
+        }
+    }
+    Connections{target:backend.services;function onRegionRequested(){region.begin()}}
+    Component{id:sheetWindow;PageWindow{}}
+    property var windows:[]
+    function flushSheets(){
+        for(let w of windows){
+            if(w && !w.save()){w.showNormal();w.raise();w.requestActivate();return false}
+        }
+        return true
+    }
+    function quitSafely(){
+        if(flushSheets() && backend.flush())Qt.quit()
+    }
+    Connections{target:backend;function onDailyReady(value){desk.launch(value,false,1)}}
+    function detachPage(key){
+        if(!backend.flush())return
+        let day=backend.day
+        let prior=windows.find(w=>w && w.pageKey===key && (w.tasks || w.day===day))
+        if(prior){prior.showNormal();prior.raise();prior.requestActivate();return}
+        let w=sheetWindow.createObject(main,{host:main,pageKey:key,day:day})
+        if(!w)return
+        windows.push(w)
+        w.dismissed.connect(()=>{windows=windows.filter(x=>x!==w)})
+        w.show();w.raise();w.requestActivate()
     }
     DeskChat{id:desk}
     function openDesk(){desk.launch("",false)}

@@ -1,3 +1,4 @@
+import "Expand.js" as Snippets
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -80,7 +81,7 @@ ColumnLayout {
     onMinimalChanged:if(minimal){finishSelection();mode.currentIndex=0}
     property bool compact: false
     MarkdownPanel{id:markdown;field:editor}
-    property bool popupOpen: plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool popupOpen: taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: findField.inputMethodComposing || editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
@@ -177,6 +178,7 @@ ColumnLayout {
             clip: true
             TextArea {
                 id: editor
+                Keys.onPressed:event=>Snippets.expand(editor,event,true)
                 onSelectedTextChanged:selectionDelay.restart()
                 textFormat: TextEdit.PlainText
                 objectName: view.compact ? "floatingEditor" : "mainEditor"
@@ -215,6 +217,7 @@ ColumnLayout {
         Layout.fillWidth: true
         TextField {
             id: quick
+            Keys.onPressed:event=>Snippets.expand(quick,event,false)
             onTextChanged:view.stage()
             objectName: view.compact ? "floatingQuick" : "mainQuick"
             Layout.fillWidth:true; implicitHeight:40
@@ -437,7 +440,8 @@ ColumnLayout {
     Item {visible:view.taskFormOpen;Layout.fillHeight:true}
     CalendarPanel {id:calendar;onSelected:value=>backend.tools.goDay(value)}
     CalendarPanel {id:datePicker;onSelected:value=>due.text=value}
-    TaskPanel {id:taskPanel}
+    FocusPanel{id:taskClock}
+    TaskPanel {id:taskPanel;onStartFocus:key=>taskClock.begin(key)}
     function focusTask(key){
         if(taskFormOpen)return
         mode.currentIndex=0

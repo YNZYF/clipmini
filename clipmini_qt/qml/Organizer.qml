@@ -26,7 +26,7 @@ ColumnLayout {
         TextField { id:query;Layout.fillWidth:true;placeholderText:root.library?"搜索标题、分类和正文":"搜索记录、待办、标签、常用语和剪贴板";onTextChanged:delay.restart()
             Timer{id:delay;interval:160;onTriggered:root.refresh()}
         }
-        GlassButton {visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();group.clear();body.clear();edit.open()}}
+        GlassButton {visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();alias.clear();aliasError.text="";group.clear();body.clear();edit.open()}}
     }
     ListView {
         visible:!root.reporting; Layout.fillWidth:true; Layout.fillHeight:true;spacing:7;clip:true
@@ -39,9 +39,9 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth:true
                     Label {Layout.fillWidth:true;text:modelData.title;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
-                    Label {Layout.fillWidth:true;text:root.library?(modelData.group+" · "+modelData.text):(modelData.kind+" · "+modelData.detail);textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary}
+                    Label {Layout.fillWidth:true;text:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):(modelData.kind+" · "+modelData.detail);textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary}
                 }
-                GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;group.text=modelData.group;body.text=modelData.text;edit.open()}}
+                GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {
                     text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
                     onClicked:{
@@ -68,13 +68,15 @@ ColumnLayout {
         ColumnLayout {
             anchors.fill:parent
             TextField{id:name;placeholderText:"标题";Layout.fillWidth:true}
+            GlassField{id:alias;Layout.fillWidth:true;placeholderText:"缩写如 bj，在记录或待办输入 /bj 后按空格";maximumLength:24}
+            Label{id:aliasError;visible:!!text;color:Theme.warning}
             TextField{id:group;placeholderText:"分类";Layout.fillWidth:true}
             ScrollView {Layout.fillWidth:true;Layout.preferredHeight:155;TextArea{id:body;placeholderText:"正文";wrapMode:TextEdit.Wrap}}
             RowLayout {
                 GlassButton {visible:!!root.snippetId;text:"删除";onClicked:if(root.tools.snippet(root.snippetId,"","",""))edit.close()}
                 Item{Layout.fillWidth:true}
                 GlassButton{text:"取消";onClicked:edit.close()}
-                GlassButton{text:"保存";enabled:!!body.text.trim();accent:true;onClicked:if(root.tools.snippet(root.snippetId,name.text,group.text,body.text))edit.close()}
+                GlassButton{text:"保存";enabled:!!body.text.trim();accent:true;onClicked:if(root.tools.snippet(root.snippetId,name.text,group.text,body.text,alias.text))edit.close();else aliasError.text="缩写须以字母开头，且不能重复"}
             }
         }
     }

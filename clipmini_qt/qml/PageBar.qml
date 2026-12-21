@@ -7,6 +7,7 @@ RowLayout {
     property bool popupOpen: createPage.visible || addMenu.visible || pageChooser.popup.visible
     spacing: 5
     signal changedPage()
+    signal detach(string key)
     signal requestAssistant()
     signal quickMenu()
     ComboBox {
@@ -35,6 +36,7 @@ RowLayout {
         onClicked: addMenu.open()
         Menu {
             id: addMenu
+            MenuItem { objectName:"detachPage";text:"独立悬浮此页";onTriggered:if(backend.flush())bar.detach(backend.pageId) }
             MenuItem { text:"重命名"; enabled:!!backend.pageId && backend.pageId!=="@tasks"; onTriggered:{ createPage.kind="rename"; pageName.text=pageChooser.displayText; createPage.open() } }
             MenuItem { text:"页面前移"; enabled:pageChooser.currentIndex>2; onTriggered:backend.tools.page("",-1) }
             MenuItem { text:"页面后移"; enabled:pageChooser.currentIndex>=2 && pageChooser.currentIndex<pageChooser.count-1; onTriggered:backend.tools.page("",1) }

@@ -15,6 +15,7 @@ import journal
 import productivity
 from .diagnostics import failure
 from .features import Features
+from .focus import Focus
 from .assistant import Assistant
 from .desktop import DesktopGlass
 from .platform_services import Services
@@ -25,6 +26,7 @@ class Controller(QObject):
     changed = Signal()
     textChanged = Signal()
     statusChanged = Signal()
+    dailyReady = Signal(str)
     notification = Signal(str, str)
     inboxChanged = Signal()
     offerAI = Signal(bool,str,"QVariantMap")
@@ -128,6 +130,7 @@ class Controller(QObject):
         self._retry_cloud = 0
         self._calendar_day = journal.today()
         self._tools = Features(self)
+        self._focus=Focus(self)
         self._assistant = Assistant(self)
         self._services = Services(self)
         self._desktop = DesktopGlass(self)
@@ -164,6 +167,9 @@ class Controller(QObject):
 
     @Property(QObject,constant=True)
     def assistant(self): return self._assistant
+
+    @Property(QObject,constant=True)
+    def focusClock(self):return self._focus
 
     @Property(QObject,constant=True)
     def tools(self): return self._tools
@@ -325,7 +331,7 @@ class Controller(QObject):
         try:
             if conflicts:
                 productivity.write_backup(self.tools.folder,self.tools.payload(),manual=True)
-            self.work.apply_cloud(doc, self.cloud.state)
+            self.work.apply_cloud(doc, self.cloud.state, conflicts)
         except Exception:
             # SyncLoop advanced its baseline before durable apply. Restore last saved baseline.
             self.cloud.state = self.work.data.get("sync", {})
@@ -411,7 +417,9 @@ class Controller(QObject):
             else: return
             if not text.strip() or len(text)>2_000_000 or text.strip().startswith("sk-") or self.assistant.containsKey(text): return
             if not is_image and self.tools.prefs["sensitive_filter"] and sensitive(text):return
-            if self.work.store.capture(text):self.changed.emit()
+            tags=[] if is_image else self.tools.classifyClip(text)
+            if tags is None:return
+            if self.work.store.capture(text,tags):self.changed.emit()
             self.offer_capture(is_image,text)
         except Exception as exc: self.failed("clipboard.capture",exc)
 
@@ -470,6 +478,7 @@ class Controller(QObject):
 
     def tick(self):
         try:
+            self.focusClock.tick()
             if self._pending and not self.flush(): return
             until=self.work.data.get("capture_resume")
             if self.paused and type(until) is int and 0<until<=time.time():
@@ -491,6 +500,12 @@ class Controller(QObject):
                 try: self.tools.automatic()
                 except Exception as exc: failure(self.log,"backup",exc)
             now=datetime.now()
+            report=self.tools.prefs["report_time"]
+            if (report and now.strftime("%H:%M")>=report and self.work.data.get("last_report")!=current
+                    and not self.assistant.panelOpen and not self.assistant.busy):
+                material=self.tools.material(current)
+                if material and self.tools.change("report.preview",lambda d:d.update(last_report=current)):
+                    self.dailyReady.emit(material)
             minute=now.replace(second=0,microsecond=0)
             pending=[] if self._minute==minute else list(productivity.reminders(
                 self.work.data["tasks"],self.work.data["task_options"],now))

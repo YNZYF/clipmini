@@ -12,7 +12,7 @@ import productivity as prod
 import search_center
 from .displays import Displays, nearest, resolve, dock_target
 
-DEFAULTS = dict(edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
+DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
                 hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
@@ -76,6 +76,26 @@ class Features(QObject):
             d["floating"]=prefs
         self.change("panel.preferences",apply)
 
+    @Slot(result="QVariantMap")
+    def cursorScreen(self):
+        screen=QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        area=screen.geometry()
+        return dict(name=screen.name(),x=area.x(),y=area.y(),w=area.width(),h=area.height())
+
+    @Slot("QVariantList",result=bool)
+    def readRegion(self,box):
+        from PySide6.QtCore import QRect
+        if len(box)!=5 or self.host.assistant.busy:return False
+        screen=next((s for s in QGuiApplication.screens() if s.name()==box[0]),None)
+        if not screen:return False
+        rect=QRect(*[round(v) for v in box[1:]])
+        if rect.isEmpty() or not QRect(0,0,screen.size().width(),screen.size().height()).contains(rect):return False
+        if rect.width()*rect.height()*screen.devicePixelRatio()**2>24000000:return False
+        image=screen.grabWindow(0,*rect.getRect()).toImage()
+        if image.isNull():return False
+        self.host.assistant.vision.load(image)
+        return True
+
     @Slot(float,float,float,float,str,str,result="QVariantMap")
     def dragTarget(self,x,y,gx,gy,screen,edge):
         if QGuiApplication.platformName()=="windows":
@@ -100,6 +120,38 @@ class Features(QObject):
             if title.strip(): rows[i]["title"]=title.strip()
             rows.insert(max(0,min(len(rows)-1,i+step)),rows.pop(i))
         self.change("page.modify",apply,True)
+
+    @Slot(str,str,result="QVariantMap")
+    def sheet(self,key,day):
+        page=next((p for p in self.host.pages if p["id"]==key),None)
+        if not page:return {}
+        rows=journal.page_rows(self.data[page["kind"]],dict(page,id="" if key=="@tasks" else key),day)
+        if page["kind"]=="tasks":return dict(page,rows=rows)
+        return dict(page,text=journal.page_text(rows),revision=journal.digest(rows))
+
+    @Slot(str,str,str,str,result=bool)
+    def writeSheet(self,key,day,revision,text):
+        if not self.host.flush():return False
+        page=self.sheet(key,day)
+        if not page or page.get("revision")!=revision:return False
+        def save():
+            from .store import Workspace
+            other=Workspace(self.host.work.store)
+            other.select(key)
+            other.day=date.fromisoformat(day).isoformat()
+            other.histories=self.host.work.histories
+            other.write(text)
+        return self.host.mutate("sheet.edit",save)
+
+    @Slot(str,str,result=bool)
+    def sheetTask(self,key,text):
+        if not text.strip() or len(text)>500:return False
+        def apply(d):
+            if not any(p["id"]==key and p["kind"]=="tasks" for p in self.host.pages):raise ValueError
+            task=journal.new_task(text)
+            if key!="@tasks":task["page"]=key
+            d["tasks"].append(task)
+        return self.change("task.save",apply,True)
 
     @Slot(str,result="QVariantMap")
     def quickTime(self,text):
@@ -132,13 +184,56 @@ class Features(QObject):
     def snippets(self): return prod.snippets(self.data.get("snippets"))
 
     @Slot(str,str,str,str,result=bool)
-    def snippet(self,key,title,group,text):
+    @Slot(str,str,str,str,str,result=bool)
+    def snippet(self,key,title,group,text,alias=""):
+        import re
+        alias=alias.strip().lower().lstrip("/")
+        if alias and not re.fullmatch(r"[a-z][a-z0-9_-]{0,23}",alias):return False
+        if alias and any(k!=key and a==alias for k,a in self.aliases.items()):return False
+        ident=key or journal.identifier()
         def apply(d):
             rows=[r for r in self.snippets if r["id"]!=key]
+            mapping=d.setdefault("snippet_aliases",{})
+            mapping.pop(ident,None)
             if text.strip():
-                rows.insert(0,dict(id=key or journal.identifier(),title=title.strip() or text[:24],group=group,text=text))
+                if alias:mapping[ident]=alias
+                rows.insert(0,dict(id=ident,title=title.strip() or text[:24],group=group,text=text))
             d["snippets"]=rows
         return self.change("snippets.edit",apply)
+
+    @Property("QVariantMap",notify=changed)
+    def aliases(self):return self.data.get("snippet_aliases",{})
+
+    @Slot(str,result=str)
+    def expansion(self,alias):
+        return next((r["text"] for r in self.snippets if self.aliases.get(r["id"])==alias.lower()),"")
+
+    @Property("QVariantList",notify=changed)
+    def rules(self):return self.data.get("clip_rules",[])
+
+    @Slot(str,str,str,result=bool)
+    def rule(self,keyword,tag,action):
+        keyword,tag=keyword.strip(),tag.strip().lstrip("#")
+        if not keyword or len(keyword)>80 or action not in ("添加标签","忽略","删除"):return False
+        if action=="添加标签" and not 1<=len(tag)<=24:return False
+        if self.host.assistant.containsKey(keyword+tag):return False
+        def apply(d):
+            rows=[r for r in self.rules if r["keyword"].casefold()!=keyword.casefold()]
+            if action!="删除":
+                if len(rows)>=32:raise ValueError
+                rows.insert(0,dict(keyword=keyword,tag=tag if action=="添加标签" else "",action=action))
+            d["clip_rules"]=rows
+        return self.change("clip.rule",apply)
+
+    def classifyClip(self,text):
+        if not self.rules:return []
+        body=text.casefold()
+        tags=[]
+        for r in self.rules:
+            if r["keyword"].casefold() not in body:continue
+            if r["action"]=="忽略":return None
+            if r["tag"] not in tags:tags.append(r["tag"])
+        return tags
 
     @Slot(str,str,str)
     def tag(self,kind,key,tag):
@@ -267,6 +362,50 @@ class Features(QObject):
                 d["task_options"][key]=prod.reset_schedule(d["task_options"].get(key,{}),day)
             row.update(due=day,completed="")
         return self.change("task.date",apply,True)
+
+    @Slot(str,result=str)
+    def material(self,day):
+        entries=self.timeline(day)
+        if not entries:return ""
+        return day+"  工作回顾\n"+"\n".join(
+            (e["clock"]+"  " if e["clock"] else "")+"【"+e["kind"]+"】"+e["title"] for e in entries)
+
+    @Slot(result="QVariantMap")
+    def diagnostics(self):
+        import time
+        cloud=self.host.cloud
+        last=self.data.get("sync_conflicts",{})
+        pairs=[]
+        if self.data.get("sync_pairs"):
+            index={kind:{r["id"]:r for r in self.data[kind]} for kind in ("tasks","notes")}
+            for key,p in self.data["sync_pairs"].items():
+                rows=index[p["kind"]]
+                a,b=rows.get(key),rows.get(p["original"])
+                if not a or not b:continue
+                def describe(row):
+                    return (row.get("date") or row.get("due") or "")+(" · 已完成" if row.get("completed") else "")+"\n"+row["text"]+" "+" ".join("#"+tag for tag in row.get("tags",[]))
+                pairs.append(dict(key=key,local=describe(a),remote=describe(b),
+                                  safe=journal.digest(a)==p["local"] and journal.digest(b)==p["remote"]))
+        return dict(status=self.host.syncStatus,paired=bool(cloud.pair),busy=cloud.busy,
+                    revision=cloud.state.get("rev",0),success=self.data.get("sync_success","暂无"),
+                    wait=max(0,int(cloud.due-time.monotonic())),pairs=pairs,
+                    conflicts=last.get("count",0),stamp=last.get("stamp",""))
+
+    @Slot(str,str,result=bool)
+    def resolveConflict(self,key,choice):
+        if choice not in ("local","remote","both") or not self.host.flush():return False
+        pair=next((p for p in self.diagnostics()["pairs"] if p["key"]==key),None)
+        if not pair or (choice!="both" and not pair["safe"]):return False
+        def apply(d):
+            p=d["sync_pairs"].pop(key)
+            if choice=="both":return
+            prod.write_backup(self.folder,self.payload(),manual=True)
+            remove=p["original"] if choice=="local" else key
+            kind=p["kind"]
+            d[kind]=[r for r in d[kind] if r["id"]!=remove]
+            if kind=="tasks":d["task_options"].pop(remove,None)
+            d["sync_pairs"]={k:v for k,v in d["sync_pairs"].items() if v["kind"]!=kind or remove not in (k,v["original"])}
+        return self.change("sync.resolve",apply,choice!="both")
 
     @Slot(str,result="QVariantList")
     def timeline(self,day):

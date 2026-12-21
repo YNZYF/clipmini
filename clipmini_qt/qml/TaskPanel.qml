@@ -5,6 +5,7 @@ Popup {
     id:details
     parent:Overlay.overlay;anchors.centerIn:parent
     width:Math.min(366,parent.width-20);height:Math.min(448,parent.height-30)
+    signal startFocus(string key)
     property var task:({})
     property var childrenList:[]
     function load(t){
@@ -45,6 +46,7 @@ Popup {
             Repeater{model:[10,30,60];GlassButton{required property int modelData;text:modelData+"分";onClicked:{backend.tools.snooze(details.task.id,modelData);details.close()}}}
         }
         RowLayout {
+            GlassButton{text:"专注";visible:!details.task.completed;onClicked:{details.close();details.startFocus(details.task.id)}}
             GlassButton{text:"取消";onClicked:details.close()}
             Item{Layout.fillWidth:true}
             GlassButton{text:"保存";accent:true;enabled:repeatBox.currentIndex===0||!!details.task.due;onClicked:if(backend.tools.details(details.task.id,priority.currentText,repeatBox.currentText,details.childrenList))details.close()}

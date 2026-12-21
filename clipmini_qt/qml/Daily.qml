@@ -6,6 +6,8 @@ ColumnLayout{
     id:review
     property string day:""
     property var entries:[]
+    signal summary(string value)
+    function material(){return backend.tools.material(day)}
     signal jump(string kind,string key)
     function refresh(){if(visible && day)entries=backend.tools.timeline(day)}
     onDayChanged:refresh()
@@ -21,8 +23,9 @@ ColumnLayout{
         GlassButton{text:"›";onClicked:review.day=backend.tools.offsetDay(review.day,1)}
         GlassButton{text:"今天";onClicked:review.day=backend.dateOffset(0)}
         Item{Layout.fillWidth:true}
+        GlassButton{text:"AI 日报";enabled:review.entries.length>0 && !backend.assistant.panelOpen;onClicked:review.summary(review.material())}
         GlassButton{text:"复制回顾";enabled:review.entries.length>0;onClicked:{
-            backend.copyClip(review.day+"  工作回顾\n"+review.entries.map(e=>(e.clock?e.clock+"  ":"")+"【"+e.kind+"】"+e.title).join("\n"))
+            backend.copyClip(review.material())
             backend.tools.message("已复制当天回顾")
         }}
     }

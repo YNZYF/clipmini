@@ -143,17 +143,21 @@ class Store:
         for k,_ in dirty:self._persisted[k]=deepcopy(checked[k])
         self.data = checked
 
-    def capture(self,text):
+    def capture(self,text,auto_tags=()):
         """The clipboard changes independently of the journal and sync baseline."""
         if not isinstance(text,str) or not text.strip() or len(text)>2_000_000:raise ValueError
         pinned,history=self.data["pinned"],self.data["history"]
-        if text in pinned or history[:1]==[text]:return False
-        update={"history":[text]+[v for v in history if v!=text][:199]}
+        update={}
+        if text not in pinned and history[:1]!=[text]:
+            update["history"]=[text]+[v for v in history if v!=text][:199]
         tags=self.data.get("clip_tags")
-        if tags:
-            kept=set(pinned+update["history"])
+        if tags or auto_tags:
+            tags=tags or {}
+            kept=set(pinned+update.get("history",history))
             filtered={k:v for k,v in tags.items() if k in kept}
+            if auto_tags:filtered[text]=list(dict.fromkeys(tags.get(text,[])+list(auto_tags)))
             if filtered!=tags:update["clip_tags"]=filtered
+        if not update:return False
         encoded=[(k,json.dumps(v,ensure_ascii=False)) for k,v in update.items()]
         with self.db:self.db.executemany("INSERT OR REPLACE INTO fields VALUES (?,?)",encoded)
         self.data={**self.data,**update}
@@ -287,8 +291,29 @@ class Workspace:
         data["task_options"].pop(ident, None)
         self.store.commit(data)
 
-    def apply_cloud(self, doc, sync_state):
+    def apply_cloud(self, doc, sync_state, conflicts=0):
         data = deepcopy(self.data)
+        import uuid
+        stamp=time.strftime("%Y-%m-%d %H:%M:%S")
+        data["sync_success"]=stamp
+        if conflicts:
+            data["sync_conflicts"]=dict(stamp=stamp,count=conflicts)
+        pairs=data.setdefault("sync_pairs",{})
+        for kind in ("notes","tasks"):
+            rows={r["id"]:r for r in doc[kind]}
+            for key,p in list(pairs.items()):
+                if p["kind"]==kind and (key not in rows or p["original"] not in rows):
+                    del pairs[key]
+            if not conflicts:continue
+            previous={r["id"]:r for r in data[kind]}
+            for ident,row in previous.items():
+                # Match only copies made by journal.merge in this transaction.
+                key=uuid.uuid5(uuid.NAMESPACE_URL,ident+journal.digest(row)).hex
+                if key in previous or ident not in rows or rows.get(key)!=dict(row,id=key):continue
+                pairs[key]=dict(kind=kind,original=ident,local=journal.digest(rows[key]),
+                                remote=journal.digest(rows[ident]))
+                if kind=="tasks" and ident in data["task_options"]:
+                    data["task_options"][key]=deepcopy(data["task_options"][ident])
         old = {t["id"]:t for t in data["tasks"]}
         for t in doc["tasks"]:
             opt = data["task_options"].get(t["id"])

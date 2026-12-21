@@ -27,6 +27,7 @@ class Release:
     url: str
     size: int
     digest: str
+    asset_id: int = 0
 
 
 def version(text):
@@ -50,7 +51,9 @@ def parse(data, current):
         size, digest = asset.get("size"), asset.get("digest") or ""
         if (asset.get("browser_download_url") == url and type(size) is int and
                 0 < size <= LIMIT and re.fullmatch(r"sha256:[a-f0-9]{64}", digest)):
-            return Release(tag, url, size, digest[7:])
+            number = asset.get("id")
+            return Release(tag, url, size, digest[7:],
+                           number if type(number) is int and 0 < number < 2**63 else 0)
     raise ValueError("正式版文件或校验值不可用")
 
 

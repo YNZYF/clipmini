@@ -1512,3 +1512,46 @@ class Continuity(unittest.TestCase):
             QTest.qWait(45)
         self.assertTrue(self.panel.isVisible())
         self.assertTrue(self.panel.screen().availableGeometry().contains(self.panel.geometry()))
+
+
+class UpdateRecovery(unittest.TestCase):
+    def test_interrupted_download(self):
+        from http.client import RemoteDisconnected
+        from unittest.mock import Mock
+        import io, updater, hashlib
+        from clipmini_qt.update_check import check_release
+        payload = b"test payload"
+        version = updater.Release("v3.0.2", "https://github.com/test", len(payload),
+                                  hashlib.sha256(payload).hexdigest(), 42)
+        messages = []
+        with TemporaryDirectory() as tmp, patch("clipmini_qt.update_check.time.sleep"), \
+             patch.object(updater, "latest", side_effect=[RemoteDisconnected(), version]), \
+             patch.object(updater, "fetch", side_effect=[RemoteDisconnected(), io.BytesIO(payload)]) as fetch:
+            exe = Path(tmp)/"app.exe"
+            release, stage = check_release("3.0.1", exe, messages.append, Mock())
+            self.assertEqual(release, version)
+            self.assertEqual((stage/"release.bin").read_bytes(), payload)
+            self.assertEqual(list(exe.parent.iterdir()), [stage])
+            self.assertEqual(fetch.call_args.args[0], "https://api.github.com/repos/YNZYF/clipmini/releases/assets/42")
+            self.assertIn("查询中断 · 重试 1/2", messages)
+            self.assertIn("下载中断 · 重试 1/2", messages)
+
+    def test_update_error_reporting(self):
+        import updater
+        from unittest.mock import Mock
+        from urllib.error import HTTPError
+        from clipmini_qt.update_check import check_release
+        with patch("clipmini_qt.update_check.time.sleep"), patch.object(updater, "latest") as latest:
+            latest.side_effect = HTTPError("https://example.org", 403, "private", {}, None)
+            log = Mock()
+            self.assertIn("查询 · HTTP 403", check_release("3.0.1", Path("test"), Mock(), log))
+            self.assertNotIn("private", str(log.mock_calls))
+            self.assertEqual(latest.call_count, 1)
+            latest.side_effect = TimeoutError()
+            self.assertIn("连接超时", check_release("3.0.1", Path("test"), Mock(), log))
+            self.assertEqual(latest.call_count, 4)
+            latest.side_effect = None
+            latest.return_value = updater.Release("v3.0.2", "https://github.com/test", 8, "0"*64)
+            with patch.object(updater, "prepare", side_effect=ValueError()) as prepare:
+                self.assertIn("v3.0.2 下载 · 数据校验失败", check_release("3.0.1", Path("test"), Mock(), log))
+                self.assertEqual(prepare.call_count, 1)

@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QObject, Signal, Slot, QTimer, QAbstractNativeEventFilter, Property
 from PySide6.QtGui import QGuiApplication, QKeySequence
 import updater
+from .update_check import check_release
 from .diagnostics import failure
 
 WIN=sys.platform=="win32"
@@ -92,6 +93,7 @@ class Services(QObject):
     selectionReady=Signal(str)
     selectionRead=Signal(str)
     changed=Signal()
+    progress=Signal(str)
     ready=Signal(object)
     def __init__(self,host):
         super().__init__(host)
@@ -104,6 +106,7 @@ class Services(QObject):
         self.pending=None
         self.busy=False
         self.label="检查更新"
+        self.progress.connect(self.showProgress)
         self.ready.connect(self.received)
         self.timer=QTimer(self,singleShot=True)
         self.timer.timeout.connect(self.checkAutomatically)
@@ -337,6 +340,12 @@ class Services(QObject):
     @Property(str,notify=changed)
     def updateLabel(self):return self.label
 
+    @Slot(str)
+    def showProgress(self,text):
+        if self.busy and self.label!=text:
+            self.label=text
+            self.changed.emit()
+
     def checkAutomatically(self):
         if not self.pending:self.check()
 
@@ -357,14 +366,7 @@ class Services(QObject):
         self.label="检查中…"
         self.changed.emit()
         def run():
-            try:
-                release=updater.latest("3.0.1")
-                if not release: result="没有更高的正式版"
-                elif not FROZEN:result=release.tag+" 可用（源码版）"
-                else:result=(release,updater.prepare(EXE,release,lambda _:None))
-            except Exception as exc:
-                failure(self.host.log,"update.download",exc)
-                result="检查失败，点击重试"
+            result=check_release("3.0.1",EXE if FROZEN else None,self.progress.emit,self.host.log)
             self.ready.emit(result)
         threading.Thread(target=run,daemon=True).start()
 

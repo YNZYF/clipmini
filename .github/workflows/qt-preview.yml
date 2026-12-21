@@ -85,3 +85,44 @@ jobs:
           sudo freshclam --stdout || sudo freshclam --stdout
           clamscan --version
           clamscan --max-filesize=256M --max-scansize=1G Lenny-3-Preview.exe
+
+  publish_303:
+    if: github.event_name == 'push' && github.event.before == '6e852a0569302c30dab6488eff1d2d68f1a90a87' && github.event.head_commit.message == 'Release verified Lenny 3.0.3'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - name: Publish verified EXE and update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/actions/runs/50772253191" --jq '.head_sha + ":" + .conclusion')" = "6e852a0569302c30dab6488eff1d2d68f1a90a87:success"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "v3.0.2"
+          gh run download 50772253191 -n Lenny-3-Preview-Windows-x64 -D candidate
+          cp candidate/Lenny-3-Preview.exe clipmini.exe
+          echo 'e0fcb4a0ad86bcf7c68067a7b0ced417a06e4c6d82e3c2c740ce63655c5d0830  clipmini.exe' | sha256sum -c -
+          cat >update.json <<'JSON'
+          {"tag_name":"v3.0.3","assets":[{"name":"clipmini.exe","state":"uploaded","size":78069104,"digest":"sha256:e0fcb4a0ad86bcf7c68067a7b0ced417a06e4c6d82e3c2c740ce63655c5d0830","browser_download_url":"https://github.com/YNZYF/clipmini/releases/download/v3.0.3/clipmini.exe"}]}
+          JSON
+          gh release create v3.0.3 clipmini.exe update.json --target "$GITHUB_SHA" --latest --title 'Lenny 轻记 3.0.3 · Windows x64' --notes '独立的迷你窗全局快捷键默认为 Ctrl + Alt + M。按一次展开，再按一次收至屏幕边缘。可通过「设置 → 悬浮窗与玻璃 → 迷你窗快捷键」修改，原唤起快捷键保持不变。重启后保留上次选择的标准、迷你速记或专注模式。
+
+          待办新增「5 分后」快速添加、今天与明天快捷日期、时分秒滚轮、Windows 系统闹钟通知和常驻桌面提醒卡。可点「5 分后」「知道了」或「完成」。提醒需要程序保持运行，允许收至托盘。
+
+          旧版无法访问 GitHub 时可从 [Cloudflare 下载 3.0.3](https://clipmini-updates.amberlynnlester058.workers.dev/v3.0.3/clipmini.exe)。请先备份并完全退出软件，保留原数据目录及原程序文件名。
+
+          Windows x64 便携版，未签名。早期预览包的 360 告警尚未定性。如遇安全软件拦截请暂停安装。
+
+          SHA-256  e0fcb4a0ad86bcf7c68067a7b0ced417a06e4c6d82e3c2c740ce63655c5d0830'
+  verify_303:
+    needs: publish_303
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python cloud/verify_release.py v3.0.3 e0fcb4a0ad86bcf7c68067a7b0ced417a06e4c6d82e3c2c740ce63655c5d0830

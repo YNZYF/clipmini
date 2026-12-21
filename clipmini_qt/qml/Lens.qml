@@ -4,7 +4,7 @@ Item {
     property string underlay:""
     readonly property bool compiled:shader.compiled
     property real radius: 26
-    property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
+    property bool active: visible && Window.window && Window.window.visible && GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
     property bool warm: Theme.warm
     property bool night: Theme.dark
     property color sky: night?"#223b59":warm?"#f7d7bd":"#bddcff"
@@ -59,7 +59,7 @@ Item {
         property vector2d extent:Qt.vector2d(width,height)
         property vector2d pointer:Qt.vector2d(lightTarget.x,lightTarget.y)
         property point lightTarget:Theme.motion && cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
-        Behavior on lightTarget {enabled:Theme.motion; PropertyAnimation {duration:115;easing.type:Easing.OutCubic}}
+        Behavior on lightTarget {enabled:Theme.motion && lens.active; PropertyAnimation {duration:155;easing.type:Easing.OutQuart}}
         property real tone:lens.night?-1:lens.warm?1:0
         property real corner:lens.radius
         property real desktopMix:liveImage.visible?1:0

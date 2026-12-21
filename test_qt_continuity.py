@@ -59,6 +59,73 @@ class Continuity(unittest.TestCase):
         self.panel=self.main.findChild(QObject,"floatingWindow")
         QTest.qWait(120)
 
+    # Stage 15
+    def test_spaces_and_knowledge(self):
+        b=self.b
+        t=b.tools
+        b.editNote("报价 私人")
+        self.assertTrue(t.createSpace("工作"))
+        self.assertFalse(t.createSpace("工作"))
+        b.editNote("报价 订单")
+        b.flush()
+        self.assertTrue(b.newPage("notes","客户"))
+        self.assertEqual(len(t.spacePages),3)
+        self.assertTrue(t.switchSpace("工作","tasks"))
+        self.assertEqual(b.kind,"tasks")
+        self.assertEqual([r["body"] for r in t.references("报价",7)],["报价 订单"])
+        self.assertTrue(t.switchSpace("","notes"))
+        self.assertEqual(b.noteText,"报价 私人")
+        self.assertNotIn("page_spaces",b.work.snapshot())
+        self.assertEqual(len(t.spacePages),2)
+        self.assertEqual(t.dateGrid("2028-02-02",True,0)[0],"2028-01-31")
+        self.assertIn("2028-02-29",t.dateGrid("2028-02-02",True,0))
+        self.assertEqual(t.dateGrid("2026-12-31",False,1)[0],"2027-01-04")
+
+    def test_fold_restore_and_refresh(self):
+        self.load()
+        self.main.detachPage("")
+        QTest.qWait(100)
+        w=next(w for w in self.app.topLevelWindows() if w.objectName()=="detachedSheet" and w.isVisible())
+        w.setPosition(84,97)
+        w.fold()
+        self.assertTrue(w.property("folded"))
+        w.fold()
+        with patch.object(self.b.tools,"sheet",wraps=self.b.tools.sheet) as read:
+            self.b.changed.emit()
+            self.assertEqual(read.call_count,0)
+        w.close()
+        QTest.qWait(80)
+        self.assertEqual(self.b.tools.sheetBounds("")["x"],84)
+        self.assertEqual(self.b.tools.sheetBounds("")["w"],402)
+
+    def test_calendar_drag(self):
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        def find(label):
+            return next(n for n in items(self.main.contentItem()) if n.isVisible() and
+                        (n.objectName()==label or (n.property("text")==label and n.inherits("QQuickAbstractButton"))))
+        b=self.b
+        b.selectPage("@tasks")
+        b.saveTask("","复核",b.dateOffset(0),"16:30",15)
+        self.load()
+        for name in ("看板","日历","月"):
+            QMetaObject.invokeMethod(find(name),"clicked")
+            QTest.qWait(110)
+        day=b.dateOffset(-1 if b.day.endswith("-28") else 1)
+        if day not in b.tools.dateGrid(b.dateOffset(0),True,0):day=b.dateOffset(-1)
+        start=find("planGrip"+b.tasks[0]["id"]).mapToScene(QPoint(6,9)).toPoint()
+        dest=find("due"+day).mapToScene(QPoint(20,15)).toPoint()
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.mouseMove(self.main,dest,delay=30)
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,dest)
+        QTest.qWait(80)
+        self.assertEqual(b.tasks[0]["due"],day)
+        self.assertEqual(b.tasks[0]["clock"],"16:30")
+        self.assertEqual(b.tasks[0]["lead"],15)
+        b.undoAction("tasks")
+        self.assertEqual(b.tasks[0]["due"],b.dateOffset(0))
+
     def test_pending_update_requires_click_and_clean_windows(self):
         svc=self.b.services
         svc.pending=(unittest.mock.Mock(),self.folder/"stage")

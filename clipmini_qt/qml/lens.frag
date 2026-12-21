@@ -32,7 +32,11 @@ void main(){
     vec2 tangent=vec2(-n.y,n.x);
     float sweep=dot(tangent,normalize(toLight+vec2(.001)));
     vec2 bend=(n*(1.+.12*glint)+tangent*.09*sweep*glint)*power*bevel*(.32+.68*sin(bevel*2.2))/size;
-    vec2 uv=qt_TexCoord0-bend;
+    // A second, tighter curve along the rim follows the incident light.
+    float ridge=bevel*bevel*(1.-bevel)*6.;
+    float facing=clamp(dot(n,normalize(toLight+vec2(.001))),0.,1.);
+    bend+=ridge*power*(n*.13+tangent*sweep*.14)*(.36+.64*glint)/size;
+    vec2 uv=clamp(qt_TexCoord0-bend,vec2(0.),vec2(1.));
     vec3 c=texture(source,uv).rgb;
     c.r=texture(source,uv-bend*.055).r;
     c.b=texture(source,uv+bend*.055).b;
@@ -46,7 +50,7 @@ void main(){
         float frost=mix(.59,.80,dark);
         c=mix(c,tint,frost-(.37+.12*dark)*bevel);
     }
-    float light=pow(max(dot(n,normalize(toLight+vec2(.001))),0.),5.);
+    float light=pow(facing,5.);
     float sky=.5+.5*dot(n,vec2(-.60,-.80));
     // Narrow reflective lip, softer inner caustic and a faint opposing shadow.
     float lip=exp(-abs(d-1.2)*1.4);
@@ -58,6 +62,8 @@ void main(){
     c+=vec3(.033,.045,.06)*glint*(.14+.86*bevel);
     c=mix(c,vec3(.91,.97,1.),streak*(.34-.12*dark));
     c*=1.-.065*glint*exp(-abs(d-8.)*.45);
+    float reflection=exp(-abs(d-3.-2.*sweep)*1.65)*pow(facing,12.);
+    c=mix(c,vec3(.84,.953,1.),reflection*(.12+.38*glint)*(1.-.35*dark));
     float a=(1.-smoothstep(-.8,.4,sd))*qt_Opacity;
     fragColor=vec4(c*a,a);
 }

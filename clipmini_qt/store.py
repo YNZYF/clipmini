@@ -41,6 +41,7 @@ def validate(raw):
 
 class Store:
     def __init__(self, path, legacy):
+        self.journal_revision = 0
         self.path = Path(path)
         legacy = Path(legacy)
         self.db = sqlite3.connect(self.path)
@@ -141,6 +142,7 @@ class Store:
         # Keep isolated copies only for fields that actually changed.
         for k in self._persisted.keys()-checked.keys():del self._persisted[k]
         for k,_ in dirty:self._persisted[k]=deepcopy(checked[k])
+        if any(k in ("notes","tasks","pages") for k,_ in dirty):self.journal_revision+=1
         self.data = checked
 
     def capture(self,text,auto_tags=()):
@@ -214,6 +216,8 @@ class Workspace:
             raise ValueError("请填写页面名称")
         data = deepcopy(self.data)
         p = dict(id=journal.identifier(), kind=kind, title=title.strip())
+        space=data.get("page_spaces",{}).get(self.page)
+        if space:data["page_spaces"][p["id"]]=space
         data["pages"].append(p)
         self.store.commit(data)
         self.select(p["id"])

@@ -305,7 +305,7 @@ Popup {
             visible:sheet.preview && !sheet.reporting;Layout.fillWidth:true;Layout.fillHeight:true
             RowLayout{
                 Label{text:"添加到"}
-                GlassChoice{id:destination;Layout.fillWidth:true;model:backend.pages.filter(p=>p.kind==="tasks");textRole:"title";valueRole:"id"}
+                GlassChoice{id:destination;Layout.fillWidth:true;model:backend.tools.spacePages.filter(p=>p.kind==="tasks");textRole:"title";valueRole:"id"}
             }
             ListView{
                 Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:6;model:items

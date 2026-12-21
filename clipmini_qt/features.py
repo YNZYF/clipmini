@@ -25,6 +25,7 @@ class Features(QObject):
     def __init__(self, host):
         super().__init__(host)
         self.host = host
+        host.work.store.db.execute("CREATE TABLE IF NOT EXISTS sheet_bounds(page TEXT PRIMARY KEY,x INTEGER,y INTEGER,w INTEGER,h INTEGER)")
         self.displays = Displays(self)
         self.displays.changed.connect(self.topologyChanged)
         self.folder = host.folder/"lenny-backups"/"qt"
@@ -112,14 +113,111 @@ class Features(QObject):
         if x!=-99999:return nearest(self.screens,x,y)
         return resolve(self.screens,self.prefs,self.data.get("dock_profiles",{}))
 
+    @Property(str,notify=changed)
+    def space(self):
+        return self.data.get("page_spaces",{}).get(self.host.pageId,"")
+
+    @Property("QVariantList",notify=changed)
+    def spaces(self):
+        groups=self.data.get("page_spaces",{})
+        return list(dict.fromkeys([""]+[groups[p["id"]] for p in self.host.pages if p["id"] in groups]))
+
+    @Property("QVariantList",notify=changed)
+    def spacePages(self):
+        groups=self.data.get("page_spaces",{})
+        current=self.space
+        return [p for p in self.host.pages if groups.get(p["id"],"")==current]
+
+    @Slot(str,result=bool)
+    def createSpace(self,name):
+        name=name.strip()
+        if not name or name in self.spaces or name=="默认空间" or len(name)>24:return False
+        def create():
+            d=deepcopy(self.data)
+            first=journal.identifier()
+            for kind,title,key in (("notes","记录",first),("tasks","待办",journal.identifier())):
+                d["pages"].append(dict(id=key,kind=kind,title=name+" · "+title))
+                d.setdefault("page_spaces",{})[key]=name
+            self.host.work.store.commit(d)
+            self.host.work.select(first)
+        return self.host.mutate("space.create",create)
+
+    @Slot(str,str,result=bool)
+    def switchSpace(self,name,kind):
+        groups=self.data.get("page_spaces",{})
+        pages=[p for p in self.host.pages if groups.get(p["id"],"")==name]
+        if not pages:return False
+        key=next((p["id"] for p in pages if p["kind"]==kind),None)
+        if key is None and kind in ("notes","tasks") and name:
+            return self.host.newPage(kind,name+(" · 待办" if kind=="tasks" else " · 记录"))
+        return self.host.selectPage(key if key is not None else pages[0]["id"])
+
+    @Slot(str,int,result="QVariantList")
+    def references(self,query,days):
+        terms=list(dict.fromkeys(query.casefold().split()))[:8]
+        if not terms:return []
+        from heapq import nlargest
+        today=journal.today()
+        first=str(date.today()-timedelta(days=days-1)) if days in (7,30,90) else ""
+        pages={p["id"]:p["title"] for p in self.spacePages}
+        def candidates():
+            for kind in ("notes","tasks"):
+                for row in self.data[kind]:
+                    task=kind=="tasks"
+                    page=row.get("page") or ("@tasks" if task else "")
+                    if page not in pages:continue
+                    day=(row["completed"] or row["due"]) if task else row["date"]
+                    if day<first or day>today:continue
+                    body=row["text"]
+                    text=(body+" "+" ".join(row.get("tags",[]))).casefold()
+                    score=sum(term in text for term in terms)
+                    if not score or self.host.assistant.containsKey(body):continue
+                    yield dict(key=row["id"],kind="待办" if task else "记录",page=pages[page],
+                               day=day or "未排期",body=body[:1200],score=score)
+        return nlargest(24,candidates(),key=lambda r:(r["score"],r["day"]))
+
+    @Slot(str,bool,int,result="QVariantList")
+    def dateGrid(self,day,month,step):
+        import calendar
+        value=date.fromisoformat(day)
+        if month:
+            index=value.year*12+value.month-1+step
+            year,m=divmod(index,12)
+            start=date(year,m+1,1)
+            count=calendar.monthrange(year,m+1)[1]
+            length=((count+start.weekday()+6)//7)*7
+        else:
+            start=value+timedelta(days=7*step)
+            length=7
+        monday=start-timedelta(days=start.weekday())
+        return [str(monday+timedelta(days=i)) for i in range(length)]
+
     @Slot(str,int)
     def page(self,title,step):
         def apply(d):
             rows=d["pages"]
-            i=next(i for i,p in enumerate(rows) if p["id"]==self.host.pageId)
+            positions=[i for i,p in enumerate(rows) if d.get("page_spaces",{}).get(p["id"],"")==self.space]
+            i=next(i for i in positions if rows[i]["id"]==self.host.pageId)
             if title.strip(): rows[i]["title"]=title.strip()
-            rows.insert(max(0,min(len(rows)-1,i+step)),rows.pop(i))
+            rows.insert(positions[max(0,min(len(positions)-1,positions.index(i)+step))],rows.pop(i))
         self.change("page.modify",apply,True)
+
+    @Slot(result=int)
+    def sheetRevision(self):return self.host.work.store.journal_revision
+
+    @Slot(str,result="QVariantMap")
+    def sheetBounds(self,key):
+        db=self.host.work.store.db
+        row=db.execute("SELECT x,y,w,h FROM sheet_bounds WHERE page=?",(key,)).fetchone()
+        return dict(zip(("x","y","w","h"),row)) if row else {}
+
+    @Slot(str,int,int,int,int)
+    def saveBounds(self,key,x,y,w,h):
+        import sqlite3
+        db=self.host.work.store.db
+        try:
+            with db:db.execute("INSERT OR REPLACE INTO sheet_bounds VALUES(?,?,?,?,?)",(key,x,y,w,h))
+        except sqlite3.Error:self.message.emit("未能记住悬浮页位置")
 
     @Slot(str,str,result="QVariantMap")
     def sheet(self,key,day):
@@ -440,17 +538,21 @@ class Features(QObject):
         def apply(d):
             pages=d["pages"]
             item=next(p for p in pages if p["id"]==key)
+            ids=[p["id"] for p in self.spacePages[2:]]
+            if key not in ids:raise ValueError
+            target=ids[max(0,min(position,len(ids)-1))]
+            dest=next(i for i,p in enumerate(pages) if p["id"]==target)
             pages.remove(item)
-            pages.insert(max(0,min(position,len(pages))),item)
+            pages.insert(dest,item)
         return self.change("page.modify",apply,True)
 
-    @Slot(str,str)
+    @Slot(str,str,result=bool)
     def moveDue(self,key,day):
         def apply(d):
             t=next(t for t in d["tasks"] if t["id"]==key)
             t["due"]=journal.parse_due(day)
             d["task_options"][key]=prod.reset_schedule(d["task_options"].get(key,{}),day)
-        self.change("task.date",apply,True)
+        return self.change("task.date",apply,True)
 
     @Slot(str,result="QVariantList")
     def calendar(self,day):

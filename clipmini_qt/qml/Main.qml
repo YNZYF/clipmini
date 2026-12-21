@@ -25,6 +25,9 @@ ApplicationWindow {
     }
     flags:Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinMaxButtonsHint | Qt.WindowSystemMenuHint
     WindowFrame{host:main}
+    SpacePicker{host:main;z:31;anchors.right:parent.right;anchors.rightMargin:15;y:5}
+    Knowledge{id:knowledge;onAsk:value=>desk.launch(value,false,12)}
+    Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
     title: "Lenny 轻记 · 3.0 Preview"
@@ -69,8 +72,8 @@ ApplicationWindow {
                 Label { text: "Lenny 轻记"; color: Theme.ink; font.pixelSize: 22; font.bold:true;visible:main.height>=640 }
 
 
-                GlassButton { Layout.fillWidth:true; glyph:"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.selectPage("")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; glyph:"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.selectPage("@tasks")) main.section="workspace" } }
+                GlassButton { Layout.fillWidth:true; glyph:"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"notes")) main.section="workspace" } }
+                GlassButton { Layout.fillWidth:true; glyph:"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"tasks")) main.section="workspace" } }
                 GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:main.section="clips" }
                 Repeater {
                     model:["每日回顾","全局搜索","常用语","工作报表","恢复中心"]
@@ -95,6 +98,7 @@ ApplicationWindow {
                 Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
                 GlassButton{visible:main.width>=785;text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
+                GlassButton{text:"知识库";onClicked:if(backend.flush())knowledge.open()}
                 GlassButton{text:"AI 对话";onClicked:main.openDesk()}
                 GlassButton{objectName:"focusEntry";text:backend.focusClock.state.display;accent:backend.focusClock.state.active;onClicked:clockPanel.begin("")}
                 ReminderBell {}
@@ -167,7 +171,7 @@ ApplicationWindow {
         if(!backend.flush())return
         let day=backend.day
         let prior=windows.find(w=>w && w.pageKey===key && (w.tasks || w.day===day))
-        if(prior){prior.showNormal();prior.raise();prior.requestActivate();return}
+        if(prior){if(prior.folded)prior.fold();prior.showNormal();prior.raise();prior.requestActivate();return}
         let w=sheetWindow.createObject(main,{host:main,pageKey:key,day:day})
         if(!w)return
         windows.push(w)

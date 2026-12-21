@@ -16,11 +16,15 @@ Window{
     property bool ready:false
     property string warning:""
     signal dismissed()
-    width:402;height:452;minimumWidth:330;minimumHeight:270
+    width:402;height:452;minimumWidth:folded?175:330;minimumHeight:folded?48:270
     flags:Qt.Tool|Qt.WindowStaysOnTopHint|Qt.FramelessWindowHint
     transientParent:null;color:"transparent";title:row.title||"独立页面"
+    property int loadedRevision:-1
     function refresh(){
         if(!ready || dirty || loading)return
+        let revision=backend.tools.sheetRevision()
+        if(revision===loadedRevision)return
+        loadedRevision=revision
         let next=backend.tools.sheet(pageKey,day)
         if(!next.kind){warning="原页已移除，请复制保留内容";return}
         loading=true;row=next
@@ -36,16 +40,71 @@ Window{
         }
         dirty=false;warning="";refresh();return true
     }
-    Component.onCompleted:{ready=true;refresh()}
+    property bool folded:false
+    property int fullWidth:402
+    property int fullHeight:452
+    function fold(){
+        if(!folded){
+            if(!save())return
+            fullWidth=width;fullHeight=height
+            folded=true;width=175;height=48
+        }else{
+            folded=false;width=fullWidth;height=fullHeight
+        }
+        settle()
+    }
+    function settle(){
+        let a=backend.tools.screenAt(x+width/2,y+height/2)
+        if(!a.w)return
+        let nx=x,ny=y
+        for(let w of host.windows){
+            if(!w || w===sheet || !w.visible)continue
+            if(ny<w.y+w.height+12 && ny+height>w.y-12){
+                for(let v of [w.x+w.width+7,w.x-width-7,w.x])if(Math.abs(nx-v)<14)nx=v
+            }
+            if(nx<w.x+w.width+12 && nx+width>w.x-12){
+                for(let v of [w.y+w.height+7,w.y-height-7,w.y])if(Math.abs(ny-v)<14)ny=v
+            }
+        }
+        width=Math.min(width,a.w);height=Math.min(height,a.h)
+        x=nx<a.x+14?a.x:nx>a.x+a.w-width-14?a.x+a.w-width:nx
+        y=ny<a.y+14?a.y:ny>a.y+a.h-height-14?a.y+a.h-height:ny
+    }
+    function remember(){
+        backend.tools.saveBounds(pageKey,x,y,folded?fullWidth:width,folded?fullHeight:height)
+    }
+    onXChanged:if(ready)placement.restart()
+    onYChanged:if(ready)placement.restart()
+    onWidthChanged:if(ready)placement.restart()
+    onHeightChanged:if(ready)placement.restart()
+    Timer{id:placement;interval:360;onTriggered:{sheet.settle();sheet.remember()}}
+    Connections{target:backend.tools;function onTopologyChanged(){placement.restart()}}
+    RowLayout{
+        visible:sheet.folded;anchors.fill:parent;anchors.margins:6;z:3
+        Label{
+            Layout.fillWidth:true;Layout.fillHeight:true;text:"⠿  "+sheet.title;elide:Text.ElideRight;textFormat:Text.PlainText;color:Theme.ink;verticalAlignment:Text.AlignVCenter
+            MouseArea{anchors.fill:parent;onPressed:sheet.startSystemMove()}
+        }
+        GlassButton{text:"展开";onClicked:sheet.fold()}
+    }
+    Component.onCompleted:{
+        let b=backend.tools.sheetBounds(pageKey)
+        if(b.w){width=b.w;height=b.h;x=b.x;y=b.y}
+        else{x=host.x+44+host.windows.length*30;y=host.y+62+host.windows.length*30}
+        ready=true;refresh();settle()
+    }
     Connections{
         target:backend
         function onChanged(){sheet.refresh()}
         function onStatusChanged(){if(backend.status==="本机已保存")sheet.refresh()}
     }
-    onClosing:event=>{if(!save()){event.accepted=false;return}dismissed();destroy()}
+    onClosing:event=>{if(!save()){event.accepted=false;return}remember();dismissed();destroy()}
     Timer{id:delay;interval:400;onTriggered:sheet.save()}
     Lens{anchors.fill:parent;radius:21}
+    onVisibleChanged:if(visible && Theme.motion)entrance.restart()
+    NumberAnimation{id:entrance;target:sheet;property:"opacity";from:.35;to:1;duration:180;easing.type:Easing.OutCubic}
     ColumnLayout{
+        visible:!sheet.folded
         anchors.fill:parent;anchors.margins:13;spacing:8
         RowLayout{
             Label{
@@ -53,6 +112,7 @@ Window{
                 text:"⠿  "+sheet.title;elide:Text.ElideRight;font.bold:true
                 MouseArea{anchors.fill:parent;cursorShape:Qt.OpenHandCursor;onPressed:sheet.startSystemMove()}
             }
+            GlassButton{text:"折叠";onClicked:sheet.fold()}
             GlassButton{text:"主窗";onClicked:if(sheet.save()){sheet.host.restoreMain();backend.selectPage(sheet.pageKey);if(!sheet.tasks)backend.tools.goDay(sheet.day);sheet.host.section="workspace"}}
             GlassButton{text:"关闭";onClicked:sheet.close()}
         }
@@ -93,6 +153,6 @@ Window{
         }
     }
     Dialog{id:discard;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"放弃本次编辑并重新载入？";standardButtons:Dialog.Ok|Dialog.Cancel
-        onAccepted:{delay.stop();sheet.dirty=false;sheet.warning="";sheet.refresh()}}
-    MouseArea{anchors.right:parent.right;anchors.bottom:parent.bottom;width:16;height:16;cursorShape:Qt.SizeFDiagCursor;onPressed:sheet.startSystemResize(Qt.RightEdge|Qt.BottomEdge)}
+        onAccepted:{delay.stop();sheet.dirty=false;sheet.loadedRevision=-1;sheet.warning="";sheet.refresh()}}
+    MouseArea{visible:!sheet.folded;anchors.right:parent.right;anchors.bottom:parent.bottom;width:16;height:16;cursorShape:Qt.SizeFDiagCursor;onPressed:sheet.startSystemResize(Qt.RightEdge|Qt.BottomEdge)}
 }

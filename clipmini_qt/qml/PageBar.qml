@@ -14,7 +14,7 @@ RowLayout {
         id: pageChooser
         implicitHeight:36
         Layout.fillWidth: true
-        model: backend.pages
+        model: backend.tools.spacePages
         textRole: "title"
         valueRole: "id"
         currentIndex: Math.max(0, model.findIndex(function(p){ return p.id === backend.pageId }))

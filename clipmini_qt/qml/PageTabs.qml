@@ -6,7 +6,7 @@ ListView {
     objectName:"pageTabs"
     orientation:ListView.Horizontal
     clip:true;spacing:5
-    model:backend.pages
+    model:backend.tools.spacePages
     visible:count>2
     property bool moving:false
     currentIndex:model.findIndex(p=>p.id===backend.pageId)

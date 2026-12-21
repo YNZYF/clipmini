@@ -27,12 +27,27 @@ Popup {
         }
     }
     property bool calendarMode:false
+    property bool month:false
+    property string dropDay:""
+    property var datesList:calendarMode && visible && day?backend.tools.dateGrid(day,month,0):[]
+    property var counts:{
+        let totals={}
+        if(calendarMode)for(let t of rows)totals[t.due]=(totals[t.due]||0)+1
+        return totals
+    }
+    function reschedule(key,target){
+        dropDay=""
+        if(target && target!==day && backend.tools.moveDue(key,target))day=target
+    }
+    function step(direction){
+        day=month?backend.tools.dateGrid(day,true,direction).find(s=>s.endsWith("-01")):backend.tools.offsetDay(day,7*direction)
+    }
     property string taskKey:""
     property string page
     property var rows:visible?backend.tasks:[]
     signal edit(var row)
     onAboutToShow:{page=backend.pageId;day=backend.dateOffset(0)}
-    onClosed:{moving="";picker.close()}
+    onClosed:{dropDay="";moving="";picker.close()}
     Connections{target:backend;function onChanged(){if(plan.visible && plan.page!==backend.pageId)plan.close()}}
     function lane(t){
         return t.completed?2:(!t.due || t.due>backend.dateOffset(0))?1:0
@@ -62,25 +77,45 @@ Popup {
         }
         RowLayout{
             visible:plan.calendarMode
-            GlassButton{text:"‹";onClicked:plan.day=backend.tools.offsetDay(plan.day,-1)}
+            GlassButton{text:"‹";onClicked:plan.step(-1)}
             GlassButton{text:plan.day;onClicked:{plan.taskKey="";picker.open()}}
-            GlassButton{text:"›";onClicked:plan.day=backend.tools.offsetDay(plan.day,1)}
+            GlassButton{text:"›";onClicked:plan.step(1)}
             GlassButton{text:"今天";onClicked:plan.day=backend.dateOffset(0)}
+            Item{Layout.fillWidth:true}
+            GlassButton{text:"周";accent:!plan.month;onClicked:plan.month=false}
+            GlassButton{text:"月";accent:plan.month;onClicked:plan.month=true}
         }
-        RowLayout{
+        Grid{
+            id:dates;objectName:"scheduleGrid";columns:7;spacing:3
             visible:plan.calendarMode;Layout.fillWidth:true
+            property real cell:Math.max(1,(plan.availableWidth-18)/7)
+            property int line:plan.month?34:48
+            function hit(pos){
+                if(pos.x<0 || pos.x>=width || pos.y<22 || pos.y>=height)return ""
+                return plan.datesList[Math.floor((pos.y-22)/(line+3))*7+Math.floor(pos.x/(cell+3))]||""
+            }
             Repeater{
-                model:plan.calendarMode && !!plan.day?7:0
-                GlassButton{
-                    required property int index
-                    property string dateKey:backend.tools.offsetDay(plan.day,index-3)
-                    Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:54;padding:2
-                    accent:index===3
-                    text:dateKey.slice(-2)+"\n"+plan.rows.filter(t=>t.due===dateKey).length+"项"
-                    onClicked:plan.day=dateKey
+                model:["一","二","三","四","五","六","日"]
+                Label{required property string modelData;width:dates.cell;height:19;text:modelData;horizontalAlignment:Text.AlignHCenter;color:Theme.secondary}
+            }
+            Repeater{
+                model:plan.datesList
+                Rectangle{
+                    required property string modelData
+                    objectName:"due"+modelData
+                    width:dates.cell;height:dates.line;radius:11
+                    property int count:plan.counts[modelData]||0
+                    property bool selected:plan.dropDay?plan.dropDay===modelData:plan.day===modelData
+                    color:selected?Theme.selected:Theme.card
+                    border.color:modelData===backend.dateOffset(0)?Theme.ring:Theme.stroke
+                    opacity:!plan.month || modelData.slice(0,7)===plan.day.slice(0,7) || selected?1:.55
+                    Label{anchors.centerIn:parent;color:parent.selected?"white":Theme.ink;font.pixelSize:12
+                        text:parent.modelData.slice(-2)+(parent.count?(plan.month?" · ":"\n")+parent.count+"项":"")}
+                    TapHandler{onTapped:plan.day=parent.modelData}
                 }
             }
         }
+        Label{visible:plan.calendarMode;color:Theme.secondary;font.pixelSize:12;text:plan.dropDay?"松开改到 "+plan.dropDay:"拖动待办右侧 ⠿ 到上方日期改期，保留提醒时间"}
         Label{visible:!plan.calendarMode;color:Theme.secondary;text:plan.moving && plan.destination!==plan.origin && plan.destination>=0?["松开排到今天","松开排到明天或保留未来日期","松开标记完成"][plan.destination]:"拖动 ⠿ 排序或跨列 · 点日期改排期";font.pixelSize:12}
         ListView{
             id:lanes;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:8
@@ -118,18 +153,24 @@ Popup {
                                         TapHandler{onTapped:{let row=card.modelData;plan.close();plan.edit(row)}}
                                     }
                                     Label{
-                                        visible:!plan.calendarMode;text:"⠿";font.pixelSize:20;color:Theme.secondary;padding:5
+                                        visible:!plan.calendarMode || !card.modelData.completed;text:"⠿";font.pixelSize:20;color:Theme.secondary;padding:5
                                         MouseArea{
                                             id:grip;objectName:"planGrip"+card.modelData.id;anchors.fill:parent;preventStealing:true;cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
                                             property real first
-                                            onPressed:event=>{plan.movingTitle=card.modelData.text;plan.origin=plan.destination=laneBox.index;plan.pointer=mapToItem(lanes,event.x,event.y);first=mapToItem(cards.contentItem,event.x,event.y).y;plan.moving=card.modelData.id}
+                                            onPressed:event=>{if(plan.calendarMode){plan.dropDay="";return}plan.movingTitle=card.modelData.text;plan.origin=plan.destination=laneBox.index;plan.pointer=mapToItem(lanes,event.x,event.y);first=mapToItem(cards.contentItem,event.x,event.y).y;plan.moving=card.modelData.id}
                                             onPositionChanged:event=>{
+                                                if(plan.calendarMode){plan.dropDay=dates.hit(mapToItem(dates,event.x,event.y));return}
                                                 plan.pointer=mapToItem(lanes,event.x,event.y);plan.updateTarget()
                                                 let y=mapToItem(cards.contentItem,event.x,event.y).y
                                                 card.y+=y-first;first=y
                                             }
-                                            onCanceled:{cards.forceLayout();card.y=cards.model.findIndex(t=>t.id===plan.moving)*117;plan.moving=""}
-                                            onReleased:{
+                                            onCanceled:{plan.dropDay="";if(plan.calendarMode)return;cards.forceLayout();card.y=cards.model.findIndex(t=>t.id===plan.moving)*117;plan.moving=""}
+                                            onReleased:event=>{
+                                                if(plan.calendarMode){
+                                                    let target=dates.hit(mapToItem(dates,event.x,event.y))
+                                                    plan.reschedule(card.modelData.id,target)
+                                                    return
+                                                }
                                                 let from=cards.model.findIndex(t=>t.id===plan.moving)
                                                 let to=Math.max(0,Math.min(cards.count-1,Math.round(card.y/117)))
                                                 card.y=from*117

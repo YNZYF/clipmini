@@ -58,9 +58,9 @@ Window {
     property real dragX: 0
     property real dragY: 0
     property string previewEdge: ""
-    property int pageIndex: Math.max(0,backend.pages.findIndex(p=>p.id===backend.pageId))
+    property int pageIndex: Math.max(0,backend.tools.spacePages.findIndex(p=>p.id===backend.pageId))
     function cycle(by) {
-        let pages=backend.pages
+        let pages=backend.tools.spacePages
         if(!busy && pages.length>1) backend.selectPage(pages[(pageIndex+by+pages.length)%pages.length].id)
     }
     property bool liveRequested: visible && expanded && progress===1 && !morph.running && !dragging && prefs.desktop && lens.active && lens.compiled
@@ -228,11 +228,11 @@ Window {
             onDoubleClicked:floating.showPanel()
             objectName:"dockTab"
             ToolTip.visible:containsMouse && floating.prefs.activation==="仅点击"
-            ToolTip.text:backend.pages[floating.pageIndex].title+" · 滚轮切页 · 右键 AI"
+            ToolTip.text:backend.tools.spacePages[floating.pageIndex].title+" · 滚轮切页 · 右键 AI"
             onWheel:event=>{if(event.angleDelta.y!==0){floating.cycle(event.angleDelta.y>0?-1:1);event.accepted=true}}
             Label {
                 anchors.centerIn:parent
-                text:backend.inbox.length?"提醒":backend.pageId && backend.pageId!=="@tasks"?backend.pages[floating.pageIndex].title.slice(0,2):backend.kind==="tasks"?"待办":"记录"
+                text:backend.inbox.length?"提醒":backend.pageId && backend.pageId!=="@tasks"?backend.tools.spacePages[floating.pageIndex].title.slice(0,2):backend.kind==="tasks"?"待办":"记录"
                 font.bold:true;font.pixelSize:13;color:Theme.ink
             }
             Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:5;width:8;height:8;radius:4;color:"#df5540";border.color:Theme.stroke}
@@ -245,7 +245,7 @@ Window {
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:floating.displayMode?"⠿  "+backend.pages[floating.pageIndex].title+(backend.kind==="notes" && backend.day!==backend.dateOffset(0)?" · "+backend.day.slice(5):""):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:Theme.ink; Layout.fillWidth:true; Layout.preferredHeight:36
+                    text:floating.displayMode?"⠿  "+backend.tools.spacePages[floating.pageIndex].title+(backend.kind==="notes" && backend.day!==backend.dateOffset(0)?" · "+backend.day.slice(5):""):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:Theme.ink; Layout.fillWidth:true; Layout.preferredHeight:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
                         id:dragTitle;objectName:"dockHandle"

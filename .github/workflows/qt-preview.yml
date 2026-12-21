@@ -60,34 +60,33 @@ jobs:
           compression-level: 0
           retention-days: 30
 
-  verify_301:
-    if: github.event_name == 'push' && github.event.before == '30b31c031609b0e818601caa77b7563eaf68b09f'
+  relay_test:
+    if: contains(github.event.head_commit.message, '[relay]')
     runs-on: windows-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: c68ee98a248d79814cea109b34af87dbeceb87c6
           persist-credentials: false
-      - name: Verify public update from the old Windows client
+      - name: Validate existing EXE through Cloudflare only
         shell: python
         run: |
-          import sys,os
-          sys.path.insert(0,os.environ["GITHUB_WORKSPACE"])
-          import updater,time,tempfile,pathlib
-          for attempt in range(12):
+          import os,sys,json,pathlib,tempfile,dataclasses,time
+          sys.path.insert(0,os.getcwd())
+          import updater
+          host="https://clipmini-updates.amberlynnlester058.workers.dev"
+          for i in range(6):
               try:
-                  release=updater.latest("3.0.0")
+                  with updater.fetch(host+"/latest") as r:
+                      data=json.load(r)
+                  release=updater.parse(data,"3.0.0")
                   print(release)
-                  assert release and release.tag=="v3.0.1" and release.digest=="1c793e5960523346bcb6a1b894febd8b97f37f2bc14df696a63b543f132d81f7"
-                  assert updater.latest("3.0.1") is None
-                  with tempfile.TemporaryDirectory() as temp:
-                      updater.download(release,pathlib.Path(temp)/"release.bin",lambda _:None)
-                  print("Verified public 3.0.0 to 3.0.1 download and checksum")
+                  assert release.digest=="1c793e5960523346bcb6a1b894febd8b97f37f2bc14df696a63b543f132d81f7"
+                  with tempfile.TemporaryDirectory() as tmp:
+                      updater.download(dataclasses.replace(release,url=host+"/v3.0.1/clipmini.exe"),pathlib.Path(tmp)/"verified.exe",lambda p:None)
+                  print("Verified Cloudflare mirror")
                   break
-              except Exception as exc:
-                  print(repr(exc))
-                  if attempt==11: raise
-                  time.sleep(6)
+              except Exception as e:
+                  print(repr(e),getattr(e,"read",lambda n:b"")(100))
+                  if i==5: raise
+                  time.sleep(10)

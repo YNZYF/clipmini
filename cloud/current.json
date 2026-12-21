@@ -1,0 +1,12 @@
+{
+  "tag_name": "v3.0.1",
+  "assets": [
+    {
+      "name": "clipmini.exe",
+      "state": "uploaded",
+      "size": 77681655,
+      "digest": "sha256:1c793e5960523346bcb6a1b894febd8b97f37f2bc14df696a63b543f132d81f7",
+      "browser_download_url": "https://github.com/YNZYF/clipmini/releases/download/v3.0.1/clipmini.exe"
+    }
+  ]
+}

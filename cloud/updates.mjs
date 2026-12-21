@@ -1,0 +1,65 @@
+// Public releases only. No secrets, database bindings or caller headers.
+const repo = "YNZYF/clipmini";
+const root = "https://github.com/" + repo + "/releases/";
+const headers = {"User-Agent":"clipmini-updates", "Accept-Encoding":"identity"};
+async function github(url) {
+  for (let n=0;n<4;n++) {
+    const r=await fetch(url,{headers, redirect:"manual"});
+    if (r.status===200) return r;
+    if (r.body) await r.body.cancel();
+    const next=r.headers.get("Location");
+    if (!next || ![301,302,303,307,308].includes(r.status)) throw Error("HTTP "+r.status);
+    const dest=new URL(next,url);
+    if (dest.protocol!=="https:" || dest.username || dest.password ||
+        !["github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"].includes(dest.host)) break;
+    url=dest.href;
+  }
+  throw Error("upstream");
+}
+async function latest() {
+  let data;
+  try {
+    data=await (await github(root+"latest/download/update.json")).json();
+  } catch {
+    try {
+      data=await (await github("https://raw.githubusercontent.com/"+repo+"/v3-qml/cloud/current.json")).json();
+    } catch {
+      data=await (await github("https://api.github.com/repos/"+repo+"/releases/latest")).json();
+    }
+  }
+  const tag=data.tag_name;
+  const asset=data.assets?.find(a=>a.name==="clipmini.exe" && a.state==="uploaded");
+  if (data.draft || data.prerelease || !/^v\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(tag) ||
+      !asset || !Number.isSafeInteger(asset.size) || asset.size<=0 || asset.size>134217728 ||
+      !/^sha256:[0-9a-f]{64}$/.test(asset.digest) ||
+      asset.browser_download_url!==root+"download/"+tag+"/clipmini.exe") throw Error("invalid");
+  return {tag_name:tag,assets:[{name:"clipmini.exe",state:"uploaded",size:asset.size,
+    digest:asset.digest,browser_download_url:asset.browser_download_url}]};
+}
+export default {
+  async fetch(req,env,ctx) {
+    const u=new URL(req.url);
+    const info=u.pathname==="/latest";
+    if (req.method!=="GET" || u.search || (!info && !/^\/v\d{1,6}\.\d{1,6}\.\d{1,6}\/clipmini\.exe$/.test(u.pathname)))
+      return new Response("Not found",{status:404});
+    try {
+      const cache=caches.default;
+      const key=u.origin+"/latest";
+      const hit=await cache.match(key);
+      const meta=hit ? await hit.json() : await latest();
+      if (!hit) ctx.waitUntil(cache.put(key,Response.json(meta,{headers:{"Cache-Control":"public,max-age=60"}})).catch(()=>{}));
+      if (info) return Response.json(meta,{headers:{"Cache-Control":"no-store"}});
+      if (u.pathname!=="/"+meta.tag_name+"/clipmini.exe") return new Response(null,{status:404});
+      const asset=meta.assets[0];
+      const file=await github(asset.browser_download_url);
+      const size=file.headers.get("Content-Length");
+      if (size && Number(size)!==asset.size) throw Error("size");
+      return new Response(file.body,{headers:{"Content-Type":"application/octet-stream",
+        "Content-Disposition":'attachment; filename="clipmini.exe"', "X-Content-Type-Options":"nosniff",
+        "Cache-Control":"no-store"}});
+    } catch (e) {
+      return new Response("Update temporarily unavailable: "+(/^(HTTP \d{3}|invalid|size|upstream)$/.test(e.message)?e.message:e.name),{status:502});
+    }
+  }
+};
+

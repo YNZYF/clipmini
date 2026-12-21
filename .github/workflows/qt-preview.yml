@@ -59,3 +59,67 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  publish_301:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/v3-qml' && github.event.before == 'ae1e6b90efc471e8d628b33c2ff2583b6d726cac' && github.event.head_commit.message == 'Publish audited version 3.0.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the verified Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE: ae1e6b90efc471e8d628b33c2ff2583b6d726cac
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/actions/runs/50744903971" --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh run download 50744903971 -n Lenny-3-Preview-Windows-x64 -D candidate
+          cp candidate/Lenny-3-Preview.exe clipmini.exe
+          echo '1c793e5960523346bcb6a1b894febd8b97f37f2bc14df696a63b543f132d81f7  clipmini.exe' | sha256sum -c -
+          gh api "repos/$GH_REPO/releases?per_page=100" > releases.json
+          python3 - <<'PY'
+          import json,re
+          for r in json.load(open("releases.json")):
+              tag=r["tag_name"]
+              if tag=="v3.0.1" or (not r["prerelease"] and not r["draft"] and re.fullmatch(r"v\d+\.\d+\.\d+",tag) and tuple(map(int,tag[1:].split("."))) >= (3,0,1)):
+                  raise SystemExit("Existing release: "+tag)
+          PY
+          gh release create v3.0.1 clipmini.exe --target "$SOURCE" --latest --title 'Lenny 轻记 3.0.1 · Windows x64' --notes '迷你悬浮窗可直接切换今日记录和待办事项，保留草稿。关闭主窗自动进入悬浮窗，修复快捷键录入。新增 DeepSeek、Grok 和 OpenAI 预设，可多选模型对比文字回复，各服务商分别计费。
+
+          支持更新的版本可在设置中检查更新，下载校验后点「立即更新」。跨大版本升级前建议备份数据并保留配对文件。
+
+          Windows x64 便携版，未签名。本次构建通过 Windows 测试和启动验证，ClamAV 扫描未检出威胁。早期预览版的 360 告警尚未定性，如遇拦截请暂停安装。
+
+          SHA-256  1c793e5960523346bcb6a1b894febd8b97f37f2bc14df696a63b543f132d81f7'
+  verify_301:
+    needs: publish_301
+    runs-on: windows-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c68ee98a248d79814cea109b34af87dbeceb87c6
+          persist-credentials: false
+      - name: Verify public update from the old Windows client
+        shell: python
+        run: |
+          import updater,time,tempfile,pathlib
+          for attempt in range(12):
+              try:
+                  release=updater.latest("3.0.0")
+                  print(release)
+                  assert release and release.tag=="v3.0.1" and release.digest=="1c793e5960523346bcb6a1b894febd8b97f37f2bc14df696a63b543f132d81f7"
+                  assert updater.latest("3.0.1") is None
+                  with tempfile.TemporaryDirectory() as temp:
+                      updater.download(release,pathlib.Path(temp)/"release.bin",lambda _:None)
+                  print("Verified public 3.0.0 to 3.0.1 download and checksum")
+                  break
+              except Exception as exc:
+                  print(repr(exc))
+                  if attempt==11: raise
+                  time.sleep(6)

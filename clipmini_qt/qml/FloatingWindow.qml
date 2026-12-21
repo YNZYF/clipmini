@@ -20,15 +20,23 @@ Window {
     property var mainWindow
     property bool expanded: true
     property var prefs: backend.tools.prefs
-    property bool pinned: prefs.pinned
+    property int displayMode:0
+    readonly property bool focusMode:displayMode===2
+    readonly property bool mini:displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
+    property bool pinned: prefs.pinned || focusMode
+    function setMode(n){
+        if(editor.composing || !backend.flush())return
+        displayMode=n
+        focusDelay.restart()
+    }
     property var area: backend.tools.screenAt(-99999,0)
     property string edge: area.edge
     property bool vertical: edge==="left" || edge==="right"
     property bool free:false
     property real freeX:0
     property real freeY:0
-    property int panelWidth:resize.active?resize.previewW:area.width
-    property int panelHeight:resize.active?resize.previewH:area.height
+    property int panelWidth:mini?Math.min(area.width,380):resize.active?resize.previewW:area.width
+    property int panelHeight:mini?Math.min(area.height,302):resize.active?resize.previewH:area.height
     function anchor(){free=false;reposition()}
     function isFree(s){
         let a=s.area
@@ -61,7 +69,7 @@ Window {
         else backend.desktop.stop()
     }
     property bool passive: false
-    property bool busy: tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
+    property bool busy: modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
     property bool animatingEnabled:true
     function startDocked(){
         animatingEnabled=false
@@ -100,11 +108,13 @@ Window {
     function captureAction(index,value){
         if(editor.composing || aiQuick.visible || editor.popupOpen || bell.opened)return
         openPanel(false)
+        displayMode=0
         editor.fromCapture(index,value)
     }
     function openQuickMenu(){
         if(editor.popupOpen || editor.composing || bell.opened || bar.popupOpen || backend.assistant.busy)return
         openPanel(false)
+        displayMode=0
         focusDelay.stop()
         showQuick.restart()
     }
@@ -234,7 +244,7 @@ Window {
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:bell.visible?"⠿":"⠿  Lenny"; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:Theme.ink; Layout.fillWidth:true; Layout.preferredHeight:36
+                    text:floating.displayMode?"⠿  "+backend.pages[floating.pageIndex].title+(backend.kind==="notes" && backend.day!==backend.dateOffset(0)?" · "+backend.day.slice(5):""):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:Theme.ink; Layout.fillWidth:true; Layout.preferredHeight:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
                         id:dragTitle;objectName:"dockHandle"
@@ -276,15 +286,26 @@ Window {
                         onCanceled:{snap=null;floating.moving=false;floating.reposition()}
                     }
                 }
-                ReminderBell {id:bell;compact:true}
-                GlassButton { text:floating.pinned?"取消固定":"固定"; accent:floating.pinned; onClicked:backend.tools.configure({pinned:!floating.pinned}) }
+                GlassButton{
+                    objectName:"switchMode"
+                    text:["模式","迷你","专注"][floating.displayMode];onClicked:modes.open()
+                    Menu{
+                        id:modes
+                        MenuItem{objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
+                        MenuItem{objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
+                        MenuItem{objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
+                    }
+                }
+                ReminderBell {id:bell;compact:true;visible:!floating.displayMode || pending>0}
+                GlassButton {visible:!floating.displayMode;text:floating.pinned?"取消固定":"固定"; accent:floating.pinned; onClicked:backend.tools.configure({pinned:!floating.pinned}) }
                 GlassButton {text:"主窗";onClicked:floating.showMain()}
                 GlassButton {text:"收起";onClicked:floating.foldNow()}
             }
-            PageBar {onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
-            PageTabs{id:tabs;Layout.fillWidth:true;Layout.preferredHeight:32}
-            Editor {id:editor;compact:true;Layout.fillWidth:true;Layout.fillHeight:true}
+            PageBar {visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
+            PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
+            Editor {id:editor;compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
+                visible:!floating.displayMode
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}
                 Label {visible:!backend.desktop.state || backend.status!=="本机已保存";text:backend.status;color:Theme.secondary;font.pixelSize:11}
                 Item {Layout.fillWidth:true}
@@ -296,7 +317,7 @@ Window {
             id:grip;objectName:"resizeGrip"
             anchors.right:parent.right;anchors.bottom:parent.bottom
             width:42;height:38
-            visible:floating.expanded && floating.progress>.98
+            visible:!floating.mini && floating.expanded && floating.progress>.98
             Label{anchors.centerIn:parent;text:"◢";color:Theme.secondary}
             MouseArea {
                 id:resize;objectName:"resizeArea";anchors.fill:parent;preventStealing:true

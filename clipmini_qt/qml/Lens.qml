@@ -66,5 +66,15 @@ Item {
         property real power:backend.tools.prefs.strength
         fragmentShader:lens.active ? backend.tools.shader : ""
     }
+    Rectangle{
+        width:Math.max(0,parent.width-lens.radius*2);height:1;y:1;anchors.horizontalCenter:parent.horizontalCenter
+        opacity:lens.night?.38:.74
+        gradient:Gradient{
+            orientation:Gradient.Horizontal
+            GradientStop{position:0;color:"#00ffffff"}
+            GradientStop{position:Math.min(.97,Math.max(.03,shader.lightTarget.x+.5));color:"#ffffff"}
+            GradientStop{position:1;color:"#00ffffff"}
+        }
+    }
     Rectangle { anchors.fill: parent; radius:lens.radius; color:"transparent"; border.color:lens.night?"#4aaccbef":"#afffffff"; border.width:1 }
 }

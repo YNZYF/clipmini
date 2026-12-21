@@ -76,6 +76,8 @@ ColumnLayout {
         else quick.forceActiveFocus()
     }
     function finishSelection(){ selecting=false;selectedIds=[] }
+    property bool minimal:false
+    onMinimalChanged:if(minimal){finishSelection();mode.currentIndex=0}
     property bool compact: false
     MarkdownPanel{id:markdown;field:editor}
     property bool popupOpen: plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
@@ -147,7 +149,7 @@ ColumnLayout {
     property string pageAtOpen: ""
     RowLayout {
         Layout.fillWidth: true
-        visible: backend.kind === "notes"
+        visible: !view.minimal && backend.kind === "notes"
         GlassButton { text: "‹"; onClicked: backend.shiftDay(-1) }
         GlassButton { text: backend.day; onClicked: calendar.open() }
         GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
@@ -252,7 +254,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible:backend.kind==="tasks" && !view.taskFormOpen
+        visible:!view.minimal && backend.kind==="tasks" && !view.taskFormOpen
         GlassButton{visible:!view.finding && !view.selecting;text:"查找";onClicked:view.find()}
         GlassButton{visible:!view.selecting;text:"看板";onClicked:plan.open()}
         GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
@@ -341,6 +343,7 @@ ColumnLayout {
                         color:overdue?Theme.warning:Theme.secondary;font.pixelSize:11
                     }
                 }
+                ProgressRing{items:modelData.options.checklist||[]}
                 GlassButton {text:"•••";onClicked:taskPanel.load(modelData)}
                 GlassButton { visible:!view.taskFormOpen; text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
             }

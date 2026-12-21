@@ -51,6 +51,7 @@ class Store:
             self.db.execute("""CREATE TABLE IF NOT EXISTS recovery(
                 id INTEGER PRIMARY KEY AUTOINCREMENT, stamp INTEGER, page TEXT,
                 day TEXT, kind TEXT, body TEXT)""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS recovery_age ON recovery(stamp)")
             self.db.execute("CREATE INDEX IF NOT EXISTS recovery_lookup ON recovery(page,day,stamp)")
             with self.db:self.prune()
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
@@ -137,8 +138,27 @@ class Store:
             self.db.executemany("INSERT OR REPLACE INTO fields VALUES (?,?)", dirty)
             self.db.executemany("DELETE FROM fields WHERE name=?",
                                 [(k,) for k in self._persisted.keys()-checked.keys()])
-        self._persisted = deepcopy(checked)
+        # Keep isolated copies only for fields that actually changed.
+        for k in self._persisted.keys()-checked.keys():del self._persisted[k]
+        for k,_ in dirty:self._persisted[k]=deepcopy(checked[k])
         self.data = checked
+
+    def capture(self,text):
+        """The clipboard changes independently of the journal and sync baseline."""
+        if not isinstance(text,str) or not text.strip() or len(text)>2_000_000:raise ValueError
+        pinned,history=self.data["pinned"],self.data["history"]
+        if text in pinned or history[:1]==[text]:return False
+        update={"history":[text]+[v for v in history if v!=text][:199]}
+        tags=self.data.get("clip_tags")
+        if tags:
+            kept=set(pinned+update["history"])
+            filtered={k:v for k,v in tags.items() if k in kept}
+            if filtered!=tags:update["clip_tags"]=filtered
+        encoded=[(k,json.dumps(v,ensure_ascii=False)) for k,v in update.items()]
+        with self.db:self.db.executemany("INSERT OR REPLACE INTO fields VALUES (?,?)",encoded)
+        self.data={**self.data,**update}
+        self._persisted.update(deepcopy(update))
+        return True
 
     def read_draft(self, page):
         row = self.db.execute("SELECT body FROM local_draft WHERE page=?", (page,)).fetchone()
@@ -224,9 +244,13 @@ class Workspace:
         data = deepcopy(self.data)
         changes = self.histories.get((self.page,self.day))
         if not changes: return
+        pending=changes.stack[-1] if changes.stack else None
         title, _ = changes.undo(data["notes"])
         if title:
-            self.store.commit(data)
+            try:self.store.commit(data)
+            except Exception:
+                changes.stack.append(pending)
+                raise
 
     def save_task(self, ident, text, due, clock, lead):
         if self.kind != "tasks":

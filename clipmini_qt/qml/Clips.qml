@@ -5,6 +5,41 @@ import QtQuick.Dialogs
 ColumnLayout {
     id:root
     Picture{id:picture}
+    Component{id:sticker;Sticker{}}
+    property bool album:false
+    function post(row){
+        let win=sticker.createObject(root,{fileKey:row.text,imageUrl:row.image})
+        if(win){win.show();win.raise()}
+    }
+    RowLayout{
+        GlassButton{text:"历史记录";accent:!root.album;onClicked:root.album=false}
+        GlassButton{objectName:"albumToggle";text:"收藏相册";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
+        Label{visible:root.album;text:"滚轮缩放 · 拖动贴图";color:Theme.secondary;Layout.fillWidth:true;elide:Text.ElideRight}
+    }
+    GridView{
+        id:photos;objectName:"photoGrid";visible:root.album
+        Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+        cellWidth:width/Math.max(1,Math.floor(width/200));cellHeight:196
+        model:root.album?root.library.filter(c=>c.pinned && !!c.image):[]
+        Label{anchors.centerIn:parent;visible:photos.count===0;text:"在历史记录中置顶图片，即可加入相册";color:Theme.secondary}
+        delegate:Rectangle{
+            required property var modelData
+            width:photos.cellWidth-7;height:photos.cellHeight-7;radius:16;color:Theme.card
+            ColumnLayout{
+                anchors.fill:parent;anchors.margins:8
+                Image{
+                    source:modelData.image;sourceSize.width:450;cache:false;asynchronous:true
+                    Layout.fillWidth:true;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit
+                    TapHandler{onTapped:picture.begin(modelData)}
+                }
+                RowLayout{
+                    GlassButton{text:"贴图";accent:true;onClicked:root.post(modelData)}
+                    GlassButton{text:"复制";onClicked:backend.copyClip(modelData.text)}
+                    GlassButton{text:"移出";onClicked:backend.pinClip(modelData.text)}
+                }
+            }
+        }
+    }
     property var chosen:[]
     property var library:visible && Window.window && Window.window.visible?backend.clips:[]
     property var groups:Array.from(new Set(library.filter(c=>c.pinned).reduce((groups,c)=>groups.concat(c.tags),[])))
@@ -24,7 +59,7 @@ ColumnLayout {
         let kept=chosen.filter(t=>remaining.has(t))
         if(kept.length!==chosen.length){chosen=kept;remove.close();toTasks.close()}
     }
-    Shortcut{sequence:"Ctrl+F";enabled:root.visible && !preview.visible && !clipAssistant.visible && !remove.visible;onActivated:{query.forceActiveFocus();query.selectAll()}}
+    Shortcut{sequence:"Ctrl+F";enabled:root.visible && !root.album && !preview.visible && !clipAssistant.visible && !remove.visible;onActivated:{query.forceActiveFocus();query.selectAll()}}
     property var current:({})
     AssistantSheet{id:clipAssistant;fromClips:true}
     onVisibleChanged:if(!visible){clipAssistant.close();picture.close();preview.close();current={}}
@@ -33,6 +68,7 @@ ColumnLayout {
         function onVisibleChanged(){if(!root.Window.window.visible && clipAssistant.visible)clipAssistant.close()}
     }
     RowLayout {
+        visible:!root.album
         GlassField {id:query;objectName:"clipFilter";Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
         GlassChoice {id:filter;objectName:"clipKind";Layout.preferredWidth:105;model:["全部","文字","图片","链接","收藏","邮箱","电话","路径","色值"].concat(root.groups.map(g=>"收藏 · "+g))}
         GlassButton{
@@ -73,6 +109,7 @@ ColumnLayout {
     }
     ListView {
         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:7
+        visible:!root.album
         model:root.results
         delegate:Rectangle {
             required property var modelData
@@ -86,6 +123,7 @@ ColumnLayout {
                     Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight;color:Theme.ink
                     TapHandler{onTapped:{root.current=modelData;preview.open()}}
                 }
+                GlassButton{visible:!!modelData.image;text:"贴图";onClicked:root.post(modelData)}
                 GlassButton{text:"复制";onClicked:backend.copyClip(modelData.text)}
                 GlassButton{text:modelData.pinned?"取消置顶":"置顶";onClicked:backend.pinClip(modelData.text)}
                 GlassButton{text:"•••";onClicked:{root.current=modelData;preview.open()}}

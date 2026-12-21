@@ -23,6 +23,8 @@ ApplicationWindow {
         if(dockOnLaunch) floating.startDocked()
         main.visible=!dockOnLaunch
     }
+    flags:Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinMaxButtonsHint | Qt.WindowSystemMenuHint
+    WindowFrame{host:main}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
     title: "Lenny 轻记 · 3.0 Preview"
@@ -55,7 +57,7 @@ ApplicationWindow {
     }
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 18
+        anchors.margins: 15;anchors.topMargin:42
         spacing: 16
         Lens {
             Layout.preferredWidth: main.width<800?158:190
@@ -63,16 +65,16 @@ ApplicationWindow {
             radius: 24
 
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 14; spacing: 8
-                Label { text: "Lenny 轻记"; color: Theme.ink; font.pixelSize: 25; font.bold:true }
+                anchors.fill: parent; anchors.margins: 12; spacing: main.height<640?4:8
+                Label { text: "Lenny 轻记"; color: Theme.ink; font.pixelSize: 22; font.bold:true;visible:main.height>=640 }
 
-                Item { height: 12 }
+
                 GlassButton { Layout.fillWidth:true; glyph:"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.selectPage("")) main.section="workspace" } }
                 GlassButton { Layout.fillWidth:true; glyph:"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.selectPage("@tasks")) main.section="workspace" } }
                 GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:main.section="clips" }
                 Repeater {
-                    model:["全局搜索","常用语","工作报表","恢复中心"]
-                    GlassButton {required property string modelData;required property int index;glyph:["search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
+                    model:["每日回顾","全局搜索","常用语","工作报表","恢复中心"]
+                    GlassButton {required property string modelData;required property int index;glyph:["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
                 GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:main.section="settings" }
@@ -81,7 +83,13 @@ ApplicationWindow {
             }
         }
         ColumnLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 14
+            id:workspace
+            Layout.fillWidth: true; Layout.fillHeight: true; spacing: main.height<620?8:14
+            Connections{
+                target:main
+                function onSectionChanged(){if(Theme.motion)transitionIn.restart()}
+            }
+            NumberAnimation{id:transitionIn;target:workspace;property:"opacity";from:.55;to:1;duration:165;easing.type:Easing.OutCubic}
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
@@ -95,6 +103,10 @@ ApplicationWindow {
             Editor { id:editor; visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
             Preferences { visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
+            Daily {
+                visible:main.section==="每日回顾";Layout.fillWidth:true;Layout.fillHeight:true
+                onJump:(kind,key)=>{backend.tools.jump(kind,key);main.section="workspace";main.focusEditor(kind,key)}
+            }
             Recovery { visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
             Organizer { section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             RowLayout {

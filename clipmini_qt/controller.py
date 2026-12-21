@@ -411,16 +411,7 @@ class Controller(QObject):
             else: return
             if not text.strip() or len(text)>2_000_000 or text.strip().startswith("sk-") or self.assistant.containsKey(text): return
             if not is_image and self.tools.prefs["sensitive_filter"] and sensitive(text):return
-            data=deepcopy(self.work.data)
-            if text in data["pinned"] or (data["history"] and text==data["history"][0]):
-                self.offer_capture(is_image,text)
-                return
-            data["history"]=[text]+[t for t in data["history"] if t!=text][:199]
-            if data.get("clip_tags"):
-                kept=set(data["pinned"]+data["history"])
-                data["clip_tags"]={k:v for k,v in data["clip_tags"].items() if k in kept}
-            self.work.store.commit(data)
-            self.changed.emit()
+            if self.work.store.capture(text):self.changed.emit()
             self.offer_capture(is_image,text)
         except Exception as exc: self.failed("clipboard.capture",exc)
 

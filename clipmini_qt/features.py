@@ -251,6 +251,40 @@ class Features(QObject):
         try:return str(date.fromisoformat(day)+timedelta(days=delta))
         except (ValueError,OverflowError):return journal.today()
 
+    @Slot(str,int,result=bool)
+    def moveLane(self,key,lane):
+        if lane not in (0,1,2) or self.host.kind!="tasks":return False
+        def apply(d):
+            row=next(t for t in d["tasks"] if t["id"]==key and t.get("page","")==self.host.work.page)
+            if lane==2:
+                before=deepcopy(d["tasks"])
+                row["completed"]=journal.today()
+                prod.advance_repeating(before,d["tasks"],d["task_options"])
+                return
+            day=journal.today() if lane==0 else (
+                row["due"] if row["due"]>journal.today() else str(date.today()+timedelta(days=1)))
+            if row["due"]!=day or row["completed"]:
+                d["task_options"][key]=prod.reset_schedule(d["task_options"].get(key,{}),day)
+            row.update(due=day,completed="")
+        return self.change("task.date",apply,True)
+
+    @Slot(str,result="QVariantList")
+    def timeline(self,day):
+        names={p["id"]:p["title"] for p in self.host.pages}
+        rows=[]
+        for n in self.data["notes"]:
+            if n["date"]==day:
+                rows.append(dict(key=n["id"],kind="记录",clock=n["time"],title=n["text"],
+                                 page=names.get(n.get("page",""),"今日记录")))
+        for task in self.data["tasks"]:
+            done=task["completed"]==day
+            if not done and (task["due"]!=day or task["completed"]):continue
+            opt=self.data["task_options"].get(task["id"],{})
+            rows.append(dict(key=task["id"],kind="已完成" if done else "待办",
+                             clock="" if done else opt.get("reminder",""),title=task["text"],
+                             page=names.get(task.get("page") or "@tasks","待办事项")))
+        return sorted(rows,key=lambda r:r["clock"] or "99:99")
+
     @Slot(str,str,result=bool)
     def reorderTask(self,source,target):
         if source==target or self.host.kind!="tasks":return False
@@ -395,9 +429,10 @@ class Features(QObject):
         except Exception:return False
 
     def automatic(self):
-        key=(journal.today(),journal.digest(self.payload()))
+        data=self.payload()
+        key=(journal.today(),journal.digest(data))
         if self.last_backup!=key:
-            prod.write_backup(self.folder,self.payload())
+            prod.write_backup(self.folder,data)
             self.last_backup=key
 
     @Slot()

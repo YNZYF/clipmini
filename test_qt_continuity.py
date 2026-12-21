@@ -706,6 +706,96 @@ class Continuity(unittest.TestCase):
         self.assertFalse(w.property("free"))
         self.assertEqual(w.width(),58)
 
+    def test_lane_repeat_and_timeline(self):
+        b=self.b
+        b.editNote("当天记录")
+        b.selectPage("@tasks")
+        day=b.dateOffset(0)
+        b.saveTask("","每日校对",day,"16:30",20)
+        key=b.tasks[0]["id"]
+        b.tools.details(key,"高","每天",[dict(id="step",text="核验",done=False)])
+        self.assertTrue(b.tools.moveLane(key,1))
+        self.assertEqual((b.tasks[0]["due"],b.tasks[0]["lead"]),(b.dateOffset(1),20))
+        self.assertTrue(b.tools.moveLane(key,0))
+        self.assertTrue(b.tools.moveLane(key,2))
+        self.assertEqual(len(b.tasks),2)
+        self.assertEqual({r["kind"] for r in b.tools.timeline(day)},{"记录","已完成"})
+        b.undoAction("tasks")
+        self.assertEqual(len(b.tasks),1)
+        self.assertFalse(b.tasks[0]["completed"])
+        self.assertEqual({r["kind"] for r in b.tools.timeline(day)},{"记录","待办"})
+
+    def test_capture_transaction_isolated(self):
+        b=self.b
+        b.editNote("待保存")
+        self.store.commit(dict(self.store.data,history=[str(i) for i in range(200)],clip_tags={"199":["old"]}))
+        self.store.db.execute("CREATE TRIGGER stop_tags BEFORE INSERT ON fields WHEN new.name='clip_tags' BEGIN SELECT RAISE(ABORT,'stop'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.store.capture("new")
+        self.assertEqual(self.store.data["history"][0],"0")
+        self.assertEqual(json.loads(self.store.db.execute("SELECT body FROM fields WHERE name='history'").fetchone()[0])[0],"0")
+        self.store.db.execute("DROP TRIGGER stop_tags")
+        with patch("clipmini_qt.store.validate",side_effect=AssertionError()):
+            self.assertTrue(self.store.capture("new"))
+        self.assertTrue(b.flush())
+        self.assertEqual(len(self.store.data["history"]),200)
+        self.assertEqual(self.store.data["clip_tags"],{})
+        self.assertEqual(b.work.note_text(),"待保存")
+
+    def test_retry_note_undo_after_disk_failure(self):
+        self.b.work.write("初稿")
+        self.b.work.write("修订")
+        with patch.object(self.store,"commit",side_effect=sqlite3.OperationalError()):
+            with self.assertRaises(sqlite3.OperationalError):self.b.work.undo()
+        self.assertEqual(self.b.work.note_text(),"修订")
+        self.b.work.undo()
+        self.assertEqual(self.b.work.note_text(),"初稿")
+
+    def test_modes_and_frame_close(self):
+        self.b.tools.configure(dict(reduce_motion=True,pinned=False))
+        self.load()
+        self.assertTrue(self.main.flags() & Qt.FramelessWindowHint)
+        self.b.editNote("切换时保留")
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        close=next(x for x in items(self.main.contentItem()) if x.objectName()=="windowControl0")
+        QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,close.mapToScene(QPoint(8,9)).toPoint())
+        QTest.qWait(130)
+        w=self.panel
+        self.assertTrue(w.isVisible())
+        for mode in ("miniMode","focusMode","normalMode"):
+            QMetaObject.invokeMethod(w.findChild(QObject,mode),"triggered")
+            QTest.qWait(50)
+            self.assertEqual(w.property("mini"),mode=="miniMode")
+            self.assertEqual(w.property("pinned"),mode=="focusMode")
+            self.assertEqual(self.b.work.note_text(),"切换时保留")
+            if mode=="miniMode":self.assertEqual(w.height(),302)
+        self.assertFalse(self.b.tools.prefs["pinned"])
+
+    def test_album_and_sticker(self):
+        image=QImage(240,160,QImage.Format_RGB32)
+        image.fill(QColor("green"))
+        self.b.clipboard.setImage(image)
+        self.b.pinClip(self.b.clips[0]["text"])
+        self.load()
+        self.main.setProperty("section","clips")
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"albumToggle"),"clicked")
+        QTest.qWait(160)
+        grid=self.main.findChild(QObject,"photoGrid")
+        self.assertEqual(grid.property("count"),1)
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        post=next(n for n in items(grid) if n.inherits("QQuickAbstractButton") and n.property("text")=="贴图")
+        QMetaObject.invokeMethod(post,"clicked")
+        QTest.qWait(120)
+        sticker=next(w for w in self.app.topLevelWindows() if w.objectName()=="desktopSticker")
+        self.assertTrue(sticker.isVisible())
+        sticker.close()
+        QTest.qWait(100)
+        self.assertEqual(grid.property("count"),1)
+        self.assertTrue(self.b.clips[0]["pinned"])
+
     def test_board_and_page_drag(self):
         def items(node):
             yield node
@@ -722,6 +812,7 @@ class Continuity(unittest.TestCase):
         b.selectPage("@tasks")
         for title in ("第一项","第二项"):b.saveTask("",title,b.dateOffset(0),"",0)
         a,c=[t["id"] for t in b.tasks]
+        b.tools.details(c,"普通","不重复",[dict(id="one",text="校对",done=True)])
         self.load()
         self.main.resize(945,650)
         board=next(n for n in items(self.main.contentItem()) if n.property("text")=="看板" and n.isVisible() and n.inherits("QQuickAbstractButton"))
@@ -730,6 +821,12 @@ class Continuity(unittest.TestCase):
         self.assertEqual(b.work.rows()[0]["id"],c)
         b.undoAction("tasks")
         self.assertEqual(b.work.rows()[0]["id"],a)
+        drag(self.main,"planGrip"+a,QPoint(155,0))
+        self.assertEqual(next(t for t in b.tasks if t["id"]==a)["due"],b.dateOffset(1))
+        drag(self.main,"planGrip"+a,QPoint(155,0))
+        self.assertTrue(next(t for t in b.tasks if t["id"]==a)["completed"])
+        b.undoAction("tasks")
+        self.assertFalse(next(t for t in b.tasks if t["id"]==a)["completed"])
         QTest.keyClick(self.main,Qt.Key_Escape)
         b.newPage("notes","页面一")
         b.newPage("tasks","页面二")

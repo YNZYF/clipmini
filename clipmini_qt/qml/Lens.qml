@@ -4,7 +4,7 @@ Item {
     property string underlay:""
     readonly property bool compiled:shader.compiled
     property real radius: 26
-    property bool active: visible && Window.window && Window.window.visible && GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
+    property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
     property bool warm: Theme.warm
     property bool night: Theme.dark
     property color sky: night?"#223b59":warm?"#f7d7bd":"#bddcff"
@@ -48,7 +48,7 @@ Item {
             }
         }
     }
-    ShaderEffectSource { id: texture; sourceItem:backdrop; hideSource:lens.active && shader.status!==ShaderEffect.Error; visible:false; live:lens.active }
+    ShaderEffectSource { id: texture; sourceItem:backdrop; hideSource:lens.active && shader.status!==ShaderEffect.Error; visible:false; live:lens.active && lens.visible }
     ShaderEffect {
         id:shader
         objectName:"lensShader"

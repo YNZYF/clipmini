@@ -17,7 +17,7 @@ ApplicationWindow {
     palette.light: Theme.stroke
     palette.mid: Theme.hint
     id: main
-    property bool dockOnLaunch:backend.tools.prefs.enabled && backend.tools.prefs.start_docked
+    property bool dockOnLaunch:backend.tools.prefs.start_docked
     visible: !dockOnLaunch
     Component.onCompleted:{
         if(dockOnLaunch) floating.startDocked()
@@ -34,8 +34,11 @@ ApplicationWindow {
     color: Theme.dark?"#101b2b":Theme.warm?"#fff6ed":"#e1ebf4"
     function openPanel(){
         if(!backend.flush())return
-        main.hide()
         floating.showPanel()
+        floating.settle()
+        if(floating.visible)main.hide()
+        floating.raise()
+        floating.requestActivate()
     }
     function restoreMain() {
         floating.hide()
@@ -46,7 +49,6 @@ ApplicationWindow {
     property string section: "workspace"
     onClosing: function(close) {
         close.accepted=false
-        if (!backend.tools.prefs.enabled) { quitSafely(); return }
         openPanel()
     }
     background: Rectangle {
@@ -187,8 +189,7 @@ ApplicationWindow {
             if(main.visible && main.visibility!==Window.Minimized){
                 main.requestActivate()
                 editor.fromCapture(mode,value)
-            }else if(backend.tools.prefs.enabled)floating.captureAction(mode,value)
-            else{main.restoreMain();editor.fromCapture(mode,value)}
+            }else floating.captureAction(mode,value)
         }
     }
     FloatingWindow { id:floating; mainWindow:main }

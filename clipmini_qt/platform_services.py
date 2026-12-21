@@ -4,7 +4,7 @@ import sys
 import subprocess
 import threading
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal, Slot, QTimer, QAbstractNativeEventFilter, Property
+from PySide6.QtCore import Qt, QObject, Signal, Slot, QTimer, QAbstractNativeEventFilter, Property
 from PySide6.QtGui import QGuiApplication, QKeySequence
 import updater
 from .diagnostics import failure
@@ -23,6 +23,13 @@ class Keys(QAbstractNativeEventFilter):
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
+        if msg.message==0x312 and self.services.recording:
+            if self.ident and msg.wParam==self.ident:
+                self.services.recorded.emit(self.services.hotkey)
+                return True,0
+            if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14):
+                self.services.recorded.emit("")
+                return True,0
         if msg.message==0x312 and msg.wParam==0x4C14 and self.services.regionKey:
             self.services.regionRequested.emit()
             return True,0
@@ -40,20 +47,37 @@ class Keys(QAbstractNativeEventFilter):
             return True,0
         return False,0
 
-    def register(self,value):
-        seq=QKeySequence.fromString(value.upper())
-        if seq.count()!=1: return False
+    @staticmethod
+    def parse(value):
+        seq=QKeySequence.fromString(value.strip(),QKeySequence.PortableText)
+        if seq.count()!=1:return None
         key=seq[0].key().value
         bits=seq[0].keyboardModifiers().value
-        mods=sum(v for mask,v in [(0x04000000,2),(0x08000000,1),(0x02000000,4),(0x10000000,8)] if bits & mask)
-        if 0x01000030<=key<=0x0100003b: key=112+key-0x01000030
-        elif not (48<=key<=57 or 65<=key<=90): return False
+        mods=sum(v for mask,v in [(Qt.ControlModifier,2),(Qt.AltModifier,1),
+                                  (Qt.ShiftModifier,4),(Qt.MetaModifier,8)] if bits & mask.value)
+        if not mods or bits & Qt.KeypadModifier.value:return None
+        if Qt.Key_F1.value<=key<=Qt.Key_F24.value and key!=Qt.Key_F12.value:
+            key=112+key-Qt.Key_F1.value
+        elif not (48<=key<=57 or 65<=key<=90 or key==32):return None
+        name=seq.toString(QKeySequence.PortableText)
+        if name in ("Alt+F4","Ctrl+Alt+K","Ctrl+Alt+T","Ctrl+Alt+X","Ctrl+Alt+N"):return None
+        return name,mods,key
+
+    def register(self,value,save=None):
+        parsed=self.parse(value)
+        if not parsed:return False
+        name,mods,key=parsed
         ident=2 if self.ident==1 else 1
         user=ctypes.windll.user32
-        if not mods or not user.RegisterHotKey(None,ident,mods|0x4000,key): return False
-        self.stop()
-        self.ident=ident
-        return True
+        if not user.RegisterHotKey(None,ident,mods|0x4000,key):return False
+        # Keep the old binding until both Windows and the database accept the new one.
+        try:
+            if save and not save(name):return False
+            self.stop()
+            self.ident=ident
+            return True
+        finally:
+            if self.ident!=ident:user.UnregisterHotKey(None,ident)
 
     def stop(self):
         if self.ident: ctypes.windll.user32.UnregisterHotKey(None,self.ident)
@@ -61,6 +85,7 @@ class Keys(QAbstractNativeEventFilter):
 
 
 class Services(QObject):
+    recorded=Signal(str)
     regionRequested=Signal()
     commandRequested=Signal()
     showRequested=Signal()
@@ -71,6 +96,7 @@ class Services(QObject):
     def __init__(self,host):
         super().__init__(host)
         self.host=host
+        self.recording=False
         self.keys=Keys(self)
         self._translation=False
         self.reading=False
@@ -220,13 +246,33 @@ class Services(QObject):
     @Property(str,notify=changed)
     def hotkey(self):return self.host.work.data.get("hotkey") or "Ctrl+Alt+V"
 
-    @Slot(str)
+    @Slot(bool)
+    def setRecording(self,active):
+        self.recording=active
+
+    @Slot(int,int,result=str)
+    def keyName(self,key,mods):
+        name=QKeySequence(key | mods).toString(QKeySequence.PortableText)
+        parsed=Keys.parse(name)
+        return parsed[0] if parsed else ""
+
+    @Slot(str,result=bool)
     def shortcut(self,value):
-        if value.upper()==self.hotkey.upper():return
-        if not WIN or not self.keys.register(value):
-            self.host.set_error("快捷键无效或已占用")
-            return
-        if self.host.tools.change("shortcut",lambda d:d.update(hotkey=value)):self.changed.emit()
+        parsed=Keys.parse(value)
+        if not parsed or not WIN:
+            self.host.set_error("此组合无效或已由轻记使用")
+            return False
+        name=parsed[0]
+        if self.keys.ident and parsed==Keys.parse(self.hotkey):
+            self.host.set_error("")
+            return True
+        def save(canonical):
+            return self.host.tools.change("shortcut",lambda d:d.update(hotkey=canonical))
+        if not self.keys.register(name,save):
+            self.host.set_error("无法注册或保存快捷键，请检查占用情况")
+            return False
+        self.changed.emit()
+        return True
 
     @Property(bool,notify=changed)
     def autostart(self):

@@ -17,6 +17,7 @@ Window {
     palette.mid: Theme.hint
     id: floating
     objectName: "floatingWindow"
+    transientParent:null
     property var mainWindow
     property bool expanded: true
     property var prefs: backend.tools.prefs

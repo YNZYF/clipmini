@@ -1,0 +1,60 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id:root
+    property string candidate:""
+    property string feedback:""
+    property bool failed:false
+    property bool armed:false
+    readonly property bool recording:armed && box.activeFocus && visible && Window.active
+    function acceptKey(value) {
+        failed=!value
+        candidate=value
+        feedback=value?"按回车或点「应用」保存":"组合无效或已保留，请换一组"
+        if(value)armed=false
+    }
+    function reset(){
+        armed=false;candidate="";feedback="";failed=false
+    }
+    function apply(){
+        if(!candidate)return
+        failed=!backend.services.shortcut(candidate)
+        feedback=failed?"注册或保存失败，未更改原设置":"已应用 "+candidate
+        if(!failed)candidate=""
+        box.focus=false
+    }
+    onRecordingChanged:backend.services.setRecording(recording)
+    onVisibleChanged:if(!visible)reset()
+    Connections{target:backend.services;function onRecorded(value){if(root.recording)root.acceptKey(value)}}
+    RowLayout{
+        Label{text:"唤起快捷键";Layout.fillWidth:true;color:Theme.ink}
+        Rectangle{
+            id:box;objectName:"shortcutRecorder";activeFocusOnTab:true
+            Layout.preferredWidth:174;implicitHeight:36;radius:12
+            color:Theme.field;border.color:activeFocus?Theme.ring:Theme.stroke
+            Accessible.role:Accessible.Button;Accessible.name:"录入唤起快捷键"
+            onActiveFocusChanged:root.armed=activeFocus
+            Label{
+                objectName:"shortcutValue";anchors.centerIn:parent;color:Theme.accent
+                text:root.recording?"请按组合键…":(root.candidate||backend.services.hotkey).replace("Meta+","Win+")
+            }
+            MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor
+                onClicked:{root.reset();box.forceActiveFocus();root.armed=true}}
+            Keys.onShortcutOverride:e=>{if(e.key!==Qt.Key_Tab && e.key!==Qt.Key_Backtab && !(e.key===Qt.Key_F4 && e.modifiers===Qt.AltModifier))e.accepted=true}
+            Keys.onPressed:e=>{
+                if(e.key===Qt.Key_Tab || e.key===Qt.Key_Backtab || (e.key===Qt.Key_F4 && e.modifiers===Qt.AltModifier))return
+                e.accepted=true
+                if(e.isAutoRepeat)return
+                if(e.key===Qt.Key_Escape){root.reset();focus=false;return}
+                if(e.key===Qt.Key_Return || e.key===Qt.Key_Enter){root.apply();return}
+                if([Qt.Key_Control,Qt.Key_Shift,Qt.Key_Alt,Qt.Key_Meta,Qt.Key_AltGr].includes(e.key))return
+                root.acceptKey(backend.services.keyName(e.key,e.modifiers))
+            }
+        }
+        GlassButton{objectName:"applyShortcut";text:"应用";accent:true;enabled:!!root.candidate;onClicked:root.apply()}
+    }
+    Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:root.failed?Theme.warning:Theme.secondary
+        text:root.feedback||"点击上方按键框，再按修饰键和字母、数字、空格或功能键（F12 除外）。Esc 取消。"}
+}

@@ -60,6 +60,74 @@ class Continuity(unittest.TestCase):
         QTest.qWait(120)
 
     # Stage 15
+    def test_shortcut_record(self):
+        import ctypes
+        import clipmini_qt.platform_services as platform
+        svc=self.b.services
+        import sys
+        from unittest.mock import MagicMock
+        with patch.dict(sys.modules,winreg=MagicMock()),patch.object(platform,"WIN",True),patch.object(ctypes,"windll",create=True) as native:
+            user=native.user32
+            user.RegisterHotKey.return_value=True
+            self.load()
+            self.main.setProperty("section","settings")
+            self.main.requestActivate()
+            QTest.qWait(100)
+            box=self.main.findChild(QObject,"shortcutRecorder")
+            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,box.mapToScene(QPoint(20,15)).toPoint())
+            QTest.qWait(40)
+            self.assertTrue(svc.recording)
+            QTest.keyClick(self.main,Qt.Key_B,Qt.ControlModifier|Qt.ShiftModifier)
+            self.assertEqual(self.main.findChild(QObject,"shortcutValue").property("text"),"Ctrl+Shift+B")
+            QTest.keyClick(self.main,Qt.Key_Return)
+            self.assertEqual(self.store.data["hotkey"],"Ctrl+Shift+B")
+            user.RegisterHotKey.assert_called_once_with(None,1,0x4006,66)
+            self.assertFalse(svc.recording)
+            self.assertTrue(svc.shortcut("Ctrl+Shift+B"))
+            self.assertEqual(user.RegisterHotKey.call_count,1)
+            user.RegisterHotKey.return_value=False
+            self.assertFalse(svc.shortcut("Ctrl+Alt+Space"))
+            self.assertEqual(svc.keys.ident,1)
+            self.assertEqual(svc.hotkey,"Ctrl+Shift+B")
+            user.RegisterHotKey.return_value=True
+            with patch.object(self.b.tools,"change",return_value=False):
+                self.assertFalse(svc.shortcut("Ctrl+Alt+F5"))
+                user.UnregisterHotKey.assert_called_once_with(None,2)
+                self.assertEqual(svc.keys.ident,1)
+            self.assertTrue(svc.shortcut("Ctrl+Alt+Space"))
+            self.assertEqual(svc.keys.ident,2)
+            self.assertEqual(svc.hotkey,"Ctrl+Alt+Space")
+            self.assertFalse(svc.shortcut("Alt+F4"))
+            self.assertFalse(svc.shortcut("Ctrl+Alt+K"))
+            self.assertFalse(svc.shortcut("K"))
+            svc.keys.stop()
+
+    @unittest.skipUnless(os.name=="nt","Windows RegisterHotKey")
+    def test_windows_shortcut_registration(self):
+        svc=self.b.services
+        try:
+            self.assertTrue(svc.shortcut("Ctrl+Shift+F9"))
+            self.assertTrue(svc.shortcut("Ctrl+Shift+F10"))
+            self.assertTrue(svc.keys.ident)
+        finally:svc.keys.stop()
+
+    def test_close_always_opens_panel(self):
+        self.b.tools.configure(dict(enabled=False,start_docked=False))
+        self.load()
+        for _ in range(3):
+            self.main.close()
+            self.assertFalse(self.main.isVisible())
+            self.assertTrue(self.panel.isVisible())
+            self.assertTrue(self.panel.property("expanded"))
+            self.assertEqual(self.panel.property("progress"),1)
+            self.assertIsNone(self.panel.transientParent())
+            self.panel.foldNow()
+            self.main.restoreMain()
+            QTest.qWait(30)
+        with patch.object(self.b,"persistDrafts",return_value=False):
+            self.main.close()
+            self.assertTrue(self.main.isVisible())
+
     def test_pair_guard_and_scope(self):
         b=self.b
         t=b.tools

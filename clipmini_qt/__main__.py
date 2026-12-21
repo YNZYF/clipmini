@@ -91,7 +91,7 @@ def main():
         panel.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openPanel"))
         def summon():
             prefs=backend.tools.prefs
-            if prefs["enabled"] and prefs["hotkey_panel"]:
+            if prefs["hotkey_panel"]:
                 QMetaObject.invokeMethod(window,"openPanel")
             else: show_main()
         backend.services.showRequested.connect(summon)

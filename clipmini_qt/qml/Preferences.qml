@@ -26,13 +26,16 @@ ScrollView {
             Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
             text:!backend.desktop.supported?"需要 Windows 10 2004 或更新版本。":!root.prefs.glass?"请先打开下方的边缘折射。":"仅在悬浮窗展开时读取背后区域，不保存、不上传。截图、录屏和屏幕共享时，悬浮窗可能不可见，背后内容可能露出。"
         }
-        RowLayout {
-            Label{text:"关闭主窗后显示悬浮窗";Layout.fillWidth:true}
-            GlassSwitch {checked:root.prefs.enabled;onClicked:backend.tools.configure({enabled:checked})}
+        Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;text:"关闭主窗会立即展开悬浮窗。要结束程序，请点「退出轻记」。"}
+        ShortcutRecorder{visible:root.service.windows;Layout.fillWidth:true}
+        RowLayout{
+            visible:root.service.windows
+            Label{text:"快捷键直接展开悬浮窗";Layout.fillWidth:true}
+            GlassSwitch{checked:root.prefs.hotkey_panel;onClicked:backend.tools.configure({hotkey_panel:checked})}
         }
         RowLayout {
             Label{text:"启动时只显示贴边标签";Layout.fillWidth:true}
-            GlassSwitch {enabled:root.prefs.enabled;checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}
+            GlassSwitch {checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}
         }
         RowLayout {
             Label{text:"减少悬浮窗动画";Layout.fillWidth:true}
@@ -124,12 +127,6 @@ ScrollView {
         }
         RowLayout{Label{text:"自动记录剪贴板";Layout.fillWidth:true} GlassSwitch {checked:!backend.paused;onClicked:backend.pauseCapture()}}
         RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} GlassSwitch {checked:root.service.autostart;onClicked:root.service.startup(checked)}}
-        RowLayout{
-            visible:root.service.windows
-            Label{text:"快捷键直接展开悬浮窗";Layout.fillWidth:true}
-            GlassSwitch{enabled:root.prefs.enabled;checked:root.prefs.hotkey_panel;onClicked:backend.tools.configure({hotkey_panel:checked})}
-        }
-        RowLayout{visible:root.service.windows;Label{text:"唤起快捷键";Layout.fillWidth:true} TextField{id:shortcut;text:root.service.hotkey;Layout.preferredWidth:140} GlassButton{text:"应用";onClicked:root.service.shortcut(shortcut.text)}}
         RowLayout{Label{text:"正式版自动更新";Layout.fillWidth:true} GlassSwitch {checked:root.service.autoUpdate;onClicked:root.service.auto(checked)} GlassButton{text:root.service.updateLabel;onClicked:root.service.check()}}
         Label{text:backend.errorText;visible:!!text;color:Theme.warning}
     }

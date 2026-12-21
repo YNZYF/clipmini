@@ -25,7 +25,7 @@ Item{
                     objectName:"windowControl"+index
                     onClicked:{if(index===0)frame.host.close();else if(index===1)frame.host.showMinimized();else frame.toggle()}
                     ToolTip.visible:containsMouse;ToolTip.delay:500
-                    ToolTip.text:[backend.tools.prefs.enabled?"收起到悬浮窗":"退出","最小化","最大化或还原"][index]
+                    ToolTip.text:["展开悬浮窗","最小化","最大化或还原"][index]
                 }
             }
         }

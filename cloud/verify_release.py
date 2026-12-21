@@ -15,8 +15,8 @@ from clipmini_qt.update_check import check_release
 def verify(tag, digest):
     for i in range(22):
         try:
-            direct = updater.latest("3.0.2")
-            cloud = updater.mirror_latest("3.0.2")
+            direct = updater.latest("3.0.3")
+            cloud = updater.mirror_latest("3.0.3")
             if not all(r and r.tag == tag and r.digest == digest for r in (direct, cloud)):
                 raise ValueError("Publication still propagating")
             assert not updater.latest(tag[1:])
@@ -32,17 +32,23 @@ def verify(tag, digest):
         updater.download(direct, root / "github.bin", lambda p: None)
         print("Verified GitHub public update", direct.tag, direct.size, direct.digest)
         fetch = updater.fetch
-        def offline_github(url):
+        spans=[]
+        def offline_github(url, span=None):
             if url == updater.API:
                 raise HTTPError(url, 403, "test GitHub unavailable", {}, None)
             assert url in (updater.MIRROR+"/latest", updater.MIRROR+"/"+tag+"/clipmini.exe")
-            return fetch(url)
+            response=fetch(url,span)
+            if span:
+                spans.append(span)
+                assert response.getcode()==206
+            return response
         with patch.object(updater, "fetch", offline_github):
-            result = check_release("3.0.2", root / "clipmini.exe", lambda s: None, logging.getLogger("check"))
+            result = check_release("3.0.3", root / "clipmini.exe", lambda s: None, logging.getLogger("check"))
             assert isinstance(result, tuple), result
             version, stage = result
             assert version.digest == digest and version.tag == tag
             assert updater.sha(stage/"release.bin") == direct.digest
+            assert len(spans)==len(cloud.chunks)>1
             print("Verified Cloudflare-only update", version.tag, version.size, version.digest)
 
 

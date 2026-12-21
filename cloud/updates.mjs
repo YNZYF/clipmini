@@ -2,10 +2,10 @@
 const repo = "YNZYF/clipmini";
 const root = "https://github.com/" + repo + "/releases/";
 const headers = {"User-Agent":"clipmini-updates", "Accept-Encoding":"identity"};
-async function github(url) {
+async function github(url,range) {
   for (let n=0;n<4;n++) {
-    const r=await fetch(url,{headers, redirect:"manual"});
-    if (r.status===200) return r;
+    const r=await fetch(url,{headers:range?{...headers,Range:range}:headers, redirect:"manual"});
+    if (r.status===200 || (range && r.status===206)) return r;
     if (r.body) await r.body.cancel();
     const next=r.headers.get("Location");
     if (!next || ![301,302,303,307,308].includes(r.status)) throw Error("HTTP "+r.status);
@@ -34,7 +34,7 @@ async function latest() {
       !/^sha256:[0-9a-f]{64}$/.test(asset.digest) ||
       asset.browser_download_url!==root+"download/"+tag+"/clipmini.exe") throw Error("invalid");
   return {tag_name:tag,assets:[{name:"clipmini.exe",state:"uploaded",size:asset.size,
-    digest:asset.digest,browser_download_url:asset.browser_download_url}]};
+    digest:asset.digest,chunks:asset.chunks,browser_download_url:asset.browser_download_url}]};
 }
 export default {
   async fetch(req,env,ctx) {
@@ -51,10 +51,19 @@ export default {
       if (info) return Response.json(meta,{headers:{"Cache-Control":"no-store"}});
       if (u.pathname!=="/"+meta.tag_name+"/clipmini.exe") return new Response(null,{status:404});
       const asset=meta.assets[0];
-      const file=await github(asset.browser_download_url);
+      const range=req.headers.get("Range");
+      const span=range && /^bytes=(\d{1,9})-(\d{1,9})$/.exec(range);
+      const start=span && Number(span[1]), end=span && Number(span[2]);
+      if (range && (!span || end<start || end>=asset.size || end-start>=4194304))
+        return new Response(null,{status:416,headers:{"Content-Range":"bytes */"+asset.size}});
+      const file=await github(asset.browser_download_url,range);
+      const partial=file.status===206;
+      const cr="bytes "+start+"-"+end+"/"+asset.size;
+      if (partial && file.headers.get("Content-Range")!==cr) throw Error("size");
       const size=file.headers.get("Content-Length");
-      if (size && Number(size)!==asset.size) throw Error("size");
-      return new Response(file.body,{headers:{"Content-Type":"application/octet-stream",
+      if (size && Number(size)!==(partial?end-start+1:asset.size)) throw Error("size");
+      return new Response(file.body,{status:file.status,headers:{"Accept-Ranges":"bytes",
+        ...(partial?{"Content-Range":cr}:{}),"Content-Type":"application/octet-stream",
         "Content-Disposition":'attachment; filename="clipmini.exe"', "X-Content-Type-Options":"nosniff",
         "Cache-Control":"no-store"}});
     } catch (e) {

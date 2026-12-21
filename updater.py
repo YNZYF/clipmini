@@ -1,6 +1,7 @@
 """GitHub Releases updater. The download never receives application data or credentials."""
 from dataclasses import dataclass
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ from urllib.parse import urlsplit
 REPO = "YNZYF/clipmini"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 MIRROR = "https://clipmini-updates.amberlynnlester058.workers.dev"
+CHUNK = 4 * 1024 * 1024
 LIMIT = 128 * 1024 * 1024
 STAGE = re.compile(r"\.clipmini-update-[a-z0-9_]{8,32}")
 INSTALL = "--clipmini-install"
@@ -29,6 +31,7 @@ class Release:
     size: int
     digest: str
     asset_id: int = 0
+    chunks: tuple = ()
 
 
 def version(text):
@@ -53,8 +56,12 @@ def parse(data, current):
         if (asset.get("browser_download_url") == url and type(size) is int and
                 0 < size <= LIMIT and re.fullmatch(r"sha256:[a-f0-9]{64}", digest)):
             number = asset.get("id")
+            parts = asset.get("chunks", [])
+            if parts and (not isinstance(parts, list) or len(parts) != (size+CHUNK-1)//CHUNK
+                          or any(not isinstance(h,str) or not re.fullmatch("[0-9a-f]{64}",h) for h in parts)):
+                raise ValueError("分段清单无效")
             return Release(tag, url, size, digest[7:],
-                           number if type(number) is int and 0 < number < 2**63 else 0)
+                           number if type(number) is int and 0 < number < 2**63 else 0, tuple(parts or ()))
     raise ValueError("正式版文件或校验值不可用")
 
 
@@ -82,16 +89,39 @@ class TrustedRedirect(request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url):
+def fetch(url, span=None):
     req = request.Request(url, headers={"User-Agent": "Clipmini-Windows-Updater",
                                          "Accept": "application/vnd.github+json" if url in (API, MIRROR + "/latest") else
                                          "application/octet-stream", "Cache-Control": "no-cache"})
+    if span is not None:
+        req.add_header("Range", "bytes=%d-%d" % span)
+        req.add_header("Accept-Encoding", "identity")
     return request.build_opener(TrustedRedirect).open(req, timeout=10 if url in (API, MIRROR + "/latest") else 30)
 
 
 def latest(current):
     with fetch(API) as response:
-        return parse(json.loads(response.read(2**20)), current)
+        data = json.loads(response.read(2**20))
+    release = parse(data, current)
+    if not release:
+        return None
+    # A release created before chunk manifests still supports Range downloads.
+    for a in data.get("assets", []):
+        if a.get("name") != "update.json" or a.get("state") != "uploaded":
+            continue
+        url = release.url.removesuffix("clipmini.exe") + "update.json"
+        if a.get("browser_download_url") != url:
+            continue
+        try:
+            with fetch(url) as response:
+                raw = response.read(65537)
+            if len(raw) <= 65536 and a.get("digest") == "sha256:" + hashlib.sha256(raw).hexdigest():
+                detail = parse(json.loads(raw), current)
+                if detail and (detail.tag, detail.size, detail.digest) == (release.tag, release.size, release.digest):
+                    return Release(release.tag, release.url, release.size, release.digest, release.asset_id, detail.chunks)
+        except (OSError, ValueError, AttributeError, TypeError, http.client.HTTPException):
+            pass
+    return release
 
 
 def mirror_latest(current):
@@ -105,9 +135,14 @@ def sha(path):
 
 
 def download(release, dest, progress):
+    with fetch(release.url) as source:
+        _full_body(source, release, dest, progress)
+
+
+def _full_body(source, release, dest, progress):
     digest = hashlib.sha256()
     received = 0
-    with fetch(release.url) as source, dest.open("xb") as out:
+    with dest.open("xb") as out:
         headers = getattr(source, "headers", {})
         mime = headers.get("Content-Type", "").split(";")[0].strip().lower()
         if mime.startswith("text/") or mime in ("application/json", "application/xhtml+xml"):
@@ -127,6 +162,117 @@ def download(release, dest, progress):
         raise DownloadError("SHA-256 校验失败", received, release.size)
 
 
+def _part_file(cache, index):
+    return cache / ("%03d.part" % index)
+
+
+def _cached_part(path, expected, digest):
+    try:
+        if path.is_symlink() or path.stat().st_size != expected + 32:
+            return None
+        with path.open("rb") as stream:
+            saved, data = stream.read(32), stream.read(expected+1)
+        if len(data) != expected or hashlib.sha256(data).digest() != saved:
+            return None
+        if digest and saved.hex() != digest:
+            return None
+        return data
+    except FileNotFoundError:
+        return None
+
+
+def _store_part(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix="pending-", delete=False) as tmp:
+        temp = Path(tmp.name)
+        try:
+            tmp.write(hashlib.sha256(data).digest())
+            tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        except BaseException:
+            tmp.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _clear_parts(cache):
+    if cache.is_symlink() or cache.resolve() != cache:
+        return
+    try:
+        for entry in cache.iterdir():
+            if re.fullmatch(r"[0-9]{3}\.part|pending-[a-z0-9_]{8,32}", entry.name):
+                entry.unlink(missing_ok=True)
+        cache.rmdir()
+    except OSError:
+        pass
+
+
+def segmented(release, dest, progress, folder):
+    """Only complete, validated chunks survive an interrupted transfer."""
+    folder = folder.resolve()
+    key = hashlib.sha256(f"{release.tag}/{release.size}/{release.digest}".encode()).hexdigest()
+    cache = folder / (".clipmini-parts-" + key)
+    cache.mkdir(mode=0o700, exist_ok=True)
+    if cache.is_symlink() or cache.resolve() != cache:
+        raise ValueError("续传目录异常")
+    for old in folder.glob(".clipmini-parts-*"):
+        if old != cache and re.fullmatch(r"\.clipmini-parts-[a-f0-9]{64}", old.name):
+            _clear_parts(old)
+    count = (release.size+CHUNK-1)//CHUNK
+    missing = []
+    completed = 0
+    for index in range(count):
+        length = min(CHUNK, release.size-index*CHUNK)
+        expected = release.chunks[index] if release.chunks else None
+        if _cached_part(_part_file(cache,index), length, expected) is None:
+            missing.append(index)
+        else:
+            completed += length
+    progress(completed*100//release.size)
+    for index in missing:
+        start = index*CHUNK
+        end = min(release.size, start+CHUNK)-1
+        size = end-start+1
+        with fetch(release.url, (start,end)) as response:
+            status = response.getcode()
+            mime = response.headers.get("Content-Type","").split(";")[0].strip().lower()
+            if mime.startswith("text/") or mime in ("application/json","application/xhtml+xml"):
+                raise DownloadError("返回了非安装包内容", 0, size)
+            if status == 200:
+                # Never append a full-body response at a nonzero offset.
+                _full_body(response, release, dest, progress)
+                _clear_parts(cache)
+                return
+            if (status != 206 or response.headers.get("Content-Range") != f"bytes {start}-{end}/{release.size}"
+                    or response.headers.get("Content-Encoding","identity").lower() != "identity"):
+                raise DownloadError("分段响应异常", 0, size)
+            data = response.read(size+1)
+            if len(data) != size:
+                raise DownloadError("下载不完整" if len(data)<size else "分段响应异常",len(data),size)
+            if release.chunks and hashlib.sha256(data).hexdigest() != release.chunks[index]:
+                raise DownloadError("分段校验失败",len(data),size)
+        _store_part(_part_file(cache,index), data)
+        completed += size
+        progress(completed*100//release.size)
+    with dest.open("xb") as out:
+        for index in range(count):
+            expected = release.chunks[index] if release.chunks else None
+            length = min(CHUNK,release.size-index*CHUNK)
+            data = _cached_part(_part_file(cache,index), length, expected)
+            if data is None:
+                raise DownloadError("分段校验失败",0,length)
+            out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+    _clear_parts(cache)
+    if dest.stat().st_size != release.size or sha(dest) != release.digest:
+        raise DownloadError("SHA-256 校验失败", dest.stat().st_size, release.size)
+
+
 def discard(stage, name):
     if not STAGE.fullmatch(stage.name) or stage.is_symlink():
         return
@@ -138,7 +284,10 @@ def discard(stage, name):
 def prepare(exe, release, progress):
     stage = Path(tempfile.mkdtemp(prefix=".clipmini-update-", dir=exe.parent))
     try:
-        download(release, stage / "release.bin", progress)
+        if release.size > CHUNK:
+            segmented(release, stage / "release.bin", progress, exe.parent)
+        else:
+            download(release, stage / "release.bin", progress)
         return stage
     except Exception:
         discard(stage, exe.name)

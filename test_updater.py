@@ -106,6 +106,87 @@ class Update(unittest.TestCase):
             replace.assert_not_called()
 
 
+
+class ResumeTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.exe=Path(tmp.name)/"old.exe"
+        self.exe.write_bytes(b"old")
+        chunk=patch.object(u,"CHUNK",4)
+        chunk.start()
+        self.addCleanup(chunk.stop)
+        self.data=b"MZ01234567"
+        self.release=u.Release("v3.0.4","https://github.com/test",10,hashlib.sha256(self.data).hexdigest(),0,
+            tuple(hashlib.sha256(self.data[i:i+4]).hexdigest() for i in range(0,10,4)))
+        self.calls=[]
+
+    def reply(self,url,span):
+        self.calls.append(span)
+        start,end=span
+        r=io.BytesIO(self.data[start:end+1])
+        r.getcode=lambda:206
+        r.headers={"Content-Range":f"bytes {start}-{end}/10"}
+        return r
+
+    def interrupt(self):
+        def fail(url,span):
+            if span[0]==8: raise ConnectionResetError
+            return self.reply(url,span)
+        with patch.object(u,"fetch",fail), self.assertRaises(ConnectionResetError):
+            u.prepare(self.exe,self.release,lambda p:None)
+        self.calls.clear()
+
+    def test_resume_and_repair(self):
+        self.interrupt()
+        cache=next(self.exe.parent.glob(".clipmini-parts-*"))
+        (cache/"000.part").write_bytes(b"x"*36)
+        with patch.object(u,"fetch",self.reply):
+            stage=u.prepare(self.exe,self.release,lambda p:None)
+        self.assertEqual(self.calls,[(0,3),(8,9)])
+        self.assertEqual((stage/"release.bin").read_bytes(),self.data)
+        self.assertFalse(cache.exists())
+
+    def test_resume_across_channel(self):
+        from clipmini_qt.update_check import check_release
+        self.interrupt()
+        with patch.object(u,"latest",return_value=self.release),patch.object(u,"fetch",self.reply):
+            release,stage=check_release("3.0.3",self.exe,Mock(),Mock())
+        self.assertEqual(self.calls,[(8,9)])
+        self.assertEqual((stage/"release.bin").read_bytes(),self.data)
+
+    def test_ignored_range_starts_fresh(self):
+        self.interrupt()
+        r=io.BytesIO(self.data)
+        r.getcode=lambda:200
+        r.headers={}
+        with patch.object(u,"fetch",return_value=r):
+            stage=u.prepare(self.exe,self.release,lambda p:None)
+        self.assertEqual((stage/"release.bin").read_bytes(),self.data)
+
+    def test_invalid_range_and_wrong_digest(self):
+        from dataclasses import replace
+        for field in ["bytes 0-3/11","bytes 1-4/10",""]:
+            r=self.reply("",(0,3))
+            r.headers["Content-Range"]=field
+            with patch.object(u,"fetch",return_value=r), self.assertRaises(u.DownloadError):
+                u.prepare(self.exe,self.release,lambda p:None)
+        with patch.object(u,"fetch",self.reply), self.assertRaises(u.DownloadError):
+            u.prepare(self.exe,replace(self.release,digest="a"*64),lambda p:None)
+        self.assertEqual(self.exe.read_bytes(),b"old")
+
+    def test_corrupt_segment_retries_only_failed_part(self):
+        from clipmini_qt.update_check import check_release
+        def bad(url,span):
+            r=self.reply(url,span)
+            if span==(4,7) and url==self.release.url:r.write(b"bad!");r.seek(0)
+            return r
+        with patch.object(u,"latest",return_value=self.release),patch.object(u,"fetch",bad),patch("time.sleep"):
+            release,stage=check_release("3.0.3",self.exe,Mock(),Mock())
+        self.assertEqual(self.calls,[(0,3),(4,7),(4,7),(8,9)])
+        self.assertEqual((stage/"release.bin").read_bytes(),self.data)
+
+
 def live():
     release = u.latest("0.0.0")
     if not release:

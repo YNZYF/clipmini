@@ -85,3 +85,13 @@ jobs:
           sudo freshclam --stdout || sudo freshclam --stdout
           clamscan --version
           clamscan --max-filesize=256M --max-scansize=1G Lenny-3-Preview.exe
+
+  range_test:
+    if: contains(github.event.head_commit.message, '[preview]')
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python cloud/check_ranges.py

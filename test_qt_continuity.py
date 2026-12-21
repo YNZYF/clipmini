@@ -1521,6 +1521,65 @@ class Continuity(unittest.TestCase):
             self.b.tick()
             self.assertEqual(len(self.b.inbox),2)
 
+    def test_alarm_second_precision_and_card(self):
+        import productivity as prod
+        self.b.selectPage("@tasks")
+        b=self.b
+        self.load()
+        card=self.main.findChild(QObject,"alarmWindow")
+        self.assertFalse(card.isVisible())
+        now=datetime(2026,12,31,23,58,43)
+        with patch("clipmini_qt.controller.datetime",wraps=datetime) as clock:
+            clock.now.return_value=now
+            self.assertEqual(b.dueIn(5),dict(day="2027-01-01",clock="00:03:43"))
+        self.assertFalse(b.saveTask("","错","2026-12-31","23:59:60",0))
+        self.assertTrue(b.saveTask("","检查","2026-12-31","23:58:45",0))
+        calls=[]
+        b.notification.connect(lambda *args:calls.append(args))
+        with patch("clipmini_qt.controller.datetime",wraps=datetime) as clock:
+            for offset in [0,1,2,3,22]:
+                clock.now.return_value=now+timedelta(seconds=offset)
+                b.tick()
+                QTest.qWait(20)
+                self.assertEqual(card.isVisible(),offset>=2)
+            self.assertEqual(len(calls),1)
+            self.assertEqual(b.inbox[0]["stamp"],"2026-12-31T23:58:45")
+            t=b.inbox[0]
+            b.acknowledge(t["id"],t["stamp"])
+            self.assertFalse(card.isVisible())
+        self.assertEqual(prod.snooze(prod.option(reminder="10:00"),now,5,precise=True)["snooze_until"],"2027-01-01T00:03:43")
+
+    def test_time_picker_and_five_minutes(self):
+        self.b.selectPage("@tasks")
+        self.load()
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        def hit(name):
+            obj=next(n for n in items(self.main.contentItem()) if n.objectName()==name)
+            QMetaObject.invokeMethod(obj,"clicked")
+            QTest.qWait(50)
+        hit("mainNewTask")
+        self.main.findChild(QObject,"mainTaskTitle").setProperty("text","取货")
+        hit("mainPreset5")
+        start=datetime.now()
+        hit("mainTaskSave")
+        t=self.b.tasks[0]
+        delta=(datetime.fromisoformat(t["due"]+"T"+t["clock"])-start).total_seconds()
+        self.assertTrue(299<=delta<=302)
+        self.assertEqual(t["lead"],0)
+        hit("mainNewTask")
+        self.main.findChild(QObject,"mainTaskTitle").setProperty("text","二次核对")
+        hit("mainChooseTime")
+        QTest.qWait(300)
+        for i,value in enumerate([13,24,37]):
+            wheel=next(n for n in items(self.main.contentItem()) if n.objectName()=="mainWheel"+str(i))
+            wheel.setProperty("currentIndex",value)
+        QTest.qWait(450)
+        self.main.findChild(QObject,"mainTimePicker").confirm()
+        hit("mainTaskSave")
+        self.assertIn("13:24:37",[row["clock"] for row in self.b.tasks])
+
     def test_reminders(self):
         self.b.selectPage("@tasks")
         stamps=[]

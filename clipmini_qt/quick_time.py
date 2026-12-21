@@ -26,7 +26,7 @@ def parse(text,now=None):
             if rel[1]=="半" and rel[2]!="小时":return {}
             minutes=30 if rel[1]=="半" else number(rel[1])*(60 if rel[2]=="小时" else 1)
             if not 0<minutes<=43200:return {}
-            when=now+timedelta(minutes=minutes,seconds=59,microseconds=999999)
+            when=now+timedelta(minutes=minutes,microseconds=999999)
             rest=value[rel.end():]
         else:
             m=CLOCK.match(value)
@@ -59,5 +59,5 @@ def parse(text,now=None):
             rest=(rest[:hint.start()]+rest[hint.end():]).strip(" ，,")
         title=re.sub(r"^提醒我?\s*","",rest).strip()
         if not title or lead>43200 or when<now or title.startswith("提前"):return {}
-        return dict(text=title,due=str(when.date()),clock=when.strftime("%H:%M"),lead=lead)
+        return dict(text=title,due=str(when.date()),clock=when.strftime("%H:%M:%S" if when.second else "%H:%M"),lead=lead)
     except (KeyError,ValueError,OverflowError):return {}

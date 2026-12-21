@@ -6,10 +6,11 @@ Popup {
     parent:Overlay.overlay
     anchors.centerIn:parent
     width:Math.min(356,parent.width-20);height:390;padding:14
-    property string day:backend.day
+    property string initial:backend.day
+    property string day:initial
     property var cells:[]
     signal selected(string value)
-    onOpened:{day=backend.day;cells=backend.tools.calendar(day)}
+    onOpened:{day=initial;cells=backend.tools.calendar(day)}
     function move(delta){
         let parts=day.split("-")
         let dt=new Date(Date.UTC(Number(parts[0]),Number(parts[1])-1+delta,1))
@@ -32,9 +33,9 @@ Popup {
                 delegate:Rectangle {
                     required property var modelData
                     Layout.fillWidth:true;implicitHeight:39;radius:11
-                    color:modelData.day===backend.day?Theme.selected:Theme.card
+                    color:modelData.day===cal.initial?Theme.selected:Theme.card
                     opacity:modelData.day.slice(0,7)===cal.day.slice(0,7)?1:.45
-                    Label {anchors.centerIn:parent;text:Number(modelData.day.slice(-2));color:parent.modelData.day===backend.day?"white":Theme.ink}
+                    Label {anchors.centerIn:parent;text:Number(modelData.day.slice(-2));color:parent.modelData.day===cal.initial?"white":Theme.ink}
                     Row {anchors.bottom:parent.bottom;anchors.bottomMargin:3;anchors.horizontalCenter:parent.horizontalCenter;spacing:4
                         Rectangle{width:5;height:5;radius:3;color:"#26bb98";visible:modelData.count>0}
                         Rectangle{width:5;height:5;radius:3;color:"#ee963d";visible:modelData.tasks>0}

@@ -43,7 +43,7 @@ Popup {
         RowLayout {
             visible:!!details.task.clock && !details.task.completed
             Label{text:"稍后提醒"}
-            Repeater{model:[10,30,60];GlassButton{required property int modelData;text:modelData+"分";onClicked:{backend.tools.snooze(details.task.id,modelData);details.close()}}}
+            Repeater{model:[5,10,30,60];GlassButton{required property int modelData;text:modelData+"分";onClicked:{backend.tools.snooze(details.task.id,modelData);details.close()}}}
         }
         RowLayout {
             GlassButton{text:"专注";visible:!details.task.completed;onClicked:{details.close();details.startFocus(details.task.id)}}

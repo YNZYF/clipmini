@@ -192,5 +192,6 @@ ApplicationWindow {
             }else floating.captureAction(mode,value)
         }
     }
+    AlarmWindow {}
     FloatingWindow { id:floating; mainWindow:main }
 }

@@ -81,7 +81,7 @@ ColumnLayout {
     onMinimalChanged:if(minimal){finishSelection();mode.currentIndex=0}
     property bool compact: false
     MarkdownPanel{id:markdown;field:editor}
-    property bool popupOpen: taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool popupOpen: timePicker.visible || taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: findField.inputMethodComposing || editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
@@ -96,7 +96,7 @@ ColumnLayout {
     function stage(){
         if(!ready || restoring || !surfaceVisible || backend.kind!=="tasks" || previousPage!==backend.pageId) return
         backend.stageDraft(previousPage,{quick:quick.text,form:taskFormOpen,id:taskId,
-            text:taskTitle.text,due:due.text,clock:clock.text,lead:lead.value})
+            text:taskTitle.text,due:due.text,clock:clock.text,lead:lead.value,relativeMinutes:relativeMinutes})
     }
     function restoreDraft(){
         restoring=true
@@ -113,16 +113,18 @@ ColumnLayout {
         }
         restoring=false
     }
+    property int relativeMinutes:0
+    property bool advancedLead:false
     property bool taskFormOpen: false
     spacing: 10
     function resetForm() {
-        taskFormOpen=false; taskId=""; taskTitle.clear(); due.clear(); clock.clear(); lead.value=10
+        relativeMinutes=0;advancedLead=false;taskFormOpen=false; taskId=""; taskTitle.clear(); due.clear(); clock.clear(); lead.value=0
         stage()
     }
     property string taskId: ""
     function editTask(t) {
         taskId=t.id; taskTitle.text=t.text; due.text=t.due; clock.text=t.clock
-        lead.value=t.lead; taskFormOpen=true; taskTitle.forceActiveFocus()
+        lead.value=t.lead; relativeMinutes=t.relativeMinutes||0;advancedLead=lead.value>0; taskFormOpen=true; taskTitle.forceActiveFocus()
     }
     Connections {
         target: backend
@@ -144,7 +146,7 @@ ColumnLayout {
     }
     function preset(minutes) {
         let at=backend.dueIn(minutes)
-        due.text=at.day;clock.text=at.clock;lead.value=0
+        due.text=at.day;clock.text=at.clock;lead.value=0;advancedLead=false;relativeMinutes=minutes;stage()
     }
     Plan{id:plan;onEdit:row=>{view.pageAtOpen=backend.pageId;view.editTask(row)}}
     property string pageAtOpen: ""
@@ -239,16 +241,16 @@ ColumnLayout {
     }
     RowLayout{
         visible:!view.notes && !view.parsed.clock && !view.finding && !view.taskFormOpen && !!quick.text.trim() && !quick.inputMethodComposing
-        Label{text:"快速添加";color:Theme.secondary}
+        Label{visible:!view.compact;text:"快速添加";color:Theme.secondary}
         Repeater{
-            model:["今天","明天","30 分后提醒"]
+            model:["今天","明天","5 分后","30 分后"]
             GlassButton{
                 required property int index
                 required property string modelData
                 objectName:(view.compact?"floatQuickDue":"mainQuickDue")+index
                 text:modelData
                 onClicked:{
-                    let at=index===2?backend.dueIn(30):{day:backend.dateOffset(index),clock:""}
+                    let at=index>=2?backend.dueIn(index===2?5:30):{day:backend.dateOffset(index),clock:""}
                     if(backend.saveTask("",quick.text,at.day,at.clock,0)){
                         quick.clear();backend.persistDrafts();mode.currentIndex=0;quick.forceActiveFocus()
                     }
@@ -365,43 +367,52 @@ ColumnLayout {
             id: form
             anchors.fill: parent
             anchors.margins: 11
-            spacing: 7
+            spacing: view.compact?3:7
             RowLayout {
                 Label {text:view.taskId?"编辑待办":"新待办";color:Theme.ink;font.pixelSize:18;font.bold:true;Layout.fillWidth:true}
-                GlassButton {text:"清除提醒";visible:!!clock.text;onClicked:{clock.clear();lead.value=0}}
+                GlassButton {text:"清除时间";visible:!!clock.text;onClicked:{view.relativeMinutes=0;clock.clear();lead.value=0}}
             }
             GlassField { id: taskTitle; onTextChanged:view.stage(); objectName: view.compact ? "floatingTaskTitle" : "mainTaskTitle"; Layout.fillWidth: true; placeholderText: "需要做什么？"; onAccepted: if(saveButton.enabled) saveButton.clicked() }
             Label {text:"快捷提醒";font.pixelSize:12;color:Theme.secondary}
             RowLayout {
                 Layout.fillWidth:true
                 Repeater {
-                    model:[15,30,60]
+                    model:[5,15,30,60]
                     GlassButton {
                         required property int modelData
                         objectName:(view.compact?"floatPreset":"mainPreset")+modelData
                         Layout.fillWidth:true
+                        accent:view.relativeMinutes===modelData
                         text:modelData===60?"1 小时后":modelData+" 分后"
                         onClicked:view.preset(modelData)
                     }
                 }
-                GlassButton {text:"明早 9 点";Layout.fillWidth:true;onClicked:{due.text=backend.dateOffset(1);clock.text="09:00";lead.value=0}}
             }
             RowLayout {
                 Layout.fillWidth:true
-                GlassField {id:due;onTextChanged:view.stage();Layout.fillWidth:true;Layout.minimumWidth:106;placeholderText:"日期（今天）";inputMethodHints:Qt.ImhDate}
-                GlassButton {text:"选日期";onClicked:datePicker.open()}
-                GlassField {id:clock;onTextChanged:view.stage();Layout.preferredWidth:96;placeholderText:"截止时间";inputMethodHints:Qt.ImhTime}
+                GlassButton{text:"今天";accent:due.text===backend.dateOffset(0);Layout.fillWidth:true;onClicked:{view.relativeMinutes=0;due.text=backend.dateOffset(0);view.stage()}}
+                GlassButton{text:"明天";accent:due.text===backend.dateOffset(1);Layout.fillWidth:true;onClicked:{view.relativeMinutes=0;due.text=backend.dateOffset(1);view.stage()}}
+                GlassButton {text:"明早 9 点";Layout.fillWidth:true;onClicked:{view.relativeMinutes=0;due.text=backend.dateOffset(1);clock.text="09:00:00";lead.value=0}}
             }
             RowLayout {
-                visible:clock.text.length>0
+                Layout.fillWidth:true
+                QtObject{id:due;property string text:"";onTextChanged:view.stage();function clear(){text=""}}
+                QtObject{id:clock;property string text:"";onTextChanged:view.stage();function clear(){text=""}}
+                GlassButton {text:due.text||"选择日期";Layout.fillWidth:true;onClicked:datePicker.open()}
+                GlassButton {text:clock.text||"选择时间";Layout.fillWidth:true;objectName:view.compact?"floatChooseTime":"mainChooseTime"
+                    onClicked:timePicker.choose(clock.text)}
+                GlassButton {visible:!!due.text;text:"清空";onClicked:{view.relativeMinutes=0;due.clear();clock.clear();lead.value=0}}
+            }
+            RowLayout {
+                visible:clock.text.length>0 && view.advancedLead
                 Label { text: "提前（分钟）"; color: Theme.secondary }
                 GlassButton {text:"−";onClicked:lead.value=Math.max(0,lead.value-1)}
                 GlassField {
                     id:lead
                     objectName:view.compact?"floatLead":"mainLead"
-                    property int value:10
+                    property int value:0
                     onValueChanged:{if(Number(text)!==value||!text) text=String(value);view.stage()}
-                    text:"10"
+                    text:"0"
                     horizontalAlignment:Text.AlignHCenter
                     inputMethodHints:Qt.ImhDigitsOnly
                     validator:RegularExpressionValidator{regularExpression:/[0-9]{1,5}/}
@@ -413,17 +424,22 @@ ColumnLayout {
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: clock.text.length>0
+                visible: clock.text.length>0 && view.advancedLead
                 GlassButton { text:"准时"; onClicked:lead.value=0 }
+                GlassButton { text:"5分"; onClicked:lead.value=5 }
                 GlassButton { text:"10分"; onClicked:lead.value=10 }
                 GlassButton { text:"30分"; onClicked:lead.value=30 }
                 GlassButton { text:"1小时"; onClicked:lead.value=60 }
             }
-            Label {
+            RowLayout {
                 visible:!!clock.text
-                text:backend.remindAt(due.text,clock.text,lead.value)
-                color:text.includes("已过")||text.includes("不正确")?Theme.warning:Theme.success
-                font.pixelSize:12
+                Label {
+                    Layout.fillWidth:true;wrapMode:Text.Wrap
+                    text:view.relativeMinutes && !lead.value ? "保存后 "+view.relativeMinutes+" 分钟提醒" : backend.remindAt(due.text,clock.text,lead.value)
+                    color:text.includes("已过")||text.includes("不正确")?Theme.warning:Theme.success
+                    font.pixelSize:12
+                }
+                GlassButton{text:view.advancedLead?"收起":"提前提醒";onClicked:view.advancedLead=!view.advancedLead}
             }
             RowLayout {
                 GlassButton { visible: !!view.taskId; text: "删除"; onClicked: confirmDelete.open() }
@@ -432,14 +448,24 @@ ColumnLayout {
                 GlassButton {
                     id: saveButton; objectName: view.compact ? "floatingTaskSave" : "mainTaskSave"; text: "保存"; accent: true
                     enabled: taskTitle.text.trim().length>0
-                    onClicked: if (backend.saveTask(view.taskId,taskTitle.text,due.text,clock.text,lead.value)) { view.resetForm(); backend.persistDrafts() }
+                    onClicked:{
+                        const at=view.relativeMinutes?backend.dueIn(view.relativeMinutes):{day:due.text,clock:clock.text}
+                        if (backend.saveTask(view.taskId,taskTitle.text,at.day,at.clock,lead.value)) { view.resetForm(); backend.persistDrafts() }
+                    }
                 }
             }
         }
     }
     Item {visible:view.taskFormOpen;Layout.fillHeight:true}
     CalendarPanel {id:calendar;onSelected:value=>backend.tools.goDay(value)}
-    CalendarPanel {id:datePicker;onSelected:value=>due.text=value}
+    CalendarPanel {id:datePicker;initial:due.text||backend.dateOffset(0);onSelected:value=>{view.relativeMinutes=0;due.text=value;view.stage()}}
+    TimePicker {id:timePicker;compact:view.compact
+        onSelected:value=>{
+            view.relativeMinutes=0
+            if(!due.text)due.text=backend.dateOffset(0)
+            clock.text=value;view.stage()
+        }
+    }
     FocusPanel{id:taskClock}
     TaskPanel {id:taskPanel;onStartFocus:key=>taskClock.begin(key)}
     function focusTask(key){

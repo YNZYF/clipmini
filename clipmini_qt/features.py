@@ -433,7 +433,7 @@ class Features(QObject):
     @Slot(str,int)
     def snooze(self,key,minutes):
         def apply(d):
-            d["task_options"][key]=prod.snooze(d["task_options"][key],datetime.now(),minutes)
+            d["task_options"][key]=prod.snooze(d["task_options"][key],datetime.now(),minutes,precise=True)
         if self.change("task.snooze",apply): self.message.emit(f"{minutes} 分钟后提醒")
 
     @Slot(str,str,str,"QVariantList",result=bool)

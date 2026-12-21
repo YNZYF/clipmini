@@ -33,14 +33,14 @@ def option(priority="普通", reminder="", delivered="", lead_minutes=0, snooze_
         raise ValueError("优先级不正确")
     if not isinstance(delivered, str):
         raise ValueError("提醒状态不正确")
-    if reminder and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", reminder):
-        raise ValueError("截止时间请填写 HH:MM（24 小时制）")
+    if reminder and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?", reminder):
+        raise ValueError("截止时间请填写 HH:MM 或 HH:MM:SS")
     if type(lead_minutes) is not int or not 0 <= lead_minutes <= 43200:
         raise ValueError("提前时间须为 0–43200 分钟（最多 30 天）")
     if snooze_until:
         try:
             when = datetime.fromisoformat(snooze_until)
-            if when.tzinfo is not None or when.strftime("%Y-%m-%dT%H:%M") != snooze_until:
+            if when.tzinfo is not None or snooze_until not in (when.isoformat(timespec="minutes"),when.isoformat(timespec="seconds")):
                 raise ValueError
         except (ValueError, TypeError):
             raise ValueError("稍后提醒时间无效")
@@ -101,7 +101,7 @@ def occurrence(task, opt):
     try:
         when = datetime.fromisoformat(task["due"] + "T" + opt["reminder"])
         when -= timedelta(minutes=opt.get("lead_minutes", 0))
-        return opt.get("snooze_until") or when.strftime("%Y-%m-%dT%H:%M")
+        return opt.get("snooze_until") or when.isoformat(timespec="seconds" if len(opt["reminder"])==8 else "minutes")
     except (TypeError, ValueError, OverflowError):
         return ""
 
@@ -227,12 +227,14 @@ def calendar_days(year, month, notes, tasks):
     return grid,data
 
 
-def snooze(opt, now, minutes):
+def snooze(opt, now, minutes, *, precise=False):
     # Round UP to the minute so a snooze is never shorter than requested.
     start=now.replace(second=0,microsecond=0)
     if now != start:
         start += timedelta(minutes=1)
     stamp=(start+timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M")
+    if precise:
+        stamp=(now+timedelta(minutes=minutes,microseconds=999999)).isoformat(timespec="seconds")
     return with_extras(option(opt.get("priority","普通"),opt.get("reminder",""),"",
                   opt.get("lead_minutes",0),stamp),opt)
 
@@ -243,7 +245,7 @@ def reminders(tasks, prefs, now):
         if task["completed"]:
             continue
         stamp = occurrence(task,opt)
-        if stamp and stamp <= now.strftime("%Y-%m-%dT%H:%M") and opt.get("delivered") != stamp:
+        if stamp and stamp <= now.isoformat(timespec="seconds") and opt.get("delivered") != stamp:
             yield task, stamp
 
 

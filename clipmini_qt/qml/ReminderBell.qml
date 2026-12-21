@@ -56,7 +56,7 @@ GlassButton {
                             color:modelData.late?Theme.warning:Theme.secondary;font.pixelSize:12}
                         RowLayout {
                             GlassButton{visible:!!modelData.stamp;text:"已读";onClicked:backend.acknowledge(modelData.id,modelData.stamp)}
-                            GlassButton{visible:!!modelData.stamp;text:"10 分钟后";onClicked:backend.tools.snooze(modelData.id,10)}
+                            GlassButton{visible:!!modelData.stamp;text:"5 分钟后";onClicked:backend.tools.snooze(modelData.id,5)}
                             GlassButton{visible:!modelData.stamp;text:"改明天";enabled:modelData.due!==backend.dateOffset(1);onClicked:backend.tools.moveDue(modelData.id,backend.dateOffset(1))}
                             Item{Layout.fillWidth:true}
                             GlassButton{text:"完成";accent:true;onClicked:backend.toggleTask(modelData.id)}

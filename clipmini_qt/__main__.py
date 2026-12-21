@@ -109,7 +109,16 @@ def main():
         tray.activated.connect(lambda reason:show.trigger() if reason==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():
             tray.show()
+        from .windows_alarm import WindowsAlarm, document
+        alarm=WindowsAlarm(backend)
+        app.aboutToQuit.connect(alarm.hide)
+        if args.smoke and sys.platform=="win32":
+            from winrt.windows.ui.notifications import ToastNotification
+            ToastNotification(document())
         def remind(title,text):
+            if title=="待办提醒":
+                if not alarm.show():QApplication.beep()
+                return
             if tray.isVisible() and tray.supportsMessages():
                 tray.showMessage(title,text,QSystemTrayIcon.MessageIcon.Information,12000)
             else:

@@ -85,17 +85,17 @@ class Controller(QObject):
     @Slot(int,result="QVariantMap")
     def dueIn(self,minutes):
         when=datetime.now()+timedelta(minutes=minutes)
-        if when.second or when.microsecond: when+=timedelta(minutes=1)
-        return dict(day=when.date().isoformat(),clock=when.strftime("%H:%M"))
+        if when.microsecond: when+=timedelta(seconds=1)
+        return dict(day=when.date().isoformat(),clock=when.strftime("%H:%M:%S"))
 
     @Slot(str,str,int,result=str)
     def remindAt(self,day,clock,lead):
         if not clock.strip(): return "未设置提醒"
         try:
-            due=datetime.strptime((day.strip() or journal.today())+" "+clock.strip(),"%Y-%m-%d %H:%M")
+            due=datetime.strptime((day.strip() or journal.today())+" "+clock.strip(),"%Y-%m-%d %H:%M:%S" if clock.count(":")==2 else "%Y-%m-%d %H:%M")
             stamp=due-timedelta(minutes=lead)
             if stamp<=datetime.now():return "提醒时间已过，保存后将立即提醒"
-            return stamp.strftime("%m 月 %d 日  %H:%M 提醒")
+            return stamp.strftime("%m 月 %d 日  %H:%M:%S 提醒")
         except (ValueError,OverflowError): return "日期或时间格式不正确"
     # QML forms are independent: no editing flag can block navigation or close.
     def __init__(self, workspace, folder, log):
@@ -126,6 +126,7 @@ class Controller(QObject):
         self._scan = None
         self.cleanupTimer = QTimer(self,interval=20,singleShot=True)
         self.cleanupTimer.timeout.connect(self.cleanupBatch)
+        self._next_second = 0
         self._minute = None
         self.changed.connect(self.invalidateReminders)
         self._retry_cloud = 0
@@ -315,7 +316,8 @@ class Controller(QObject):
             return False
         if clock:
             try:
-                clock = datetime.strptime(clock.strip(),"%H:%M").strftime("%H:%M")
+                fmt="%H:%M:%S" if clock.count(":")==2 else "%H:%M"
+                clock = datetime.strptime(clock.strip(),fmt).strftime(fmt)
             except ValueError:
                 self.set_error("时间请用 24 小时制，例如 14:30")
                 return False
@@ -493,6 +495,7 @@ class Controller(QObject):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder/"clipmini-v3.log")))
 
     def invalidateReminders(self):
+        self._next_second = 0
         self._minute = None
 
     def tick(self):
@@ -526,8 +529,15 @@ class Controller(QObject):
                 if material and self.tools.change("report.preview",lambda d:d.update(last_report=current)):
                     self.dailyReady.emit(material)
             minute=now.replace(second=0,microsecond=0)
-            pending=[] if self._minute==minute else list(productivity.reminders(
+            # Recalculate once per minute, or on the next sub-minute deadline.
+            scan=self._minute!=minute or (self._next_second and now.second>=self._next_second)
+            pending=[] if not scan else list(productivity.reminders(
                 self.work.data["tasks"],self.work.data["task_options"],now))
+            if scan:
+                prefix=now.strftime("%Y-%m-%dT%H:%M:")
+                self._next_second=min((int(stamp[-2:]) for task in self.work.data["tasks"]
+                    if not task["completed"] and (stamp:=productivity.occurrence(task,self.work.data["task_options"].get(task["id"],{}))).startswith(prefix)
+                    and int(stamp[-2:])>now.second),default=0)
             interval=self.tools.prefs["nag_minutes"]
             if interval in (5,15,30,60) and self._minute!=minute:
                 prior=self.work.data.get("repeat_sent",{})

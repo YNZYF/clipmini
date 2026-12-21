@@ -1321,16 +1321,18 @@ class Continuity(unittest.TestCase):
             self.assertFalse(bar.isVisible())
 
     def test_api_request_and_review(self):
-        from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
+        from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkProxy
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Thread
         from clipmini_qt.assistant import decode
         calls=[]
         class Stub(BaseHTTPRequestHandler):
+            protocol_version="HTTP/1.1"
             def do_POST(self):
                 calls.append((self.path,self.headers.get("Authorization"),json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
                 body=json.dumps({"choices":[{"message":{"content":json.dumps({"tasks":[{"text":"shipment","due":"2028-01-01","clock":"12:00","lead":20}]})}}]}).encode()
                 self.send_response(200)
+                self.send_header("Content-Type","application/json")
                 self.send_header("Content-Length",str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -1347,6 +1349,7 @@ class Continuity(unittest.TestCase):
                 return super().post(req,body)
         ai=self.b.assistant
         ai.network=LocalOnly(ai)
+        ai.network.setProxy(QNetworkProxy(QNetworkProxy.ProxyType.NoProxy))
         output=[]
         ai.completed.connect(lambda *args:output.append(args))
         self.assertFalse(ai.configure("https://example.invalid/v1","unit-model","dummy-secret"))
@@ -1399,6 +1402,9 @@ class Continuity(unittest.TestCase):
         for _ in range(100):
             if len(output)>3:break
             QTest.qWait(25)
+        self.assertEqual(len(output),4)
+        self.assertEqual(output[3][0],"")
+        self.assertTrue(ai.chat.messages)
         self.assertEqual(calls[3][1],"Bearer vision-test-key")
         self.assertEqual(calls[3][2]["model"],"vision")
         self.assertIn("转录",calls[3][2]["messages"][0]["content"])
@@ -1407,6 +1413,9 @@ class Continuity(unittest.TestCase):
         for _ in range(100):
             if len(output)>4:break
             QTest.qWait(25)
+        self.assertEqual(len(output),5)
+        self.assertEqual(output[4][0],"")
+        self.assertEqual(len(calls),5)
         msgs=calls[4][2]["messages"]
         self.assertEqual(msgs[-2]["content"],"已校对")
         self.assertEqual(msgs[-1]["content"][1]["image_url"]["url"],ai.vision.data)

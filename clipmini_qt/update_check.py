@@ -23,6 +23,10 @@ def describe(exc):
         return "网络不可达", True
     if isinstance(exc, PermissionError):
         return "无写入权限", False
+    if isinstance(exc, updater.UnsafeRedirect):
+        return "已拒绝重定向", False
+    if isinstance(exc, updater.DownloadError):
+        return exc.kind, exc.kind in ("下载不完整", "返回了非安装包内容")
     if isinstance(exc, ValueError):
         return "数据校验失败", False
     return "操作失败", False
@@ -60,7 +64,11 @@ def check_release(current, exe, notify, log):
             except Exception as exc:
                 reason, retry = describe(exc)
                 event = "update.latest" if phase == "查询" else "update.download"
-                failure(log, f"{event} attempt={attempt+1} {reason}", exc)
+                route = ("Cloudflare" if via_cloud else "GitHub") if phase == "查询" else (
+                    "Cloudflare" if cloud else "GitHub API" if attempt == 2 and release.asset_id else "GitHub")
+                counts = (f" received={exc.received} expected={exc.expected}"
+                          if isinstance(exc, updater.DownloadError) else "")
+                failure(log, f"{event} route={route} attempt={attempt+1} {reason}{counts}", exc)
                 if isinstance(exc, HTTPError):
                     exc.close()
                 # On a rate limit, switch routes once without retrying the blocked host.

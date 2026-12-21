@@ -45,6 +45,38 @@ class Update(unittest.TestCase):
                 u.handoff(exe, stage, release.digest)
             self.assertEqual(exe.read_bytes(),b"old")
 
+    def test_recover_only_incomplete_or_non_binary_response(self):
+        from clipmini_qt.update_check import check_release
+        release = u.parse(META, "1.0.0")
+        for data, mime, recovered, reason in (
+            (DATA[:-1], "application/octet-stream", True, "下载不完整"),
+            (b"<html>proxy login</html>", "text/html; charset=utf-8", True, "非安装包"),
+            (b"x"*len(DATA), "application/octet-stream", False, "SHA-256"),
+            (DATA+b"x", "application/octet-stream", False, "超出预期"),
+        ):
+            first = io.BytesIO(data)
+            first.headers = {"Content-Type": mime}
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp, \
+                 patch.object(u, "latest", return_value=release), patch("time.sleep"), \
+                 patch.object(u, "fetch", side_effect=[first, io.BytesIO(DATA)]) as fetch:
+                exe = Path(tmp)/"clipmini.exe"
+                exe.write_bytes(b"old")
+                log = Mock()
+                result = check_release("1.0.0", exe, Mock(), log)
+                self.assertEqual(exe.read_bytes(), b"old")
+                self.assertIn(reason, str(log.mock_calls))
+                self.assertIn("route=GitHub", str(log.mock_calls))
+                self.assertIn("expected=7", str(log.mock_calls))
+                self.assertNotIn("proxy login", str(log.mock_calls))
+                if recovered:
+                    self.assertEqual(fetch.call_args.args[0], u.MIRROR+"/v1.10.0/clipmini.exe")
+                    self.assertEqual((result[1]/"release.bin").read_bytes(), DATA)
+                    u.discard(result[1], exe.name)
+                else:
+                    self.assertEqual(fetch.call_count, 1)
+                    self.assertIn(reason, result)
+                self.assertEqual(list(exe.parent.iterdir()), [exe])
+
     def test_rollback(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp).resolve()/"clipmini.exe"

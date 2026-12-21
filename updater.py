@@ -58,15 +58,27 @@ def parse(data, current):
     raise ValueError("正式版文件或校验值不可用")
 
 
+class UnsafeRedirect(ValueError):
+    pass
+
+
+class DownloadError(ValueError):
+    def __init__(self, kind, received, expected):
+        self.kind = kind
+        self.received = received
+        self.expected = expected
+        super().__init__(kind)
+
+
 class TrustedRedirect(request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if req is not None and req.full_url.startswith(MIRROR + "/"):
-            raise ValueError("更新服务不接受重定向")
+            raise UnsafeRedirect("更新服务不接受重定向")
         dest = urlsplit(newurl)
         if dest.scheme != "https" or dest.netloc not in (
                 "release-assets.githubusercontent.com", "objects.githubusercontent.com",
                 "github.com", "api.github.com"):
-            raise ValueError("更新地址不受信任")
+            raise UnsafeRedirect("更新地址不受信任")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -96,17 +108,23 @@ def download(release, dest, progress):
     digest = hashlib.sha256()
     received = 0
     with fetch(release.url) as source, dest.open("xb") as out:
+        headers = getattr(source, "headers", {})
+        mime = headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if mime.startswith("text/") or mime in ("application/json", "application/xhtml+xml"):
+            raise DownloadError("返回了非安装包内容", 0, release.size)
         while block := source.read(256 * 1024):
             received += len(block)
             if received > release.size:
-                raise ValueError("文件长度不符")
+                raise DownloadError("文件超出预期大小", received, release.size)
             digest.update(block)
             out.write(block)
             progress(received * 100 // release.size)
         out.flush()
         os.fsync(out.fileno())
-    if received != release.size or digest.hexdigest() != release.digest:
-        raise ValueError("下载校验失败")
+    if received < release.size:
+        raise DownloadError("下载不完整", received, release.size)
+    if digest.hexdigest() != release.digest:
+        raise DownloadError("SHA-256 校验失败", received, release.size)
 
 
 def discard(stage, name):

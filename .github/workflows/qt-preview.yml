@@ -95,3 +95,42 @@ jobs:
         with:
           persist-credentials: false
       - run: python cloud/check_ranges.py
+
+  publish_304:
+    if: github.event_name == 'push' && github.event.before == 'b70ec927e9ebd94f63ba79c97525900e1c7c62dd' && github.event.head_commit.message == 'Release verified Lenny 3.0.4'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - name: Publish verified EXE and update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/actions/runs/50820623065" --jq '.head_sha + ":" + .conclusion')" = "b70ec927e9ebd94f63ba79c97525900e1c7c62dd:success"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "v3.0.3"
+          gh run download 50820623065 -n Lenny-3-Preview-Windows-x64 -D candidate
+          cp candidate/Lenny-3-Preview.exe clipmini.exe
+          echo '1871642ad6a8685f809b5c9ef4325aa45b7d5cab9bfec76fadc1d324e273246c  clipmini.exe' | sha256sum -c -
+          cat >update.json <<'JSON'
+          {"tag_name":"v3.0.4","assets":[{"name":"clipmini.exe","state":"uploaded","size":78074460,"digest":"sha256:1871642ad6a8685f809b5c9ef4325aa45b7d5cab9bfec76fadc1d324e273246c","browser_download_url":"https://github.com/YNZYF/clipmini/releases/download/v3.0.4/clipmini.exe","chunks":["065e156cbebeb408d605370bcc512ceacf26050297112c55b9fcf10b3392f6cb","add1a9b928e4d822fdd504e77404ef1e7b720b77b41b9506e546706ea48c9914","b894cf2bf1dc03e134de5567e9785cfb684a13bb57460de6924ea211d8023c07","7d344961758c0bc47858a34f0a33a3ad6a73dbc13e1286eafefe73175bbc4b8f","8b31b2ca44060abeab66226e1cfcb22816bd5655021aa71730da87bcff2f78e0","ecf4d5d6d45120a6c9721dcc8a5c8626677ba08008b6296e4546a10f9e2cde30","4a0130a3777fe08980d3491e80b149c20590df32d2f15105634bed6dba0b57b7","fb615331fb0e5e667a3d03a768c0a1a594df0722261715853b67e19079a27aea","05589a0605d0601baf1ccce7e390ea9d87029babe0cb2c49c34435bdd2d9a2d3","fe05779794ab6ff4ddae1f04f1bc975aa83301bc29ee5f33b77a74977f6f3319","592c35e8a3f3d00936500bc9d64e5b87c4db202dc9a846295dcf9131146a4a51","131fb5922e94e06f8e5028a78ec8379c33ac757ba0d30d2a879596cc4097b71d","70d5f4d696f7949741c33bb35e21d19929ddf949afad4bb482622517538bf666","c0a0bc9a0695576a754b9daf65579293bc383916998dde3849923297a8fcbb06","a28540001019a0a2425d90618b8d27176c78649e9e66ded6258a20e6c7256cae","7d8c3ea6043e38d33d1510031901e4087d8d23ce5720f93d5fc11ed3208a8594","ee979dbe334c713e4d6e64e827f6077ea19c7bce41f5f5b4a6ff40b70d22c0d6","528ee56e538574d48c50b139bd0b8541ea8861c9da1fba17987deb0a784879f6","47979b5838beb96427e79db9072e7607747dbca7087e7207036febd83b667612"]}]}
+          JSON
+          gh release create v3.0.4 clipmini.exe update.json --target "$GITHUB_SHA" --latest --title 'Lenny 轻记 3.0.4 · Windows x64' --notes '更新包按 4 MiB 分段下载。断网、重启后再次检查更新时，复用同一版本已保存且校验通过的分段。支持 GitHub 与 Cloudflare 之间切换。完整安装包通过 SHA-256 校验后，点击「立即更新」安装。
+
+          分段续传由新版客户端提供，旧版升级到本版时仍使用原下载方式。旧版无法访问 GitHub 时可从 [Cloudflare 下载 3.0.4](https://clipmini-updates.amberlynnlester058.workers.dev/v3.0.4/clipmini.exe)。请先备份并完全退出软件，保留原数据目录及原程序文件名。
+
+          Windows x64 便携版，未签名。早期预览包的 360 告警尚未定性。如遇安全软件拦截请暂停安装。
+
+          SHA-256  1871642ad6a8685f809b5c9ef4325aa45b7d5cab9bfec76fadc1d324e273246c'
+  verify_304:
+    needs: publish_304
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python cloud/verify_release.py v3.0.4 1871642ad6a8685f809b5c9ef4325aa45b7d5cab9bfec76fadc1d324e273246c

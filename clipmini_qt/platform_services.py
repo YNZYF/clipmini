@@ -332,7 +332,6 @@ class Services(QObject):
             self.host.notification.emit("新版已下载并校验","请在设置中点「立即更新」重启")
         else:
             self.label=result
-            if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
         if FROZEN and self.autoUpdate and not self.pending:self.timer.start(12*3600000)
         self.changed.emit()
 

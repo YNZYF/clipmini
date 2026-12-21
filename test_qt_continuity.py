@@ -60,6 +60,36 @@ class Continuity(unittest.TestCase):
         QTest.qWait(120)
 
     # Stage 15
+    def test_pair_guard_and_scope(self):
+        b=self.b
+        t=b.tools
+        original=dict(url="https://example.workers.dev/v1/notes",token="a"*64,encryption="b"*64)
+        t.configure({"sensitive_filter":False})
+        b.clipboard.setText(json.dumps(original))
+        self.assertFalse(b.clips)
+        self.assertTrue(b.assistant.containsKey(json.dumps(original)))
+        self.assertFalse(b.assistant.containsKey("ordinary note"))
+        file=self.folder/"test.json"
+        file.write_text(json.dumps(original))
+        with patch("cloud_sync.store_pair") as write:
+            self.assertTrue(b.pairFile(QUrl.fromLocalFile(str(file))))
+            write.assert_called_once_with(original)
+            self.assertTrue(b.pair_matches())
+            self.assertTrue(b.assistant.containsKey("test "+original["token"]))
+            self.assertTrue(b.assistant.containsKey(original["encryption"]))
+            self.assertNotIn(original["token"],json.dumps(self.store.data))
+            self.assertNotIn(original["encryption"],json.dumps(self.store.data))
+            self.assertNotIn("qt_pair_id",b.work.snapshot())
+            b.cloud.pair=None
+            b.saved_pair=dict(original,url="https://other.workers.dev/v1/notes")
+            b.syncNow()
+            self.assertIsNone(b.cloud.pair)
+            b.saved_pair=dict(original,encryption="c"*64)
+            self.assertFalse(b.pair_matches())
+            file.write_text(" "*16384+json.dumps(original))
+            self.assertFalse(b.pairFile(QUrl.fromLocalFile(str(file))))
+            self.assertEqual(write.call_count,1)
+
     def test_spaces_and_knowledge(self):
         b=self.b
         t=b.tools

@@ -2,6 +2,7 @@ from copy import deepcopy
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import struct
+import hashlib
 import sys
 import time
 
@@ -110,11 +111,11 @@ class Controller(QObject):
         self.cloud = cloud_sync.SyncLoop(workspace.data.get("sync", {}), workspace.snapshot,
                                          self.apply_cloud, self.sync_status)
         self.saved_pair = self.cloud.pair
-        if self.cloud.pair and workspace.data.get("qt_sync_enabled"):
+        if self.cloud.pair and workspace.data.get("qt_sync_enabled") and self.pair_matches():
             self.cloud.schedule(0)
         elif self.cloud.pair:
             self.cloud.pair = None
-            self.sync_status("已配对 · 同步未启用")
+            self.sync_status("已配对 · 同步未启用" if self.pair_matches() else "请重新导入本目录的配对文件")
         self.poll = QTimer(self, interval=1000)
         self.poll.timeout.connect(self.tick)
         self.poll.start()
@@ -344,10 +345,18 @@ class Controller(QObject):
         if conflicts:
             self.set_error("云端存在同时修改，已保留冲突记录")
 
+    @staticmethod
+    def pair_id(value):
+        # Bind a database to the selected Worker and encryption key. Token rotation is safe.
+        return hashlib.sha256((value["url"]+"\n"+value["encryption"]).encode()).hexdigest()
+
+    def pair_matches(self):
+        return bool(self.saved_pair and self.work.data.get("qt_pair_id")==self.pair_id(self.saved_pair))
+
     @Slot()
     def syncNow(self):
         if not self.flush(): return
-        if not self.saved_pair:
+        if not self.pair_matches():
             self.sync_status("请先导入配对文件")
             return
         try:
@@ -360,11 +369,21 @@ class Controller(QObject):
         def pair():
             if self.cloud.busy:
                 raise ValueError("Sync busy")
-            value = cloud_sync.read_pair(Path(url.toLocalFile()).read_bytes())
+            if not url.isLocalFile() or url.host():raise ValueError
+            path=Path(url.toLocalFile())
+            if not path.is_file() or path.is_symlink():raise ValueError
+            with path.open("rb") as f:raw=f.read(16385)
+            if len(raw)>16384:raise ValueError
+            value = cloud_sync.read_pair(raw)
+            identity=self.pair_id(value)
+            previous=self.work.data.get("qt_pair_id")
+            if not previous and self.saved_pair:previous=self.pair_id(self.saved_pair)
+            baseline=self.work.data.get("sync",{}) if identity==previous else {}
             cloud_sync.store_pair(value)
+            self.work.store.commit(dict(self.work.data,qt_sync_enabled=True,
+                                        qt_pair_id=identity,sync=baseline))
             self.saved_pair = value
-            self.work.store.commit(dict(self.work.data,qt_sync_enabled=True,sync={}))
-            self.cloud.state = {}
+            self.cloud.state = baseline
             self.cloud.pair = value
             self.cloud.schedule(0)
         return self.mutate("sync.pair",pair,False)

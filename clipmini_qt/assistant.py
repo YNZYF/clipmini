@@ -8,6 +8,7 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequ
 import journal
 import productivity
 from .ai_profile import Profile
+from .clip_rules import pairing_secret
 from .vision import Vision
 from .dialogue import Dialogue, Stream
 from .usage import Usage
@@ -137,6 +138,7 @@ class Assistant(QObject):
     def warning(self): return self._warning
 
     def containsKey(self,text):
+        if pairing_secret(text,getattr(self.host,"saved_pair",None)):return True
         return any(key==text.strip() or len(key)>=8 and key in text for _,_,key,_ in self._models)
 
     @Property(QObject,constant=True)
@@ -346,7 +348,7 @@ class Assistant(QObject):
             self.completed.emit("请先配置 API",[],"")
             return
         if provider!="probe" and (self.containsKey(source) or self.containsKey(request)):
-            self.completed.emit("文字中含有已配置的 API 密钥，请移除后再发送",[],"")
+            self.completed.emit("文字中含有配对或 API 密钥，请移除后再发送",[],"")
             return
         req=QNetworkRequest(self._url)
         req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,

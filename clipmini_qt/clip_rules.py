@@ -8,6 +8,13 @@ SECRET=re.compile(
     r"|(?:bearer\s+|sk-|gh[pousr]_|github_pat_)[a-z0-9_.\-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"
 )
 
+PAIR_SECRET=re.compile(r"""(?i)["']?(?:token|encryption)["']?\s*[:=]\s*["']?[0-9a-f]{64}(?![0-9a-f])""")
+
+def pairing_secret(text, pair=None):
+    if pair and any(pair.get(k) and pair[k] in text for k in ("token","encryption")):
+        return True
+    return bool(PAIR_SECRET.search(text))
+
 def sensitive(text):
     return bool(SECRET.search(text))
 

@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.8](https://github.com/YNZYF/clipmini/releases/tag/v3.0.8)
+
+- 优化迷你速记快捷键开合，移开鼠标可立即收起或自定义延时，为主窗口、迷你速记、剪贴板悬浮窗及独立页面增加原生圆角。
+
 ## [v3.0.7](https://github.com/YNZYF/clipmini/releases/tag/v3.0.7)
 
 - 加入灵动岛式悬浮窗、待办完成动画、快捷指令渐入、剪贴板反馈与拼接拖拽排序，优化液态开关和 Windows 玻璃效果。

@@ -108,3 +108,46 @@ jobs:
         with:
           persist-credentials: false
       - run: python cloud/check_ranges.py
+
+  publish_305:
+    if: github.event_name == 'push' && github.event.before == '777506061fb7a229d27fddd976bd97462e639424' && github.event.head_commit.message == 'Release verified Lenny 3.0.5'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    timeout-minutes: 5
+    steps:
+      - name: Publish verified EXE and update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/actions/runs/50954278999" --jq '.head_sha + ":" + .conclusion')" = "777506061fb7a229d27fddd976bd97462e639424:success"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "v3.0.4"
+          gh run download 50954278999 -n Lenny-3-Preview-Windows-x64 -D candidate
+          cp candidate/Lenny-3-Preview.exe clipmini.exe
+          echo 'c9ed89255c11d08ee43521ca6f63849e608d16c72fa4a0caf29d65d658a9f9a6  clipmini.exe' | sha256sum -c -
+          cat >update.json <<'JSON'
+          {"tag_name":"v3.0.5","assets":[{"name":"clipmini.exe","state":"uploaded","size":78107627,"digest":"sha256:c9ed89255c11d08ee43521ca6f63849e608d16c72fa4a0caf29d65d658a9f9a6","browser_download_url":"https://github.com/YNZYF/clipmini/releases/download/v3.0.5/clipmini.exe","chunks":["eb611f1f7781f6b8921b991495951ff332c1865dc5b83bc4cef6c8bb6b82b0e9","add1a9b928e4d822fdd504e77404ef1e7b720b77b41b9506e546706ea48c9914","b894cf2bf1dc03e134de5567e9785cfb684a13bb57460de6924ea211d8023c07","7d344961758c0bc47858a34f0a33a3ad6a73dbc13e1286eafefe73175bbc4b8f","8b31b2ca44060abeab66226e1cfcb22816bd5655021aa71730da87bcff2f78e0","ecf4d5d6d45120a6c9721dcc8a5c8626677ba08008b6296e4546a10f9e2cde30","4a0130a3777fe08980d3491e80b149c20590df32d2f15105634bed6dba0b57b7","fb615331fb0e5e667a3d03a768c0a1a594df0722261715853b67e19079a27aea","05589a0605d0601baf1ccce7e390ea9d87029babe0cb2c49c34435bdd2d9a2d3","fe05779794ab6ff4ddae1f04f1bc975aa83301bc29ee5f33b77a74977f6f3319","592c35e8a3f3d00936500bc9d64e5b87c4db202dc9a846295dcf9131146a4a51","131fb5922e94e06f8e5028a78ec8379c33ac757ba0d30d2a879596cc4097b71d","70d5f4d696f7949741c33bb35e21d19929ddf949afad4bb482622517538bf666","aac1bf591c4805a3bf157c2124066b9e5616b2dfe6fdbb9e967b5f30675d2514","0d5762fd09c8d1d1a2b33981a79f2445f5148f72c653058cb3cc9d8e71b4dfe9","bf75f3757df0ecdce6b6f39a0ec3094bf16086d5dd6e6857f4ca8c20a394a62d","c87028a8b2bb940416b0cb323a7cc2dc33f6c4d522921f6a078c553fb9e3b3b0","d35236a4d712db829c88e05d0c2f6628c10f64929c499ce90bdcf60e4c05f0c7","f958f6ce396ccc618801ea6746948e0e1d6cc4e2ae256641ff4960fd8ba06ce0"]}]}
+          JSON
+          gh release create v3.0.5 clipmini.exe update.json --target "$GITHUB_SHA" --latest --title 'Lenny 轻记 3.0.5 · Windows x64' --notes '在输入框按 Alt+V 打开独立剪贴板，点选直接粘贴。支持自定义快捷键、固定、按序拼接。剪贴板与迷你速记可分别调整大小。
+
+          记忆窗格按图片、文字分类，独立保存本机副本，不参与定期清理。旧相册可读图片会陆续另存，原置顶保留，可收起。
+
+          记录增加行首序号，点击选中整条，复制仅带原文。统一菜单和对话框，设置新增动态液态背景与自选图片。
+
+          旧版无法访问 GitHub 时可从 [Cloudflare 下载 3.0.5](https://clipmini-updates.amberlynnlester058.workers.dev/v3.0.5/clipmini.exe)。请先备份并完全退出软件，保留原数据目录及原程序文件名。
+
+          Windows x64 便携版，未签名。早期预览包的 360 告警尚未定性。如遇安全软件拦截请暂停安装。
+
+          SHA-256  c9ed89255c11d08ee43521ca6f63849e608d16c72fa4a0caf29d65d658a9f9a6'
+  verify_305:
+    needs: publish_305
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python cloud/verify_release.py v3.0.5 c9ed89255c11d08ee43521ca6f63849e608d16c72fa4a0caf29d65d658a9f9a6

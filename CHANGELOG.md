@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.10](https://github.com/YNZYF/clipmini/releases/tag/v3.0.10)
+
+- 新增青花与敦煌双主题、动态液态背景，优化迷你速记拖动与切页反馈，改进在线表格一键粘贴和悬浮窗圆角。
+
 ## [v3.0.9](https://github.com/YNZYF/clipmini/releases/tag/v3.0.9)
 
 - 修正悬浮窗圆角外的矩形底色，优化迷你速记拖动与松手定位，移除页面切换位移并加快按钮反馈。

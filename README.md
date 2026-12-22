@@ -48,6 +48,6 @@
 
 ## 项目导航
 
-[更新日志](CHANGELOG.md) · [开发与发布](docs/releasing.md) · [2.x 源码归档](https://github.com/YNZYF/clipmini/tree/archive/legacy-2.x)
+[更新日志](CHANGELOG.md) · [开发与发布](docs/releasing.md) · [交互验收](docs/interaction-checks.md) · [2.x 源码归档](https://github.com/YNZYF/clipmini/tree/archive/legacy-2.x)
 
 当前桌面程序使用 PySide6 和 Qt Quick，入口为 `python -m clipmini_qt`。日常开发以 `main` 为准。`v3-qml` 保留给旧更新服务读取正式版清单。

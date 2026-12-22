@@ -200,7 +200,15 @@ ApplicationWindow {
             }else floating.captureAction(mode,value)
         }
     }
-    ClipPanel {}
+    Component{id:clipComponent;ClipPanel{}}
+    property var clipboardPanel:null
+    Connections{
+        target:backend.services
+        function onClipRequested(){
+            if(!main.clipboardPanel)main.clipboardPanel=clipComponent.createObject(main)
+            if(main.clipboardPanel)main.clipboardPanel.toggle()
+        }
+    }
     AlarmWindow {}
     FloatingWindow { id:floating; mainWindow:main }
 }

@@ -137,5 +137,14 @@ class PhaseTwo(unittest.TestCase):
                 self.assertTrue(floating.screen().availableGeometry().contains(floating.geometry()))
             floating.hide()
         finally:
+            # Drain native hide notifications before tearing down the scene graph.
+            main.hide()
+            floating=main.findChild(QObject,"floatingWindow")
+            floating.hide()
+            QTest.qWait(100)
+            for window in (floating,main):
+                window.releaseResources()
+                window.destroy()
+            QTest.qWait(80)
             engine.deleteLater()
             QTest.qWait(30)

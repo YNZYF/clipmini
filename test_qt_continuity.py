@@ -68,7 +68,7 @@ class Continuity(unittest.TestCase):
         for text in ("first","second"):self.store.capture(text,[])
         self.load()
         svc=b.services
-        panel=self.main.findChild(QObject,"clipPanel")
+        self.assertIsNone(self.main.findChild(QObject,"clipPanel"))
         self.assertEqual(svc.clipHotkey,"Alt+V")
         with patch.dict("sys.modules",winreg=unittest.mock.MagicMock()),patch.object(platform,"WIN",True),patch.object(ctypes,"windll",create=True) as native:
             self.assertFalse(svc.clipShortcut(svc.miniHotkey))
@@ -80,6 +80,7 @@ class Continuity(unittest.TestCase):
             msg.wParam=svc.keys.clipIdent
             svc.keys.nativeEventFilter(None,ctypes.addressof(msg))
             svc.keys.stop()
+        panel=self.main.findChild(QObject,"clipPanel")
         QTest.qWait(100)
         self.assertTrue(panel.isVisible())
         self.assertTrue(self.main.isVisible())

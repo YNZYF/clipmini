@@ -46,7 +46,6 @@ Window {
     }
     Connections {
         target:backend.services
-        function onClipRequested(){panel.toggle()}
         function onClipResult(error){
             panel.feedback=error
             if(error)return

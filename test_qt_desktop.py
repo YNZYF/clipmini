@@ -174,7 +174,7 @@ class Compositor(unittest.TestCase):
             engine.rootContext().setContextProperty("backend",b)
             engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))
             main=engine.rootObjects()[0]
-            panel=main.findChild(QObject,"clipPanel")
+            panel=None
             target=QPlainTextEdit()
             try:
                 QTest.qWait(680)
@@ -191,6 +191,7 @@ class Compositor(unittest.TestCase):
                 self.assertEqual(foreground()[0],int(target.winId()))
                 self.assertTrue(b.services.clipShortcut("Ctrl+Shift+F8"))
                 b.services.clipRequested.emit()
+                panel=main.findChild(QObject,"clipPanel")
                 QTest.qWait(200)
                 self.assertEqual(foreground()[0],int(target.winId()))
                 def choose(y):
@@ -213,7 +214,7 @@ class Compositor(unittest.TestCase):
                 self.assertEqual(target.toPlainText(),"BetaAlpha\nBetaAlpha",panel.property("feedback"))
                 self.assertFalse(panel.isVisible())
             finally:
-                panel.hide()
+                if panel:panel.hide()
                 target.hide()
                 app.removeNativeEventFilter(b.services.keys)
                 b.services.keys.stop()

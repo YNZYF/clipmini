@@ -16,7 +16,7 @@ DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appear
                 activation="悬停或点击", mini_leave_ms=120, opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
                 clip_hotkey="Alt+V", clip_width=392, clip_height=472, clip_pinned=False, fold_pins=False,
-                mini_width=380, mini_height=302, background="默认", wallpaper="", veil=48,
+                mini_width=380, mini_height=302, background="默认", flow_strength=1, wallpaper="", veil=48,
                 mini_hotkey="Ctrl+Alt+M", display_mode=0, hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 

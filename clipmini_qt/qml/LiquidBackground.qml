@@ -7,10 +7,10 @@ Item {
     readonly property bool playing:visible && Theme.motion && Window.window && Window.window.visible && Window.window.visibility!==Window.Minimized
     readonly property bool compiled:water.status===ShaderEffect.Compiled
     readonly property bool gpu:GraphicsInfo.api!==GraphicsInfo.Software && water.status!==ShaderEffect.Error
-    readonly property color sky:Theme.dark?"#152848":Theme.warm?"#ffd7ae":"#9fd8ff"
-    readonly property color pool:Theme.dark?"#165361":Theme.warm?"#f3b9ab":"#97ebe0"
-    readonly property color bloom:Theme.dark?"#443169":Theme.warm?"#f5c5df":"#c4adff"
-    readonly property color shine:Theme.dark?"#62b5df":"#ffffff"
+    readonly property color sky:Theme.ground
+    readonly property color pool:Theme.ceramicEdge
+    readonly property color bloom:Theme.mist
+    readonly property color shine:Theme.dark?Theme.gold:Theme.cobalt
     property point light:Theme.motion && follow.hovered?Qt.point(follow.point.position.x/width-.5,follow.point.position.y/height-.5):Qt.point(-.22,-.17)
 
     HoverHandler{id:follow}

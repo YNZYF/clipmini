@@ -83,7 +83,7 @@ ScrollView {
                 ["悬停展开","hover_ms",["250 ms","350 ms","650 ms"],[250,350,650]],
                 ["迷你悬停后移开","mini_leave_ms",["立即","120 ms","250 ms","沿用隐藏时间"],[0,120,250,-1]],
                 ["离开后隐藏","hide_ms",["0.8 秒","1.25 秒","2.5 秒","5 秒"],[800,1250,2500,5000]],
-                ["外观与玻璃","appearance",["浅色","暖色","深色","跟随系统"]],
+                ["主题","appearance",["青花 · 浅色","敦煌 · 深色","跟随系统"],["浅色","深色","跟随系统"]],
                 ["贴边标签不透明度","tab_opacity",["100%","85%","70%","55%"],[100,85,70,55]],
                 ["未处理提醒重复间隔","nag_minutes",["不重复","5 分钟","15 分钟","30 分钟","60 分钟"],[0,5,15,30,60]],
                 ["悬浮窗不透明度","opacity",["100%","96%","92%"],[100,96,92]],
@@ -96,7 +96,7 @@ ScrollView {
                 GlassChoice{
                     property var values:modelData[3]||modelData[2]
                     model:modelData[2];Layout.preferredWidth:155
-                    currentIndex:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
+                    currentIndex:modelData[1]==="appearance" && root.prefs.appearance==="暖色"?0:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
                     onActivated:{
                         if(modelData[1]==="retention") backend.setRetention(values[currentIndex])
                         else {let v={};v[modelData[1]]=values[currentIndex];backend.tools.configure(v)}

@@ -7,10 +7,9 @@ Item {
     readonly property bool compiled:shader.compiled
     property real radius: 26
     property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
-    property bool warm: Theme.warm
     property bool night: Theme.dark
-    property color sky: night?"#223b59":warm?"#f7d7bd":"#bddcff"
-    property color mist: night?"#162439":warm?"#fff5e6":"#e9f7ff"
+    property color sky:Theme.ceramicEdge
+    property color mist:Theme.mist
     readonly property bool secondary:surface==="floating" || surface==="clipboard"
     // A whole-HWND acrylic backdrop bleeds beyond the transparent lens on Windows.
     FrostPane{anchors.fill:parent;radius:lens.radius;visible:lens.secondary;useSystem:false}
@@ -25,7 +24,7 @@ Item {
         gradient:Gradient {
             GradientStop {position:0;color:lens.sky}
             GradientStop {position:.48;color:lens.mist}
-            GradientStop {position:1;color:lens.night?"#252e47":lens.warm?"#efccc3":"#ccdaff"}
+            GradientStop {position:1;color:Theme.ground}
         }
         Image {
             id:liveImage
@@ -68,7 +67,7 @@ Item {
         property vector2d pointer:Qt.vector2d(lightTarget.x,lightTarget.y)
         property point lightTarget:Theme.motion && lens.tracking && cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
 
-        property real tone:lens.night?-1:lens.warm?1:0
+        property real tone:lens.night?-1:0
         property real corner:lens.radius
         property real desktopMix:liveImage.visible?1:0
         property real power:backend.tools.prefs.strength

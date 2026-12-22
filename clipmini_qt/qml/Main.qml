@@ -65,18 +65,13 @@ ApplicationWindow {
         layer.effect:MultiEffect {maskEnabled:true;maskSource:wallMask;autoPaddingEnabled:false}
         radius:Theme.mainCorner
         property var prefs:backend.tools.prefs
+        color:Theme.ground
+        EdgeMotif{anchors.fill:parent;z:2;visible:parent.prefs.background!=="图片"}
         Loader{anchors.fill:parent;z:1;active:parent.prefs.background==="液态";sourceComponent:Component{LiquidBackground{}}}
         Image{
             id:photo;objectName:"wallpaper";z:1;anchors.fill:parent;clip:true;fillMode:Image.PreserveAspectCrop
             asynchronous:true;cache:false;source:parent.prefs.background==="图片"?backend.tools.wallpaperUrl:""
             Rectangle{anchors.fill:parent;color:Theme.sheet;opacity:Math.max(.2,Math.min(.9,backend.tools.prefs.veil/100));visible:photo.status===Image.Ready}
-        }
-        Rectangle { width:parent.width*0.55; height:width; x:parent.width*0.6; y:-height*0.45; radius:width/2; color:Theme.dark?"#0bffffff":"#33ffffff" }
-        Rectangle { width:parent.width*0.55; height:width; x:-width*0.2; y:parent.height*0.65; radius:width/2; color:Theme.dark?"#145493be":Theme.warm?"#28fea681":"#35a2cfef" }
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.dark?"#192c47":Theme.warm?"#f8e6d8":"#d5e7fa" }
-            GradientStop { position: 0.5; color: Theme.dark?"#101b2b":Theme.warm?"#fff6ed":"#edf3fa" }
-            GradientStop { position: 1; color: Theme.dark?"#191929":Theme.warm?"#f4e5e1":"#e5dff2" }
         }
     }
     RevealMotion {id:returnMotion;enterTime:210}

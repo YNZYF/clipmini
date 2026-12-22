@@ -25,7 +25,7 @@ Rectangle{
     onHostChanged:Qt.callLater(sync)
     Component.onCompleted:Qt.callLater(sync)
     radius:23
-    color:!backend.tools.prefs.glass ? Theme.sheet : applied?Theme.frost:Theme.dark?"#f3192638":"#f5fff3e7"
+    color:!backend.tools.prefs.glass ? Theme.sheet : applied?Theme.frost:Theme.fallback
     border.color:Theme.stroke
     Rectangle{anchors.fill:parent;anchors.margins:1;radius:Math.max(0,parent.radius-1)
         gradient:Gradient{GradientStop{position:0;color:Theme.dark?"#13ffffff":"#45ffffff"}

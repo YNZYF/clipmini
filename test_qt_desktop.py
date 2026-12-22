@@ -178,7 +178,12 @@ class Compositor(unittest.TestCase):
             target=QPlainTextEdit()
             try:
                 QTest.qWait(680)
-                self.assertTrue(main.findChild(QObject,"liquidBackground").property("compiled"))
+                liquid=main.findChild(QObject,"liquidBackground")
+                for _ in range(100):
+                    if liquid.property("compiled"):break
+                    QTest.qWait(50)
+                self.assertTrue(liquid.property("compiled"))
+                QTest.qWait(120)
                 first=main.grabWindow()
                 QTest.qWait(350)
                 self.assertNotEqual(first,main.grabWindow())

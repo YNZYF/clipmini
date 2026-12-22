@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.7](https://github.com/YNZYF/clipmini/releases/tag/v3.0.7)
+
+- 加入灵动岛式悬浮窗、待办完成动画、快捷指令渐入、剪贴板反馈与拼接拖拽排序，优化液态开关和 Windows 玻璃效果。
+
 ## [v3.0.6](https://github.com/YNZYF/clipmini/releases/tag/v3.0.6)
 
 - 全局按钮增加底色，剪贴板操作按用途分色，修复迷你速记菜单仅显示长条的问题。

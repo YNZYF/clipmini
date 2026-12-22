@@ -102,7 +102,7 @@ class PhaseTwo(unittest.TestCase):
                 shader=lens.findChild(QObject,"lensShader")
                 self.assertTrue(QTest.qWaitForWindowExposed(main,5000))
                 self.assertFalse(main.grabWindow().isNull())
-                print("Navigation",main.graphicsApi(),main.isExposed(),lens.property("active"),shader.isVisible(),shader.width(),shader.height(),shader.property("log"),flush=True)
+                print("Navigation",main.graphicsApi(),[(s.isVisible(),s.property("compiled"),s.property("fragmentShader").fileName(),s.property("log")) for s in main.findChildren(QObject,"lensShader")],flush=True)
                 for _ in range(100):
                     if shader.property("compiled"):break
                     QTest.qWait(50)

@@ -26,11 +26,17 @@ class Input(ctypes.Structure):
     _fields_ = [("kind", wintypes.DWORD), ("payload", Payload)]
 
 
-def paste_keys():
-    events = (Input * 4)(*(Input(1, Payload(keyboard=Keyboard(vk, scan, flags)))
-                           for vk, scan, flags in (
-                               (VK_CONTROL, SCAN_CONTROL, KEYEVENTF_SCANCODE),
-                               (VK_V, SCAN_V, KEYEVENTF_SCANCODE),
-                               (VK_V, SCAN_V, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP),
-                               (VK_CONTROL, SCAN_CONTROL, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP))))
-    return ctypes.windll.user32.SendInput(4, events, ctypes.sizeof(Input)) == 4
+def paste_keys(grid=False):
+    """Choose a single gesture, never retry an unacknowledged cell write."""
+    if grid:
+        # Extended Insert is distinct from numeric keypad zero.
+        modifier=(0x10,0x2A,KEYEVENTF_SCANCODE)
+        key=(0x2D,0x52,KEYEVENTF_SCANCODE | 0x0001)
+    else:
+        modifier=(VK_CONTROL,SCAN_CONTROL,KEYEVENTF_SCANCODE)
+        key=(VK_V,SCAN_V,KEYEVENTF_SCANCODE)
+    def event(pair,release=False):
+        vk,scan,flags=pair
+        return Input(1,Payload(keyboard=Keyboard(vk,scan,flags | (KEYEVENTF_KEYUP if release else 0))))
+    events=(Input*4)(event(modifier),event(key),event(key,True),event(modifier,True))
+    return ctypes.windll.user32.SendInput(4,events,ctypes.sizeof(Input))==4

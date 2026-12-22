@@ -32,6 +32,7 @@ Window {
         y=Math.max(area.y,Math.min(area.cy+14,area.y+area.h-height))
     }
     function toggle(){
+        if(inserting){backend.services.watchClipPanel(null);inserting=false;hide();return}
         if(visible && !leaving){dismiss();return}
         leaving=false
         if(visible){backend.services.watchClipPanel(panel);travel.play(true);return}
@@ -56,10 +57,17 @@ Window {
     property string pendingValue:""
     property string pasted:""
     Timer{id:restore;interval:Theme.confirmMs;onTriggered:panel.pasted=""}
+    function submit(items,sep){
+        if(inserting)return
+        inserting=true
+        // Let the original site receive the gesture with the panel out of
+        // the way. Retain the request only until its one completion signal.
+        if(backend.services.insertClips(items,sep) && !pinned)hide()
+    }
     function pick(value){
         feedback=""
         if(inserting)return
-        if(!joining){inserting=true;pendingValue=value;backend.services.insertClips([value],"");return}
+        if(!joining){pendingValue=value;submit([value],"");return}
         chosen=chosen.includes(value)?chosen.filter(t=>t!==value):chosen.concat([value])
     }
     onRowsChanged:{
@@ -67,6 +75,7 @@ Window {
         chosen=chosen.filter(t=>active.has(t))
     }
     onVisibleChanged:{
+        if(!visible && inserting){travel.stop();return}
         backend.services.watchClipPanel(visible?panel:null)
         if(!visible){inserting=false;travel.stop();pendingValue="";pasted="";leaving=false;joining=false;chosen=[];feedback=""}
     }
@@ -75,10 +84,17 @@ Window {
         function onClipResult(error){
             panel.inserting=false
             panel.feedback=error
-            if(error){panel.pendingValue="";return}
+            if(error){
+                panel.pendingValue=""
+                if(!panel.visible){travel.amount=1;panel.show()}
+                return
+            }
             panel.pasted=panel.pendingValue;panel.pendingValue="";restore.restart()
             panel.chosen=[];panel.joining=false
-            if(!panel.pinned)panel.dismiss()
+            if(!panel.visible){
+                backend.services.watchClipPanel(null)
+                panel.pasted=""
+            }else if(!panel.pinned)panel.dismiss()
         }
     }
     Connections{target:backend.tools;function onTopologyChanged(){if(panel.visible)panel.fit()}}
@@ -109,6 +125,15 @@ Window {
                         backend.tools.movePanel(panel,Math.round(p.x-offset.x),Math.round(p.y-offset.y))
                     }
                     onReleased:panel.area=backend.tools.clipArea()
+                }
+            }
+            GlassButton{
+                objectName:"clipGrid";text:"表格";accent:panel.prefs.clip_grid
+                padding:7;enabled:!panel.inserting
+                ToolTip.visible:hovered;ToolTip.text:"网页表格兼容模式 · 使用 Shift+Insert 粘贴一次"
+                onClicked:{
+                    backend.tools.configure({clip_grid:!panel.prefs.clip_grid})
+                    panel.feedback=""
                 }
             }
             GlassButton{objectName:"clipCombine";text:panel.joining?"取消":"拼接";accent:panel.joining
@@ -176,10 +201,10 @@ Window {
                     onClicked:panel.separator=index}
             }
             GlassButton{objectName:"clipInsert";text:"粘贴 "+panel.chosen.length;accent:true;enabled:panel.chosen.length>0
-                onClicked:{if(panel.inserting)return;panel.inserting=true;backend.services.insertClips(panel.chosen,["\n"," ","，",""][panel.separator])}}
+                onClicked:{panel.submit(panel.chosen,["\n"," ","，",""][panel.separator])}}
         }
         Label{Layout.fillWidth:true;Layout.rightMargin:20;elide:Text.ElideRight;font.pixelSize:12;color:panel.feedback?Theme.warning:Theme.secondary
-            text:panel.feedback||(panel.joining?"选择多条后拖动排序":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · 再按快捷键收起")}
+            text:panel.feedback||(panel.joining?"选择多条后拖动排序":panel.prefs.clip_grid?"表格模式 · 点击填入已选单元格":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · 再按快捷键收起")}
     }
     MouseArea{
         id:resize;enabled:!panel.leaving;opacity:travel.amount;objectName:"clipResize";width:30;height:30;anchors.bottom:parent.bottom;anchors.right:parent.right

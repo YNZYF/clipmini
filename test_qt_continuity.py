@@ -70,6 +70,22 @@ class Continuity(unittest.TestCase):
         self.assertIsNotNone(item,name)
         return item
 
+    def test_scene_selection_survives_reopen(self):
+        self.load()
+        self.main.setProperty("section","settings")
+        picker=self.main.findChild(QObject,"backgroundEffect")
+        for idx in range(5,13):
+            picker.activated.emit(idx+1)
+            QTest.qWait(25)
+            self.assertEqual(self.b.tools.prefs["flow_effect"],idx)
+            reopened=Store(self.folder/"store.sqlite",self.folder/"none")
+            try:
+                self.assertEqual(Workspace(reopened).data["floating"]["flow_effect"],idx)
+            finally:
+                reopened.close()
+        picker.activated.emit(0)
+        self.assertEqual(self.b.tools.prefs["background"],"默认")
+
     def test_join_strip_drag_and_confirmation(self):
         for name in ["first","second","third"]:self.store.capture(name,[])
         self.b.tools.configure(dict(clip_pinned=True))

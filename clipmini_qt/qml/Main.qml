@@ -224,6 +224,8 @@ ApplicationWindow {
     Connections{
         target:backend.services
         function onClipRequested(){
+            if(!main.clipboardPanel || !main.clipboardPanel.visible || main.clipboardPanel.leaving)
+                backend.services.rememberClipTarget()
             if(!main.clipboardPanel)main.clipboardPanel=clipComponent.createObject(main)
             if(main.clipboardPanel)main.clipboardPanel.toggle()
         }

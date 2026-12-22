@@ -290,7 +290,10 @@ class Compositor(unittest.TestCase):
         <script>
         const grid=document.getElementById('cell')
         let key=false, count=0
-        grid.onkeydown=e=>{if(e.ctrlKey && e.code==='KeyV' && !e.altKey)key=true}
+        grid.onkeydown=e=>{
+            if(count && e.ctrlKey && e.code==='KeyV'){e.preventDefault();key=false;return}
+            key=count?e.shiftKey && e.code==='Insert':e.ctrlKey && e.code==='KeyV' && !e.altKey
+        }
         grid.onpaste=e=>{
             e.preventDefault()
             const text=e.clipboardData.getData('text/plain')
@@ -332,7 +335,28 @@ class Compositor(unittest.TestCase):
                 user.mouse_event(4,0,0,0,0)
                 QTest.qWait(600)
                 self.assertTrue(title().startswith("GridOK1"),(title(),panel.property("feedback")))
+                # Now the page consumes Ctrl+V. Switch once, close and invoke the
+                # unpinned panel through the registered keyboard shortcut again.
+                toggle=panel.findChild(QObject,"clipGrid")
+                QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,toggle.mapToScene(QPoint(10,14)).toPoint())
+                self.assertTrue(sample.b.tools.prefs["clip_grid"])
                 panel.hide()
+                sample.b.tools.configure(dict(clip_pinned=False))
+                QTest.qWait(160)
+                self.assertTrue(title().startswith("GridOK1"))
+                for key,scan,flags in [(18,56,0),(86,47,0),(86,47,2),(18,56,2)]:
+                    user.keybd_event(key,scan,flags,0)
+                QTest.qWait(420)
+                self.assertTrue(panel.isVisible())
+                pt=panel.mapToGlobal(QPoint(100,83))
+                user.SetCursorPos(pt.x(),pt.y())
+                QTest.qWait(80)
+                self.assertEqual(user.WindowFromPoint(wintypes.POINT(pt.x(),pt.y())),int(panel.winId()))
+                user.mouse_event(2,0,0,0,0)
+                user.mouse_event(4,0,0,0,0)
+                QTest.qWait(600)
+                self.assertTrue(title().startswith("GridOK2"),(title(),panel.property("feedback")))
+                self.assertFalse(panel.isVisible())
             finally:
                 if proc.poll() is None:
                     subprocess.run(["taskkill","/T","/F","/PID",str(proc.pid)],capture_output=True)

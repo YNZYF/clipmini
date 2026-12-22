@@ -121,6 +121,7 @@ class Services(QObject):
         super().__init__(host)
         self.host=host
         self.clipHandle=0
+        self.clipOrigin=None
         self.clipPending=None
         self.clipTimer=QTimer(self,interval=20)
         self.clipTimer.timeout.connect(self.sendClip)
@@ -404,6 +405,11 @@ class Services(QObject):
             pass
         return False
 
+    @Slot()
+    def rememberClipTarget(self):
+        from .selection import foreground
+        self.clipOrigin=foreground() if WIN and QGuiApplication.platformName()=="windows" else None
+
     @Slot(QObject)
     def watchClipPanel(self,window):
         self.clipHandle=int(window.winId()) if window else 0
@@ -424,26 +430,31 @@ class Services(QObject):
                 wintypes.HWND(self.clipHandle),ctypes.byref(bounds)):return False
         return not (bounds.left<=point.x<bounds.right and bounds.top<=point.y<bounds.bottom)
 
-    @Slot("QVariantList",str)
+    @Slot("QVariantList",str,result=bool)
     def insertClips(self,items,separator):
         from .selection import foreground
-        if self.clipPending:return
+        if self.clipPending:return False
         if not WIN or not self.clipHandle:
             self.clipResult.emit("请在 Windows 中使用直接粘贴")
-            return
+            return False
         target=foreground()
         if not target[0] or not target[1] or target[0]==self.clipHandle:
             self.clipResult.emit("请先选中单元格或输入框")
-            return
-        self.clipPending=(target,items,separator,None)
+            return False
+        if self.clipOrigin and not self.host.tools.prefs["clip_pinned"] and target!=self.clipOrigin:
+            self.clipResult.emit("目标窗口已改变，请重新选中单元格并唤起悬浮板")
+            return False
+        grid=self.host.tools.prefs["clip_grid"]
+        self.clipPending=(target,items,separator,None,grid)
         self.clipTicks=0
         self.clipTimer.start(20)
+        return True
 
     def sendClip(self):
         from .selection import foreground
         from .clip_paste import paste_keys
         if not self.clipPending:return
-        target,items,sep,sequence=self.clipPending
+        target,items,sep,sequence,grid=self.clipPending
         self.clipTicks+=1
         user=ctypes.windll.user32
         if foreground()!=target or self.clipTicks>=50:
@@ -460,9 +471,10 @@ class Services(QObject):
             if (not self.host.clipboard.ownsClipboard()
                     or user.GetClipboardSequenceNumber()!=sequence):
                 self.clipResult.emit("剪贴板内容已变化，请重新选择")
-            elif foreground()!=target or not paste_keys():
+            elif foreground()!=target or not paste_keys(grid):
                 self.clipResult.emit("无法粘贴，请检查窗口及权限")
             else:
+                self.host.log.info("clipboard paste dispatched mode=%s", "grid" if grid else "standard")
                 self.clipResult.emit("")
             return
         self.clipTimer.stop()
@@ -487,7 +499,7 @@ class Services(QObject):
         # Keep a cancellable request until the browser has seen the change.
         # Hiding the panel stops this same timer. Never send a speculative retry.
         if self.clipHandle:
-            self.clipPending=(target,items,sep,ctypes.windll.user32.GetClipboardSequenceNumber())
+            self.clipPending=(target,items,sep,ctypes.windll.user32.GetClipboardSequenceNumber(),grid)
             self.clipTimer.start(40)
 
     @Slot(str)

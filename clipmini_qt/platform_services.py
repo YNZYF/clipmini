@@ -375,22 +375,35 @@ class Services(QObject):
         try:
             hwnd=wt.HWND(int(window.winId()))
             build=sys.getwindowsversion().build
+            # A QWindow mask can be a hit-test hint only. Require a real, rounded
+            # Win32 region before enabling a system backdrop on a transparent HWND.
+            if on:
+                gdi=ctypes.WinDLL("gdi32")
+                gdi.CreateRectRgn.restype=wt.HANDLE
+                region=wt.HANDLE(gdi.CreateRectRgn(0,0,0,0))
+                if not region:return False
+                try:
+                    if ctypes.windll.user32.GetWindowRgn(hwnd,region)!=3:return False
+                    rect=wt.RECT()
+                    if not gdi.GetRgnBox(region,ctypes.byref(rect)):return False
+                    w,h=rect.right,rect.bottom
+                    if abs(w-window.width()*window.devicePixelRatio())>2 or abs(h-window.height()*window.devicePixelRatio())>2:return False
+                    if not gdi.PtInRegion(region,w//2,h//2):return False
+                    if any(gdi.PtInRegion(region,x,y) for x in (1,w-2) for y in (1,h-2)):return False
+                finally:
+                    gdi.DeleteObject(region)
             if build>=22621:
                 dwm=ctypes.WinDLL("dwmapi")
                 mode=ctypes.c_int(3 if on else 1)
-                corner=ctypes.c_int(2)
-                dwm.DwmSetWindowAttribute(hwnd,33,ctypes.byref(corner),4)
-                margins=(ctypes.c_int*4)(*([-1 if on else 0]*4))
-                frame=dwm.DwmExtendFrameIntoClientArea(hwnd,ctypes.byref(margins))
+                # Never extend a rectangular frame across the rounded Qt surface.
                 status=dwm.DwmSetWindowAttribute(hwnd,38,ctypes.byref(mode),4)
-                if not status and not frame and on:
-                    return True
+                if on and not status:return True
             if build>=17134:
                 class Accent(ctypes.Structure):
                     _fields_=[("state",wt.DWORD),("flags",wt.DWORD),("color",wt.DWORD),("id",wt.DWORD)]
                 class Data(ctypes.Structure):
                     _fields_=[("attr",ctypes.c_int),("data",ctypes.c_void_p),("size",ctypes.c_size_t)]
-                accent=Accent(4 if on else 0,0,0x589bdcff,0)
+                accent=Accent(4 if on else 0,0,0x486a4934 if self.host.tools.prefs["appearance"]=="深色" else 0x48fcf9f7,0)
                 data=Data(19,ctypes.addressof(accent),ctypes.sizeof(accent))
                 return bool(ctypes.WinDLL("user32").SetWindowCompositionAttribute(hwnd,ctypes.byref(data))) and on
         except (AttributeError,RuntimeError,OSError,ValueError):

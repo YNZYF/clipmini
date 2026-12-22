@@ -130,3 +130,18 @@ jobs:
         with:
           persist-credentials: false
       - run: python cloud/check_ranges.py
+
+  shader_check:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate Qt shader for Direct3D, Vulkan and OpenGL
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qt6-shader-baker
+          /usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o /tmp/liquid.qsb clipmini_qt/qml/liquid.frag
+          sha256sum /tmp/liquid.qsb
+          base64 -w 160 /tmp/liquid.qsb | sed 's/^/QSB10 /'

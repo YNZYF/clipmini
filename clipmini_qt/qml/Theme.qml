@@ -45,6 +45,8 @@ QtObject {
     readonly property real dragLift:motion?1.035:1
     readonly property real spring:1.15
     readonly property real islandSpring:.82
+    readonly property color glaze:dark?"#78ebbd73":"#62164f9d"
+    readonly property color foot:dark?"#20112e37":"#11164f9d"
     readonly property color frost:dark?"#ca102535":"#d2f7f9fc"
     readonly property bool motion: !backend.tools.prefs.reduce_motion
     readonly property color ink: dark?"#f0f5fc":"#20364d"

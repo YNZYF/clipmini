@@ -6,17 +6,21 @@ Item {
     property string underlay:""
     readonly property bool compiled:shader.compiled
     property real radius: 26
-    property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass
+    property bool stable:true
+    readonly property bool refract:surface==="floating" && backend.tools.prefs.desktop
+    property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass && (!secondary || refract)
     property bool night: Theme.dark
     property color sky:Theme.ceramicEdge
     property color mist:Theme.mist
     readonly property bool secondary:surface==="floating" || surface==="clipboard"
-    // A whole-HWND acrylic backdrop bleeds beyond the transparent lens on Windows.
-    FrostPane{anchors.fill:parent;radius:lens.radius;visible:lens.secondary;useSystem:false}
+    FrostPane{
+        anchors.fill:parent;radius:lens.radius;visible:lens.secondary
+        useSystem:!lens.refract && lens.stable
+    }
     HoverHandler { id: cursor }
     Item {
         anchors.fill:parent
-        opacity:lens.secondary?(!backend.tools.prefs.glass?0:lens.underlay.length>0?1:.26):1
+        visible:!lens.secondary || lens.refract && lens.active
     Rectangle {
         id: backdrop
         anchors.fill:parent

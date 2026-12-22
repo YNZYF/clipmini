@@ -82,7 +82,7 @@ Window {
     Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !drag.pressed && !resize.pressed
         onTriggered:if(backend.services.dismissClipPanel())panel.dismiss()}
     Lens{
-        surface:"clipboard";anchors.fill:parent;radius:22
+        surface:"clipboard";stable:!travel.running && !drag.pressed && !resize.pressed;anchors.fill:parent;radius:22
         scale:Theme.press+(1-Theme.press)*travel.amount
         opacity:travel.amount
     }

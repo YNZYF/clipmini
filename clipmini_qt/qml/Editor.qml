@@ -298,6 +298,7 @@ ColumnLayout {
         property var collapsing:[]
         property var displayed:[]
         property var sourceRows: {
+            if(!view.surfaceVisible || !view.visible || view.notes)return []
             let terms=findField.text.trim().toLowerCase().split(/\s+/)
             let tasks=!findField.text.trim()?backend.tasks:backend.tasks.filter(t=>{
                 let body=[t.text,t.due,t.clock,...(t.options.checklist||[]).map(c=>c.text)].join(" ").toLowerCase()

@@ -252,7 +252,7 @@ Window {
     onVisibilityChanged:if(floating.visibility===Window.Minimized){anchor();expanded=false;showNormal()}
     Connections {
         target:backend.tools
-        function onChanged(){if(!floating.dragging)floating.reposition()}
+        function onPrefsChanged(){if(!floating.dragging)floating.reposition()}
         function onTopologyChanged(){floating.anchor()}
         function onMessage(value){if(floating.visible && floating.expanded){toast.text=value;toastTimer.restart()}}
     }

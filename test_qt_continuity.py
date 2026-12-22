@@ -309,6 +309,20 @@ class Continuity(unittest.TestCase):
         self.assertEqual(panel.position(),dest)
         self.assertFalse(panel.property("moving"))
 
+    def test_navigation_keeps_window_preferences_stable(self):
+        self.b.tools.configure(dict(display_mode=1,pinned=True))
+        self.load()
+        changes=[]
+        self.b.tools.prefsChanged.connect(lambda:changes.append(self.b.tools.prefs["appearance"]))
+        for i in range(10):
+            self.assertTrue(self.b.selectPage("@tasks" if i%2==0 else ""))
+            self.assertEqual(self.b.kind,"tasks" if i%2==0 else "notes")
+        self.assertEqual(changes,[])
+        self.b.tools.configure(dict(appearance="深色"))
+        self.assertEqual(changes,["深色"])
+        self.b.tools.configure(dict(appearance="深色"))
+        self.assertEqual(changes,["深色"])
+
     def test_quick_panel_single_resize_no_tail(self):
         self.b.tools.configure(dict(display_mode=1,pinned=True,activation="仅点击"))
         self.load()

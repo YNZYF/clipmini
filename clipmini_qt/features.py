@@ -22,6 +22,7 @@ DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appear
 
 class Features(QObject):
     changed = Signal()
+    prefsChanged = Signal()
     message = Signal(str)
     topologyChanged = Signal()
     def __init__(self, host):
@@ -47,7 +48,17 @@ class Features(QObject):
         self._liquid=QUrl.fromLocalFile(str(flow))
         self.removed = []
         self.last_backup = None
+        self._layout_state=(self.prefs,deepcopy(self.data.get("dock_profiles",{})))
+        host.changed.connect(self._refresh_layout)
         host.changed.connect(self.changed)
+
+    def _refresh_layout(self):
+        # A page selection emits host.changed too. Avoid invalidating every
+        # settings, palette, window geometry and background binding on each click.
+        state=(self.prefs,self.data.get("dock_profiles",{}))
+        if state!=self._layout_state:
+            self._layout_state=(state[0],deepcopy(state[1]))
+            self.prefsChanged.emit()
 
     @Property(QUrl, constant=True)
     def shader(self): return self._shader
@@ -95,7 +106,7 @@ class Features(QObject):
     @property
     def data(self): return self.host.work.data
 
-    @Property("QVariantMap", notify=changed)
+    @Property("QVariantMap", notify=prefsChanged)
     def prefs(self):
         raw=self.data.get("floating",{})
         return {k:raw.get(k,v) if isinstance(raw,dict) and type(raw.get(k)) is type(v) else v

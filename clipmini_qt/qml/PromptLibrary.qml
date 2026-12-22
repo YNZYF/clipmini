@@ -18,7 +18,7 @@ Popup {
         saved.currentIndex=0
         open()
     }
-    background:Rectangle{radius:20;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     ColumnLayout{
         anchors.fill:parent
         RowLayout{
@@ -57,7 +57,7 @@ Popup {
             }}
         }
     }
-    Dialog{id:remove;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"删除这条提示词？"
+    GlassDialog{id:remove;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"删除这条提示词？"
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:{
             library.error=backend.assistant.deletePrompt(library.original)

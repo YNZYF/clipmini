@@ -46,7 +46,7 @@ GlassButton {
                 Label{visible:!panel.rows.length;anchors.centerIn:parent;text:"近期没有排期";color:Theme.secondary}
                 delegate:Rectangle {
                     required property var modelData
-                    width:ListView.view.width;height:116;radius:16;color:Theme.card
+                    width:ListView.view.width;height:116;radius:16;color:"transparent";EntryRule{}
                     ColumnLayout {
                         anchors.fill:parent;anchors.margins:10;spacing:4
                         Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:16;color:Theme.ink}

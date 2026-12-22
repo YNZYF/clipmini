@@ -40,7 +40,7 @@ Popup {
     onOpened:{input.clear();refresh();input.forceActiveFocus()}
     onClosed:{delay.stop();results.model=[];input.clear()}
     Timer{id:delay;interval:140;onTriggered:if(box.visible)box.refresh()}
-    background:Rectangle{radius:24;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     ColumnLayout{
         anchors.fill:parent;spacing:9
         RowLayout{

@@ -10,6 +10,7 @@ Window{
     title:"轻记 · 桌面贴图"
     required property string fileKey
     required property url imageUrl
+    property string memoryId:""
     width:360;height:265
     onClosing:card.destroy()
     Shortcut{sequence:"Escape";onActivated:card.close()}
@@ -36,7 +37,7 @@ Window{
             anchors.right:parent.right;anchors.top:parent.top;anchors.margins:6;spacing:4
             visible:hover.hovered || photo.status!==Image.Ready || intro.running
             Timer{id:intro;running:true;interval:1800}
-            GlassButton{text:"复制";enabled:photo.status===Image.Ready;onClicked:backend.copyClip(card.fileKey)}
+            GlassButton{text:"复制";enabled:photo.status===Image.Ready;onClicked:if(card.memoryId)backend.memory.copy(card.memoryId);else backend.copyClip(card.fileKey)}
             GlassButton{text:"关闭";onClicked:card.close()}
         }
         Label{anchors.centerIn:parent;visible:photo.status===Image.Error;text:"原图已失效";color:Theme.warning}

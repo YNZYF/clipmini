@@ -32,7 +32,7 @@ Window {
                 ScrollBar.vertical:ScrollBar{}
                 delegate:Rectangle{
                     required property var modelData
-                    width:ListView.view.width;height:110;radius:14;color:Theme.card
+                    width:ListView.view.width;height:110;radius:14;color:"transparent";EntryRule{}
                     ColumnLayout{
                         anchors.fill:parent;anchors.margins:10;spacing:3
                         Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:17;color:Theme.ink}

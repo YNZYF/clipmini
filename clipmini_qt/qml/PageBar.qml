@@ -10,7 +10,7 @@ RowLayout {
     signal detach(string key)
     signal requestAssistant()
     signal quickMenu()
-    ComboBox {
+    GlassChoice {
         id: pageChooser
         implicitHeight:36
         Layout.fillWidth: true
@@ -34,24 +34,24 @@ RowLayout {
     GlassButton {
         text: "+"
         onClicked: addMenu.open()
-        Menu {
+        GlassMenu {
             id: addMenu
-            MenuItem { objectName:"detachPage";text:"独立悬浮此页";onTriggered:if(backend.flush())bar.detach(backend.pageId) }
-            MenuItem { text:"重命名"; enabled:!!backend.pageId && backend.pageId!=="@tasks"; onTriggered:{ createPage.kind="rename"; pageName.text=pageChooser.displayText; createPage.open() } }
-            MenuItem { text:"页面前移"; enabled:pageChooser.currentIndex>2; onTriggered:backend.tools.page("",-1) }
-            MenuItem { text:"页面后移"; enabled:pageChooser.currentIndex>=2 && pageChooser.currentIndex<pageChooser.count-1; onTriggered:backend.tools.page("",1) }
-            MenuItem { text: "新建今日记录页面"; onTriggered: { createPage.kind="notes"; pageName.text=""; createPage.open() } }
-            MenuItem { text: "新建待办页面"; onTriggered: { createPage.kind="tasks"; pageName.text=""; createPage.open() } }
+            GlassMenuItem { objectName:"detachPage";text:"独立悬浮此页";onTriggered:if(backend.flush())bar.detach(backend.pageId) }
+            GlassMenuItem { text:"重命名"; enabled:!!backend.pageId && backend.pageId!=="@tasks"; onTriggered:{ createPage.kind="rename"; pageName.text=pageChooser.displayText; createPage.open() } }
+            GlassMenuItem { text:"页面前移"; enabled:pageChooser.currentIndex>2; onTriggered:backend.tools.page("",-1) }
+            GlassMenuItem { text:"页面后移"; enabled:pageChooser.currentIndex>=2 && pageChooser.currentIndex<pageChooser.count-1; onTriggered:backend.tools.page("",1) }
+            GlassMenuItem { text: "新建今日记录页面"; onTriggered: { createPage.kind="notes"; pageName.text=""; createPage.open() } }
+            GlassMenuItem { text: "新建待办页面"; onTriggered: { createPage.kind="tasks"; pageName.text=""; createPage.open() } }
         }
     }
-    Dialog {
+    GlassDialog {
         id: createPage
         parent:Overlay.overlay; anchors.centerIn:parent
         property string kind: "notes"
         title: kind==="rename" ? "重命名" : kind==="notes" ? "新建记录页面" : "新建待办页面"
         standardButtons: Dialog.Ok | Dialog.Cancel
         modal: false
-        TextField { id: pageName; placeholderText: "页面名称"; width: 210 }
+        GlassField { id: pageName; placeholderText: "页面名称"; width: 210 }
         onAccepted: if (kind==="rename") backend.tools.page(pageName.text,0); else if (backend.newPage(kind,pageName.text)) bar.changedPage()
     }
 }

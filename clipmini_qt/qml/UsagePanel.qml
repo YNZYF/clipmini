@@ -10,7 +10,7 @@ Popup{
     property string error:""
     function refresh(){rows.model=backend.assistant.usage.summary([1,7,30,0][period.currentIndex])}
     onOpened:{error="";refresh()}
-    background:Rectangle{color:Theme.sheet;radius:20;border.color:Theme.stroke}
+    background:SheetSurface{}
     ColumnLayout{
         anchors.fill:parent;spacing:9
         RowLayout{
@@ -23,7 +23,8 @@ Popup{
             Label{anchors.centerIn:parent;visible:!rows.count;text:"该时段还没有调用记录";color:Theme.secondary}
             delegate:Rectangle{
                 required property var modelData
-                width:ListView.view.width;height:82;color:Theme.card;radius:15
+                width:ListView.view.width;height:82;color:"transparent";EntryRule{}
+                radius:15
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:10
                     Label{text:modelData.model;font.bold:true;elide:Text.ElideRight;Layout.fillWidth:true;textFormat:Text.PlainText}
@@ -36,7 +37,7 @@ Popup{
             text:panel.error||"按模型名称汇总成功响应，含连接测试。仅累计接口报告的 Token，计费请查看服务商账单。"}
         GlassButton{text:"清空全部统计";onClicked:confirm.open()}
     }
-    Dialog{id:confirm;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"清空所有用量统计？"
+    GlassDialog{id:confirm;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"清空所有用量统计？"
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:{if(!backend.assistant.usage.clear())panel.error="清空失败";panel.refresh()}}
 }

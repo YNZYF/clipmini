@@ -19,7 +19,7 @@ Popup {
     signal resume(string answer)
     parent:Overlay.overlay;anchors.centerIn:parent;modal:true
     width:Math.min(500,parent.width-32);height:Math.min(535,parent.height-44);padding:14
-    background:Rectangle{radius:20;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     function refresh(){list.model=chat.search(search.text)}
     onOpened:{error="";reading=current;search.clear();if(current)transcript.positionViewAtBeginning();else refresh()}
     onClosed:{confirm.close();list.model=[];search.clear();reading=false;contextRows=[]}
@@ -38,7 +38,7 @@ Popup {
             Label{visible:list.count===0;anchors.centerIn:parent;text:"没有匹配的对话";color:Theme.secondary}
             delegate:Rectangle{
                 required property var modelData
-                width:ListView.view.width;height:83;radius:15;color:Theme.card
+                width:ListView.view.width;height:83;radius:15;color:"transparent";EntryRule{}
                 RowLayout{
                     anchors.fill:parent;anchors.margins:9
                     ColumnLayout{
@@ -73,7 +73,7 @@ Popup {
         GlassButton{visible:history.reading && !history.current && backend.assistant.configured;text:"打开结果并继续";accent:true;Layout.fillWidth:true
             onClicked:{let rows=history.chat.messages;if(rows.length){history.resume(rows[rows.length-1].content);history.close()}}}
     }
-    Dialog{id:confirm;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
+    GlassDialog{id:confirm;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
         title:history.selected?"删除这条对话？":"清空所有本机 AI 对话？"
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:{if(!history.chat.remove(history.selected))history.error="删除失败";history.refresh()}

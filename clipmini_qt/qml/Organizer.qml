@@ -23,7 +23,7 @@ ColumnLayout {
     Connections {target:backend;function onChanged(){if(root.visible)root.refresh()}}
     RowLayout {
         visible: !root.reporting
-        TextField { id:query;Layout.fillWidth:true;placeholderText:root.library?"搜索标题、分类和正文":"搜索记录、待办、标签、常用语和剪贴板";onTextChanged:delay.restart()
+        GlassField { id:query;Layout.fillWidth:true;placeholderText:root.library?"搜索标题、分类和正文":"搜索记录、待办、标签、常用语和剪贴板";onTextChanged:delay.restart()
             Timer{id:delay;interval:160;onTriggered:root.refresh()}
         }
         GlassButton {visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();alias.clear();aliasError.text="";group.clear();body.clear();edit.open()}}
@@ -33,7 +33,8 @@ ColumnLayout {
         model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):root.results
         delegate:Rectangle {
             required property var modelData
-            width:ListView.view.width;height:76;radius:17;color:Theme.card
+            width:ListView.view.width;height:76;radius:17;color:"transparent"
+            EntryRule{}
             RowLayout {
                 anchors.fill:parent;anchors.margins:10
                 ColumnLayout {
@@ -54,23 +55,23 @@ ColumnLayout {
     }
     RowLayout {
         visible:root.reporting
-        ComboBox {id:period;model:["日报","周报","月报"];onActivated:root.refresh()}
+        GlassChoice {id:period;model:["日报","周报","月报"];onActivated:root.refresh()}
         Item {Layout.fillWidth:true}
         GlassButton {text:"复制";onClicked:backend.copyClip(report.text)}
         GlassButton {text:"导出";accent:true;onClicked:save.open()}
     }
-    ScrollView {visible:root.reporting;Layout.fillWidth:true;Layout.fillHeight:true
-        TextArea {id:report;wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:Theme.card}}
+    ScrollView {id:entryScroll;visible:root.reporting;Layout.fillWidth:true;Layout.fillHeight:true
+        RecordArea{viewport:entryScroll.contentItem;id:report;wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:Theme.card}}
     }
     FileDialog {id:save;fileMode:FileDialog.SaveFile;defaultSuffix:"txt";onAccepted:root.tools.exportReport(selectedFile,report.text)}
-    Dialog {
+    GlassDialog {
         id:edit;parent:Overlay.overlay;anchors.centerIn:parent;width:Math.min(440,parent.width-36);title:"常用语";modal:true
         ColumnLayout {
             anchors.fill:parent
-            TextField{id:name;placeholderText:"标题";Layout.fillWidth:true}
+            GlassField{id:name;placeholderText:"标题";Layout.fillWidth:true}
             GlassField{id:alias;Layout.fillWidth:true;placeholderText:"缩写如 bj，在记录或待办输入 /bj 后按空格";maximumLength:24}
             Label{id:aliasError;visible:!!text;color:Theme.warning}
-            TextField{id:group;placeholderText:"分类";Layout.fillWidth:true}
+            GlassField{id:group;placeholderText:"分类";Layout.fillWidth:true}
             ScrollView {Layout.fillWidth:true;Layout.preferredHeight:155;TextArea{id:body;placeholderText:"正文";wrapMode:TextEdit.Wrap}}
             RowLayout {
                 GlassButton {visible:!!root.snippetId;text:"删除";onClicked:if(root.tools.snippet(root.snippetId,"","",""))edit.close()}

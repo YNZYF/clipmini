@@ -14,7 +14,7 @@ Popup{
     function refresh(){notes.model=backend.tools.relations(entry.id,browsing,search.text)}
     onClosed:{delay.stop();notes.model=[];entry={}}
     Timer{id:delay;interval:160;onTriggered:if(panel.visible)panel.refresh()}
-    background:Rectangle{radius:20;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     ColumnLayout{
         anchors.fill:parent;spacing:Theme.gap
         RowLayout{
@@ -48,7 +48,7 @@ Popup{
             Label{visible:!notes.count;anchors.centerIn:parent;text:panel.browsing?"没有匹配记录":"点「添加关联」连接另一条记录";color:Theme.secondary}
             delegate:Rectangle{
                 required property var modelData
-                width:notes.width;height:68;radius:Theme.radius;color:Theme.card
+                width:notes.width;height:68;radius:Theme.radius;color:"transparent";EntryRule{}
                 RowLayout{
                     anchors.fill:parent;anchors.margins:8
                     ColumnLayout{

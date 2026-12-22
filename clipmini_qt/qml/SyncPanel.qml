@@ -6,7 +6,7 @@ Popup {
     id:panel;objectName:"syncPanel"
     parent:Overlay.overlay;anchors.centerIn:parent;modal:true
     width:Math.min(540,parent.width-24);height:Math.min(pair?525:235,parent.height-24);padding:18
-    background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
+    background:SheetSurface{}
     property var info:({})
     property int number:0
     property var pair:(info.pairs||[])[number]
@@ -59,7 +59,7 @@ Popup {
         Label{visible:!!text;text:panel.error||(panel.pair && !panel.pair.safe?"合并后有新编辑，仅允许保留两份。":"");color:Theme.warning;wrapMode:Text.Wrap;Layout.fillWidth:true}
         GlassButton{visible:!!panel.pair;text:"保留两份";Layout.alignment:Qt.AlignHCenter;onClicked:panel.resolve(panel.pair.key,"both")}
     }
-    Dialog{
+    GlassDialog{
         id:confirm;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
         title:panel.choice==="local"?"只保留本机版本？":"只保留云端版本？"
         Label{text:"将先备份，再移除另一份并同步。"}

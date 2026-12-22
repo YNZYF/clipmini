@@ -7,11 +7,11 @@ GlassButton {
     implicitHeight:31
     text:(backend.tools.space||"默认空间").slice(0,9)+"  ⌄"
     onClicked:menu.open()
-    Menu {
+    GlassMenu {
         id:menu;y:picker.height;width:200
         Instantiator{
             model:backend.tools.spaces
-            delegate:MenuItem{
+            delegate:GlassMenuItem{
                 required property string modelData
                 text:(modelData===backend.tools.space?"✓  ":"")+ (modelData||"默认空间")
                 onTriggered:if(backend.tools.switchSpace(modelData,backend.kind))picker.host.section="workspace"
@@ -20,11 +20,11 @@ GlassButton {
             onObjectRemoved:(i,item)=>menu.removeItem(item)
         }
         MenuSeparator{}
-        MenuItem{text:"＋ 新建工作空间";onTriggered:{name.clear();warning.text="";dialog.open();name.forceActiveFocus()}}
+        GlassMenuItem{text:"＋ 新建工作空间";onTriggered:{name.clear();warning.text="";dialog.open();name.forceActiveFocus()}}
     }
     Popup{
         id:dialog;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;width:310;padding:18
-        background:Rectangle{radius:18;color:Theme.sheet;border.color:Theme.stroke}
+        background:SheetSurface{}
         ColumnLayout{
             width:dialog.availableWidth
             Label{text:"新建工作空间";font.bold:true;font.pixelSize:18;color:Theme.ink}

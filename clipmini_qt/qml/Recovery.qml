@@ -20,7 +20,8 @@ ColumnLayout {
         Label{anchors.centerIn:parent;visible:list.count===0;text:"暂无匹配的历史版本";color:Theme.secondary}
         delegate:Rectangle{
             required property var modelData
-            width:ListView.view.width;height:82;radius:16;color:hover.hovered?Theme.hover:Theme.card
+            width:ListView.view.width;height:82;radius:16;color:"transparent"
+            EntryRule{}
             HoverHandler{id:hover}
             ColumnLayout{
                 anchors.fill:parent;anchors.margins:12
@@ -34,9 +35,9 @@ ColumnLayout {
             TapHandler{onTapped:{root.item=modelData;preview.text=backend.tools.versionText(modelData.uid);root.feedback=""}}
         }
     }
-    ScrollView{
+    ScrollView{id:entryScroll;
         visible:!!root.item;clip:true;Layout.fillHeight:true;Layout.fillWidth:true
-        TextArea{id:preview;readOnly:true;selectByMouse:true;textFormat:TextEdit.PlainText;wrapMode:TextEdit.Wrap;color:Theme.ink;padding:14
+        RecordArea{viewport:entryScroll.contentItem;id:preview;readOnly:true;selectByMouse:true;textFormat:TextEdit.PlainText;wrapMode:TextEdit.Wrap;color:Theme.ink;padding:14
             background:Rectangle{color:Theme.paper;radius:16}}
     }
     RowLayout{
@@ -50,7 +51,7 @@ ColumnLayout {
         }}
     }
     Label{visible:!!text;text:root.feedback;color:Theme.warning}
-    Dialog{id:remove;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"永久删除这一条本机历史？"
+    GlassDialog{id:remove;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"永久删除这一条本机历史？"
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:if(root.item && backend.tools.purgeVersion(root.item.uid))root.refresh();else root.feedback="删除失败"}
 }

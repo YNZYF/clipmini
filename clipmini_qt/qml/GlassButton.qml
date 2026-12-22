@@ -4,12 +4,14 @@ import QtQuick.Controls
 Button {
     id: control
     property bool accent: false
+    property bool navigation:!!glyph
+    property bool destructive:false
     property string glyph:""
     leftPadding:glyph?42:padding
     Canvas{
         visible:!!control.glyph;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
         width:20;height:20
-        property color ink:control.accent?"white":Theme.ink
+        property color ink:control.accent?"white":Theme.accent
         onInkChanged:requestPaint()
         onPaint:{
             let c=getContext("2d")
@@ -34,20 +36,22 @@ Button {
     Behavior on scale { enabled:Theme.motion; NumberAnimation { duration:Theme.duration; easing.type:Easing.OutCubic } }
     implicitHeight: 36
     padding: 10
+    font.weight: Font.Medium
+    HoverHandler{cursorShape:Qt.PointingHandCursor}
     font.pixelSize: 13
     contentItem: Text {
         textFormat:Text.PlainText
         text: control.text
-        color: !control.enabled ? Theme.hint : control.accent ? "#ffffff" : Theme.ink
+        color: !control.enabled ? Theme.hint : control.accent ? "#ffffff" : control.destructive?Theme.warning:Theme.ink
         horizontalAlignment: control.glyph?Text.AlignLeft:Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         font: control.font
         elide: Text.ElideRight
     }
     background: Rectangle {
-        radius: Theme.radius
-        color: control.accent ? (control.down ? "#2868c4" : Theme.selected) : (control.down ? Theme.pressed : control.hovered ? Theme.hover : Theme.button)
-        border.color:control.visualFocus?Theme.ring:Theme.stroke
+        radius: 11
+        color: control.accent ? (control.down ? "#2868c4" : Theme.selected) : (control.down ? Theme.pressed : control.hovered ? Theme.hover : control.navigation?"transparent":Theme.button)
+        border.color:control.visualFocus || control.hovered?Theme.ring:control.navigation||control.accent?"transparent":Theme.outline
         border.width:control.visualFocus?2:1
         opacity: control.enabled ? 1 : 0.4
         Behavior on color { enabled:Theme.motion; ColorAnimation { duration: Theme.duration } }

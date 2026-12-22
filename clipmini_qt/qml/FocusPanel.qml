@@ -6,7 +6,7 @@ Popup{
     objectName:"focusPanel"
     parent:Overlay.overlay;anchors.centerIn:parent;modal:true
     width:Math.min(426,parent.width-20);height:Math.min((data.rows||[]).length?476:365,parent.height-24);padding:15
-    background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
+    background:SheetSurface{}
     property var clock:backend.focusClock
     property var state:clock.state
     property var data:({})

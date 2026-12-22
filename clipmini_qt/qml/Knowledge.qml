@@ -5,7 +5,7 @@ Popup{
     id:panel;objectName:"knowledge"
     parent:Overlay.overlay;anchors.centerIn:parent;modal:true;padding:16
     width:Math.min(620,parent.width-26);height:Math.min(540,parent.height-26)
-    background:Rectangle{radius:22;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     property var hits:[]
     property var picked:[]
     signal ask(string value)
@@ -36,7 +36,7 @@ Popup{
                 width:ListView.view.width;height:86;radius:14;color:panel.picked.includes(index)?Theme.hover:Theme.card
                 RowLayout{
                     anchors.fill:parent;anchors.margins:7
-                    CheckBox{checked:panel.picked.includes(index);enabled:checked || panel.picked.length<6
+                    GlassCheck{checked:panel.picked.includes(index);enabled:checked || panel.picked.length<6
                         onClicked:panel.picked=checked?panel.picked.concat(index):panel.picked.filter(i=>i!==index)}
                     ColumnLayout{
                         Label{Layout.fillWidth:true;elide:Text.ElideRight;color:Theme.accent;textFormat:Text.PlainText;text:modelData.day+"  ·  "+modelData.page}

@@ -61,7 +61,7 @@ Popup {
         width:Math.min(188,plan.availableWidth);padding:10;color:"white"
         background:Rectangle{radius:14;color:Theme.selected}
     }
-    background:Rectangle{radius:22;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     CalendarPanel{id:picker;onSelected:value=>{
         if(plan.taskKey)backend.tools.moveDue(plan.taskKey,value)
         else plan.day=value
@@ -146,7 +146,7 @@ Popup {
                                 anchors.fill:parent;anchors.margins:7;spacing:2
                                 RowLayout{
                                     ProgressRing{items:card.modelData.options.checklist||[]}
-                                    CheckBox{checked:!!card.modelData.completed;onClicked:backend.toggleTask(card.modelData.id)}
+                                    GlassCheck{checked:!!card.modelData.completed;onClicked:backend.toggleTask(card.modelData.id)}
                                     Label{
                                         text:card.modelData.text;textFormat:Text.PlainText;Layout.fillWidth:true;maximumLineCount:2
                                         wrapMode:Text.Wrap;elide:Text.ElideRight;color:Theme.ink;font.strikeout:!!card.modelData.completed

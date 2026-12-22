@@ -152,7 +152,7 @@ Window {
         id:aiQuick;objectName:"aiQuickMenu"
         parent:Overlay.overlay;anchors.centerIn:parent;modal:true
         width:Math.min(348,parent.width-20);height:290;padding:16
-        background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
+        background:SheetSurface{}
         ColumnLayout{
             anchors.fill:parent;spacing:10
             RowLayout{
@@ -317,12 +317,12 @@ Window {
                 GlassButton{
                     objectName:"switchMode"
                     text:["模式","迷你","专注"][floating.displayMode];onClicked:modes.open()
-                    Menu{
+                    GlassMenu{
                         id:modes
-                        MenuItem{text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
-                        MenuItem{objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
-                        MenuItem{objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
-                        MenuItem{objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
+                        GlassMenuItem{text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
+                        GlassMenuItem{objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
+                        GlassMenuItem{objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
+                        GlassMenuItem{objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
                     }
                 }
                 ReminderBell {id:bell;compact:true;visible:!floating.displayMode || pending>0}

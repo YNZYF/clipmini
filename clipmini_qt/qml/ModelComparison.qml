@@ -5,7 +5,7 @@ Popup{
     id:panel;objectName:"modelComparison"
     parent:Overlay.overlay;anchors.centerIn:parent;modal:true;padding:14
     width:Math.min(530,parent.width-14);height:Math.min(540,parent.height-14)
-    background:Rectangle{color:Theme.sheet;radius:20;border.color:Theme.stroke}
+    background:SheetSurface{}
     property var chosen:[]
     property var service:backend.assistant
     property string sourceText:""
@@ -47,7 +47,7 @@ Popup{
         ListView{
             visible:!output.length && !panel.running;Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             model:panel.service.models
-            delegate:CheckBox{
+            delegate:GlassCheck{
                 required property int index
                 required property string modelData
                 width:ListView.view.width;text:modelData

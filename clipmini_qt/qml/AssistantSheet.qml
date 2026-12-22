@@ -94,7 +94,7 @@ Popup {
     width:detached?parent.width-10:Math.min(560,parent.width-18)
     height:detached?parent.height-52:Math.min(590,parent.height-18)
     padding:14
-    background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
+    background:SheetSurface{}
     function begin(selection,kind,clip){
         if(service.busy || service.panelOpen)return
         service.panelOpen=true
@@ -234,7 +234,7 @@ Popup {
             Label{visible:!!sheet.notice;color:Theme.success;text:sheet.notice;Layout.fillWidth:true;wrapMode:Text.Wrap}
             Item{Layout.fillHeight:true}
 
-            Dialog{
+            GlassDialog{
                 id:confirmRemoval;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
                 title:"删除此模型及其密钥？";standardButtons:Dialog.Ok|Dialog.Cancel
                 onAccepted:{
@@ -346,11 +346,12 @@ Popup {
                     required property string due
                     required property string clock
                     required property string lead
-                    radius:14;color:Theme.card;width:ListView.view.width;height:122
+                    radius:14;color:"transparent";EntryRule{}
+                width:ListView.view.width;height:122
                     ColumnLayout{
                         anchors.fill:parent;anchors.margins:7;spacing:3
                         RowLayout{
-                            CheckBox{checked:chosen;onClicked:items.setProperty(index,"chosen",checked)}
+                            GlassCheck{checked:chosen;onClicked:items.setProperty(index,"chosen",checked)}
                             GlassField{Layout.fillWidth:true;text:title;onTextEdited:items.setProperty(index,"title",text)}
                         }
                         RowLayout{
@@ -391,7 +392,7 @@ Popup {
         RowLayout{
             visible:sheet.preview && sheet.reporting && !sheet.waiting && sheet.service.chat.messages.length>0
             Image{visible:!!sheet.vision.preview;source:visible?sheet.vision.preview:"";Layout.preferredWidth:44;Layout.preferredHeight:36;fillMode:Image.PreserveAspectFit;cache:false}
-            CheckBox{id:attach;visible:!!sheet.vision.preview;text:"附图";enabled:!sheet.vision.busy}
+            GlassCheck{id:attach;visible:!!sheet.vision.preview;text:"附图";enabled:!sheet.vision.busy}
             GlassButton{text:sheet.vision.preview?"换图":"加图";onClicked:{attach.checked=false;picker.open()}}
             GlassButton{text:"粘贴图";onClicked:{attach.checked=false;sheet.vision.clipboard()}}
             Label{visible:!sheet.vision.preview;Layout.fillWidth:true;text:sheet.vision.status;color:Theme.secondary;elide:Text.ElideRight}

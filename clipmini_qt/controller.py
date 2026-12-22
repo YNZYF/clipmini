@@ -16,6 +16,7 @@ import journal
 import productivity
 from .diagnostics import failure
 from .features import Features
+from .memory import Memory
 from .focus import Focus
 from .assistant import Assistant
 from .desktop import DesktopGlass
@@ -132,6 +133,7 @@ class Controller(QObject):
         self._retry_cloud = 0
         self._calendar_day = journal.today()
         self._tools = Features(self)
+        self._memory = Memory(self)
         self._focus=Focus(self)
         self._assistant = Assistant(self)
         self._services = Services(self)
@@ -175,6 +177,9 @@ class Controller(QObject):
 
     @Property(QObject,constant=True)
     def tools(self): return self._tools
+
+    @Property(QObject,constant=True)
+    def memory(self):return self._memory
 
     @Property(QObject,constant=True)
     def desktop(self): return self._desktop
@@ -446,11 +451,18 @@ class Controller(QObject):
 
     @Slot(str)
     def copyClip(self,text):
+        p=self.image_path(text)
+        self.writeClipboard(QImage(str(p)) if p else text)
+
+    @Slot(str)
+    def copyPlain(self,text):
+        self.writeClipboard(text)
+
+    def writeClipboard(self,value):
         self._ignore_clip=True
         try:
-            p=self.image_path(text)
-            if p: self.clipboard.setImage(QImage(str(p)))
-            else: self.clipboard.setText(text)
+            if isinstance(value,QImage):self.clipboard.setImage(value)
+            else:self.clipboard.setText(value)
         finally: QTimer.singleShot(100,lambda:setattr(self,"_ignore_clip",False))
 
     @Slot(str)

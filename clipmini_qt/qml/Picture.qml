@@ -8,7 +8,7 @@ Popup{
     objectName:"pictureTools"
     parent:Overlay.overlay;anchors.centerIn:parent;modal:true;padding:15
     width:Math.min(1080,parent.width-26);height:Math.min(780,parent.height-26)
-    background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
+    background:SheetSurface{}
     property var entry:({})
     property var steps:[]
     property string ink:"#ff453a"

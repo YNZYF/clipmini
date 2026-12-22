@@ -14,7 +14,7 @@ TextField {
         radius: Theme.radius
         color: field.activeFocus ? Theme.focused : Theme.field
         border.width: field.activeFocus ? 1.5 : 1
-        border.color: field.activeFocus ? Theme.ring : Theme.stroke
+        border.color: field.activeFocus ? Theme.ring : Theme.outline
         Behavior on border.color {enabled:Theme.motion;ColorAnimation {duration:Theme.duration}}
     }
 }

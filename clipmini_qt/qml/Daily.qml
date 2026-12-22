@@ -53,7 +53,8 @@ ColumnLayout{
             Rectangle{x:56;width:1;height:parent.height;color:Theme.hint;opacity:.3}
             Rectangle{x:52;y:27;width:9;height:9;radius:5;color:modelData.kind==="已完成"?Theme.success:Theme.accent}
             Rectangle{
-                x:74;width:parent.width-74;height:78;radius:17;color:hover.hovered?Theme.hover:Theme.card
+                x:74;width:parent.width-74;height:78;radius:17;color:"transparent"
+                EntryRule{}
                 HoverHandler{id:hover}
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:11

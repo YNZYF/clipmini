@@ -9,41 +9,17 @@ ColumnLayout {
     Component{id:sticker;Sticker{}}
     property bool album:false
     function post(row){
-        let win=sticker.createObject(root,{fileKey:row.text,imageUrl:row.image})
+        let win=sticker.createObject(root,{fileKey:row.text,imageUrl:row.image,memoryId:row.uid||""})
         if(win){win.show();win.raise()}
     }
     RowLayout{
         GlassButton{text:"历史记录";accent:!root.album;onClicked:root.album=false}
-        GlassButton{objectName:"albumToggle";text:"收藏相册";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
+        GlassButton{objectName:"albumToggle";text:"记忆窗格";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
         GlassButton{text:"悬浮板";onClicked:backend.services.clipRequested()}
         GlassButton{text:"规则";onClicked:rules.open()}
         GlassButton{text:"区域提字";visible:!root.album;onClicked:backend.services.regionRequested()}
-        Label{visible:root.album;text:"滚轮缩放 · 拖动贴图";color:Theme.secondary;Layout.fillWidth:true;elide:Text.ElideRight}
     }
-    GridView{
-        id:photos;objectName:"photoGrid";visible:root.album
-        Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-        cellWidth:width/Math.max(1,Math.floor(width/200));cellHeight:196
-        model:root.album?root.library.filter(c=>c.pinned && !!c.image):[]
-        Label{anchors.centerIn:parent;visible:photos.count===0;text:"在历史记录中置顶图片，即可加入相册";color:Theme.secondary}
-        delegate:Rectangle{
-            required property var modelData
-            width:photos.cellWidth-7;height:photos.cellHeight-7;radius:16;color:Theme.card
-            ColumnLayout{
-                anchors.fill:parent;anchors.margins:8
-                Image{
-                    source:modelData.image;sourceSize.width:450;cache:false;asynchronous:true
-                    Layout.fillWidth:true;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit
-                    TapHandler{onTapped:picture.begin(modelData)}
-                }
-                RowLayout{
-                    GlassButton{text:"贴图";accent:true;onClicked:root.post(modelData)}
-                    GlassButton{text:"复制";onClicked:backend.copyClip(modelData.text)}
-                    GlassButton{text:"移出";onClicked:backend.pinClip(modelData.text)}
-                }
-            }
-        }
-    }
+    MemoryPane{visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row)}
     property var chosen:[]
     property var library:visible && Window.window && Window.window.visible?backend.clips:[]
     property var groups:Array.from(new Set(library.filter(c=>c.pinned).reduce((groups,c)=>groups.concat(c.tags),[])))
@@ -74,29 +50,29 @@ ColumnLayout {
     RowLayout {
         visible:!root.album
         GlassField {id:query;objectName:"clipFilter";Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
-        GlassChoice {id:filter;objectName:"clipKind";Layout.preferredWidth:105;model:["全部","文字","图片","链接","收藏","邮箱","电话","路径","色值"].concat(root.groups.map(g=>"收藏 · "+g))}
+        GlassChoice {id:filter;objectName:"clipKind";Layout.preferredWidth:105;model:["全部","文字","图片","链接","置顶","邮箱","电话","路径","色值"].concat(root.groups.map(g=>"置顶 · "+g))}
         GlassButton{
             text:backend.paused?"恢复":"暂停"
             accent:backend.paused
             onClicked:if(backend.paused)backend.pauseCapture();else pauseMenu.open()
-            Menu{
+            GlassMenu{
                 id:pauseMenu
-                MenuItem{text:"暂停 5 分钟";onTriggered:backend.pauseFor(5)}
-                MenuItem{text:"暂停 15 分钟";onTriggered:backend.pauseFor(15)}
-                MenuItem{text:"暂停 1 小时";onTriggered:backend.pauseFor(60)}
-                MenuItem{text:"暂停至手动恢复";onTriggered:backend.pauseCapture()}
+                GlassMenuItem{text:"暂停 5 分钟";onTriggered:backend.pauseFor(5)}
+                GlassMenuItem{text:"暂停 15 分钟";onTriggered:backend.pauseFor(15)}
+                GlassMenuItem{text:"暂停 1 小时";onTriggered:backend.pauseFor(60)}
+                GlassMenuItem{text:"暂停至手动恢复";onTriggered:backend.pauseCapture()}
             }
         }
         GlassButton{text:"全选文字";enabled:root.selectable.length>0;onClicked:root.chosen=root.selectable.slice()}
         GlassButton{text:"撤回";onClicked:backend.undoAction("clips")}
     }
     RowLayout{
-        visible:backend.services.queueSize>0
+        visible:!root.album && backend.services.queueSize>0
         Label{text:"切换到目标窗口，Ctrl+Alt+N 逐条粘贴 · 余 "+backend.services.queueSize+" 条";Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.accent}
         GlassButton{text:"停止";onClicked:backend.services.stopQueue()}
     }
     Label{
-        visible:backend.paused;Layout.fillWidth:true;color:Theme.accent
+        visible:!root.album && backend.paused;Layout.fillWidth:true;color:Theme.accent
         text:"剪贴板记录已暂停 · "+(backend.resumeTime?backend.resumeTime+" 自动恢复":"等待手动恢复")
     }
     Flow {
@@ -108,7 +84,7 @@ ColumnLayout {
         GlassButton{text:"拼接复制";onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
         GlassButton{text:"连续粘贴";visible:backend.services.windows && !backend.services.queueSize;onClicked:if(backend.services.startQueue(root.chosen))root.chosen=[]}
         GlassButton{text:"转待办";onClicked:toTasks.open()}
-        GlassButton{text:"删除";onClicked:remove.open()}
+        GlassButton{text:"删除";destructive:true;onClicked:remove.open()}
         GlassButton{text:"取消";onClicked:root.chosen=[]}
     }
     ListView {
@@ -117,36 +93,39 @@ ColumnLayout {
         model:root.results
         delegate:Rectangle {
             required property var modelData
-            width:ListView.view.width;height:modelData.image?100:79
-            radius:16;color:Theme.card
+            width:ListView.view.width;height:modelData.image?94:70
+            color:"transparent"
+            EntryRule{}
             RowLayout {
                 anchors.fill:parent;anchors.margins:8
-                CheckBox{visible:modelData.category!=="图片";checked:root.chosen.includes(modelData.text);onClicked:root.chosen=checked?root.chosen.concat([modelData.text]):root.chosen.filter(t=>t!==modelData.text)}
+                GlassCheck{visible:modelData.category!=="图片";checked:root.chosen.includes(modelData.text);onClicked:root.chosen=checked?root.chosen.concat([modelData.text]):root.chosen.filter(t=>t!==modelData.text)}
                 Image{visible:!!modelData.image;TapHandler{onTapped:picture.begin(modelData)} source:modelData.image;cache:false;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
                 Label{
-                    Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight;color:Theme.ink
+                    Layout.fillWidth:true;text:modelData.image?"截图  ·  "+modelData.text.slice(5,13)+"  "+modelData.text.slice(14,16)+":"+modelData.text.slice(16,18):modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14
                     TapHandler{onTapped:{root.current=modelData;preview.open()}}
                 }
-                GlassButton{visible:!!modelData.image;text:"贴图";onClicked:root.post(modelData)}
+                GlassButton{visible:!!modelData.image && root.width>590;text:"贴图";onClicked:root.post(modelData)}
+                KeepButton{value:modelData.text;compact:root.width<535}
                 GlassButton{text:"复制";onClicked:backend.copyClip(modelData.text)}
                 GlassButton{text:modelData.pinned?"取消置顶":"置顶";onClicked:backend.pinClip(modelData.text)}
                 GlassButton{text:"•••";onClicked:{root.current=modelData;preview.open()}}
             }
         }
     }
-    Dialog {
+    GlassDialog {
         id:preview;parent:Overlay.overlay;anchors.centerIn:parent;width:Math.min(510,parent.width-36);height:Math.min(450,parent.height-36);modal:true;title:"剪贴板"
         onOpened:tags.text=root.current.tags.join(",")
         ColumnLayout{
             anchors.fill:parent
             Image{visible:!!root.current.image;source:preview.visible?(root.current.image||""):"";sourceSize.width:900;cache:false;Layout.fillWidth:true;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
-            ScrollView{visible:!root.current.image;Layout.fillWidth:true;Layout.fillHeight:true;TextArea{text:root.current.text||"";textFormat:TextEdit.PlainText;wrapMode:TextEdit.Wrap;readOnly:true;selectByMouse:true}}
+            ScrollView{id:entryScroll;visible:!root.current.image;Layout.fillWidth:true;Layout.fillHeight:true;RecordArea{viewport:entryScroll.contentItem;text:root.current.text||"";textFormat:TextEdit.PlainText;wrapMode:TextEdit.Wrap;readOnly:true;selectByMouse:true}}
             RowLayout{
-                TextField{id:tags;Layout.fillWidth:true;placeholderText:"置顶后按标签分组，逗号分隔"}
+                GlassField{id:tags;Layout.fillWidth:true;placeholderText:"置顶后按标签分组，逗号分隔"}
                 GlassButton{text:"保存标签";onClicked:{backend.tools.tag("clip",root.current.text,tags.text);preview.close()}}
             }
             Flow{
                 Layout.fillWidth:true;spacing:6
+                GlassButton{text:"贴图";visible:!!root.current.image;onClicked:{preview.close();root.post(root.current)}}
                 GlassButton{text:"AI 处理";visible:!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin(root.current.text)}}
                 GlassButton{text:"提取文字";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",11,root.current.text)}}
                 GlassButton{text:"图片识别";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",10,root.current.text)}}
@@ -161,14 +140,14 @@ ColumnLayout {
             }
         }
     }
-    Dialog {
+    GlassDialog {
         id:toTasks;implicitWidth:390;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
         title:"将 "+root.chosen.length+" 条内容转为待办？"
         contentItem:Label{text:"每条一项，跳过重复的未完成待办。\n保留剪贴板原文。已开启同步时，新增待办会同步。";color:Theme.ink}
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:if(backend.tools.clipsToTasks(root.chosen))root.chosen=[]
     }
-    Dialog {
+    GlassDialog {
         id:remove;modal:true;parent:Overlay.overlay;anchors.centerIn:parent
         title:"删除选中的剪贴板历史？";standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:if(backend.tools.batch(root.chosen,"删除剪贴"))root.chosen=[]

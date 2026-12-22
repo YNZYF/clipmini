@@ -17,7 +17,7 @@ Popup {
         day=dt.toISOString().slice(0,10)
         cells=backend.tools.calendar(day)
     }
-    background:Rectangle{color:Theme.sheet;radius:22;border.color:Theme.stroke}
+    background:SheetSurface{}
     ColumnLayout {
         anchors.fill:parent
         RowLayout {

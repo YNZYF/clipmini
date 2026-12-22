@@ -23,7 +23,7 @@ Popup {
         selected(values.join(":"))
         close()
     }
-    background:Rectangle{radius:22;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     ColumnLayout{
         anchors.fill:parent;spacing:7
         RowLayout{

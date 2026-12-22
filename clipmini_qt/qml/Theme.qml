@@ -19,6 +19,8 @@ QtObject {
     readonly property color focused: dark?"#0c1829":"#fcffffff"
     readonly property color card: dark?"#de223249":"#ceffffff"
     readonly property color paper: dark?"#dc101b2c":"#b8ffffff"
+    readonly property color divider:dark?"#556c91b5":"#494b688d"
+    readonly property color outline:dark?"#7192adc9":warm?"#52a57051":"#474671a1"
     readonly property color stroke: dark?"#39c0ddff":"#e6ffffff"
     readonly property color button: dark?"#a3374a63":"#aaffffff"
     readonly property color hover: dark?"#d0496181":"#edffffff"

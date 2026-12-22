@@ -178,9 +178,9 @@ ColumnLayout {
             anchors.fill: parent
             anchors.margins: 8
             clip: true
-            TextArea {
+            RecordArea{viewport:paperScroll.contentItem;
                 id: editor
-                Keys.onPressed:event=>Snippets.expand(editor,event,true)
+                snippets:true
                 onSelectedTextChanged:selectionDelay.restart()
                 textFormat: TextEdit.PlainText
                 objectName: view.compact ? "floatingEditor" : "mainEditor"
@@ -217,7 +217,7 @@ ColumnLayout {
     RowLayout {
         visible: backend.kind === "tasks" && !view.taskFormOpen
         Layout.fillWidth: true
-        TextField {
+        GlassField {
             id: quick
             Keys.onPressed:event=>Snippets.expand(quick,event,false)
             onTextChanged:view.stage()
@@ -268,11 +268,11 @@ ColumnLayout {
         GlassButton{
             visible:view.selecting;text:"操作 "+view.selectedIds.length;enabled:view.selectedIds.length>0
             onClicked:batchMenu.open()
-            Menu {
+            GlassMenu {
                 id:batchMenu
                 Repeater{
                     model:["完成","重新打开","今天","明天","取消排期","记入日报","删除"]
-                    MenuItem{required property string modelData;text:modelData;onTriggered:{
+                    GlassMenuItem{required property string modelData;text:modelData;onTriggered:{
                         if(modelData==="删除")confirmBatch.open()
                         else if(backend.tools.batch(view.selectedIds,modelData))view.finishSelection()
                     }}
@@ -312,7 +312,8 @@ ColumnLayout {
             border.color: view.flashKey===modelData.id?Theme.ring:"transparent"
             border.width: 2
             radius: 15
-            color: Theme.card
+            color: "transparent"
+            EntryRule{}
             RowLayout {
                 id: taskRow
                 anchors.fill: parent
@@ -491,13 +492,13 @@ ColumnLayout {
         id:noteMenu
         onNavigate:key=>{backend.tools.jump("记录",key);view.focusNote(key)}
     }
-    Dialog {
+    GlassDialog {
         id:confirmBatch;parent:Overlay.overlay;anchors.centerIn:parent
         title:"删除选中的 "+view.selectedIds.length+" 条待办？"
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:if(backend.tools.batch(view.selectedIds,"删除"))view.finishSelection()
     }
-    Dialog {
+    GlassDialog {
         id: confirmDelete
         title: "删除此待办？"
         standardButtons: Dialog.Ok | Dialog.Cancel

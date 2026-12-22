@@ -4,7 +4,7 @@ import QtQuick.Layouts
 Popup{
     id:rules;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
     width:Math.min(470,parent.width-20);height:Math.min(460,parent.height-20);padding:16
-    background:Rectangle{color:Theme.sheet;radius:20;border.color:Theme.stroke}
+    background:SheetSurface{}
     ColumnLayout{
         anchors.fill:parent;spacing:9
         RowLayout{

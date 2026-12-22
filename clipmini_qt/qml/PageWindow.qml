@@ -117,10 +117,10 @@ Window{
             GlassButton{text:"关闭";onClicked:sheet.close()}
         }
         Label{visible:!sheet.tasks;text:sheet.day+(sheet.dirty?" · 待保存":" · 已保存");color:Theme.secondary}
-        ScrollView{
+        ScrollView{id:entryScroll;
             visible:!sheet.tasks;Layout.fillHeight:true;Layout.fillWidth:true;clip:true
-            TextArea{
-                Keys.onPressed:event=>Snippets.expand(note,event,true)
+            RecordArea{viewport:entryScroll.contentItem;
+                snippets:true
                 id:note;objectName:"separateEditor";color:Theme.ink;textFormat:TextEdit.PlainText
                 selectByMouse:true;padding:12;wrapMode:TextEdit.Wrap;font.pixelSize:16
                 background:Rectangle{color:Theme.paper;radius:15}
@@ -138,8 +138,10 @@ Window{
             visible:sheet.tasks;Layout.fillHeight:true;Layout.fillWidth:true;clip:true;model:sheet.row.rows||[]
             delegate:RowLayout{
                 required property var modelData
+                height:Math.max(43,implicitHeight+10)
+
                 width:ListView.view.width
-                CheckBox{checked:!!modelData.completed;onClicked:backend.toggleTask(modelData.id)}
+                GlassCheck{checked:!!modelData.completed;onClicked:backend.toggleTask(modelData.id)}
                 Label{text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;color:Theme.ink;font.strikeout:!!modelData.completed}
                 Label{text:modelData.due;color:Theme.secondary}
             }
@@ -152,7 +154,7 @@ Window{
             GlassButton{text:"放弃本次编辑";onClicked:discard.open()}
         }
     }
-    Dialog{id:discard;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"放弃本次编辑并重新载入？";standardButtons:Dialog.Ok|Dialog.Cancel
+    GlassDialog{id:discard;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"放弃本次编辑并重新载入？";standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:{delay.stop();sheet.dirty=false;sheet.loadedRevision=-1;sheet.warning="";sheet.refresh()}}
     MouseArea{visible:!sheet.folded;anchors.right:parent.right;anchors.bottom:parent.bottom;width:16;height:16;cursorShape:Qt.SizeFDiagCursor;onPressed:sheet.startSystemResize(Qt.RightEdge|Qt.BottomEdge)}
 }

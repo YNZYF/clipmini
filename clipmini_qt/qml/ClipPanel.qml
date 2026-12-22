@@ -95,8 +95,9 @@ Window {
                 readonly property int order:panel.chosen.indexOf(modelData.text)
                 objectName:"quickClip"+index
                 width:list.width-7;height:picture?92:70;radius:15
-                color:hit.pressed?Theme.pressed:hit.containsMouse?Theme.hover:Theme.card
-                border.color:order>=0?Theme.ring:Theme.stroke
+                color:"transparent"
+                border.color:order>=0?Theme.ring:"transparent"
+                EntryRule{}
                 RowLayout{
                     anchors.fill:parent;anchors.margins:8
                     Label{visible:panel.joining && !row.picture;text:row.order<0?"○":row.order+1;color:Theme.accent;font.bold:true;Layout.preferredWidth:22;horizontalAlignment:Text.AlignHCenter}
@@ -108,11 +109,13 @@ Window {
                             text:row.picture?"图片已失效":row.modelData.text;textFormat:Text.PlainText;color:Theme.ink
                             wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight;verticalAlignment:Text.AlignVCenter}
                     }
+                    KeepButton{id:keep;value:row.modelData.text;compact:true
+                        onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}
                     GlassButton{id:pin;text:row.modelData.pinned?"取消置顶":"置顶";accent:row.modelData.pinned;implicitHeight:30;padding:7
                         onClicked:backend.pinClip(row.modelData.text)}
                 }
                 MouseArea{
-                    id:hit;anchors.fill:parent;anchors.rightMargin:pin.width+12
+                    id:hit;anchors.fill:parent;anchors.rightMargin:pin.width+keep.width+18
                     enabled:!row.picture || (!panel.joining && !!row.modelData.image)
                     hoverEnabled:true;cursorShape:Qt.PointingHandCursor
                     onClicked:panel.pick(row.modelData.text)

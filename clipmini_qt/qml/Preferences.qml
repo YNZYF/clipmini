@@ -13,7 +13,7 @@ ScrollView {
     property var service:backend.services
     ColumnLayout {
         width:root.availableWidth-14; spacing:10
-        Label {text:"悬浮窗与玻璃";font.bold:true;font.pixelSize:17}
+        SectionTitle{number:"01";text:"悬浮窗与玻璃"}
         RowLayout {
             Label {text:"真实桌面折射";Layout.fillWidth:true}
             GlassSwitch {
@@ -39,7 +39,7 @@ ScrollView {
             Label{text:"启动时只显示贴边标签";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}
         }
-        Label{text:"主窗背景";font.bold:true;font.pixelSize:17}
+        SectionTitle{number:"02";text:"主窗背景"}
         RowLayout{
             Layout.fillWidth:true
             GlassButton{text:"默认";accent:root.prefs.background==="默认";Layout.fillWidth:true;onClicked:backend.tools.configure({background:"默认"})}
@@ -108,11 +108,12 @@ ScrollView {
             Slider {from:1;to:28;stepSize:1;value:root.prefs.strength;enabled:root.prefs.glass;onPressedChanged:if(!pressed)backend.tools.configure({strength:Math.round(value)})}
             GlassSwitch {checked:root.prefs.glass;onClicked:backend.tools.configure({glass:checked})}
         }
+        Label{Layout.fillWidth:true;text:"记忆窗格的收藏独立保存在本机，不受图片保留天数影响。";color:Theme.secondary;wrapMode:Text.Wrap;font.pixelSize:12}
         RowLayout{
             Label{text:"跳过疑似验证码、密钥和密码";Layout.fillWidth:true}
             GlassSwitch{checked:root.prefs.sensitive_filter;onClicked:backend.tools.configure({sensitive_filter:checked})}
         }
-        Label{text:"AI 与快捷操作";font.bold:true;font.pixelSize:17}
+        SectionTitle{number:"03";text:"AI 与快捷操作"}
         Repeater{
             model:[["图片进入剪贴板后显示 AI 工具栏","image_bar"],["复制文字后显示翻译工具栏","text_bar"],
                    ["AI 流式输出","ai_stream"],["保存本机 AI 文字对话","ai_history"]]
@@ -135,7 +136,7 @@ ScrollView {
         }
         Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;text:backend.assistant.chat.storage}
         SyncPanel{id:syncPanel}
-        Label {text:"本机与云端";font.bold:true;font.pixelSize:17}
+        SectionTitle{number:"04";text:"本机与云端"}
         Flow {
             Layout.fillWidth:true;spacing:6
             GlassButton{text:"同步诊断";onClicked:syncPanel.open()}

@@ -7,7 +7,7 @@ Popup {
     property var field
     parent:Overlay.overlay;anchors.centerIn:parent;modal:true
     width:Math.min(680,parent.width-24);height:Math.min(610,parent.height-26)
-    background:Rectangle{radius:20;color:Theme.sheet;border.color:Theme.stroke}
+    background:SheetSurface{}
     function mark(prefix,suffix){
         if(!visible)return
         let begin=field.selectionStart, end=field.selectionEnd

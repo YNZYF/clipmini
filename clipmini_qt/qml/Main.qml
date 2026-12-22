@@ -35,14 +35,15 @@ ApplicationWindow {
     function openPanel(){
         if(!backend.flush())return
         floating.showPanel()
-        floating.settle()
         if(floating.visible)main.hide()
         floating.raise()
         floating.requestActivate()
     }
     function restoreMain() {
         floating.hide()
+        let restoring = !main.visible || main.visibility===Window.Minimized
         main.showNormal()
+        if(restoring) returnMotion.play(true,true)
         main.raise()
         main.requestActivate()
     }
@@ -67,7 +68,10 @@ ApplicationWindow {
             GradientStop { position: 1; color: Theme.dark?"#191929":Theme.warm?"#f4e5e1":"#e5dff2" }
         }
     }
+    RevealMotion {id:returnMotion;enterTime:210}
     RowLayout {
+        opacity:.5+.5*returnMotion.amount
+        transform:Translate{y:10*(1-returnMotion.amount)}
         anchors.fill: parent
         anchors.margins: 15;anchors.topMargin:42
         spacing: 16
@@ -84,13 +88,13 @@ ApplicationWindow {
 
                 GlassButton { Layout.fillWidth:true; glyph:"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"notes")) main.section="workspace" } }
                 GlassButton { Layout.fillWidth:true; glyph:"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"tasks")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:main.section="clips" }
+                GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:if(backend.flush())main.section="clips" }
                 Repeater {
                     model:["每日回顾","全局搜索","常用语","工作报表","恢复中心"]
                     GlassButton {required property string modelData;required property int index;glyph:["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
-                GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:main.section="settings" }
+                GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:if(backend.flush())main.section="settings" }
                 GlassButton { Layout.fillWidth:true; text:"退出轻记"; onClicked: main.quitSafely() }
                 GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: main.openPanel() }
             }
@@ -98,11 +102,11 @@ ApplicationWindow {
         ColumnLayout {
             id:workspace
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: main.height<620?8:14
-            Connections{
-                target:main
-                function onSectionChanged(){if(Theme.motion)transitionIn.restart()}
-            }
-            NumberAnimation{id:transitionIn;target:workspace;property:"opacity";from:.55;to:1;duration:165;easing.type:Easing.OutCubic}
+            readonly property string destination:main.section
+            onDestinationChanged:if(main.visible && transitionIn) transitionIn.play(true,true)
+            RevealMotion{id:transitionIn;enterTime:175}
+            opacity:.68+.32*transitionIn.amount
+            transform:Translate{y:6*(1-transitionIn.amount)}
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }

@@ -16,7 +16,8 @@ Window{
     property bool ready:false
     property string warning:""
     signal dismissed()
-    width:402;height:452;minimumWidth:folded?175:330;minimumHeight:folded?48:270
+    width:402;height:452;minimumWidth:compactBounds?175:330;minimumHeight:compactBounds?48:270
+    readonly property bool compactBounds:folded || folding.amount<1
     flags:Qt.Tool|Qt.WindowStaysOnTopHint|Qt.FramelessWindowHint
     transientParent:null;color:"transparent";title:row.title||"独立页面"
     property int loadedRevision:-1
@@ -46,12 +47,18 @@ Window{
     function fold(){
         if(!folded){
             if(!save())return
-            fullWidth=width;fullHeight=height
-            folded=true;width=175;height=48
-        }else{
-            folded=false;width=fullWidth;height=fullHeight
+            if(!folding.running){fullWidth=width;fullHeight=height}
         }
-        settle()
+        folded=!folded
+        folding.play(!folded)
+    }
+    RevealMotion{
+        id:folding;enterTime:225;exitTime:165
+        onAmountChanged:{
+            sheet.width=Math.round(175+(sheet.fullWidth-175)*amount)
+            sheet.height=Math.round(48+(sheet.fullHeight-48)*amount)
+        }
+        onArrived:shown=>sheet.settle()
     }
     function settle(){
         let a=backend.tools.screenAt(x+width/2,y+height/2)
@@ -71,7 +78,7 @@ Window{
         y=ny<a.y+14?a.y:ny>a.y+a.h-height-14?a.y+a.h-height:ny
     }
     function remember(){
-        backend.tools.saveBounds(pageKey,x,y,folded?fullWidth:width,folded?fullHeight:height)
+        backend.tools.saveBounds(pageKey,x,y,compactBounds?fullWidth:width,compactBounds?fullHeight:height)
     }
     onXChanged:if(ready)placement.restart()
     onYChanged:if(ready)placement.restart()
@@ -80,7 +87,7 @@ Window{
     Timer{id:placement;interval:360;onTriggered:{sheet.settle();sheet.remember()}}
     Connections{target:backend.tools;function onTopologyChanged(){placement.restart()}}
     RowLayout{
-        visible:sheet.folded;anchors.fill:parent;anchors.margins:6;z:3
+        visible:sheet.folded;opacity:1-folding.amount;anchors.fill:parent;anchors.margins:6;z:3
         Label{
             Layout.fillWidth:true;Layout.fillHeight:true;text:"⠿  "+sheet.title;elide:Text.ElideRight;textFormat:Text.PlainText;color:Theme.ink;verticalAlignment:Text.AlignVCenter
             MouseArea{anchors.fill:parent;onPressed:sheet.startSystemMove()}
@@ -104,8 +111,10 @@ Window{
     onVisibleChanged:if(visible && Theme.motion)entrance.restart()
     NumberAnimation{id:entrance;target:sheet;property:"opacity";from:.35;to:1;duration:180;easing.type:Easing.OutCubic}
     ColumnLayout{
-        visible:!sheet.folded
-        anchors.fill:parent;anchors.margins:13;spacing:8
+        visible:folding.amount>.32;enabled:!sheet.folded
+        opacity:Math.max(0,(folding.amount-.32)/.68)
+        x:13;y:13;width:(sheet.compactBounds?sheet.fullWidth:sheet.width)-26
+        height:(sheet.compactBounds?sheet.fullHeight:sheet.height)-26;spacing:8
         RowLayout{
             Label{
                 Layout.fillWidth:true;Layout.preferredHeight:36;color:Theme.ink;textFormat:Text.PlainText
@@ -159,5 +168,5 @@ Window{
     }
     GlassDialog{id:discard;parent:Overlay.overlay;anchors.centerIn:parent;modal:true;title:"放弃本次编辑并重新载入？";standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:{delay.stop();sheet.dirty=false;sheet.loadedRevision=-1;sheet.warning="";sheet.refresh()}}
-    MouseArea{visible:!sheet.folded;anchors.right:parent.right;anchors.bottom:parent.bottom;width:16;height:16;cursorShape:Qt.SizeFDiagCursor;onPressed:sheet.startSystemResize(Qt.RightEdge|Qt.BottomEdge)}
+    MouseArea{visible:!sheet.compactBounds;anchors.right:parent.right;anchors.bottom:parent.bottom;width:16;height:16;cursorShape:Qt.SizeFDiagCursor;onPressed:sheet.startSystemResize(Qt.RightEdge|Qt.BottomEdge)}
 }

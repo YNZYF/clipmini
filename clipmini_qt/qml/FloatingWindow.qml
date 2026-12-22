@@ -40,6 +40,11 @@ Window {
     property int panelWidth:resize.active?resize.previewW:mini?Math.min(area.w,Math.max(330,prefs.mini_width)):area.width
     property int panelHeight:resize.active?resize.previewH:mini?Math.min(area.h,Math.max(245,prefs.mini_height)):area.height
     function anchor(){free=false;reposition()}
+    // Preserve the floating position until the tab lands, including a reversal.
+    function dock(){
+        if(!free || !Theme.motion || !visible)anchor()
+        expanded=false
+    }
     function isFree(s){
         let a=s.area
         let gaps=[s.x-a.x,a.x+a.w-s.x-panelWidth,s.y-a.y,a.y+a.h-s.y-panelHeight]
@@ -90,22 +95,26 @@ Window {
         show()
         animatingEnabled=true
     }
-    NumberAnimation { id:morph; target:floating; property:"progress"; easing.type:Easing.BezierSpline }
+    NumberAnimation { id:morph; target:floating; property:"progress"; easing.type:Easing.BezierSpline
+        onFinished:if(!floating.expanded && floating.free)floating.anchor()
+    }
     function settle(){
         morph.stop()
         progress=expanded?1:0
+        if(!expanded && free)anchor()
     }
     onExpandedChanged:{
         if(!animatingEnabled || !Theme.motion || !visible) {settle();return}
         // Freeze the direction at the instant of reversal. Binding the easing to
         // expanded can otherwise reuse the previous transition for one frame.
         morph.stop()
+        if(!expanded) { focusDelay.stop(); reveal.stop() }
         morph.from=progress
         morph.to=expanded?1:0
         morph.duration=Math.round((expanded?255:210)*Math.min(1,Math.sqrt(Math.abs(morph.to-progress))))
         morph.easing.bezierCurve=expanded
             ? [.18,.65,.38,1.024,.64,1.024, .79,1.024,.84,1,1,1]
-            : [.23,0,.50,1,.72,1, .80,1,.84,.985,.89,.985, .95,.985,.98,1,1,1]
+            : [.32,0,.24,1,1,1]
         morph.start()
     }
     Connections {target:Theme; function onMotionChanged(){if(!Theme.motion)floating.settle()}}
@@ -115,8 +124,11 @@ Window {
     opacity: Math.max(.55,Math.min(1,(prefs.tab_opacity*(1-progress)+prefs.opacity*progress)/100))
     width: Math.min(area.w,Math.round(58+(panelWidth-58)*progress))
     height: Math.min(area.h,Math.round(36+(panelHeight-36)*progress))
-    x: moving ? dragX : free ? Math.min(area.x+area.w-width,Math.max(freeX,area.x)) : area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
-    y: moving ? dragY : free ? Math.min(area.y+area.h-height,Math.max(freeY,area.y)) : area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
+    readonly property real dockX:area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
+    readonly property real dockY:area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
+    readonly property real freeWeight:free ? Math.min(1,progress) : 0
+    x:moving ? dragX : Math.min(area.x+area.w-width,Math.max(area.x,dockX+(freeX-dockX)*freeWeight))
+    y:moving ? dragY : Math.min(area.y+area.h-height,Math.max(area.y,dockY+(freeY-dockY)*freeWeight))
     FocusPanel{id:floatClock}
     function showPanel() { openPanel(false) }
     function toggleMini(){
@@ -173,18 +185,27 @@ Window {
             Label{text:"只填入预览，点击发送才调用接口";font.pixelSize:12;color:Theme.secondary}
         }
     }
+    RevealMotion{id:arrival;enterTime:190}
     function openPanel(quiet) {
         if(!free)area=backend.tools.screenAt(-99999,0)
         passive=!!quiet
         reveal.stop()
-        expanded=true
+        if(!visible) {
+            expanded=true
+            settle()
+            arrival.play(true,true)
+        } else expanded=true
         show()
         if(!quiet) {requestActivate(); focusDelay.restart()}
     }
     Timer {
         id:focusDelay
-        interval:floating.prefs.reduce_motion?16:265
-        onTriggered:if(floating.visible && floating.expanded && floating.active && !editor.popupOpen && !aiQuick.visible) editor.focusInput()
+        interval:16
+        onTriggered:{
+            if(!floating.visible || !floating.expanded || !floating.active || floating.busy)return
+            if(floating.progress<.5)restart()
+            else editor.focusInput()
+        }
     }
     function showMain() {
         if (!backend.flush()) return
@@ -193,10 +214,10 @@ Window {
     }
     function collapse() {
         if (pinned || busy || !backend.flush()) return
-        anchor();expanded=false
+        dock()
     }
     function foldNow() {
-        if (backend.flush()) { anchor();expanded=false; reveal.stop() }
+        if (!editor.composing && backend.flush()) { suppressReveal.restart();dock();reveal.stop() }
     }
     onClosing:function(event){event.accepted=false;foldNow()}
     onVisibleChanged:if(!visible){if(free)anchor();reveal.stop();focusDelay.stop();settle()}
@@ -239,6 +260,11 @@ Window {
     Shortcut { sequence:"Escape"; enabled:floating.active && !floating.busy; onActivated:floating.foldNow() }
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
+        opacity:.42+.58*arrival.amount
+        scale:.955+.045*arrival.amount
+        transformOrigin:floating.free ? Item.Center : floating.vertical
+            ? (floating.edge==="right" ? Item.Right : Item.Left)
+            : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
         Lens { id:lens; surface:"floating"; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(25,parent.height/2) }
         HoverHandler { id:hover }
         TapHandler { onPressedChanged:if(pressed) floating.passive=false }
@@ -265,8 +291,13 @@ Window {
             Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:5;width:8;height:8;radius:4;color:"#df5540";border.color:Theme.stroke}
         }
         ColumnLayout {
+            id:body
             x:13; y:13; width:floating.panelWidth-26; height:floating.panelHeight-26
-            opacity: Math.min(1,Math.max(0,(floating.progress-.43)/.57))
+            opacity: Math.min(1,Math.max(0,(floating.progress-.36)/.64))
+            transform:Translate{
+                x:floating.vertical ? (floating.edge==="right"?1:-1)*14*(1-body.opacity) : 0
+                y:floating.vertical ? 0 : (floating.edge==="bottom"?1:-1)*14*(1-body.opacity)
+            }
             visible:opacity>0; enabled:floating.expanded
             spacing:8
             RowLayout {

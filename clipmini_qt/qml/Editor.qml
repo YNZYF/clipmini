@@ -14,6 +14,11 @@ ColumnLayout {
     }
     property bool finding:false
     property bool notes:backend.kind==="notes"
+    RevealMotion{id:pageArrival;enterTime:170}
+    readonly property string activePage:backend.pageId
+    onActivePageChanged:if(ready && visible && surfaceVisible)pageArrival.play(true,true)
+    opacity:.62+.38*pageArrival.amount
+    transform:Translate{x:(view.notes?-8:8)*(1-pageArrival.amount)}
     property int hit:-1
     property var matches:{
         if(!finding || !notes || !findField.text)return []

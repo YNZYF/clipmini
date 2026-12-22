@@ -26,10 +26,25 @@ Window {
         y=Math.max(area.y,Math.min(area.cy+14,area.y+area.h-height))
     }
     function toggle(){
-        if(visible){hide();return}
+        if(visible && !leaving){dismiss();return}
+        leaving=false
+        if(visible){backend.services.watchClipPanel(panel);travel.play(true);return}
         fit()
+        travel.play(true,true)
         show()
         list.positionViewAtBeginning()
+    }
+    property bool leaving:false
+    RevealMotion{
+        id:travel;enterTime:165;exitTime:95
+        onArrived:shown=>{if(!shown && panel.leaving)panel.hide()}
+    }
+    function dismiss(){
+        if(!visible || leaving)return
+        // Cancel pending paste immediately even while the panel fades out.
+        backend.services.watchClipPanel(null)
+        leaving=true
+        travel.play(false)
     }
     function pick(value){
         feedback=""
@@ -42,7 +57,7 @@ Window {
     }
     onVisibleChanged:{
         backend.services.watchClipPanel(visible?panel:null)
-        if(!visible){joining=false;chosen=[];feedback=""}
+        if(!visible){travel.stop();leaving=false;joining=false;chosen=[];feedback=""}
     }
     Connections {
         target:backend.services
@@ -50,14 +65,21 @@ Window {
             panel.feedback=error
             if(error)return
             panel.chosen=[];panel.joining=false
-            if(!panel.pinned)panel.hide()
+            if(!panel.pinned)panel.dismiss()
         }
     }
     Connections{target:backend.tools;function onTopologyChanged(){if(panel.visible)panel.fit()}}
-    Timer{interval:45;repeat:true;running:panel.visible && !panel.pinned && !drag.pressed && !resize.pressed
-        onTriggered:if(backend.services.dismissClipPanel())panel.hide()}
-    Lens{surface:"clipboard";anchors.fill:parent;radius:22}
+    Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !drag.pressed && !resize.pressed
+        onTriggered:if(backend.services.dismissClipPanel())panel.dismiss()}
+    Lens{
+        surface:"clipboard";anchors.fill:parent;radius:22
+        scale:.96+.04*travel.amount
+        opacity:travel.amount
+    }
     ColumnLayout{
+        enabled:!panel.leaving
+        opacity:travel.amount
+        transform:Translate{y:7*(1-travel.amount)}
         anchors.fill:parent;anchors.margins:12;spacing:8
         RowLayout{
             Layout.fillWidth:true
@@ -80,7 +102,7 @@ Window {
                 onClicked:{panel.chosen=[];panel.feedback="";panel.joining=!panel.joining}}
             GlassButton{objectName:"clipStay";text:panel.pinned?"已固定":"固定窗口";accent:panel.pinned
                 onClicked:backend.tools.configure({clip_pinned:!panel.pinned})}
-            GlassButton{text:"×";font.pixelSize:18;Accessible.name:"关闭剪贴板";onClicked:panel.hide()}
+            GlassButton{text:"×";font.pixelSize:18;Accessible.name:"关闭剪贴板";onClicked:panel.dismiss()}
         }
         ListView{
             id:list;objectName:"quickClips";Layout.fillWidth:true;Layout.fillHeight:true;clip:true
@@ -96,10 +118,13 @@ Window {
                 objectName:"quickClip"+index
                 width:list.width-7;height:picture?92:70;radius:15
                 color:"transparent"
-                border.color:order>=0?Theme.ring:"transparent"
+                border.color:order>=0?Theme.ring:hit.containsMouse && hit.enabled?Theme.outline:"transparent"
+                Behavior on border.color {enabled:Theme.motion;ColorAnimation{duration:95}}
                 EntryRule{}
                 RowLayout{
                     anchors.fill:parent;anchors.margins:8
+                    scale:hit.pressed && Theme.motion ? .985 : 1
+                    Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:95;easing.type:Easing.OutCubic}}
                     Label{visible:panel.joining && !row.picture;text:row.order<0?"○":row.order+1;color:Theme.accent;font.bold:true;Layout.preferredWidth:22;horizontalAlignment:Text.AlignHCenter}
                     Item{
                         Layout.fillWidth:true;Layout.fillHeight:true
@@ -138,7 +163,7 @@ Window {
             text:panel.feedback||(panel.joining?"按选择顺序拼接文字":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · 再按快捷键收起")}
     }
     MouseArea{
-        id:resize;objectName:"clipResize";width:30;height:30;anchors.bottom:parent.bottom;anchors.right:parent.right
+        id:resize;enabled:!panel.leaving;opacity:travel.amount;objectName:"clipResize";width:30;height:30;anchors.bottom:parent.bottom;anchors.right:parent.right
         cursorShape:Qt.SizeFDiagCursor
         Label{anchors.centerIn:parent;text:"◢";color:Theme.secondary}
         property point start

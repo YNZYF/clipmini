@@ -44,14 +44,28 @@ Button {
             c.stroke()
         }
     }
-    scale: down ? .96 : 1
-    Behavior on scale { enabled:Theme.motion; NumberAnimation { duration:Theme.duration; easing.type:Easing.OutCubic } }
+    // Animate the artwork, keeping the hit rectangle stable at its edges.
+    property real pressure: 0
+    readonly property real artScale: 1 - pressure * Math.min(.056, 3 / Math.max(width, 1))
+    readonly property bool animated: Theme.motion && visible && enabled
+    onAnimatedChanged: if (!animated) { recoil.stop(); pressure = 0 }
+    onDownChanged: {
+        recoil.stop()
+        if (!animated) { pressure = 0; return }
+        if (down) pressure = 1
+        else recoil.start()
+    }
+    NumberAnimation {
+        id: recoil; target: control; property: "pressure"; to: 0
+        duration: 215; easing.type: Easing.OutBack; easing.overshoot: 1.18
+    }
     implicitHeight: 36
     padding: 10
     font.weight: Font.Medium
     HoverHandler{cursorShape:Qt.PointingHandCursor}
     font.pixelSize: 13
     contentItem: Text {
+        scale: control.artScale
         textFormat:Text.PlainText
         text: control.text
         color: control.labelInk
@@ -61,6 +75,7 @@ Button {
         elide: Text.ElideRight
     }
     background: Rectangle {
+        scale: control.artScale
         radius: 11
         color: control.down ? Qt.darker(control.fill, 1.14)
             : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.dark ? "#18ffffff" : "#10003366")
@@ -68,6 +83,6 @@ Button {
         border.color: control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
             : control.accent && control.enabled ? control.fill : Theme.outline
         border.width:control.visualFocus?2:1
-        Behavior on color { enabled:Theme.motion; ColorAnimation { duration: Theme.duration } }
+        Behavior on color { enabled:control.animated && !control.down; ColorAnimation { duration: 115 } }
     }
 }

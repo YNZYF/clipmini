@@ -1,8 +1,5 @@
 name: Publish Windows stable
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -26,11 +23,11 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini' && (github.event_name == 'workflow_dispatch' || (github.event.before == '7ed4e4c2fa8d7916a8263a180ca4454d2650827a' && github.event.head_commit.message == 'Publish Lenny v3.0.7 with seven native motion and glass improvements'))
+    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
     uses: ./.github/workflows/qt-preview.yml
     with:
-      version: ${{ inputs.version || '3.0.7' }}
-      notes: ${{ inputs.notes || '加入灵动岛式悬浮窗、待办完成动画、快捷指令渐入、剪贴板反馈与拼接拖拽排序，优化液态开关和 Windows 玻璃效果。' }}
+      version: ${{ inputs.version }}
+      notes: ${{ inputs.notes }}
 
   release:
     needs: candidate
@@ -42,8 +39,8 @@ jobs:
     outputs:
       previous: ${{ steps.prepare.outputs.previous }}
     env:
-      VERSION: ${{ inputs.version || '3.0.7' }}
-      NOTES: ${{ inputs.notes || '加入灵动岛式悬浮窗、待办完成动画、快捷指令渐入、剪贴板反馈与拼接拖拽排序，优化液态开关和 Windows 玻璃效果。' }}
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
       SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -67,7 +64,7 @@ jobs:
           git diff --check
           git diff --stat
       - name: Publish the scanned executable and synchronize refs
-        if: inputs.publish || github.event_name == 'push'
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -88,16 +85,16 @@ jobs:
 
   verify:
     needs: [candidate, release]
-    if: inputs.publish || github.event_name == 'push'
+    if: inputs.publish
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/tags/v${{ inputs.version || '3.0.7' }}
+          ref: refs/tags/v${{ inputs.version }}
           persist-credentials: false
       - env:
-          VERSION: ${{ inputs.version || '3.0.7' }}
+          VERSION: ${{ inputs.version }}
           PREVIOUS: ${{ needs.release.outputs.previous }}
           DIGEST: ${{ needs.candidate.outputs.digest }}
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"

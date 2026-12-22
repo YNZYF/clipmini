@@ -42,8 +42,39 @@ ScrollView {
         SectionTitle{number:"02";text:"主窗背景"}
         RowLayout{
             Layout.fillWidth:true
-            GlassButton{text:"默认";accent:root.prefs.background==="默认";Layout.fillWidth:true;onClicked:backend.tools.configure({background:"默认"})}
-            GlassButton{objectName:"flowChoice";text:"动态液态";accent:root.prefs.background==="液态";Layout.fillWidth:true;onClicked:backend.tools.configure({background:"液态"})}
+            Label{text:"主题";Layout.fillWidth:true}
+            Repeater{
+                model:["青花","敦煌","跟随系统"]
+                GlassButton{
+                    required property int index
+                    required property string modelData
+                    text:modelData
+                    property string keyName:["浅色","深色","跟随系统"][index]
+                    accent:root.prefs.appearance===keyName || (index===0 && root.prefs.appearance==="暖色")
+                    onClicked:if(!accent)backend.tools.configure({appearance:keyName})
+                }
+            }
+        }
+        RowLayout{
+            Layout.fillWidth:true
+            Label{text:"液态强度";Layout.fillWidth:true}
+            Repeater{
+                model:["关","弱","强"]
+                GlassButton{
+                    required property int index
+                    required property string modelData
+                    text:modelData
+                    objectName:"flowLevel"+index
+                    enabled:root.prefs.background!=="图片"
+                    accent:index===(root.prefs.background==="液态"?Theme.flowStrength:0)
+                    onClicked:backend.tools.configure({background:index?"液态":"默认",flow_strength:index})
+                }
+            }
+        }
+        RowLayout{
+            Layout.fillWidth:true
+            GlassButton{text:"静态纹样";accent:root.prefs.background==="默认";Layout.fillWidth:true;onClicked:backend.tools.configure({background:"默认"})}
+            GlassButton{objectName:"flowChoice";text:"动态液态";accent:root.prefs.background==="液态";Layout.fillWidth:true;onClicked:backend.tools.configure({background:"液态",flow_strength:Theme.flowStrength||1})}
             GlassButton{text:"我的图片";accent:root.prefs.background==="图片";Layout.fillWidth:true
                 onClicked:if(backend.tools.wallpaperUrl.toString())backend.tools.configure({background:"图片"});else chooser.open()}
             GlassButton{text:"选图…";onClicked:chooser.open()}
@@ -83,7 +114,6 @@ ScrollView {
                 ["悬停展开","hover_ms",["250 ms","350 ms","650 ms"],[250,350,650]],
                 ["迷你悬停后移开","mini_leave_ms",["立即","120 ms","250 ms","沿用隐藏时间"],[0,120,250,-1]],
                 ["离开后隐藏","hide_ms",["0.8 秒","1.25 秒","2.5 秒","5 秒"],[800,1250,2500,5000]],
-                ["主题","appearance",["青花 · 浅色","敦煌 · 深色","跟随系统"],["浅色","深色","跟随系统"]],
                 ["贴边标签不透明度","tab_opacity",["100%","85%","70%","55%"],[100,85,70,55]],
                 ["未处理提醒重复间隔","nag_minutes",["不重复","5 分钟","15 分钟","30 分钟","60 分钟"],[0,5,15,30,60]],
                 ["悬浮窗不透明度","opacity",["100%","96%","92%"],[100,96,92]],
@@ -96,7 +126,7 @@ ScrollView {
                 GlassChoice{
                     property var values:modelData[3]||modelData[2]
                     model:modelData[2];Layout.preferredWidth:155
-                    currentIndex:modelData[1]==="appearance" && root.prefs.appearance==="暖色"?0:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
+                    currentIndex:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
                     onActivated:{
                         if(modelData[1]==="retention") backend.setRetention(values[currentIndex])
                         else {let v={};v[modelData[1]]=values[currentIndex];backend.tools.configure(v)}

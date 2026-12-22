@@ -189,7 +189,15 @@ class Continuity(unittest.TestCase):
         b.tools.configure(dict(background="液态"))
         QTest.qWait(180)
         liquid=self.main.findChild(QObject,"liquidBackground")
-        self.assertGreater(liquid.property("time"),0)
+        # The software renderer draws cached ornaments without a background timer.
+        if liquid.property("gpu") and self.main.isActive():
+            self.assertGreater(liquid.property("time"),0)
+        else:
+            self.assertFalse(liquid.property("playing"))
+        b.tools.configure(dict(flow_strength=0))
+        self.assertFalse(liquid.property("playing"))
+        b.tools.configure(dict(flow_strength=2))
+        self.assertEqual(liquid.property("level"),2)
         b.tools.configure(dict(reduce_motion=True))
         t=liquid.property("time")
         QTest.qWait(140)

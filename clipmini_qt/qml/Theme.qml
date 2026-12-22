@@ -14,7 +14,14 @@ QtObject {
     readonly property color mist:dark?"#162f40":"#eff6fc"
     readonly property color fallback:dark?"#f3152d3d":"#f5f7f9fc"
     readonly property real motifAlpha:dark?.26:.17
-    readonly property int flowStrength:backend.tools.prefs.flow_strength
+    readonly property int flowStrength:Math.max(0,Math.min(2,backend.tools.prefs.flow_strength))
+    readonly property int frameMs:35
+    readonly property real phaseSpeed:.00034
+    readonly property int floodMs:390
+    readonly property int waveMs:360
+    readonly property int rippleMs:640
+    property point flowPointer:Qt.point(-2,-2)
+    property point themeOrigin:Qt.point(.5,.5)
     readonly property int radius:14
     readonly property int gap:8
     readonly property int duration:motion?145:0

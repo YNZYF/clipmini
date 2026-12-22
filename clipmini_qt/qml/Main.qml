@@ -26,6 +26,16 @@ ApplicationWindow {
     }
     flags:Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinMaxButtonsHint | Qt.WindowSystemMenuHint
     WindowFrame{host:main}
+    HoverHandler{
+        id:flowHover
+        enabled:main.active && Theme.motion && Theme.flowStrength===2 && backend.tools.prefs.background==="液态"
+        onPointChanged:if(hovered)Theme.flowPointer=Qt.point(point.position.x/main.width,point.position.y/main.height)
+        onHoveredChanged:if(!hovered)Theme.flowPointer=Qt.point(-2,-2)
+    }
+    TapHandler{
+        gesturePolicy:TapHandler.DragThreshold
+        onPressedChanged:if(pressed)Theme.themeOrigin=Qt.point(point.position.x/main.width,point.position.y/main.height)
+    }
     SpacePicker{host:main;z:31;anchors.right:parent.right;anchors.rightMargin:15;y:5}
     Knowledge{id:knowledge;onAsk:value=>desk.launch(value,false,12)}
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
@@ -44,7 +54,7 @@ ApplicationWindow {
         floating.hide()
         let restoring = !main.visible || main.visibility===Window.Minimized
         main.showNormal()
-        if(restoring) returnMotion.play(true,true)
+        if(restoring) {returnMotion.play(true,true);if(waterLayer.item)Qt.callLater(waterLayer.item.swell)}
         main.raise()
         main.requestActivate()
     }
@@ -67,7 +77,7 @@ ApplicationWindow {
         property var prefs:backend.tools.prefs
         color:Theme.ground
         EdgeMotif{anchors.fill:parent;z:2;visible:parent.prefs.background!=="图片"}
-        Loader{anchors.fill:parent;z:1;active:parent.prefs.background==="液态";sourceComponent:Component{LiquidBackground{}}}
+        Loader{id:waterLayer;anchors.fill:parent;z:1;active:parent.prefs.background!=="图片";sourceComponent:Component{LiquidBackground{}}}
         Image{
             id:photo;objectName:"wallpaper";z:1;anchors.fill:parent;clip:true;fillMode:Image.PreserveAspectCrop
             asynchronous:true;cache:false;source:parent.prefs.background==="图片"?backend.tools.wallpaperUrl:""

@@ -9,7 +9,7 @@
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.8](https://github.com/YNZYF/clipmini/releases/tag/v3.0.8)** · 优化迷你速记快捷键开合，移开鼠标可立即收起或自定义延时，为主窗口、迷你速记、剪贴板悬浮窗及独立页面增加原生圆角。
+**[v3.0.9](https://github.com/YNZYF/clipmini/releases/tag/v3.0.9)** · 修正悬浮窗圆角外的矩形底色，优化迷你速记拖动与松手定位，移除页面切换位移并加快按钮反馈。
 <!-- /stable -->
 
 </div>

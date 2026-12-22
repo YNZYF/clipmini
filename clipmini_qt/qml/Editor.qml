@@ -12,6 +12,7 @@ ColumnLayout {
             quick.clear();mode.currentIndex=0;backend.persistDrafts();quick.forceActiveFocus()
         }
     }
+    signal quickEdited()
     property bool finding:false
     property bool notes:backend.kind==="notes"
     RevealMotion{id:pageArrival;enterTime:170}
@@ -199,7 +200,7 @@ ColumnLayout {
                 selectByMouse: true
                 persistentSelection: true
                 background: null
-                onTextChanged: if (activeFocus && text !== backend.noteText) backend.editNote(text)
+                onTextChanged: if (activeFocus && text !== backend.noteText) {view.quickEdited();backend.editNote(text)}
             }
         }
         Timer{id:selectionDelay;interval:220;onTriggered:selectionBar.settled=!!editor.selectedText.trim()}
@@ -224,6 +225,7 @@ ColumnLayout {
         Layout.fillWidth: true
         GlassField {
             id: quick
+            onTextEdited:view.quickEdited()
             Keys.onPressed:event=>Snippets.expand(quick,event,false)
             onTextChanged:view.stage()
             objectName: view.compact ? "floatingQuick" : "mainQuick"

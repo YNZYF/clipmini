@@ -155,6 +155,52 @@ class Compositor(unittest.TestCase):
                     h.close()
                     b.log.removeHandler(h)
 
+    def test_native_mini_corners_and_shortcut_geometry(self):
+        import ctypes
+        from ctypes import wintypes
+        from test_qt_continuity import Continuity
+        Continuity.setUpClass()
+        sample=Continuity()
+        sample.setUp()
+        self.addCleanup(sample.doCleanups)
+        self.addCleanup(sample.tearDown)
+        sample.b.tools.configure(dict(display_mode=1,pinned=True,activation="仅点击"))
+        sample.load()
+        def verify(win):
+            user=ctypes.windll.user32
+            gdi=ctypes.windll.gdi32
+            gdi.CreateRectRgn.restype=wintypes.HANDLE
+            region=wintypes.HANDLE(gdi.CreateRectRgn(0,0,1,1))
+            try:
+                self.assertGreater(user.GetWindowRgn(wintypes.HWND(int(win.winId())),region),1)
+                bounds=wintypes.RECT()
+                gdi.GetRgnBox(region,ctypes.byref(bounds))
+                self.assertAlmostEqual(bounds.right,win.width()*win.devicePixelRatio(),delta=2)
+                self.assertAlmostEqual(bounds.bottom,win.height()*win.devicePixelRatio(),delta=2)
+                self.assertTrue(gdi.PtInRegion(region,bounds.right//2,bounds.bottom//2))
+                for x in (1,bounds.right-2):
+                    for y in (1,bounds.bottom-2):
+                        self.assertFalse(gdi.PtInRegion(region,x,y))
+            finally:
+                gdi.DeleteObject(region)
+        verify(sample.main)
+        panel=sample.panel
+        sample.b.services.miniRequested.emit()
+        QTest.qWait(320)
+        verify(panel)
+        normal=panel.geometry()
+        widths=[]
+        panel.widthChanged.connect(lambda:widths.append(panel.width()))
+        for n in range(8):
+            widths.clear()
+            sample.b.services.miniRequested.emit()
+            QTest.qWait(100)
+            verify(panel)
+            self.assertEqual(widths,[58 if n%2==0 else normal.width()])
+        QTest.qWait(400)
+        self.assertEqual(panel.geometry(),normal)
+        panel.hide()
+
     def test_clip_panel_pastes_into_focused_editor(self):
         from PySide6.QtWidgets import QPlainTextEdit
         from PySide6.QtCore import QPoint

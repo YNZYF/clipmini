@@ -277,6 +277,75 @@ class Continuity(unittest.TestCase):
             click(w.findChild(QObject, target))
             self.assertEqual(w.property("displayMode"), mode)
 
+    def test_quick_panel_single_resize_no_tail(self):
+        self.b.tools.configure(dict(display_mode=1,pinned=True,activation="仅点击"))
+        self.load()
+        toggle=self.b.services.miniRequested.emit
+        panel=self.panel
+        def corners(win):
+            shape=win.mask()
+            self.assertTrue(shape.contains(QPoint(win.width()//2,win.height()//2)))
+            for x in (1,win.width()-2):
+                for y in (1,win.height()-2):
+                    self.assertFalse(shape.contains(QPoint(x,y)),(x,y,shape))
+        corners(self.main)
+        toggle()
+        QTest.qWait(140)
+        corners(panel)
+        before=panel.geometry()
+        widths=[]
+        panel.widthChanged.connect(lambda:widths.append(panel.width()))
+        for i in range(12):
+            widths.clear()
+            toggle()
+            self.assertEqual(panel.width(),58 if i%2==0 else before.width())
+            QTest.qWait(12)  # Deliver native move and resize events.
+            target=panel.geometry()
+            QTest.qWait(42)
+            self.assertEqual(widths,[target.width()])
+            self.assertEqual(panel.geometry(),target)
+            corners(panel)
+        self.b.tools.configure(dict(glass=False,appearance="深色"))
+        QTest.qWait(160)
+        self.assertEqual(panel.geometry(),before)
+        corners(panel)
+        self.b.editNote("保存前不能隐藏")
+        with patch.object(self.b,"persistDrafts",return_value=False):
+            toggle()
+            self.assertTrue(panel.property("expanded"))
+        toggle()
+        self.assertEqual(self.b.work.note_text(),"保存前不能隐藏")
+        self.assertEqual(panel.width(),58)
+
+    @unittest.skipUnless(os.environ.get("QT_QPA_PLATFORM")=="offscreen","synthetic pointer")
+    def test_hover_cancel_and_reentry(self):
+        from PySide6.QtGui import QCursor
+        self.b.tools.configure(dict(display_mode=1,start_docked=True,hover_ms=110,mini_leave_ms=120))
+        self.load()
+        panel=self.panel
+        def move(point):
+            QCursor.setPos(panel.mapToGlobal(point))
+            QTest.mouseMove(panel,point)
+            QTest.qWait(24)
+        outside=QPoint(-100,15)
+        move(outside)
+        move(QPoint(18,15))
+        move(outside)
+        QTest.qWait(160)
+        self.assertFalse(panel.property("expanded"))
+        move(QPoint(18,15))
+        QTest.qWait(180)
+        self.assertTrue(panel.property("expanded"))
+        move(QPoint(108,75))
+        move(outside)
+        move(QPoint(108,75))
+        QTest.qWait(180)
+        self.assertTrue(panel.property("expanded"))
+        move(outside)
+        QTest.qWait(210)
+        self.assertFalse(panel.property("expanded"))
+        self.assertEqual(panel.width(),58)
+
     def test_mini_switch_drafts(self):
         b=self.b
         b.tools.configure(dict(reduce_motion=True,pinned=True))

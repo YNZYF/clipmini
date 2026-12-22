@@ -24,9 +24,13 @@ Window {
     property int displayMode:[0,1,2].includes(prefs.display_mode)?prefs.display_mode:0
     readonly property bool focusMode:displayMode===2
     readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
+    readonly property bool quickMode:displayMode===1
+    readonly property bool reshaping:morph.running
+    WindowCorners{host:floating;radius:expanded?Theme.miniCorner:18;animating:floating.reshaping}
     property bool pinned: prefs.pinned || focusMode
     function setMode(n){
         if(editor.composing || !backend.tools.saveMode(n))return false
+        if(morph.running)settle()
         displayMode=n
         focusDelay.restart()
         return true
@@ -42,7 +46,7 @@ Window {
     function anchor(){free=false;reposition()}
     // Preserve the floating position until the tab lands, including a reversal.
     function dock(){
-        if(!free || !Theme.motion || !visible)anchor()
+        if(free && (quickMode || !Theme.motion || !visible))anchor()
         expanded=false
     }
     function isFree(s){
@@ -87,7 +91,13 @@ Window {
         else backend.desktop.stop()
     }
     property bool passive: false
-    property bool busy: floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.taskFormOpen || editor.popupOpen || bar.popupOpen || editor.composing
+    // An explicit hotkey can open away from the pointer. Only arm pointer
+    // dismissal after an actual visit. Editing and menus own the focus.
+    property bool visited:false
+    property bool engaged:false
+    readonly property bool quickLeave:quickMode && (passive || (visited && !engaged))
+    readonly property bool protectedInput:floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
+    readonly property bool busy:protectedInput || editor.taskFormOpen
     property bool animatingEnabled:true
     function startDocked(){
         animatingEnabled=false
@@ -104,11 +114,20 @@ Window {
         if(!expanded && free)anchor()
     }
     onExpandedChanged:{
-        if(!animatingEnabled || !Theme.motion || !visible) {settle();return}
+        reveal.stop()
+        focusDelay.stop()
+        arrival.stop()
+        arrival.amount=1
+        // Mini mode changes the native bounds once. Do not animate the swap
+        // chain, hit rectangle, or keyboard target during shortcut bursts.
+        if(quickMode || !animatingEnabled || !Theme.motion || !visible) {
+            settle()
+            if(visible && quickMode && expanded && animatingEnabled)arrival.play(true,true)
+            return
+        }
         // Freeze the direction at the instant of reversal. Binding the easing to
         // expanded can otherwise reuse the previous transition for one frame.
         morph.stop()
-        if(!expanded) { focusDelay.stop(); reveal.stop() }
         morph.from=progress
         morph.to=expanded?1:0
         morph.duration=Math.round((expanded?Theme.island:Theme.slide)*Math.min(1,Math.sqrt(Math.abs(morph.to-progress))))
@@ -132,16 +151,13 @@ Window {
     FocusPanel{id:floatClock}
     function showPanel() { openPanel(false) }
     function toggleMini(){
-        if(visible && expanded && displayMode===1){
-            if(!editor.composing && !dragging && !editor.popupOpen && !bell.opened && !aiQuick.visible && !floatClock.visible){
-                focusDelay.stop()
-                suppressReveal.restart()
-                foldNow()
-            }
-            return
-        }
-        if(busy || !setMode(1))return
-        mainWindow.openPanel()
+        if(protectedInput)return
+        if(visible && expanded && quickMode){foldNow();return}
+        if(!quickMode && (editor.taskFormOpen || !setMode(1)))return
+        if(visible && !mainWindow.visible){
+            openPanel(false)
+            raise()
+        }else mainWindow.openPanel()
     }
     Connections{target:backend.services;function onMiniRequested(){floating.toggleMini()}}
     function captureAction(index,value){
@@ -185,9 +201,15 @@ Window {
             Label{text:"只填入预览，点击发送才调用接口";font.pixelSize:12;color:Theme.secondary}
         }
     }
-    RevealMotion{id:arrival;enterTime:190}
+    RevealMotion{id:arrival;enterTime:floating.quickMode?Theme.miniFade:190}
+    function finishArrival(){
+        arrival.stop()
+        arrival.amount=1
+    }
     function openPanel(quiet) {
-        if(!free)area=backend.tools.screenAt(-99999,0)
+        if(!free && !visible)reposition()
+        visited=hover.hovered
+        engaged=false
         passive=!!quiet
         reveal.stop()
         if(!visible) {
@@ -196,7 +218,11 @@ Window {
             arrival.play(true,true)
         } else expanded=true
         show()
-        if(!quiet) {requestActivate(); focusDelay.restart()}
+        if(!quiet) {
+            requestActivate()
+            if(quickMode && !protectedInput)editor.focusInput()
+            else focusDelay.restart()
+        }
     }
     Timer {
         id:focusDelay
@@ -220,8 +246,8 @@ Window {
         if (!editor.composing && backend.flush()) { suppressReveal.restart();dock();reveal.stop() }
     }
     onClosing:function(event){event.accepted=false;foldNow()}
-    onVisibleChanged:if(!visible){if(free)anchor();reveal.stop();focusDelay.stop();settle()}
-    onActiveChanged:if(active && expanded && !passive) focusDelay.restart()
+    onVisibleChanged:if(!visible){if(free)anchor();reveal.stop();focusDelay.stop();finishArrival();settle()}
+    onActiveChanged:if(active && expanded && !passive && !quickMode)focusDelay.restart()
     onVisibilityChanged:if(floating.visibility===Window.Minimized){anchor();expanded=false;showNormal()}
     Connections {
         target:backend.tools
@@ -249,25 +275,33 @@ Window {
         onTriggered:{backend.tools.refreshDisplays();floating.reposition()}
     }
     Timer {
-        interval: Math.max(400,floating.prefs.hide_ms)
-        running: floating.visible && floating.expanded && !floating.pinned && !hover.hovered && !floating.busy && (!floating.active || floating.passive)
-        onTriggered:floating.collapse()
+        id:hideDelay
+        interval:floating.quickLeave && floating.prefs.mini_leave_ms>=0
+            ? floating.prefs.mini_leave_ms : Math.max(400,floating.prefs.hide_ms)
+        running: floating.visible && floating.expanded && !floating.pinned && !hover.hovered && !floating.busy && (!floating.active || floating.passive || floating.quickLeave)
+        onTriggered:if(!hover.hovered && floating.visible && floating.expanded && (!floating.active || floating.passive || floating.quickLeave))floating.collapse()
     }
     Timer { id:suppressReveal; interval:350 }
-    Timer { id:reveal; interval:Math.max(100,floating.prefs.hover_ms); onTriggered:if(tab.containsMouse && floating.visible) floating.openPanel(true) }
+    Timer { id:reveal; interval:Math.max(100,floating.prefs.hover_ms); onTriggered:if(tab.containsMouse && floating.visible && !floating.expanded && !suppressReveal.running && floating.prefs.activation!=="仅点击")floating.openPanel(true) }
     Shortcut {sequence:"Ctrl+Tab";enabled:floating.active;onActivated:floating.cycle(1)}
     Shortcut {sequence:"Ctrl+Shift+Tab";enabled:floating.active;onActivated:floating.cycle(-1)}
     Shortcut { sequence:"Escape"; enabled:floating.active && !floating.busy; onActivated:floating.foldNow() }
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
-        opacity:.42+.58*arrival.amount
-        scale:.955+.045*arrival.amount
+        opacity:floating.quickMode ? 1 : .42+.58*arrival.amount
+        scale:floating.quickMode ? 1 : .955+.045*arrival.amount
         transformOrigin:floating.free ? Item.Center : floating.vertical
             ? (floating.edge==="right" ? Item.Right : Item.Left)
             : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
-        Lens { id:lens; surface:"floating"; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(parent.height/2,18+11*floating.progress) }
-        HoverHandler { id:hover }
-        TapHandler { onPressedChanged:if(pressed) floating.passive=false }
+        Lens { id:lens; surface:"floating"; tracking:floating.expanded && !floating.dragging; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(parent.height/2,18+(Theme.miniCorner-18)*floating.progress) }
+        HoverHandler {
+            id:hover
+            onHoveredChanged:{
+                if(hovered && floating.expanded)floating.visited=true
+                if(!hovered && floating.quickMode)floating.finishArrival()
+            }
+        }
+        TapHandler { onPressedChanged:if(pressed){floating.passive=false;floating.engaged=true;floating.finishArrival()} }
         MouseArea {
             id:tab; anchors.fill:parent
             opacity:Math.max(0,1-floating.progress*3)
@@ -293,10 +327,11 @@ Window {
         ColumnLayout {
             id:body
             x:13; y:13; width:floating.panelWidth-26; height:floating.panelHeight-26
-            opacity: Math.min(1,Math.max(0,(floating.progress-.36)/.64))
+            opacity: floating.quickMode ? (floating.expanded?.74+.26*arrival.amount:0)
+                : Math.min(1,Math.max(0,(floating.progress-.36)/.64))
             transform:Translate{
-                x:floating.vertical ? (floating.edge==="right"?1:-1)*14*(1-body.opacity) : 0
-                y:floating.vertical ? 0 : (floating.edge==="bottom"?1:-1)*14*(1-body.opacity)
+                x:!floating.quickMode && floating.vertical ? (floating.edge==="right"?1:-1)*14*(1-body.opacity) : 0
+                y:floating.quickMode || floating.vertical ? 0 : (floating.edge==="bottom"?1:-1)*14*(1-body.opacity)
             }
             visible:opacity>0; enabled:floating.expanded
             spacing:8
@@ -313,6 +348,9 @@ Window {
                         property point origin
                         property var snap:null
                         onPressed:event=>{
+                            floating.engaged=true
+                            floating.finishArrival()
+                            if(morph.running)floating.settle()
                             grab=mapToItem(floating.contentItem,event.x,event.y)
                             origin=mapToGlobal(event.x,event.y)
                             snap=null
@@ -372,7 +410,7 @@ Window {
             }
             PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
-            Editor {id:editor;compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
+            Editor {id:editor;onQuickEdited:{floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 visible:!floating.displayMode
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}
@@ -401,6 +439,8 @@ Window {
                 property int previewW
                 property int previewH
                 onPressed:e=>{
+                    floating.finishArrival()
+                    if(morph.running)floating.settle()
                     start=mapToGlobal(e.x,e.y)
                     startW=previewW=floating.width;startH=previewH=floating.height;active=true
                 }

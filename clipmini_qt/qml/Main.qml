@@ -31,13 +31,13 @@ ApplicationWindow {
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
     title: "Lenny 轻记 · 3.0.7"
-    color: Theme.dark?"#101b2b":Theme.warm?"#fff6ed":"#e1ebf4"
+    color:"transparent"
+    WindowCorners{host:main;radius:Theme.mainCorner}
     function openPanel(){
         if(!backend.flush())return
         floating.showPanel()
         if(floating.visible)main.hide()
         floating.raise()
-        floating.requestActivate()
     }
     function restoreMain() {
         floating.hide()
@@ -53,6 +53,7 @@ ApplicationWindow {
         openPanel()
     }
     background: Rectangle {
+        radius:Theme.mainCorner
         property var prefs:backend.tools.prefs
         Loader{anchors.fill:parent;z:1;active:parent.prefs.background==="液态";sourceComponent:Component{LiquidBackground{}}}
         Image{

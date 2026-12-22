@@ -6,6 +6,7 @@ import QtQuick.Window
 
 Window{
     id:sheet;objectName:"detachedSheet"
+    WindowCorners{host:sheet;radius:21;animating:folding.running}
     required property var host
     required property string pageKey
     required property string day

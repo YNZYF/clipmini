@@ -1,6 +1,7 @@
 import QtQuick
 Item {
     id: lens
+    property bool tracking:true
     property string surface:"main"
     property string underlay:""
     readonly property bool compiled:shader.compiled
@@ -65,8 +66,8 @@ Item {
         property variant source:texture
         property vector2d extent:Qt.vector2d(width,height)
         property vector2d pointer:Qt.vector2d(lightTarget.x,lightTarget.y)
-        property point lightTarget:Theme.motion && cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
-        Behavior on lightTarget {enabled:Theme.motion && lens.active; PropertyAnimation {duration:155;easing.type:Easing.OutQuart}}
+        property point lightTarget:Theme.motion && lens.tracking && cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
+        Behavior on lightTarget {enabled:Theme.motion && lens.active && !lens.secondary; PropertyAnimation {duration:155;easing.type:Easing.OutQuart}}
         property real tone:lens.night?-1:lens.warm?1:0
         property real corner:lens.radius
         property real desktopMix:liveImage.visible?1:0

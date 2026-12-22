@@ -9,13 +9,10 @@ Rectangle{
     property bool applied:false
     property var boundWindow:null
     function sync(){
-        if(boundWindow && (boundWindow!==host || !allowed)){
-            if(boundWindow.visible)backend.services.frost(boundWindow,false)
+        if(boundWindow && (boundWindow!==host || (shown && !allowed))){
+            if(boundWindow.visible && applied)backend.services.frost(boundWindow,false)
             boundWindow=null
             applied=false
-        }
-        if(host && host!==exclude && host.visible && visible && !allowed && Qt.platform.os==="windows"){
-            backend.services.frost(host,false)
         }
         if(allowed && !boundWindow){
             boundWindow=host

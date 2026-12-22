@@ -13,7 +13,7 @@ import search_center
 from .displays import Displays, nearest, resolve, dock_target
 
 DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
-                activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
+                activation="悬停或点击", mini_leave_ms=120, opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
                 clip_hotkey="Alt+V", clip_width=392, clip_height=472, clip_pinned=False, fold_pins=False,
                 mini_width=380, mini_height=302, background="默认", wallpaper="", veil=48,
@@ -114,6 +114,18 @@ class Features(QObject):
     @Property("QVariantList",notify=topologyChanged)
     def screens(self):
         return self.displays.areas
+
+    @Slot(QObject,int)
+    def roundWindow(self,window,radius):
+        from PySide6.QtGui import QPainterPath, QRegion
+        if not window or not window.isVisible():return
+        shape=QRegion()
+        if radius>0:
+            path=QPainterPath()
+            path.addRoundedRect(0,0,window.width(),window.height(),radius,radius)
+            shape=QRegion(path.toFillPolygon().toPolygon())
+        if window.mask()!=shape:
+            window.setMask(shape)
 
     @Slot(int,result=bool)
     def saveMode(self,mode):

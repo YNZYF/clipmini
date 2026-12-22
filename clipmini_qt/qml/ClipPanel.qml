@@ -6,6 +6,7 @@ import QtQuick.Window
 Window {
     id: panel
     objectName:"clipPanel"
+    WindowCorners{host:panel;radius:22}
     title:"轻记 · 剪贴板"
     transientParent:null
     flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus

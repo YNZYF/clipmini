@@ -9,6 +9,9 @@ QtObject {
     readonly property int duration:motion?145:0
     readonly property int bounce:motion?190:0
     readonly property int slide:motion?260:0
+    readonly property int miniFade:motion?90:0
+    readonly property int mainCorner:24
+    readonly property int miniCorner:25
     readonly property int island:motion?295:0
     readonly property int stagger:motion?25:0
     readonly property int confirmMs:800

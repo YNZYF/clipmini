@@ -202,7 +202,7 @@ Window {
             Label{text:"只填入预览，点击发送才调用接口";font.pixelSize:12;color:Theme.secondary}
         }
     }
-    RevealMotion{id:arrival;enterTime:floating.quickMode?Theme.miniFade:190}
+    RevealMotion{id:arrival;elastic:floating.quickMode;enterTime:floating.quickMode?Theme.miniFade:Theme.bounce}
     function finishArrival(){
         arrival.stop()
         arrival.amount=1
@@ -290,11 +290,23 @@ Window {
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
         opacity:floating.quickMode ? 1 : .42+.58*arrival.amount
-        scale:floating.quickMode ? 1 : .955+.045*arrival.amount
+        scale:floating.quickMode ? 1 : Theme.panelScale+(1-Theme.panelScale)*arrival.amount
         transformOrigin:floating.free ? Item.Center : floating.vertical
             ? (floating.edge==="right" ? Item.Right : Item.Left)
             : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
-        Lens { id:lens; surface:"floating"; tracking:floating.expanded && !floating.dragging; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(parent.height/2,18+(Theme.miniCorner-18)*floating.progress) }
+        Lens {
+            id:lens;surface:"floating";tracking:floating.expanded && !floating.dragging
+            underlay:backend.desktop.source
+            anchors.fill:parent
+            // Animate the decorative surface only, never the window or hit targets.
+            readonly property real swell:floating.quickMode && floating.expanded ? arrival.amount : 1
+            transform:Scale {
+                origin.x:floating.edge==="right"?lens.width:floating.edge==="left"?0:lens.width/2
+                origin.y:floating.edge==="bottom"?lens.height:0
+                xScale:1-.035*(1-lens.swell);yScale:1-.055*(1-lens.swell)
+            }
+            radius:Math.min(parent.height/2,18+(Theme.miniCorner-18)*floating.progress*swell)
+        }
         HoverHandler {
             id:hover
             onHoveredChanged:{
@@ -328,7 +340,7 @@ Window {
         ColumnLayout {
             id:body
             x:13; y:13; width:floating.panelWidth-26; height:floating.panelHeight-26
-            opacity: floating.quickMode ? (floating.expanded?.74+.26*arrival.amount:0)
+            opacity: floating.quickMode ? (floating.expanded?.93+.07*Math.min(1,arrival.amount):0)
                 : Math.min(1,Math.max(0,(floating.progress-.36)/.64))
             transform:Translate{
                 x:!floating.quickMode && floating.vertical ? (floating.edge==="right"?1:-1)*14*(1-body.opacity) : 0
@@ -357,24 +369,27 @@ Window {
                             snap=null
                         }
                         function track(px,py){
-                            let pt=mapToGlobal(px,py)
+                            // On Windows dragTarget already reads the global cursor in native DPI.
+                            let pt=Qt.platform.pluginName==="windows"?origin:mapToGlobal(px,py)
                             let next=backend.tools.dragTarget(pt.x,pt.y,grab.x,grab.y,
                                 snap?snap.screen:"",snap?snap.edge:"")
                             if(!floating.moving && Math.hypot(next.x+grab.x-origin.x,next.y+grab.y-origin.y)<4)return
                             if(snap && snap.x===next.x && snap.y===next.y && snap.screen===next.screen)return
-                            snap=next
-                            floating.previewEdge=floating.isFree(next)?"自由悬浮":next.label
-                            floating.moving=true
+                            if(!floating.moving)floating.moving=true
                             backend.tools.movePanel(floating,next.x,next.y)
+                            snap=next
+                            let label=floating.isFree(next)?"自由悬浮":next.label
+                            if(label!==floating.previewEdge)floating.previewEdge=label
                         }
                         onPositionChanged:event=>{if(pressed)track(event.x,event.y)}
                         onReleased:event=>{
                             if(floating.moving){
-                                if(floating.isFree(snap) || floating.quickMode){
+                                let freeDrop=floating.isFree(snap)
+                                if(freeDrop || floating.quickMode){
                                     // Keep the precise drop point even when a full-size dock
                                     // profile would clamp the mini window to a different offset.
                                     floating.floatAt(snap)
-                                    if(floating.quickMode && !floating.isFree(snap))
+                                    if(floating.quickMode && !freeDrop)
                                         backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.screen})
                                 }
                                 else{

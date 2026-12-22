@@ -54,7 +54,7 @@ Window{
         folding.play(!folded)
     }
     RevealMotion{
-        id:folding;enterTime:225;exitTime:165
+        id:folding;enterTime:Theme.slide;exitTime:Theme.bounce
         onAmountChanged:{
             sheet.width=Math.round(175+(sheet.fullWidth-175)*amount)
             sheet.height=Math.round(48+(sheet.fullHeight-48)*amount)
@@ -110,7 +110,7 @@ Window{
     Timer{id:delay;interval:400;onTriggered:sheet.save()}
     Lens{anchors.fill:parent;radius:21}
     onVisibleChanged:if(visible && Theme.motion)entrance.restart()
-    NumberAnimation{id:entrance;target:sheet;property:"opacity";from:.35;to:1;duration:180;easing.type:Easing.OutCubic}
+    NumberAnimation{id:entrance;target:sheet;property:"opacity";from:.35;to:1;duration:Theme.bounce;easing.type:Easing.OutCubic}
     ColumnLayout{
         visible:folding.amount>.32;enabled:!sheet.folded
         opacity:Math.max(0,(folding.amount-.32)/.68)

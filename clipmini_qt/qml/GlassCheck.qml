@@ -10,8 +10,8 @@ CheckBox{
         border.color:control.checked || control.hovered?Theme.selected:Theme.hint
         color:control.checked?Theme.selected:Theme.button
         Behavior on color {enabled:Theme.motion; ColorAnimation{duration:Theme.duration}}
-        scale:control.down && Theme.motion ? .89 : 1
-        Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
+        scale:control.down ? Theme.checkPress : 1
+        Behavior on scale {enabled:Theme.motion && !control.down;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
         TickStroke{anchors.fill:parent;marked:control.checked}
     }
     contentItem:Text{

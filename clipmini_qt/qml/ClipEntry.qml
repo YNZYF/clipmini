@@ -10,7 +10,7 @@ Rectangle{
     Behavior on scale{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
     Rectangle{
         anchors.fill:parent;anchors.topMargin:4;anchors.bottomMargin:-3;radius:row.radius;z:-2
-        color:"#29183254";opacity:over.hovered?1:0
+        color:Theme.shade;opacity:over.hovered?1:0
         Behavior on opacity{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
     }
     Rectangle{

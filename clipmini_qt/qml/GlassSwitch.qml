@@ -5,7 +5,7 @@ Switch {
     implicitWidth:54;implicitHeight:32
     indicator:Rectangle{
         width:48;height:28;radius:14;anchors.centerIn:parent
-        color:control.checked?"#198963":"#899bae"
+        color:control.checked?Theme.selected:Theme.switchOff
         Behavior on color {enabled:Theme.motion;ColorAnimation{duration:Theme.duration}}
         Rectangle {
             property real travel:control.visualPosition

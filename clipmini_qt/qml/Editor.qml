@@ -16,6 +16,10 @@ ColumnLayout {
     property bool finding:false
     property bool notes:backend.kind==="notes"
     readonly property string activePage:backend.pageId
+    // Keep input geometry fixed through page changes.
+    RevealMotion{id:pageCue;enterTime:Theme.pageTime}
+    onActivePageChanged:if(ready && visible && surfaceVisible)pageCue.play(true,true)
+    opacity:.92+.08*pageCue.amount
     property int hit:-1
     property var matches:{
         if(!finding || !notes || !findField.text)return []
@@ -366,7 +370,7 @@ ColumnLayout {
                     indicator: Rectangle {
                         implicitWidth: 24; implicitHeight:24; radius:12
                         x: (check.width-width)/2; y:(check.height-height)/2
-                        border.width:2; border.color:check.checked?Theme.selected:"#9bb3cc"
+                        border.width:2; border.color:check.checked?Theme.selected:Theme.hint
                         color:check.checked?Theme.selected:"transparent"
                         TickStroke{anchors.fill:parent;marked:check.checked}
                     }

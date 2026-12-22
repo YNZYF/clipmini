@@ -42,7 +42,7 @@ Window {
     }
     property bool leaving:false
     RevealMotion{
-        id:travel;enterTime:165;exitTime:95
+        id:travel;enterTime:Theme.bounce;exitTime:Theme.leaveTime
         onArrived:shown=>{if(!shown && panel.leaving)panel.hide()}
     }
     function dismiss(){
@@ -83,7 +83,7 @@ Window {
         onTriggered:if(backend.services.dismissClipPanel())panel.dismiss()}
     Lens{
         surface:"clipboard";anchors.fill:parent;radius:22
-        scale:.96+.04*travel.amount
+        scale:Theme.press+(1-Theme.press)*travel.amount
         opacity:travel.amount
     }
     ColumnLayout{
@@ -103,7 +103,7 @@ Window {
                     onPositionChanged:e=>{
                         if(!pressed)return
                         let p=mapToGlobal(e.x,e.y)
-                        panel.x=p.x-offset.x;panel.y=p.y-offset.y
+                        backend.tools.movePanel(panel,Math.round(p.x-offset.x),Math.round(p.y-offset.y))
                     }
                     onReleased:panel.area=backend.tools.clipArea()
                 }
@@ -134,7 +134,7 @@ Window {
                 RowLayout{
                     anchors.fill:parent;anchors.margins:8
                     scale:hit.pressed ? Theme.press : 1
-                    Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
+                    Behavior on scale {enabled:Theme.motion && !hit.pressed;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
                     Label{visible:panel.joining && !row.picture;text:row.order<0?"○":row.order+1;color:Theme.accent;font.bold:true;Layout.preferredWidth:22;horizontalAlignment:Text.AlignHCenter}
                     Item{
                         Layout.fillWidth:true;Layout.fillHeight:true
@@ -147,7 +147,7 @@ Window {
                     Label{
                         id:pastedTick;visible:panel.pasted===row.modelData.text;text:"✓";color:Theme.success;font.bold:true;font.pixelSize:18
                         onVisibleChanged:if(visible)pop.restart()
-                        NumberAnimation{id:pop;target:pastedTick;property:"scale";from:.6;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
+                        NumberAnimation{id:pop;target:pastedTick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
                     }
                     KeepButton{id:keep;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}

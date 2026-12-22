@@ -20,7 +20,21 @@ QtObject {
     readonly property int duration:motion?145:0
     readonly property int bounce:motion?190:0
     readonly property int slide:motion?260:0
-    readonly property int miniFade:motion?90:0
+    readonly property int miniFade:motion?255:0
+    readonly property int pageTime:motion?130:0
+    readonly property int feedback:motion?125:0
+    readonly property int leaveTime:motion?120:0
+    readonly property int minimumTime:motion?45:0
+    readonly property real pageTravel:motion?4:0
+    readonly property real markScale:motion?.58:1
+    readonly property real bellScale:motion?.87:1
+    readonly property real panelScale:motion?.965:1
+    readonly property real checkPress:motion?.89:1
+    readonly property color shade:dark?"#42071320":"#23153557"
+    readonly property color highlight:dark?"#534637":"#d8e8fc"
+    readonly property color hoverTint:dark?"#20ebbd73":"#12164f9d"
+    readonly property color switchOff:dark?"#59717c":"#879caf"
+    readonly property color confirmed:"#167253"
     readonly property int mainCorner:24
     readonly property int miniCorner:25
     readonly property int island:motion?295:0

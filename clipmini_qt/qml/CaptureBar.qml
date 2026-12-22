@@ -45,7 +45,7 @@ Window {
         function onPanelOpenChanged(){if(backend.assistant.panelOpen)bar.dismiss()}
     }
     Timer{id:expire;interval:6500;onTriggered:if(over.hovered)restart();else bar.dismiss()}
-    RevealMotion{id:arrival;enterTime:Theme.slide}
+    RevealMotion{id:arrival;enterTime:Theme.slide;elastic:true}
     FrostPane{
         anchors.centerIn:parent;radius:height/2;clip:true
         width:82+(bar.width-82)*arrival.amount;height:36+18*arrival.amount

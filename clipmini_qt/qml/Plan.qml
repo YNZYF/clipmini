@@ -127,7 +127,7 @@ Popup {
                 width:plan.calendarMode?lanes.width:Math.max(212,(lanes.width-16)/3)
                 height:lanes.height;radius:18;color:Theme.field
                 border.width:2;border.color:plan.moving && plan.destination===index?Theme.ring:"transparent"
-                Behavior on border.color{enabled:Theme.motion;ColorAnimation{duration:120}}
+                Behavior on border.color{enabled:Theme.motion;ColorAnimation{duration:Theme.feedback}}
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:8
                     Label{

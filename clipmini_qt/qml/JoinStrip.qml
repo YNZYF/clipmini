@@ -29,7 +29,7 @@ ListView {
         visible:strip.moving>=0;z:10
         x:strip.leftEdge+4;y:5;width:strip.cell-8;height:36
         color:Theme.selected;radius:11;scale:Theme.dragLift
-        Rectangle{z:-1;anchors.fill:parent;anchors.topMargin:4;anchors.bottomMargin:-4;radius:11;color:"#30243952"}
+        Rectangle{z:-1;anchors.fill:parent;anchors.topMargin:4;anchors.bottomMargin:-4;radius:11;color:Theme.shade}
         Label{anchors.fill:parent;anchors.margins:7;verticalAlignment:Text.AlignVCenter
             text:"⠿ "+(strip.slotIndex+1)+"  "+(strip.values[strip.moving]||"").replace(/\s+/g," ")
             textFormat:Text.PlainText;elide:Text.ElideRight;color:"white";font.pixelSize:13}
@@ -80,7 +80,7 @@ ListView {
             y:5;height:36;width:part.width-8;radius:11
             color:Theme.button
             scale:strip.landed===part.index?Theme.dragLift:1
-            Behavior on x{enabled:Theme.motion && strip.moving>=0 && !part.held;NumberAnimation{duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.islandSpring}}
+            Behavior on x{enabled:Theme.motion && strip.moving>=0 && !part.held;NumberAnimation{duration:Theme.feedback;easing.type:Easing.OutCubic}}
             Behavior on scale{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
             Label{anchors.fill:parent;anchors.margins:7;verticalAlignment:Text.AlignVCenter
                 text:"⠿ "+(part.destination+1)+"  "+(strip.values[part.index]||"").replace(/\s+/g," ")

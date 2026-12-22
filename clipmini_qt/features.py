@@ -187,7 +187,7 @@ class Features(QObject):
             x,y=pos.x(),pos.y()
         areas=self.screens
         target=dock_target(areas,x,y,gx,gy,screen,edge)
-        target["area"]=nearest(areas,x,y)
+        target["area"]=next(a for a in areas if a["name"]==target["screen"])
         return target
 
     @Slot(int,int,result="QVariantMap")

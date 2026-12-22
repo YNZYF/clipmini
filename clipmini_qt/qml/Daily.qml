@@ -51,7 +51,10 @@ ColumnLayout{
             width:ListView.view.width;height:86
             Label{x:0;y:24;text:modelData.clock||"—";color:Theme.secondary}
             Rectangle{x:56;width:1;height:parent.height;color:Theme.hint;opacity:.3}
-            Rectangle{x:52;y:27;width:9;height:9;radius:5;color:modelData.kind==="已完成"?Theme.success:Theme.accent}
+            Rectangle{
+                x:49;y:24;width:15;height:15;radius:8;color:modelData.kind==="已完成"?Theme.selected:Theme.accent
+                TickStroke{anchors.fill:parent;marked:modelData.kind==="已完成"}
+            }
             Rectangle{
                 x:74;width:parent.width-74;height:78;radius:17;color:"transparent"
                 EntryRule{}

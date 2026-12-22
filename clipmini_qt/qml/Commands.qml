@@ -62,7 +62,7 @@ Popup {
             id:results;clip:true;Layout.fillWidth:true;Layout.fillHeight:true;spacing:4
             highlightFollowsCurrentItem:false
             highlight:Rectangle{
-                width:results.width;height:49;radius:14;color:Theme.dark?"#365578":"#ccdefb"
+                width:results.width;height:49;radius:14;color:Theme.highlight
                 y:results.currentItem?results.currentItem.y:0
                 Behavior on y{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
             }
@@ -73,7 +73,7 @@ Popup {
                 opacity:0
                 transform:Translate{y:8*(1-choice.opacity)}
                 SequentialAnimation on opacity {
-                    PauseAnimation{duration:choice.index<9?Theme.stagger*choice.index:0}
+                    PauseAnimation{duration:!delay.running && !input.text && choice.index<9?Theme.stagger*choice.index:0}
                     NumberAnimation{to:1;duration:Theme.duration;easing.type:Easing.OutCubic}
                 }
                 width:results.width;height:49;radius:14

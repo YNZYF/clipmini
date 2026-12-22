@@ -57,7 +57,7 @@ Button {
     }
     NumberAnimation {
         id: recoil; target: control; property: "pressure"; to: 0
-        duration: 78; easing.type: Easing.OutCubic
+        duration: Theme.feedback; easing.type: Easing.OutBack; easing.overshoot:Theme.islandSpring
     }
     property bool confirmed:false
     function confirm(){
@@ -69,7 +69,7 @@ Button {
     Text{
         id:tick;anchors.centerIn:parent;text:"✓";color:"white";visible:control.confirmed
         font.pixelSize:17;font.bold:true
-        NumberAnimation{id:pop;target:tick;property:"scale";from:.55;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
+        NumberAnimation{id:pop;target:tick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
     }
     implicitHeight: 36
     padding: 10
@@ -90,12 +90,12 @@ Button {
     background: Rectangle {
         scale: control.artScale
         radius: 11
-        color: control.confirmed ? "#167253" : control.down ? Qt.darker(control.fill, 1.14)
-            : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.dark ? "#18ffffff" : "#10003366")
+        color: control.confirmed ? Theme.confirmed : control.down ? Qt.darker(control.fill, 1.14)
+            : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.hoverTint)
             : control.fill
         border.color: control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
             : control.accent && control.enabled ? control.fill : Theme.outline
         border.width:control.visualFocus?2:1
-        Behavior on color { enabled:control.animated && !control.down && !control.accent; ColorAnimation { duration: 55 } }
+        Behavior on color { enabled:control.animated && !control.down && !control.accent; ColorAnimation { duration: Theme.feedback } }
     }
 }

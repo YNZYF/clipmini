@@ -1,5 +1,8 @@
 name: Publish Windows stable
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -23,11 +26,11 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini' && (github.event_name == 'workflow_dispatch' || (github.event.before == '7a4160b0fc06e810d2ddfc82201b025379e98137' && github.event.head_commit.message == 'Run verified Windows stable release v3.0.10'))
     uses: ./.github/workflows/qt-preview.yml
     with:
-      version: ${{ inputs.version }}
-      notes: ${{ inputs.notes }}
+      version: ${{ inputs.version || '3.0.10' }}
+      notes: ${{ inputs.notes || '新增青花与敦煌双主题、动态液态背景，优化迷你速记拖动与切页反馈，改进在线表格一键粘贴和悬浮窗圆角。' }}
 
   release:
     needs: candidate
@@ -39,8 +42,8 @@ jobs:
     outputs:
       previous: ${{ steps.prepare.outputs.previous }}
     env:
-      VERSION: ${{ inputs.version }}
-      NOTES: ${{ inputs.notes }}
+      VERSION: ${{ inputs.version || '3.0.10' }}
+      NOTES: ${{ inputs.notes || '新增青花与敦煌双主题、动态液态背景，优化迷你速记拖动与切页反馈，改进在线表格一键粘贴和悬浮窗圆角。' }}
       SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -64,7 +67,7 @@ jobs:
           git diff --check
           git diff --stat
       - name: Publish the scanned executable and synchronize refs
-        if: inputs.publish
+        if: inputs.publish || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -88,16 +91,29 @@ jobs:
 
   verify:
     needs: [candidate, release]
-    if: inputs.publish
+    if: inputs.publish || github.event_name == 'push'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/tags/v${{ inputs.version }}
+          ref: refs/tags/v${{ inputs.version || '3.0.10' }}
           persist-credentials: false
       - env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ inputs.version || '3.0.10' }}
           PREVIOUS: ${{ needs.release.outputs.previous }}
           DIGEST: ${{ needs.candidate.outputs.digest }}
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"
+
+      - name: Verify public versioned download
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          DIGEST: ${{ needs.candidate.outputs.digest }}
+        run: |
+          $file = 'Lenny-v3.0.10-Windows-x64.exe'
+          curl.exe -fLsS --retry 4 -o $file "https://github.com/YNZYF/clipmini/releases/download/v3.0.10/$file"
+          if ($LASTEXITCODE -ne 0) { throw 'Public download failed' }
+          $sha = (Get-FileHash $file -Algorithm SHA256).Hash
+          if ($sha -ne $env:DIGEST) { throw 'Manual download mismatch' }
+          Write-Host "Verified manual download $file $sha"

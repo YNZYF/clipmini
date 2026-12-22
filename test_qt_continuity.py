@@ -1430,10 +1430,19 @@ class Continuity(unittest.TestCase):
         self.assertTrue(ai.configure("https://example.invalid/?token=bad","model","key"))
         self.b.editNote("not selected")
         self.b.flush()
+        def wait_reply(n):
+            # The loopback server runs on a Python thread. Yield the GIL
+            # between event pumps even on Windows with coarse timer ticks.
+            from time import monotonic,sleep
+            limit=monotonic()+6
+            while len(output)<n and monotonic()<limit:
+                self.app.processEvents()
+                sleep(.005)
+            self.assertEqual(len(output),n)
+            self.assertEqual(output[-1][0],"")
+            self.assertEqual(len(calls),n)
         ai.generate("selected","api",False)
-        for _ in range(100):
-            if output: break
-            QTest.qWait(25)
+        wait_reply(1)
         self.assertFalse(ai.busy)
         self.assertEqual(ai.network.url,"https://example.invalid/v1/chat/completions")
         self.assertEqual(ai.network.redirect,QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
@@ -1451,15 +1460,11 @@ class Continuity(unittest.TestCase):
         self.b.undoAction("tasks")
         self.assertFalse(self.store.data["tasks"])
         ai.generate("must not be sent","probe",True)
-        for _ in range(100):
-            if len(output)>1:break
-            QTest.qWait(25)
+        wait_reply(2)
         self.assertEqual(calls[1][2]["messages"],[dict(role="user",content="Reply OK.")])
         self.assertEqual(len(output),2)
         ai.writeText("material","西语","保留 SKU")
-        for _ in range(100):
-            if len(output)>2:break
-            QTest.qWait(25)
+        wait_reply(3)
         self.assertIn("智利",calls[2][2]["messages"][0]["content"])
         self.assertIn("保留 SKU",calls[2][2]["messages"][0]["content"])
         self.assertEqual(calls[2][2]["messages"][1]["content"],"material")
@@ -1471,9 +1476,7 @@ class Continuity(unittest.TestCase):
         ai.vision.data,ai.vision._preview,ai.vision._status=prepare(image)
         self.assertEqual(len(calls),3)
         ai.inspectImage("提取文字","保留换行")
-        for _ in range(100):
-            if len(output)>3:break
-            QTest.qWait(25)
+        wait_reply(4)
         self.assertEqual(len(output),4)
         self.assertEqual(output[3][0],"")
         self.assertTrue(ai.chat.messages)
@@ -1482,9 +1485,7 @@ class Continuity(unittest.TestCase):
         self.assertIn("转录",calls[3][2]["messages"][0]["content"])
         self.assertEqual(calls[3][2]["messages"][1]["content"][1]["image_url"]["url"],ai.vision.data)
         ai.follow("再看数字","已校对",True)
-        for _ in range(100):
-            if len(output)>4:break
-            QTest.qWait(25)
+        wait_reply(5)
         self.assertEqual(len(output),5)
         self.assertEqual(output[4][0],"")
         self.assertEqual(len(calls),5)
@@ -1494,9 +1495,7 @@ class Continuity(unittest.TestCase):
         self.assertNotIn("base64",str(ai.chat.messages))
         ai.switchModel(0)
         ai.writeText("plain","摘要","")
-        for _ in range(100):
-            if len(output)>5:break
-            QTest.qWait(25)
+        wait_reply(6)
         self.assertEqual(calls[5][1],"Bearer dummy-secret")
         self.assertEqual(calls[5][2]["messages"][1]["content"],"plain")
         ai.generate("cancel","api",True)

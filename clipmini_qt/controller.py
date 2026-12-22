@@ -456,7 +456,7 @@ class Controller(QObject):
 
     @Slot(str)
     def copyPlain(self,text):
-        self.writeClipboard(text)
+        self.clipboard.setText(text)
 
     def writeClipboard(self,value):
         self._ignore_clip=True

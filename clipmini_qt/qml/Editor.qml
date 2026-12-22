@@ -499,10 +499,10 @@ ColumnLayout {
         onAccepted:if(backend.tools.batch(view.selectedIds,"删除"))view.finishSelection()
     }
     GlassDialog {
-        id: confirmDelete
+        id: confirmDelete;parent:Overlay.overlay;anchors.centerIn:parent
         title: "删除此待办？"
         standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: false
+        modal: true
         onAccepted: { backend.deleteTask(view.taskId); view.resetForm() }
     }
     Label {

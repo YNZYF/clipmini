@@ -30,6 +30,12 @@ Popup {
             TextArea{
                 readOnly:true;selectByMouse:true;wrapMode:TextEdit.Wrap;padding:16
                 textFormat:TextEdit.RichText
+                Keys.onPressed:event=>{
+                    if(event.matches(StandardKey.Copy) && selectedText){
+                        backend.copyPlain(selectedText)
+                        event.accepted=true
+                    }
+                }
                 text:panel.visible?backend.tools.markdown(panel.field.text):""
                 color:Theme.ink;background:Rectangle{radius:16;color:Theme.paper}
             }

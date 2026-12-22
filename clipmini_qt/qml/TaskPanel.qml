@@ -5,7 +5,7 @@ Popup {
     id:details
     modal:true;padding:16
     parent:Overlay.overlay;anchors.centerIn:parent
-    width:Math.min(366,parent.width-20);height:Math.min(448,parent.height-30)
+    width:Math.min(366,parent.width-20);height:Math.min(325+Math.min(4,childrenList.length)*39+(details.task.clock?43:0),parent.height-30)
     signal startFocus(string key)
     property var task:({})
     property var childrenList:[]
@@ -27,7 +27,7 @@ Popup {
             GlassChoice{id:repeatBox;model:["不重复","每天","工作日","每周","每月"];Layout.fillWidth:true}
         }
         Label{visible:repeatBox.currentIndex>0&&!details.task.due;text:"请先在编辑中设置日期";color:Theme.warning}
-        SectionTitle{text:"子任务"}
+        SectionTitle{text:"子任务"+(details.childrenList.length?"  ·  "+details.childrenList.length:"")}
         RowLayout {
             GlassField{id:child;placeholderText:"子任务";Layout.fillWidth:true;onAccepted:add.clicked()}
             GlassButton{id:add;text:"添加";enabled:!!child.text.trim();onClicked:if(child.text.trim()){details.childrenList=details.childrenList.concat([{id:Date.now().toString(),text:child.text.trim(),done:false}]);child.clear()}}

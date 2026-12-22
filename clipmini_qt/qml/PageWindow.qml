@@ -136,14 +136,17 @@ Window{
         }
         ListView{
             visible:sheet.tasks;Layout.fillHeight:true;Layout.fillWidth:true;clip:true;model:sheet.row.rows||[]
-            delegate:RowLayout{
+            delegate:Item{
                 required property var modelData
-                height:Math.max(43,implicitHeight+10)
-
+                height:Math.max(43,line.implicitHeight+10)
                 width:ListView.view.width
+                EntryRule{}
+                RowLayout{
+                id:line;anchors.fill:parent;anchors.bottomMargin:4
                 GlassCheck{checked:!!modelData.completed;onClicked:backend.toggleTask(modelData.id)}
                 Label{text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;color:Theme.ink;font.strikeout:!!modelData.completed}
                 Label{text:modelData.due;color:Theme.secondary}
+                }
             }
         }
         Label{visible:!!text;text:sheet.warning;Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.warning}

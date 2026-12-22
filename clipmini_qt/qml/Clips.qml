@@ -19,13 +19,16 @@ ColumnLayout {
         GlassButton{text:"规则";onClicked:rules.open()}
         GlassButton{text:"区域提字";visible:!root.album;onClicked:backend.services.regionRequested()}
     }
-    MemoryPane{visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row)}
+    MemoryPane{visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row);onAnnotate:row=>picture.begin(row)}
     property var chosen:[]
     property var library:visible && Window.window && Window.window.visible?backend.clips:[]
+    readonly property int pinCount:library.filter(c=>c.pinned).length
+    readonly property bool foldPins:backend.tools.prefs.fold_pins
     property var groups:Array.from(new Set(library.filter(c=>c.pinned).reduce((groups,c)=>groups.concat(c.tags),[])))
     property var results:{
         let words=query.text.toLowerCase().trim().split(/\s+/)
         return library.filter(c=>{
+            if(c.pinned && foldPins && filter.currentIndex===0 && !query.text.trim())return false
             if(filter.currentIndex>=9){
                 if(!c.pinned || !c.tags.includes(filter.currentText.slice(5)))return false
             }else if(filter.currentIndex>0 && filter.currentText!==c.category && filter.currentText!==c.detail && !(filter.currentIndex===4 && c.pinned))return false
@@ -87,10 +90,24 @@ ColumnLayout {
         GlassButton{text:"删除";destructive:true;onClicked:remove.open()}
         GlassButton{text:"取消";onClicked:root.chosen=[]}
     }
+    RowLayout{
+        visible:!root.album && root.pinCount>0 && filter.currentIndex===0 && !query.text.trim()
+        Layout.fillWidth:true
+        GlassButton{
+            objectName:"foldPinned"
+            text:(root.foldPins?"›  展开置顶":"⌄  收起置顶")+"  "+root.pinCount
+            implicitHeight:30;padding:6
+            onClicked:backend.tools.configure({fold_pins:!root.foldPins})
+        }
+        Rectangle{Layout.fillWidth:true;height:1;color:Theme.divider}
+        Label{text:"最近复制  "+(root.library.length-root.pinCount);font.pixelSize:12;color:Theme.secondary}
+    }
     ListView {
+        objectName:"historyRows"
         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:7
         visible:!root.album
         model:root.results
+        Label{anchors.centerIn:parent;visible:!root.results.length;text:query.text?"没有匹配的内容":root.foldPins && root.pinCount?"置顶内容已收起":"暂无内容";color:Theme.secondary}
         delegate:Rectangle {
             required property var modelData
             width:ListView.view.width;height:modelData.image?94:70

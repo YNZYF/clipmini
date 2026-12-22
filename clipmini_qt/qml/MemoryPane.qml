@@ -5,6 +5,7 @@ import QtQuick.Layouts
 ColumnLayout{
     id:pane
     signal post(var row)
+    signal annotate(var row)
     property bool photos:true
     property var current:({})
     readonly property var all:visible?backend.memory.entries:[]
@@ -88,6 +89,7 @@ ColumnLayout{
                 RecordArea{viewport:entryScroll.contentItem;readOnly:true;text:pane.current.text||"";wrapMode:TextEdit.Wrap;selectByMouse:true;color:Theme.ink;font.pixelSize:16;background:null}}
             RowLayout{
                 Label{text:pane.current.date||"";Layout.fillWidth:true;color:Theme.secondary}
+                GlassButton{visible:!!pane.current.picture;text:"裁剪与标注";onClicked:{detail.close();pane.annotate(pane.current)}}
                 GlassButton{text:"关闭";onClicked:detail.close()}
                 GlassButton{text:"复制";accent:true;onClicked:if(backend.memory.copy(pane.current.uid))detail.close()}
             }

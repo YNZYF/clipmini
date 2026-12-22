@@ -1324,6 +1324,9 @@ class Continuity(unittest.TestCase):
         while self.b._scan is not None:self.b.cleanupBatch()
         self.assertFalse(old.exists())
         self.assertNotIn(key,self.store.data["history"])
+        exported=self.folder/"saved.png"
+        self.assertEqual(self.b.tools.editMemory(uid,[],QUrl.fromLocalFile(str(exported))),"已另存 PNG")
+        self.assertEqual(QImage(str(exported)).pixelColor(0,0),QColor("red"))
         self.assertTrue(vault.copy(uid))
         self.assertEqual(self.b.clipboard.image().pixelColor(0,0),QColor("red"))
         text="  保留原文\n第二行\n"
@@ -1356,6 +1359,44 @@ class Continuity(unittest.TestCase):
         self.assertFalse(again.legacy)
         self.assertFalse(again.entries)
         self.assertIn(key,self.store.data["pinned"])
+
+    def test_memory_controls_and_fold_pins(self):
+        self.store.capture("customer",[])
+        self.b.pinClip("customer")
+        self.store.capture("shipment",[])
+        self.load()
+        self.main.setProperty("section","clips")
+        QTest.qWait(130)
+        def click(button):
+            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,button.mapToScene(QPoint(12,14)).toPoint())
+            QTest.qWait(110)
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        history=self.main.findChild(QObject,"historyRows")
+        self.assertEqual(history.property("count"),2)
+        click(self.main.findChild(QObject,"foldPinned"))
+        self.assertEqual(history.property("count"),1)
+        keep=next(n for n in items(history) if n.objectName()=="keepClip" and n.property("value")=="shipment")
+        click(keep)
+        self.assertTrue(keep.property("stored"))
+        self.assertEqual(self.store.data["pinned"],["customer"])
+        click(self.main.findChild(QObject,"albumToggle"))
+        click(self.main.findChild(QObject,"memoryTexts"))
+        listing=self.main.findChild(QObject,"memoryTextList")
+        self.assertEqual(listing.property("count"),1)
+        search=self.main.findChild(QObject,"memorySearch")
+        search.setProperty("text","unknown")
+        self.assertEqual(listing.property("count"),0)
+        search.setProperty("text","ship")
+        QTest.qWait(110)
+        delete=next(n for n in items(listing) if n.inherits("QQuickAbstractButton") and n.property("text")=="删除")
+        click(delete)
+        self.assertTrue(self.main.findChild(QObject,"memoryDelete").property("visible"))
+        self.assertTrue(self.b.memory.entries)
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"memoryDelete"),"accept")
+        self.assertFalse(self.b.memory.entries)
+        self.assertIn("shipment",self.store.data["history"])
 
     def test_album_and_sticker(self):
         image=QImage(240,160,QImage.Format_RGB32)

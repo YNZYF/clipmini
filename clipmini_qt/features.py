@@ -15,7 +15,7 @@ from .displays import Displays, nearest, resolve, dock_target
 DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
-                clip_hotkey="Alt+V", clip_width=392, clip_height=472, clip_pinned=False,
+                clip_hotkey="Alt+V", clip_width=392, clip_height=472, clip_pinned=False, fold_pins=False,
                 mini_width=380, mini_height=302, background="默认", wallpaper="", veil=48,
                 mini_hotkey="Ctrl+Alt+M", display_mode=0, hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
@@ -644,8 +644,19 @@ class Features(QObject):
 
     @Slot(str,"QVariantList",QUrl,result=str)
     def editPicture(self,key,steps,url):
+        return self._renderPicture(self.host.image_path(key),steps,url)
+
+    @Slot(str,"QVariantList",QUrl,result=str)
+    def editMemory(self,uid,steps,url):
+        vault=self.host.memory
+        if not vault.db.execute("SELECT 1 FROM memory_entries WHERE uid=? AND picture=1",(uid,)).fetchone():
+            return "收藏已移除"
+        path=vault.path(uid)
+        if path.is_symlink() or vault.folder.is_symlink():return "收藏路径无效"
+        return self._renderPicture(path,steps,url)
+
+    def _renderPicture(self,path,steps,url):
         from . import picture
-        path=self.host.image_path(key)
         if not path:return "原图已失效"
         try:
             image=picture.render(path,steps)

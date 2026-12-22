@@ -43,10 +43,11 @@ TextArea{
             if(offsets[mid]<=start)lo=mid+1;else hi=mid
         }
         for(let i=Math.max(0,lo-1);i<offsets.length;i++){
+            if(offsets[i]>length)break
             let rect=positionToRectangle(offsets[i])
             if(rect.y>limit+40)break
             let newline=text.indexOf("\n",offsets[i]), stop=newline<0?length:newline
-            let end=positionToRectangle(stop)
+            let end=positionToRectangle(Math.min(stop,length))
             result.push({num:i+1,pos:offsets[i],end:stop+1,
                          top:rect.y,h:rect.height,span:end.y-rect.y+end.height})
         }

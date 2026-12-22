@@ -15,7 +15,7 @@ Popup{
     property string status:""
     function begin(row){entry=row;steps=[];status="";mode.currentIndex=0;open()}
     function output(path){
-        status=backend.tools.editPicture(entry.text,steps,path)
+        status=entry.uid?backend.tools.editMemory(entry.uid,steps,path):backend.tools.editPicture(entry.text,steps,path)
     }
     onClosed:{entry={};steps=[];save.close()}
     Dialogs.FileDialog{id:save;fileMode:Dialogs.FileDialog.SaveFile;defaultSuffix:"png";nameFilters:["PNG (*.png)"];onAccepted:panel.output(selectedFile)}

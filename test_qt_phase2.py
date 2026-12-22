@@ -87,6 +87,10 @@ class PhaseTwo(unittest.TestCase):
         self.assertEqual(len(list(self.f.folder.glob("*.json"))),2)
 
     def test_surfaces(self):
+        if os.getenv("CHECK_DESKTOP"):
+            import faulthandler
+            faulthandler.dump_traceback_later(75,exit=True)
+            self.addCleanup(faulthandler.cancel_dump_traceback_later)
         engine=QQmlApplicationEngine()
         engine.rootContext().setContextProperty("backend",self.b)
         engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))

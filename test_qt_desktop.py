@@ -50,6 +50,12 @@ class Geometry(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("CHECK_DESKTOP"),"requires Windows compositor")
 class Compositor(unittest.TestCase):
+    def setUp(self):
+        if os.getenv("CHECK_DESKTOP"):
+            import faulthandler
+            faulthandler.dump_traceback_later(75,exit=True)
+            self.addCleanup(faulthandler.cancel_dump_traceback_later)
+
     def test_desktop_changes_under_glass(self):
         app=QApplication.instance() or QApplication([])
         app.setQuitOnLastWindowClosed(False)

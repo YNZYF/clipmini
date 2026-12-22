@@ -37,10 +37,16 @@ jobs:
         run: |
           import subprocess, sys
           # Isolate native clipboard ownership and D3D teardown between suites.
+          failed = []
           for suite in ("test_qt_phase2.PhaseTwo.test_surfaces", "test_qt_desktop"):
               print("Checking", suite, flush=True)
-              subprocess.run([sys.executable, "-u", "-m", "unittest", "-v", suite],
-                             check=True, timeout=110)
+              try:
+                  subprocess.run([sys.executable, "-u", "-m", "unittest", "-v", suite],
+                                 check=True, timeout=110)
+              except subprocess.SubprocessError:
+                  failed.append(suite)
+          if failed:
+              raise SystemExit("Failed: " + ", ".join(failed))
       - name: Build portable preview after regression tests
         if: contains(github.event.head_commit.message, '[preview]')
         run: |

@@ -178,6 +178,8 @@ class Compositor(unittest.TestCase):
             target=QPlainTextEdit()
             try:
                 QTest.qWait(680)
+                self.assertTrue(QTest.qWaitForWindowExposed(main,5000))
+                self.assertFalse(main.grabWindow().isNull())
                 liquid=main.findChild(QObject,"liquidBackground")
                 for _ in range(100):
                     if liquid.property("compiled"):break

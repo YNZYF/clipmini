@@ -98,7 +98,11 @@ class PhaseTwo(unittest.TestCase):
         try:
             QTest.qWait(400)
             if os.getenv("CHECK_LENS"):
-                shader=main.findChild(QObject,"navigationLens").findChild(QObject,"lensShader")
+                lens=main.findChild(QObject,"navigationLens")
+                shader=lens.findChild(QObject,"lensShader")
+                self.assertTrue(QTest.qWaitForWindowExposed(main,5000))
+                self.assertFalse(main.grabWindow().isNull())
+                print("Navigation",main.graphicsApi(),main.isExposed(),lens.property("active"),shader.isVisible(),shader.width(),shader.height(),shader.property("log"),flush=True)
                 for _ in range(100):
                     if shader.property("compiled"):break
                     QTest.qWait(50)

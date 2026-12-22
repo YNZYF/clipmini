@@ -114,7 +114,7 @@ ApplicationWindow {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: main.height<620?8:14
             RowLayout {
                 Layout.fillWidth: true
-                Label { transform:Translate{y:Theme.pageTravel*(1-pageMotion.amount)}; text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
+                Label { transform:Translate{y:Theme.pageTravel*(1-pageMotion.amount)} text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
                 GlassButton{visible:main.width>=785;text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
                 GlassButton{text:"知识库";onClicked:if(backend.flush())knowledge.open()}

@@ -176,13 +176,13 @@ class Compositor(unittest.TestCase):
             main=engine.rootObjects()[0]
             panel=main.findChild(QObject,"clipPanel")
             target=QPlainTextEdit()
-            app.installNativeEventFilter(b.services.keys)
             try:
                 QTest.qWait(680)
                 self.assertTrue(main.findChild(QObject,"liquidBackground").property("compiled"))
                 first=main.grabWindow()
                 QTest.qWait(350)
                 self.assertNotEqual(first,main.grabWindow())
+                app.installNativeEventFilter(b.services.keys)
                 target.show()
                 target.raise_()
                 target.activateWindow()

@@ -1,0 +1,45 @@
+# 开发与正式发布
+
+## 从源码启动
+
+在 Windows x64 上安装 Python 3.12，从仓库根目录执行以下命令。使用单独的测试目录，不要导入私人配对文件。
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements-qt-win.lock
+.\.venv\Scripts\python.exe -m clipmini_qt --data-dir "$env:TEMP\LennyDev"
+```
+
+| 位置 | 用途 |
+| --- | --- |
+| `clipmini_qt/`、`run_qt.py` | 桌面应用与打包入口，界面在 `qml/` 下 |
+| `updater.py`、`cloud/` | 更新校验、云端服务与公开下载测试 |
+| `scripts/release.py` | 检查版本、准备变更、生成分段下载清单 |
+| `main` | 当前开发主线，推送与合并请求运行 Windows 回归 |
+| `v3-qml` | 更新服务的备用清单来源，发布时同步，请勿单独开发 |
+| [archive/legacy-2.x](https://github.com/YNZYF/clipmini/tree/archive/legacy-2.x) | 迁移前 2.1.0 完整快照，保留旧入口与文档 |
+
+根目录仍保留兼容模块和旧入口。请用 Qt 入口开发，避免运行旧打包脚本。发布前可执行以下离线检查。
+
+```sh
+python scripts/release.py check
+python -m unittest discover -s scripts -p test_release.py
+```
+
+## 发布一次新版本
+
+1. 合并到 main，确认 Windows 回归通过。打开 [Publish Windows stable](https://github.com/YNZYF/clipmini/actions/workflows/release.yml)，点击 **Run workflow**，选择 main。
+2. 填入高于当前版本的三段数字版本号和中文更新摘要。无需手改 VERSION 或先创建标签。
+3. 默认仅演练。勾选 **正式发布并同步主分支** 才会写入仓库并公开发布。每次运行都会重新构建、检查与扫描。
+4. 查看 verify 作业。它用上一版的版本号从 GitHub 和 Cloudflare 分别检测并下载新版，核对哈希，也检查新版不会重复提示。
+
+正式流程将同一版本写入应用、首页、更新日志和清单。Windows 启动测试、断点续传测试与 ClamAV 扫描通过后，发布作业再次比对文件哈希，上传草稿，原子推送 main、v3-qml 和标签，再公开为 Latest。应用和清单附在 Release 中，仓库不存放 EXE。
+
+**仅上述入口会同步。** 手工创建 Release、推标签或提交普通代码不会启动正式发布。需要允许 Actions 写入两个分支及标签。流程不会强推，也不会自动部署 Worker。
+
+## 异常处理
+
+- 版本不一致、主线已变化或镜像分叉时先核对提交，解决冲突后重新演练。
+- 若草稿上传后推送失败，先核对远端两个分支、标签和草稿。确认没有发布且标签不存在后再清理该次草稿。
+- 若推送成功但公开失败，核对标签指向、草稿附件和清单哈希，发布同一份草稿并设为 Latest。不要移动已有标签或重复打包覆盖。
+- 若仅 verify 失败，先排查缓存和网络，重跑失败作业。已经公开的版本有错误时递增版本号发布修正。

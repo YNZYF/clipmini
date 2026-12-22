@@ -22,3 +22,8 @@ clipmini-v3.sqlite*
 clipmini-v3.log*
 clipmini-v3.lock
 clipmini-v3-images/
+
+.venv/
+/clipmini.exe
+/update.json
+/release-notes.txt

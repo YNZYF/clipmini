@@ -1,0 +1,15 @@
+# Lenny 轻记更新日志
+
+<!-- releases -->
+## [v3.0.5](https://github.com/YNZYF/clipmini/releases/tag/v3.0.5)
+
+- 新增独立剪贴板悬浮板，支持快捷唤醒、点击粘贴、多条拼接和置顶。
+- 记忆窗格分别收藏文字和图片，独立于历史清理规则。
+- 悬浮板与迷你速记可调整大小。记录增加行侧标记，复制时不携带界面装饰。
+- 支持自定义背景和动态液态背景。
+
+## [v3.0.4](https://github.com/YNZYF/clipmini/releases/tag/v3.0.4)
+
+- 自动更新支持分段下载、逐段校验和断点续传。
+
+[浏览更早的正式版](https://github.com/YNZYF/clipmini/releases) · [查看 2.x 源码](https://github.com/YNZYF/clipmini/tree/archive/legacy-2.x)

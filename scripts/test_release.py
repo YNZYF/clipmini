@@ -1,0 +1,50 @@
+import hashlib
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import release
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        for path in ("VERSION", "README.md", "CHANGELOG.md", "cloud/current.json",
+                     release.SERVICE, release.WINDOW):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(release.ROOT / path, self.root / path)
+        change = patch.object(release, "ROOT", self.root)
+        change.start()
+        self.addCleanup(change.stop)
+        self.old = release.check()
+        major, minor, micro = release.updater.version(self.old)
+        self.new = f"{major}.{minor}.{micro + 1}"
+
+    def test_rehearsal(self):
+        release.prepare(self.new, "主标题\n更多内容")
+        self.assertIn("主标题", release.read("README.md"))
+        self.assertIn("更多内容", release.read("CHANGELOG.md"))
+        binary = self.root / "example"
+        binary.write_bytes(b"x" * (release.updater.CHUNK + 1))
+        digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+        with self.assertRaises(ValueError):
+            release.manifest(binary, "0" * 64)
+        release.manifest(binary, digest)
+        self.assertEqual(release.check(), self.new)
+        data = release.json.loads(release.read("cloud/current.json"))
+        result = release.updater.parse(data, self.old)
+        self.assertEqual(result.digest, digest)
+        self.assertEqual(len(result.chunks), 2)
+        self.assertIsNone(release.updater.parse(data, self.new))
+
+    def test_invalid(self):
+        for version in ("0.0.0", self.old, "v1.2.3", "01.2.3", "invalid"):
+            with self.assertRaises(ValueError):
+                release.prepare(version, "invalid")
+        with self.assertRaises(ValueError):
+            release.prepare(self.new, " ")
+        self.assertEqual(release.check(), self.old)

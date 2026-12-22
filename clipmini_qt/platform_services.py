@@ -395,9 +395,16 @@ class Services(QObject):
             if build>=22621:
                 dwm=ctypes.WinDLL("dwmapi")
                 mode=ctypes.c_int(3 if on else 1)
-                # Never extend a rectangular frame across the rounded Qt surface.
+                # The system backdrop fills the whole rectangle unless the
+                # frame is extended into the client area and DWM rounds the
+                # corners itself; without this the corners outside the Qt
+                # mask render as opaque grey squares.
+                corner=ctypes.c_int(2 if on else 1)
+                dwm.DwmSetWindowAttribute(hwnd,33,ctypes.byref(corner),4)
+                margins=(ctypes.c_int*4)(*([-1 if on else 0]*4))
+                frame=dwm.DwmExtendFrameIntoClientArea(hwnd,ctypes.byref(margins))
                 status=dwm.DwmSetWindowAttribute(hwnd,38,ctypes.byref(mode),4)
-                if on and not status:return True
+                if on and not status and not frame:return True
             if build>=17134:
                 class Accent(ctypes.Structure):
                     _fields_=[("state",wt.DWORD),("flags",wt.DWORD),("color",wt.DWORD),("id",wt.DWORD)]

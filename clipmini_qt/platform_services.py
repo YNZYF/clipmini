@@ -476,10 +476,14 @@ class Services(QObject):
         if not cb.ownsClipboard() or (cb.image().isNull() if image else cb.text()!=value):
             self.clipResult.emit("剪贴板忙，请重新点选")
             return
-        if foreground()!=target or not paste_keys():
-            self.clipResult.emit("无法粘贴，请检查窗口及权限")
-            return
-        self.clipResult.emit("")
+        def do_paste():
+            if foreground()!=target or not paste_keys():
+                self.clipResult.emit("无法粘贴，请检查窗口及权限")
+                return
+            self.clipResult.emit("")
+        # Give the target a beat to see the new clipboard contents;
+        # pasting in the same instant gets swallowed by some apps.
+        QTimer.singleShot(80,do_paste)
 
     @Slot(str)
     def paste(self,text):

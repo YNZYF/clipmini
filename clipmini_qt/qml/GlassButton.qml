@@ -4,7 +4,19 @@ import QtQuick.Controls
 Button {
     id: control
     property bool accent: false
-    property bool navigation:!!glyph
+    enum Tone { Neutral, Save, Pin, Post }
+    property int tone: GlassButton.Neutral
+    readonly property color fill: !enabled ? Theme.disabledButton
+        : accent ? (tone === GlassButton.Pin ? "#10705d" : Theme.selected) : destructive ? Theme.dangerButton
+        : tone === GlassButton.Save ? Theme.saveButton
+        : tone === GlassButton.Pin ? Theme.pinButton
+        : tone === GlassButton.Post ? Theme.postButton : Theme.button
+    readonly property color labelInk: !enabled ? Theme.secondary
+        : accent ? "white" : destructive ? Theme.warning
+        : tone === GlassButton.Save ? Theme.saveInk
+        : tone === GlassButton.Pin ? Theme.success
+        : tone === GlassButton.Post ? Theme.postInk : Theme.ink
+    hoverEnabled: true
     property bool destructive:false
     property string glyph:""
     leftPadding:glyph?42:padding
@@ -42,7 +54,7 @@ Button {
     contentItem: Text {
         textFormat:Text.PlainText
         text: control.text
-        color: !control.enabled ? Theme.hint : control.accent ? "#ffffff" : control.destructive?Theme.warning:Theme.ink
+        color: control.labelInk
         horizontalAlignment: control.glyph?Text.AlignLeft:Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         font: control.font
@@ -50,10 +62,12 @@ Button {
     }
     background: Rectangle {
         radius: 11
-        color: control.accent ? (control.down ? "#2868c4" : Theme.selected) : (control.down ? Theme.pressed : control.hovered ? Theme.hover : control.navigation?"transparent":Theme.button)
-        border.color:control.visualFocus || control.hovered?Theme.ring:control.navigation||control.accent?"transparent":Theme.outline
+        color: control.down ? Qt.darker(control.fill, 1.14)
+            : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.dark ? "#18ffffff" : "#10003366")
+            : control.fill
+        border.color: control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
+            : control.accent && control.enabled ? control.fill : Theme.outline
         border.width:control.visualFocus?2:1
-        opacity: control.enabled ? 1 : 0.4
         Behavior on color { enabled:Theme.motion; ColorAnimation { duration: Theme.duration } }
     }
 }

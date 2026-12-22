@@ -16,8 +16,9 @@ GlassButton{
     ToolTip.delay:450
     ToolTip.text:Accessible.name
     font.pixelSize:compact?19:13
+    tone:GlassButton.Save
     enabled:!stored
-    implicitHeight:32
+    implicitHeight:compact?32:36
     padding:compact?5:8
     onClicked:result(backend.memory.collect(value))
 }

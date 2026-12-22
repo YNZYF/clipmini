@@ -111,7 +111,7 @@ Window {
                     }
                     KeepButton{id:keep;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}
-                    GlassButton{id:pin;text:row.modelData.pinned?"取消置顶":"置顶";accent:row.modelData.pinned;implicitHeight:30;padding:7
+                    GlassButton{id:pin;tone:GlassButton.Pin;text:row.modelData.pinned?"取消置顶":"置顶";accent:row.modelData.pinned;implicitHeight:30;padding:7
                         onClicked:backend.pinClip(row.modelData.text)}
                 }
                 MouseArea{

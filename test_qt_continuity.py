@@ -141,6 +141,35 @@ class Continuity(unittest.TestCase):
         self.assertFalse(liquid.property("playing"))
 
     # Stage 15
+    def test_mode_menu_click_targets(self):
+        self.b.tools.configure(dict(reduce_motion=True, display_mode=1, pinned=True,
+                                    mini_width=330, mini_height=245))
+        self.load()
+        self.main.close()
+        w = self.panel
+
+        def click(item):
+            center = QPoint(int(item.width()/2), int(item.height()/2))
+            QTest.mouseClick(w, Qt.LeftButton, Qt.NoModifier, item.mapToScene(center).toPoint())
+            QTest.qWait(180)
+
+        QTest.qWait(150)
+        for target, mode in (("focusMode", 2), ("miniMode", 1), ("normalMode", 0)):
+            click(w.findChild(QObject, "switchMode"))
+            bottom = 0
+            for name in ("timerMode", "normalMode", "miniMode", "focusMode"):
+                item = w.findChild(QObject, name)
+                self.assertTrue(item.isVisible(), name)
+                self.assertGreaterEqual(item.width(), 160)
+                pos = item.mapToScene(QPoint(0, 0))
+                self.assertGreaterEqual(pos.x(), 0)
+                self.assertLessEqual(pos.x() + item.width(), w.width())
+                self.assertGreaterEqual(pos.y(), bottom)
+                bottom = pos.y() + item.height()
+                self.assertLessEqual(bottom, w.height())
+            click(w.findChild(QObject, target))
+            self.assertEqual(w.property("displayMode"), mode)
+
     def test_mini_switch_drafts(self):
         b=self.b
         b.tools.configure(dict(reduce_motion=True,pinned=True))

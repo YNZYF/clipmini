@@ -8,7 +8,7 @@ CheckBox{
         x:control.leftPadding;y:(control.height-height)/2
         border.width:control.visualFocus?2:1
         border.color:control.checked || control.hovered?Theme.selected:Theme.hint
-        color:control.checked?Theme.selected:"transparent"
+        color:control.checked?Theme.selected:Theme.button
         Text{anchors.centerIn:parent;color:"white";text:control.checked?"✓":"";font.bold:true}
     }
     contentItem:Text{

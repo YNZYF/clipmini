@@ -47,8 +47,8 @@ ColumnLayout{
                 Label{text:modelData.date;color:Theme.secondary;font.pixelSize:12}
                 RowLayout{
                     Layout.fillWidth:true;spacing:5
-                    GlassButton{text:"贴图";Layout.fillWidth:true;padding:6;onClicked:pane.post(modelData)}
-                    GlassButton{text:"复制";Layout.fillWidth:true;padding:6;onClicked:backend.memory.copy(modelData.uid)}
+                    GlassButton{text:"贴图";tone:GlassButton.Post;Layout.fillWidth:true;padding:6;onClicked:pane.post(modelData)}
+                    GlassButton{text:"复制";accent:true;Layout.fillWidth:true;padding:6;onClicked:backend.memory.copy(modelData.uid)}
                     GlassButton{text:"删除";destructive:true;padding:6;onClicked:pane.drop(modelData)}
                 }
             }
@@ -69,7 +69,7 @@ ColumnLayout{
                         Label{text:modelData.date+"   ·   "+modelData.text.length+" 字";font.pixelSize:12;color:Theme.secondary}
                         TapHandler{onTapped:pane.inspect(modelData)}
                     }
-                    GlassButton{text:"复制";onClicked:backend.memory.copy(modelData.uid)}
+                    GlassButton{text:"复制";accent:true;onClicked:backend.memory.copy(modelData.uid)}
                     GlassButton{text:"删除";destructive:true;onClicked:pane.drop(modelData)}
                 }
             }

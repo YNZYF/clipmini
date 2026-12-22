@@ -21,14 +21,15 @@ ComboBox {
         id:option
         required property int index
         width:control.popup.availableWidth
-        implicitHeight:35
+        implicitHeight:38
+        topInset:2;bottomInset:2
         highlighted:control.highlightedIndex===index
         contentItem:Text{
             text:(control.currentIndex===option.index?"✓  ":"    ")+control.textAt(option.index)
             textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
             color:option.highlighted?"white":control.currentIndex===option.index?Theme.accent:Theme.ink
         }
-        background:Rectangle{radius:9;color:option.highlighted?Theme.selected:"transparent"}
+        background:Rectangle{radius:9;color:option.highlighted?Theme.selected:Theme.button}
     }
     background:Rectangle {
         radius:Theme.radius

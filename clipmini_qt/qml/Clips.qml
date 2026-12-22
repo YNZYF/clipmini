@@ -84,7 +84,7 @@ ColumnLayout {
         Label{text:"已选 "+root.chosen.length;height:36;verticalAlignment:Text.AlignVCenter;color:Theme.secondary}
         GlassChoice{id:sep;width:96;model:["换行","空格","逗号","无分隔"]}
         GlassButton{text:"AI";enabled:!backend.assistant.busy;onClicked:clipAssistant.begin(root.chosen.join("\n"))}
-        GlassButton{text:"拼接复制";onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
+        GlassButton{text:"拼接复制";accent:true;onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
         GlassButton{text:"连续粘贴";visible:backend.services.windows && !backend.services.queueSize;onClicked:if(backend.services.startQueue(root.chosen))root.chosen=[]}
         GlassButton{text:"转待办";onClicked:toTasks.open()}
         GlassButton{text:"删除";destructive:true;onClicked:remove.open()}
@@ -121,11 +121,11 @@ ColumnLayout {
                     Layout.fillWidth:true;text:modelData.image?"截图  ·  "+modelData.text.slice(5,13)+"  "+modelData.text.slice(14,16)+":"+modelData.text.slice(16,18):modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14
                     TapHandler{onTapped:{root.current=modelData;preview.open()}}
                 }
-                GlassButton{visible:!!modelData.image && root.width>590;text:"贴图";onClicked:root.post(modelData)}
+                GlassButton{visible:!!modelData.image && root.width>590;text:"贴图";tone:GlassButton.Post;onClicked:root.post(modelData)}
                 KeepButton{value:modelData.text;compact:root.width<535}
-                GlassButton{text:"复制";onClicked:backend.copyClip(modelData.text)}
-                GlassButton{text:modelData.pinned?"取消置顶":"置顶";onClicked:backend.pinClip(modelData.text)}
-                GlassButton{text:"•••";onClicked:{root.current=modelData;preview.open()}}
+                GlassButton{text:"复制";accent:true;onClicked:backend.copyClip(modelData.text)}
+                GlassButton{tone:GlassButton.Pin;accent:modelData.pinned;text:modelData.pinned?"取消置顶":"置顶";onClicked:backend.pinClip(modelData.text)}
+                GlassButton{text:"•••";Accessible.name:"更多操作";onClicked:{root.current=modelData;preview.open()}}
             }
         }
     }
@@ -142,7 +142,7 @@ ColumnLayout {
             }
             Flow{
                 Layout.fillWidth:true;spacing:6
-                GlassButton{text:"贴图";visible:!!root.current.image;onClicked:{preview.close();root.post(root.current)}}
+                GlassButton{text:"贴图";tone:GlassButton.Post;visible:!!root.current.image;onClicked:{preview.close();root.post(root.current)}}
                 GlassButton{text:"AI 处理";visible:!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin(root.current.text)}}
                 GlassButton{text:"提取文字";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",11,root.current.text)}}
                 GlassButton{text:"图片识别";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",10,root.current.text)}}
@@ -152,7 +152,7 @@ ColumnLayout {
                 GlassButton{text:"转待办";visible:!root.current.image;onClicked:{backend.tools.transfer("tasks",root.current.text);preview.close()}}
                 GlassButton{text:"加入常用语";visible:!root.current.image;onClicked:{backend.tools.snippet("","","",root.current.text);preview.close()}}
                 GlassButton{text:"粘贴";visible:backend.services.windows;onClicked:{preview.close();backend.services.paste(root.current.text)}}
-                GlassButton{text:"删除";onClicked:{root.chosen=root.chosen.filter(t=>t!==root.current.text);backend.deleteClip(root.current.text);preview.close()}}
+                GlassButton{text:"删除";destructive:true;onClicked:{root.chosen=root.chosen.filter(t=>t!==root.current.text);backend.deleteClip(root.current.text);preview.close()}}
                 GlassButton{text:"关闭";onClicked:preview.close()}
             }
         }

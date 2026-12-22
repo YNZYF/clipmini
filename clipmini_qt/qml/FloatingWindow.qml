@@ -319,7 +319,8 @@ Window {
                     text:["模式","迷你","专注"][floating.displayMode];onClicked:modes.open()
                     GlassMenu{
                         id:modes
-                        GlassMenuItem{text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
+                        x:(parent.width-width)/2
+                        GlassMenuItem{objectName:"timerMode";text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
                         GlassMenuItem{objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
                         GlassMenuItem{objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
                         GlassMenuItem{objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}

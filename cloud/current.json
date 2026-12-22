@@ -1,14 +1,14 @@
 {
-  "tag_name": "v3.0.4",
+  "tag_name": "v3.0.5",
   "assets": [
     {
       "name": "clipmini.exe",
       "state": "uploaded",
-      "size": 78074460,
-      "digest": "sha256:1871642ad6a8685f809b5c9ef4325aa45b7d5cab9bfec76fadc1d324e273246c",
-      "browser_download_url": "https://github.com/YNZYF/clipmini/releases/download/v3.0.4/clipmini.exe",
+      "size": 78107627,
+      "digest": "sha256:c9ed89255c11d08ee43521ca6f63849e608d16c72fa4a0caf29d65d658a9f9a6",
+      "browser_download_url": "https://github.com/YNZYF/clipmini/releases/download/v3.0.5/clipmini.exe",
       "chunks": [
-        "065e156cbebeb408d605370bcc512ceacf26050297112c55b9fcf10b3392f6cb",
+        "eb611f1f7781f6b8921b991495951ff332c1865dc5b83bc4cef6c8bb6b82b0e9",
         "add1a9b928e4d822fdd504e77404ef1e7b720b77b41b9506e546706ea48c9914",
         "b894cf2bf1dc03e134de5567e9785cfb684a13bb57460de6924ea211d8023c07",
         "7d344961758c0bc47858a34f0a33a3ad6a73dbc13e1286eafefe73175bbc4b8f",
@@ -21,12 +21,12 @@
         "592c35e8a3f3d00936500bc9d64e5b87c4db202dc9a846295dcf9131146a4a51",
         "131fb5922e94e06f8e5028a78ec8379c33ac757ba0d30d2a879596cc4097b71d",
         "70d5f4d696f7949741c33bb35e21d19929ddf949afad4bb482622517538bf666",
-        "c0a0bc9a0695576a754b9daf65579293bc383916998dde3849923297a8fcbb06",
-        "a28540001019a0a2425d90618b8d27176c78649e9e66ded6258a20e6c7256cae",
-        "7d8c3ea6043e38d33d1510031901e4087d8d23ce5720f93d5fc11ed3208a8594",
-        "ee979dbe334c713e4d6e64e827f6077ea19c7bce41f5f5b4a6ff40b70d22c0d6",
-        "528ee56e538574d48c50b139bd0b8541ea8861c9da1fba17987deb0a784879f6",
-        "47979b5838beb96427e79db9072e7607747dbca7087e7207036febd83b667612"
+        "aac1bf591c4805a3bf157c2124066b9e5616b2dfe6fdbb9e967b5f30675d2514",
+        "0d5762fd09c8d1d1a2b33981a79f2445f5148f72c653058cb3cc9d8e71b4dfe9",
+        "bf75f3757df0ecdce6b6f39a0ec3094bf16086d5dd6e6857f4ca8c20a394a62d",
+        "c87028a8b2bb940416b0cb323a7cc2dc33f6c4d522921f6a078c553fb9e3b3b0",
+        "d35236a4d712db829c88e05d0c2f6628c10f64929c499ce90bdcf60e4c05f0c7",
+        "f958f6ce396ccc618801ea6746948e0e1d6cc4e2ae256641ff4960fd8ba06ce0"
       ]
     }
   ]

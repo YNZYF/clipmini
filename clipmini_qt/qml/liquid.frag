@@ -110,20 +110,20 @@ vec3 rain(vec2 p,float t,float edge){
         float life=.5+.5*sin(t*.69+seed*30.);
         float x=q.x+.09*sin(uv.y*22.+col*17.)+(seed-.5)*.47;
         float dx=length(vec2(x,q.y*.84));
-        float size=.032+.071*life;
-        float mask=smoothstep(.80-.55*edge,.97,seed);
+        float size=.052+.083*life;
+        float mask=smoothstep(.79-.72*edge,.94,seed);
         float bead=band(dx,size*1.38);
         float trail=band(x,.023)*smoothstep(-.5,-.12,q.y)*(1.-step(0.,q.y))*life;
-        shine+=mask*(.29*band(dx-size,.015)*smoothstep(-.05,.08,q.y)+
-           .58*band(length(vec2(x+.025,q.y+.04)),.021)+.075*trail-.055*bead);
+        shine+=mask*(.42*band(dx-size,.020)*smoothstep(-.05,.08,q.y)+
+           .58*band(length(vec2(x+.025,q.y+.04)),.021)+.17*trail-.054*bead);
         uv+=mask*bead*.08*vec2(x,q.y);
     }
     for(int i=0;i<7;i++){
         float k=float(i);
-        vec2 center=vec2(aspect*(.04+.92*fract(.72*k)),.36+.51*fract(k*.38)+.028*sin(k+t*.14));
+        vec2 center=vec2(aspect*(.04+.92*fract(.72*k)),.065+.87*fract(k*.38)+.028*sin(k+t*.14));
         float d=length(uv-center);
         c+=mix(vec3(.025,.48,.45),vec3(.94,.43,.09),step(.49,fract(.51*k)))*
-            (.39*exp(-45.*d*d)+.18*(1.-smoothstep(.036,.09,d)))*(.32+.68*edge);
+            (.59*exp(-32.*d*d)+.25*(1.-smoothstep(.045,.115,d)))*(.32+.68*edge);
     }
     return c+shine;
 }
@@ -177,25 +177,26 @@ vec3 iridescent(vec2 p,float t,float touch){
     float u=noise2(q*2.+.07*t);
     float h=noise2(q*3.2+vec2(2.5*u,.17*t))+u*.55;
     vec3 film=.5+.5*cos(vec3(21.,25.,31.)*h+vec3(.8,2.1,3.5));
-    return vec3(.017,.032,.052)+film*film*.42+.32*pow(max(0.,cos(h*17.+.35)),32.);
+    vec3 hue=film.r*vec3(.70,.22,.57)+film.g*vec3(.22,.64,.64)+film.b*vec3(.47,.34,.67);
+    return vec3(.017,.032,.052)+mix(hue*.27,film*film*.39,.39)+.24*pow(max(0.,cos(h*17.+.35)),32.);
 }
 vec3 abyss(vec2 p,float t){
     vec3 c=vec3(.01,.075,.135);
     float ray=sin((p.x-.4)/(p.y+.52)*24.+t*.13);
-    c+=vec3(.03,.16,.17)*exp(-5.*p.y)*pow(.5+.5*ray,6.);
+    c+=vec3(.045,.235,.27)*exp(-5.*p.y)*pow(.5+.5*ray,6.);
     for(int i=0;i<4;i++){
         float k=float(i);
-        vec2 q=(p-vec2((i<2?.087:.921)+.05*sin(t*.12+k*5.),.13+.236*k+.053*cos(t*.14+5.*k)))*vec2(aspect,1.);
+        vec2 q=(p-vec2((i<2?.087:.921)+.05*sin(t*.12+k*5.),.082+.276*k+.053*cos(t*.14+5.*k)))*vec2(aspect,1.);
         float breath=.5+.5*cos(t*.6+k);
-        float size=.05+.029*breath;
+        float size=.065+.032*breath;
         float bell=length(q*vec2(1.,1.35));
         float glow=band(bell-size,.012)*.38+band(bell,.12)*.65;
         float threads=band(q.x+.008*sin(t+q.y*63.),size)*pow(.5+.5*sin(280.*q.x+sin(61.*q.y+t)),6.);
-        c+=vec3(.16,.69,.59)*(.6+.4*breath)*mix(glow,threads*.42*exp(-abs(q.y)*22.),smoothstep(-.002,.006,q.y));
+        c+=vec3(.26,.84,.71)*(.72+.28*breath)*mix(glow,threads*.42*exp(-abs(q.y)*22.),smoothstep(-.002,.006,q.y));
     }
     vec2 uv=vec2(p.x*aspect,p.y+.008*t)*41.;
     float h=hash21(floor(uv));
-    return c+vec3(.23,.62,.52)*step(.84,h)*band(length(fract(uv)-.5),.092)*(.5+.5*sin(h*72.+t));
+    return c+vec3(.28,.72,.63)*step(.76,h)*band(length(fract(uv)-.5),.092)*(.5+.5*sin(h*72.+t));
 }
 vec3 amber(vec2 p,float t){
     float x=min(p.x,1.-p.x);
@@ -235,10 +236,11 @@ void main(){
         else if(weight>=1.)c=silk(q,t,edge,touch);
         else c=mix(glaze(q,t,edge,touch),silk(q,t,edge,touch),weight);
     }else{
-        float frameTime=t/.00034*.001;
+        float frameTime=phase/.00034*.001;
         float border=1.-smoothstep(.02,.32,min(d.x,d.y));
         vec3 paint;
-        if(effect<2.5)paint=glaze(q,t,edge,touch);
+        if(border==0. && effect>4.5)paint=(effect==8. || effect==12.)?porcelain.rgb:lapis.rgb;
+        else if(effect<2.5)paint=glaze(q,t,edge,touch);
         else if(effect<4.5)paint=silk(q,t,edge,touch);
         else if(effect<5.5)paint=metal(q,frameTime);
         else if(effect<6.5)paint=rain(q,frameTime,border);
@@ -253,7 +255,7 @@ void main(){
         vec3 tint=paper?lapis.rgb+.41*(1.-paint.bgr):porcelain.rgb-.42*max(vec3(0.),paint.bgr-.065);
         if(effect==1. || effect==2.)tint=lapis.rgb+.72*(1.-paint);
         if(effect==3. || effect==4.)tint=porcelain.rgb-.65*max(vec3(0.),paint-lapis.rgb);
-        float coverage=effect<4.5?1.:.068+.79*border;
+        float coverage=effect<4.5?1.:.86*border;
         c=mix(base,mix(paint,tint,adapt),coverage);
     }
     float grain=hash21(floor(gl_FragCoord.xy))-.5;

@@ -187,6 +187,11 @@ class Compositor(unittest.TestCase):
         sample.b.tools.configure(dict(reduce_motion=False))
         QTest.qWait(180)
         self.assertFalse(layer.property("playing"))
+        # Return the foreground from the runner's console before the next test.
+        main.showNormal()
+        main.requestActivate()
+        QTest.qWait(280)
+        main.hide()
 
     def test_native_mini_corners_and_shortcut_geometry(self):
         import ctypes
@@ -203,11 +208,16 @@ class Compositor(unittest.TestCase):
         backdrop.setGeometry(sample.app.primaryScreen().availableGeometry())
         backdrop.setStyleSheet("background:rgb(13,232,48)")
         backdrop.show()
+        backdrop.raise_()
+        backdrop.activateWindow()
+        self.assertTrue(QTest.qWaitForWindowExposed(backdrop.windowHandle(),3000))
+        QTest.qWait(280)
         self.addCleanup(backdrop.close)
         sample.load()
         sample.main.setPosition(18,18)
         sample.main.raise_()
-        QTest.qWait(300)
+        sample.main.requestActivate()
+        QTest.qWait(500)
         def pixels(win):
             frame=win.screen().grabWindow(0,win.x(),win.y(),win.width(),win.height()).toImage()
             self.assertFalse(frame.isNull())

@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.6](https://github.com/YNZYF/clipmini/releases/tag/v3.0.6)
+
+- 全局按钮增加底色，剪贴板操作按用途分色，修复迷你速记菜单仅显示长条的问题。
+
 ## [v3.0.5](https://github.com/YNZYF/clipmini/releases/tag/v3.0.5)
 
 - 新增独立剪贴板悬浮板，支持快捷唤醒、点击粘贴、多条拼接和置顶。

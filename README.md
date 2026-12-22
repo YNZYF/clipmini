@@ -9,7 +9,7 @@
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.5](https://github.com/YNZYF/clipmini/releases/tag/v3.0.5)** · 剪贴板悬浮板、记忆窗格和可调大小的迷你速记
+**[v3.0.6](https://github.com/YNZYF/clipmini/releases/tag/v3.0.6)** · 全局按钮增加底色，剪贴板操作按用途分色，修复迷你速记菜单仅显示长条的问题。
 <!-- /stable -->
 
 </div>

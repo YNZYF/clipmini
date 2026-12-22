@@ -15,7 +15,7 @@ Item {
     readonly property bool secondary:surface==="floating" || surface==="clipboard"
     FrostPane{
         anchors.fill:parent;radius:lens.radius;visible:lens.secondary
-        useSystem:!lens.refract && lens.stable
+        useSystem:lens.surface==="floating" && !lens.refract && lens.stable
     }
     HoverHandler { id: cursor }
     Item {

@@ -490,7 +490,7 @@ class Services(QObject):
             self.clipResult.emit("")
         # Give the target a beat to see the new clipboard contents;
         # pasting in the same instant gets swallowed by some apps.
-        QTimer.singleShot(80,do_paste)
+        QTimer.singleShot(40,do_paste)
 
     @Slot(str)
     def paste(self,text):

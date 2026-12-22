@@ -1,10 +1,7 @@
 """Send a single Ctrl+V gesture to the foreground on an explicit panel click.
 
-Uses real scan codes with KEYEVENTF_SCANCODE so every receiver sees a
-complete keyboard event: native edit controls match on the virtual key,
-while browsers and web spreadsheets (Feishu/Tencent Docs) match on the
-event code derived from the scan code. Sending vk with scan=0 left the
-browser event code empty and web tables silently ignored the paste.
+Supply physical scan codes so a web grid can handle KeyboardEvent.code
+as well as the paste event. Dispatch alone cannot confirm a remote edit.
 """
 import ctypes
 from ctypes import wintypes

@@ -52,12 +52,14 @@ Window {
         leaving=true
         travel.play(false)
     }
+    property bool inserting:false
     property string pendingValue:""
     property string pasted:""
     Timer{id:restore;interval:Theme.confirmMs;onTriggered:panel.pasted=""}
     function pick(value){
         feedback=""
-        if(!joining){pendingValue=value;backend.services.insertClips([value],"");return}
+        if(inserting)return
+        if(!joining){inserting=true;pendingValue=value;backend.services.insertClips([value],"");return}
         chosen=chosen.includes(value)?chosen.filter(t=>t!==value):chosen.concat([value])
     }
     onRowsChanged:{
@@ -66,11 +68,12 @@ Window {
     }
     onVisibleChanged:{
         backend.services.watchClipPanel(visible?panel:null)
-        if(!visible){travel.stop();pendingValue="";pasted="";leaving=false;joining=false;chosen=[];feedback=""}
+        if(!visible){inserting=false;travel.stop();pendingValue="";pasted="";leaving=false;joining=false;chosen=[];feedback=""}
     }
     Connections {
         target:backend.services
         function onClipResult(error){
+            panel.inserting=false
             panel.feedback=error
             if(error){panel.pendingValue="";return}
             panel.pasted=panel.pendingValue;panel.pendingValue="";restore.restart()
@@ -173,7 +176,7 @@ Window {
                     onClicked:panel.separator=index}
             }
             GlassButton{objectName:"clipInsert";text:"粘贴 "+panel.chosen.length;accent:true;enabled:panel.chosen.length>0
-                onClicked:backend.services.insertClips(panel.chosen,["\n"," ","，",""][panel.separator])}
+                onClicked:{if(panel.inserting)return;panel.inserting=true;backend.services.insertClips(panel.chosen,["\n"," ","，",""][panel.separator])}}
         }
         Label{Layout.fillWidth:true;Layout.rightMargin:20;elide:Text.ElideRight;font.pixelSize:12;color:panel.feedback?Theme.warning:Theme.secondary
             text:panel.feedback||(panel.joining?"选择多条后拖动排序":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · 再按快捷键收起")}

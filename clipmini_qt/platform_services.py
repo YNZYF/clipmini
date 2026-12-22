@@ -433,26 +433,40 @@ class Services(QObject):
             return
         target=foreground()
         if not target[0] or not target[1] or target[0]==self.clipHandle:
-            self.clipResult.emit("请先点选目标输入框")
+            self.clipResult.emit("请先选中单元格或输入框")
             return
-        self.clipPending=(target,items,separator)
+        self.clipPending=(target,items,separator,None)
         self.clipTicks=0
-        self.clipTimer.start()
+        self.clipTimer.start(20)
 
     def sendClip(self):
         from .selection import foreground
         from .clip_paste import paste_keys
         if not self.clipPending:return
-        target,items,sep=self.clipPending
+        target,items,sep,sequence=self.clipPending
         self.clipTicks+=1
-        if foreground()==target and self.clipTicks<50 and any(
-                ctypes.windll.user32.GetAsyncKeyState(k)&0x8000 for k in (16,17,18,91,92)):
+        user=ctypes.windll.user32
+        if foreground()!=target or self.clipTicks>=50:
+            self.clipTimer.stop()
+            self.clipPending=None
+            self.clipResult.emit("请松开快捷键并重新选择粘贴位置")
+            return
+        # Never overlap the original Alt+V / mouse release with the paste chord.
+        if any(user.GetAsyncKeyState(k)&0x8000 for k in (1,16,17,18,86,91,92)):
+            return
+        if sequence is not None:
+            self.clipTimer.stop()
+            self.clipPending=None
+            if (not self.host.clipboard.ownsClipboard()
+                    or user.GetClipboardSequenceNumber()!=sequence):
+                self.clipResult.emit("剪贴板内容已变化，请重新选择")
+            elif foreground()!=target or not paste_keys():
+                self.clipResult.emit("无法粘贴，请检查窗口及权限")
+            else:
+                self.clipResult.emit("")
             return
         self.clipTimer.stop()
         self.clipPending=None
-        if foreground()!=target or self.clipTicks>=50:
-            self.clipResult.emit("请松开快捷键并重新点选输入框")
-            return
         allowed=set(self.host.work.data["pinned"])|set(self.host.work.data["history"])
         if not items or not all(isinstance(t,str) and t in allowed for t in items):
             self.clipResult.emit("所选内容已变化，请重新选择")
@@ -470,14 +484,11 @@ class Services(QObject):
         if not cb.ownsClipboard() or (cb.image().isNull() if image else cb.text()!=value):
             self.clipResult.emit("剪贴板忙，请重新点选")
             return
-        def do_paste():
-            if foreground()!=target or not paste_keys():
-                self.clipResult.emit("无法粘贴，请检查窗口及权限")
-                return
-            self.clipResult.emit("")
-        # Give the target a beat to see the new clipboard contents;
-        # pasting in the same instant gets swallowed by some apps.
-        QTimer.singleShot(40,do_paste)
+        # Keep a cancellable request until the browser has seen the change.
+        # Hiding the panel stops this same timer. Never send a speculative retry.
+        if self.clipHandle:
+            self.clipPending=(target,items,sep,ctypes.windll.user32.GetClipboardSequenceNumber())
+            self.clipTimer.start(40)
 
     @Slot(str)
     def paste(self,text):

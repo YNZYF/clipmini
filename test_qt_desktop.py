@@ -229,6 +229,82 @@ class Compositor(unittest.TestCase):
         pixels(clips)
         clips.hide()
 
+    @unittest.skipUnless(os.getenv("GITHUB_ACTIONS"),"isolated Windows browser runner")
+    def test_web_grid_click_paste(self):
+        """Exercise a non-input HTML grid in an isolated browser, not a text editor."""
+        import ctypes
+        import subprocess
+        from ctypes import wintypes
+        from PySide6.QtCore import QPoint
+        from clipmini_qt.selection import foreground
+        from test_qt_continuity import Continuity
+        Continuity.setUpClass()
+        sample=Continuity()
+        sample.setUp()
+        self.addCleanup(sample.doCleanups)
+        self.addCleanup(sample.tearDown)
+        sample.b.tools.configure(dict(clip_pinned=True,translation_key=False))
+        sample.store.capture("青花-0123",[])
+        sample.load()
+        svc=sample.b.services
+        sample.app.installNativeEventFilter(svc.keys)
+        self.addCleanup(sample.app.removeNativeEventFilter,svc.keys)
+        self.addCleanup(svc.keys.stop)
+        self.assertTrue(svc.clipShortcut("Alt+V"))
+        page=sample.folder/"grid.html"
+        page.write_text("""<!doctype html><meta charset="UTF-8">
+        <div role="grid"><div role="row"><div tabindex="0" role="gridcell" id="cell">A1</div></div></div>
+        <script>
+        const grid=document.getElementById('cell')
+        let key=false, count=0
+        grid.onkeydown=e=>{if(e.ctrlKey && e.code==='KeyV' && !e.altKey)key=true}
+        grid.onpaste=e=>{
+            e.preventDefault()
+            const text=e.clipboardData.getData('text/plain')
+            grid.textContent=text
+            document.title=(key && text==='青花-0123'?'GridOK':'GridMismatch')+(++count)
+        }
+        grid.focus()
+        document.title='GridReady'
+        </script>""",encoding="utf-8")
+        chrome=Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
+        if not chrome.exists():
+            chrome=Path(os.environ["ProgramFiles(x86)"])/"Microsoft/Edge/Application/msedge.exe"
+        user=ctypes.windll.user32
+        with TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+            proc=subprocess.Popen([str(chrome),"--user-data-dir="+profile,"--no-first-run",
+                "--no-default-browser-check","--disable-background-networking","--app="+page.as_uri()])
+            def title():
+                buf=ctypes.create_unicode_buffer(256)
+                hwnd,pid=foreground()
+                if hwnd and pid==proc.pid:user.GetWindowTextW(wintypes.HWND(hwnd),buf,256)
+                return buf.value
+            try:
+                for _ in range(100):
+                    if title().startswith("GridReady"):break
+                    QTest.qWait(100)
+                self.assertTrue(title().startswith("GridReady"),"Browser did not become active")
+                for key,scan,flags in [(18,56,0),(86,47,0),(86,47,2),(18,56,2)]:
+                    user.keybd_event(key,scan,flags,0)
+                QTest.qWait(500)
+                panel=sample.main.findChild(QObject,"clipPanel")
+                self.assertTrue(panel.isVisible())
+                self.assertTrue(title().startswith("GridReady"))
+                pt=panel.mapToGlobal(QPoint(100,83))
+                user.SetCursorPos(pt.x(),pt.y())
+                QTest.qWait(80)
+                user.WindowFromPoint.restype=wintypes.HWND
+                self.assertEqual(user.WindowFromPoint(wintypes.POINT(pt.x(),pt.y())),int(panel.winId()))
+                user.mouse_event(2,0,0,0,0)
+                user.mouse_event(4,0,0,0,0)
+                QTest.qWait(600)
+                self.assertTrue(title().startswith("GridOK1"),(title(),panel.property("feedback")))
+                panel.hide()
+            finally:
+                if proc.poll() is None:
+                    subprocess.run(["taskkill","/T","/F","/PID",str(proc.pid)],capture_output=True)
+                    proc.wait(timeout=8)
+
     def test_clip_panel_pastes_into_focused_editor(self):
         from PySide6.QtWidgets import QPlainTextEdit
         from PySide6.QtCore import QPoint

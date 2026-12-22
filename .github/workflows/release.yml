@@ -1,5 +1,8 @@
 name: Publish Windows stable
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -23,11 +26,11 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini' && (github.event_name == 'workflow_dispatch' || (github.event.before == '05d3494e3651fe2f4d205c08d140e58995556f26' && github.event.head_commit.message == 'Run verified Windows stable release v3.0.8'))
     uses: ./.github/workflows/qt-preview.yml
     with:
-      version: ${{ inputs.version }}
-      notes: ${{ inputs.notes }}
+      version: ${{ inputs.version || '3.0.8' }}
+      notes: ${{ inputs.notes || '优化迷你速记快捷键开合，移开鼠标可立即收起或自定义延时，为主窗口、迷你速记、剪贴板悬浮窗及独立页面增加原生圆角。' }}
 
   release:
     needs: candidate
@@ -39,8 +42,8 @@ jobs:
     outputs:
       previous: ${{ steps.prepare.outputs.previous }}
     env:
-      VERSION: ${{ inputs.version }}
-      NOTES: ${{ inputs.notes }}
+      VERSION: ${{ inputs.version || '3.0.8' }}
+      NOTES: ${{ inputs.notes || '优化迷你速记快捷键开合，移开鼠标可立即收起或自定义延时，为主窗口、迷你速记、剪贴板悬浮窗及独立页面增加原生圆角。' }}
       SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -64,7 +67,7 @@ jobs:
           git diff --check
           git diff --stat
       - name: Publish the scanned executable and synchronize refs
-        if: inputs.publish
+        if: inputs.publish || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -85,16 +88,16 @@ jobs:
 
   verify:
     needs: [candidate, release]
-    if: inputs.publish
+    if: inputs.publish || github.event_name == 'push'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/tags/v${{ inputs.version }}
+          ref: refs/tags/v${{ inputs.version || '3.0.8' }}
           persist-credentials: false
       - env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ inputs.version || '3.0.8' }}
           PREVIOUS: ${{ needs.release.outputs.previous }}
           DIGEST: ${{ needs.candidate.outputs.digest }}
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"

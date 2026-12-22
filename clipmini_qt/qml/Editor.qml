@@ -15,6 +15,7 @@ ColumnLayout {
     signal quickEdited()
     property bool finding:false
     property bool notes:backend.kind==="notes"
+    readonly property string activePage:backend.pageId
     property int hit:-1
     property var matches:{
         if(!finding || !notes || !findField.text)return []

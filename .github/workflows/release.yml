@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini' && (github.event_name == 'workflow_dispatch' || (github.event.before == 'f8560838abd4cf37f605a0b56c473e4e7ac84906' && github.event.head_commit.message == 'Fix lens corners and drag tracking and run Windows release v3.0.9'))
+    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini' && (github.event_name == 'workflow_dispatch' || (github.event.before == 'c9ca28b9411c73301cd8f30b0028b870a098a366' && github.event.head_commit.message == 'Keep task list page notifications and rebuild v3.0.9'))
     uses: ./.github/workflows/qt-preview.yml
     with:
       version: ${{ inputs.version || '3.0.9' }}

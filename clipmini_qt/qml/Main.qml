@@ -76,7 +76,7 @@ ApplicationWindow {
         radius:Theme.mainCorner
         property var prefs:backend.tools.prefs
         color:Theme.ground
-        EdgeMotif{anchors.fill:parent;z:2;visible:parent.prefs.background!=="图片"}
+        EdgeMotif{anchors.fill:parent;z:2;visible:parent.prefs.background!=="图片" && (parent.prefs.background!=="液态" || Theme.effectIndex<5)}
         Loader{id:waterLayer;anchors.fill:parent;z:1;active:parent.prefs.background!=="图片";sourceComponent:Component{LiquidBackground{}}}
         Image{
             id:photo;objectName:"wallpaper";z:1;anchors.fill:parent;clip:true;fillMode:Image.PreserveAspectCrop
@@ -134,7 +134,7 @@ ApplicationWindow {
                 Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
             }
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
-            Editor { id:editor; visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
+            Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
             Preferences { visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
             Daily {

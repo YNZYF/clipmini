@@ -16,7 +16,15 @@ QtObject {
     readonly property real motifAlpha:dark?.26:.17
     readonly property int flowStrength:Math.max(0,Math.min(2,backend.tools.prefs.flow_strength))
     readonly property int glassSettle:48
+    // Index zero keeps the original layered look for existing installations.
+    readonly property var effects:["随主题组合","水墨晕染","液态融合球","祥云流动","分层流波",
+        "磁流体尖峰","雨打玻璃","星尘漩涡","沙丘流纹","熔岩灯","油膜虹彩","深海荧光","蜂蜜琥珀"]
+    readonly property int effectIndex:Math.max(0,Math.min(effects.length-1,backend.tools.prefs.flow_effect))
     readonly property int frameMs:35
+    readonly property int calmFrameMs:64
+    readonly property int sceneFade:240
+    readonly property int magneticMs:680
+    readonly property int trailMs:1450
     readonly property real phaseSpeed:.00034
     readonly property int floodMs:390
     readonly property int waveMs:360

@@ -155,6 +155,39 @@ class Compositor(unittest.TestCase):
                     h.close()
                     b.log.removeHandler(h)
 
+    def test_dynamic_effects_switch_and_freeze(self):
+        from test_qt_continuity import Continuity
+        Continuity.setUpClass()
+        sample=Continuity()
+        sample.setUp()
+        self.addCleanup(sample.doCleanups)
+        self.addCleanup(sample.tearDown)
+        sample.b.tools.configure(dict(background="液态",flow_strength=2))
+        sample.load()
+        main=sample.main
+        main.requestActivate()
+        QTest.qWait(550)
+        layer=main.findChild(QObject,"liquidBackground")
+        self.assertTrue(layer.property("playing"))
+        for idx in range(1,13):
+            sample.b.tools.configure(dict(flow_effect=idx,appearance="浅色" if idx in (1,2,8,12) else "深色"))
+            QTest.qWait(560)
+            self.assertEqual(layer.property("displayed"),idx)
+            first=main.grabWindow()
+            self.assertFalse(first.isNull())
+            QTest.qWait(200)
+            self.assertNotEqual(main.grabWindow(),first,idx)
+        for mode in (dict(flow_strength=0),dict(flow_strength=2,reduce_motion=True)):
+            sample.b.tools.configure(mode)
+            QTest.qWait(120)
+            t=layer.property("time")
+            QTest.qWait(150)
+            self.assertEqual(layer.property("time"),t)
+        main.showMinimized()
+        sample.b.tools.configure(dict(reduce_motion=False))
+        QTest.qWait(180)
+        self.assertFalse(layer.property("playing"))
+
     def test_native_mini_corners_and_shortcut_geometry(self):
         import ctypes
         from ctypes import wintypes

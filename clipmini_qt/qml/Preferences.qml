@@ -57,6 +57,21 @@ ScrollView {
         }
         RowLayout{
             Layout.fillWidth:true
+            Label{text:"背景效果";Layout.fillWidth:true}
+            GlassChoice{
+                objectName:"backgroundEffect"
+                Layout.preferredWidth:202
+                model:["静态纹样"].concat(Theme.effects)
+                currentIndex:root.prefs.background==="图片"?-1:root.prefs.background==="默认"?0:Theme.effectIndex+1
+                displayText:currentIndex<0?"我的图片":currentText
+                onActivated:index=>{
+                    if(!index)backend.tools.configure({background:"默认"})
+                    else backend.tools.configure({background:"液态",flow_effect:index-1})
+                }
+            }
+        }
+        RowLayout{
+            Layout.fillWidth:true
             Label{text:"液态强度";Layout.fillWidth:true}
             Repeater{
                 model:["关","弱","强"]
@@ -67,7 +82,7 @@ ScrollView {
                     objectName:"flowLevel"+index
                     enabled:root.prefs.background!=="图片"
                     accent:index===(root.prefs.background==="液态"?Theme.flowStrength:0)
-                    onClicked:backend.tools.configure({background:index?"液态":"默认",flow_strength:index})
+                    onClicked:backend.tools.configure({background:index?"液态":root.prefs.background,flow_strength:index})
                 }
             }
         }

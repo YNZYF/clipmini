@@ -42,6 +42,71 @@ jobs:
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
       - run: python -m pip check
       - run: python -c "from clipmini_qt.controller import Controller"
+      - name: Measure generated scenes on synthetic data
+        env:
+          QT_QPA_PLATFORM: windows
+          QT_QUICK_BACKEND: rhi
+          QSG_RHI_BACKEND: d3d11
+          QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+        shell: python
+        run: |
+          import os,sys
+          sys.path.insert(0,os.getcwd())
+          from test_qt_continuity import Continuity,QTest,Qt,QPoint
+          import base64,time,sys
+          from PySide6.QtCore import QObject,QBuffer,QIODevice
+          from PySide6.QtGui import QImage
+          Continuity.setUpClass()
+          c=Continuity()
+          c.setUp()
+          try:
+              c.b.tools.configure(dict(appearance="浅色",background="液态",flow_strength=2))
+              c.b.editNote("周五 · 商品上新\n\n核对 12 月活动清单与智利站商品主图。\n整理新品尺寸表，下午三点和设计师确认。")
+              c.b.flush()
+              c.load()
+              w=c.main
+              w.requestActivate()
+              QTest.qWait(900)
+              layer=w.findChild(QObject,"liquidBackground")
+              shader=w.findChild(QObject,"liquidShader")
+              print("SHADER",layer.property("compiled"),shader.property("log"))
+              assert layer.property("playing")
+              frames=[]
+              w.frameSwapped.connect(lambda:frames.append(time.perf_counter()))
+              for idx in (0,5,6,7,8,9,10,11,12):
+                  dark=idx not in (0,8,12)
+                  c.b.tools.configure(dict(appearance="深色" if dark else "浅色",flow_effect=idx))
+                  QTest.qWait(650)
+                  assert layer.property("displayed")==idx
+                  start=time.perf_counter()
+                  cpu=time.process_time()
+                  frames.clear()
+                  QTest.qWait(1300)
+                  elapsed=time.perf_counter()-start
+                  print("SAMPLE",idx,"fps",round(len(frames)/elapsed,2),"cpu_core_percent",round(100*(time.process_time()-cpu)/elapsed,1),flush=True)
+                  shot=w.grabWindow()
+                  assert not shot.isNull()
+                  if idx:
+                      buf=QBuffer()
+                      buf.open(QIODevice.WriteOnly)
+                      shot.save(buf,"JPEG",87)
+                      data=base64.b64encode(bytes(buf.data())).decode()
+                      for j in range(0,len(data),512):print("PHOTO%02d "%idx+data[j:j+512])
+              c.b.tools.configure(dict(flow_strength=0))
+              QTest.qWait(320)
+              assert not layer.property("playing")
+              w.showMinimized()
+              c.b.tools.configure(dict(flow_strength=2))
+              QTest.qWait(420)
+              frames.clear()
+              cpu=time.process_time()
+              start=time.perf_counter()
+              QTest.qWait(1200)
+              print("MINIMIZED",len(frames),round(100*(time.process_time()-cpu)/(time.perf_counter()-start),1))
+              assert not layer.property("playing")
+          finally:
+              c.tearDown()
+              c.doCleanups()
       - run: python -m unittest -v test_qt_store test_qt_ui test_journal test_productivity test_qt_phase2 test_qt_continuity test_updater
       - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"
       - name: Verify lens with Direct3D 11 WARP
@@ -130,18 +195,3 @@ jobs:
         with:
           persist-credentials: false
       - run: python cloud/check_ranges.py
-
-  shader_check:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Validate Qt shader
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qt6-shader-baker
-          /usr/lib/qt6/bin/qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o /tmp/liquid.qsb clipmini_qt/qml/liquid.frag
-          sha256sum /tmp/liquid.qsb
-          base64 -w 240 /tmp/liquid.qsb | sed 's/^/QSB11 /'

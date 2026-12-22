@@ -27,6 +27,7 @@ import search_center
 class Controller(QObject):
     changed = Signal()
     clipArrived = Signal(str)
+    copySucceeded = Signal()
     textChanged = Signal()
     statusChanged = Signal()
     dailyReady = Signal(str)
@@ -458,9 +459,9 @@ class Controller(QObject):
         p=self.image_path(text)
         value=QImage(str(p)) if p else text
         self.writeClipboard(value)
-        if p:
-            return not value.isNull() and self.clipboard.mimeData().hasImage()
-        return self.clipboard.text()==text
+        ok=(not value.isNull() and self.clipboard.mimeData().hasImage()) if p else self.clipboard.text()==text
+        if ok:self.copySucceeded.emit()
+        return ok
 
     @Slot(str)
     def copyPlain(self,text):

@@ -298,6 +298,7 @@ class Controller(QObject):
 
     @Slot(str, result=bool)
     def selectPage(self, ident):
+        if ident == self.pageId: return self.flush()
         return self.mutate("page.select", lambda:self.work.select(ident), False)
     @Slot(str,str,result=bool)
     def newPage(self, kind, title):

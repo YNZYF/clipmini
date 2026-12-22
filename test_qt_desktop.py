@@ -165,7 +165,26 @@ class Compositor(unittest.TestCase):
         self.addCleanup(sample.doCleanups)
         self.addCleanup(sample.tearDown)
         sample.b.tools.configure(dict(display_mode=1,pinned=True,activation="仅点击"))
+        # Check the composited result, not just the Win32 hit-test region.
+        backdrop=QWidget(None,Qt.WindowType.FramelessWindowHint)
+        backdrop.setGeometry(sample.app.primaryScreen().availableGeometry())
+        backdrop.setStyleSheet("background:rgb(13,232,48)")
+        backdrop.show()
+        self.addCleanup(backdrop.close)
         sample.load()
+        sample.main.setPosition(18,18)
+        sample.main.raise_()
+        QTest.qWait(300)
+        def pixels(win):
+            frame=win.screen().grabWindow(0,win.x(),win.y(),win.width(),win.height()).toImage()
+            self.assertFalse(frame.isNull())
+            def green(x,y):
+                c=frame.pixelColor(x,y)
+                return c.green()-max(c.red(),c.blue())>100
+            self.assertFalse(green(frame.width()//2,frame.height()//2))
+            for x in (2,frame.width()-3):
+                for y in (2,frame.height()-3):
+                    self.assertTrue(green(x,y),(win.objectName(),x,y,frame.pixelColor(x,y).name()))
         def verify(win):
             user=ctypes.windll.user32
             gdi=ctypes.windll.gdi32
@@ -184,10 +203,12 @@ class Compositor(unittest.TestCase):
             finally:
                 gdi.DeleteObject(region)
         verify(sample.main)
+        pixels(sample.main)
         panel=sample.panel
         sample.b.services.miniRequested.emit()
         QTest.qWait(320)
         verify(panel)
+        pixels(panel)
         normal=panel.geometry()
         widths=[]
         panel.widthChanged.connect(lambda:widths.append(panel.width()))
@@ -200,6 +221,13 @@ class Compositor(unittest.TestCase):
         QTest.qWait(400)
         self.assertEqual(panel.geometry(),normal)
         panel.hide()
+        sample.b.tools.configure(dict(clip_pinned=True))
+        sample.b.services.clipRequested.emit()
+        QTest.qWait(350)
+        clips=sample.main.findChild(QObject,"clipPanel")
+        verify(clips)
+        pixels(clips)
+        clips.hide()
 
     def test_clip_panel_pastes_into_focused_editor(self):
         from PySide6.QtWidgets import QPlainTextEdit

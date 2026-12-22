@@ -53,7 +53,7 @@ Window {
         let a=s.area
         let gaps=[s.x-a.x,a.x+a.w-s.x-panelWidth,s.y-a.y,a.y+a.h-s.y-panelHeight]
         let i=gaps.indexOf(Math.min(...gaps))
-        if(gaps[i]>28)return true
+        if(gaps[i]>(quickMode?0:28))return true
         s.edge=["left","right","top","bottom"][i]
         s.offset=i<2?s.y-a.y:s.x-a.x
         s.label=["左侧","右侧","顶部","底部"][i]
@@ -66,13 +66,12 @@ Window {
     property real progress: 1
     property bool dragging: dragTitle.pressed || resize.active
     property bool moving: false
-    property real dragX: 0
-    property real dragY: 0
+
     property string previewEdge: ""
     property int pageIndex: Math.max(0,backend.tools.spacePages.findIndex(p=>p.id===backend.pageId))
     property var recentPages:({})
     function miniSwitch(kind){
-        if(editor.composing || !backend.flush())return
+        if(editor.composing || kind===backend.kind)return
         let space=backend.tools.space
         recentPages[space+"/"+backend.kind]=backend.pageId
         let previous=recentPages[space+"/"+kind]
@@ -146,8 +145,10 @@ Window {
     readonly property real dockX:area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
     readonly property real dockY:area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
     readonly property real freeWeight:free ? Math.min(1,progress) : 0
-    x:moving ? dragX : Math.min(area.x+area.w-width,Math.max(area.x,dockX+(freeX-dockX)*freeWeight))
-    y:moving ? dragY : Math.min(area.y+area.h-height,Math.max(area.y,dockY+(freeY-dockY)*freeWeight))
+    readonly property int restX:Math.min(area.x+area.w-width,Math.max(area.x,dockX+(freeX-dockX)*freeWeight))
+    readonly property int restY:Math.min(area.y+area.h-height,Math.max(area.y,dockY+(freeY-dockY)*freeWeight))
+    Binding {target:floating;property:"x";value:floating.restX;when:!floating.moving;restoreMode:Binding.RestoreNone}
+    Binding {target:floating;property:"y";value:floating.restY;when:!floating.moving;restoreMode:Binding.RestoreNone}
     FocusPanel{id:floatClock}
     function showPanel() { openPanel(false) }
     function toggleMini(){
@@ -360,17 +361,22 @@ Window {
                             let next=backend.tools.dragTarget(pt.x,pt.y,grab.x,grab.y,
                                 snap?snap.screen:"",snap?snap.edge:"")
                             if(!floating.moving && Math.hypot(next.x+grab.x-origin.x,next.y+grab.y-origin.y)<4)return
+                            if(snap && snap.x===next.x && snap.y===next.y && snap.screen===next.screen)return
                             snap=next
-                            floating.dragX=next.x
-                            floating.dragY=next.y
                             floating.previewEdge=floating.isFree(next)?"自由悬浮":next.label
                             floating.moving=true
+                            backend.tools.movePanel(floating,next.x,next.y)
                         }
                         onPositionChanged:event=>{if(pressed)track(event.x,event.y)}
                         onReleased:event=>{
                             if(floating.moving){
-                                track(event.x,event.y)
-                                if(floating.isFree(snap))floating.floatAt(snap)
+                                if(floating.isFree(snap) || floating.quickMode){
+                                    // Keep the precise drop point even when a full-size dock
+                                    // profile would clamp the mini window to a different offset.
+                                    floating.floatAt(snap)
+                                    if(floating.quickMode && !floating.isFree(snap))
+                                        backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.screen})
+                                }
                                 else{
                                     floating.free=false
                                     backend.tools.configure({edge:snap.edge,offset:snap.offset,screen:snap.screen})

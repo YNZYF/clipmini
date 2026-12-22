@@ -57,7 +57,7 @@ Button {
     }
     NumberAnimation {
         id: recoil; target: control; property: "pressure"; to: 0
-        duration: Theme.bounce; easing.type: Easing.OutBack; easing.overshoot: Theme.spring
+        duration: 78; easing.type: Easing.OutCubic
     }
     property bool confirmed:false
     function confirm(){
@@ -96,6 +96,6 @@ Button {
         border.color: control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
             : control.accent && control.enabled ? control.fill : Theme.outline
         border.width:control.visualFocus?2:1
-        Behavior on color { enabled:control.animated && !control.down; ColorAnimation { duration: Theme.duration } }
+        Behavior on color { enabled:control.animated && !control.down && !control.accent; ColorAnimation { duration: 55 } }
     }
 }

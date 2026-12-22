@@ -12,7 +12,7 @@ Item {
     readonly property color bloom:Theme.dark?"#443169":Theme.warm?"#f5c5df":"#c4adff"
     readonly property color shine:Theme.dark?"#62b5df":"#ffffff"
     property point light:Theme.motion && follow.hovered?Qt.point(follow.point.position.x/width-.5,follow.point.position.y/height-.5):Qt.point(-.22,-.17)
-    Behavior on light{enabled:Theme.motion;PropertyAnimation{duration:475;easing.type:Easing.OutCubic}}
+
     HoverHandler{id:follow}
     Timer{interval:root.gpu?33:65;repeat:true;running:root.playing
         onTriggered:root.time=(root.time+interval*Math.PI/19000)%(2*Math.PI)}

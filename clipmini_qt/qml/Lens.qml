@@ -12,12 +12,12 @@ Item {
     property color sky: night?"#223b59":warm?"#f7d7bd":"#bddcff"
     property color mist: night?"#162439":warm?"#fff5e6":"#e9f7ff"
     readonly property bool secondary:surface==="floating" || surface==="clipboard"
-    readonly property bool nativeGlass:secondary && !(surface==="floating" && backend.tools.prefs.desktop)
-    FrostPane{anchors.fill:parent;radius:lens.radius;visible:lens.secondary;useSystem:lens.nativeGlass}
+    // A whole-HWND acrylic backdrop bleeds beyond the transparent lens on Windows.
+    FrostPane{anchors.fill:parent;radius:lens.radius;visible:lens.secondary;useSystem:false}
     HoverHandler { id: cursor }
     Item {
         anchors.fill:parent
-        opacity:lens.secondary?(!backend.tools.prefs.glass?0:lens.nativeGlass && Qt.platform.os==="windows"?.19:1):1
+        opacity:lens.secondary?(!backend.tools.prefs.glass?0:lens.underlay.length>0?1:.26):1
     Rectangle {
         id: backdrop
         anchors.fill:parent
@@ -67,7 +67,7 @@ Item {
         property vector2d extent:Qt.vector2d(width,height)
         property vector2d pointer:Qt.vector2d(lightTarget.x,lightTarget.y)
         property point lightTarget:Theme.motion && lens.tracking && cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
-        Behavior on lightTarget {enabled:Theme.motion && lens.active && !lens.secondary; PropertyAnimation {duration:155;easing.type:Easing.OutQuart}}
+
         property real tone:lens.night?-1:lens.warm?1:0
         property real corner:lens.radius
         property real desktopMix:liveImage.visible?1:0

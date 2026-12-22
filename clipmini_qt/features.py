@@ -173,6 +173,12 @@ class Features(QObject):
         self.host.assistant.vision.load(image)
         return True
 
+    @Slot(QObject,int,int)
+    def movePanel(self,window,x,y):
+        # Move both axes in one native operation. Duplicate pointer events are common.
+        if window.x()!=x or window.y()!=y:
+            window.setPosition(x,y)
+
     @Slot(float,float,float,float,str,str,result="QVariantMap")
     def dragTarget(self,x,y,gx,gy,screen,edge):
         if QGuiApplication.platformName()=="windows":

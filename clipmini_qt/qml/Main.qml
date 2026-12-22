@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import QtQuick.Effects
 import QtQuick.Window
 
 ApplicationWindow {
@@ -52,7 +53,16 @@ ApplicationWindow {
         close.accepted=false
         openPanel()
     }
+    Rectangle {
+        id:wallMask
+        width:main.width; height:main.height; radius:Theme.mainCorner
+        visible:false
+        layer.enabled:GraphicsInfo.api!==GraphicsInfo.Software
+    }
     background: Rectangle {
+        // Radius alone does not clip wallpaper, animated water or decorations.
+        layer.enabled:wallMask.layer.enabled
+        layer.effect:MultiEffect {maskEnabled:true;maskSource:wallMask;autoPaddingEnabled:false}
         radius:Theme.mainCorner
         property var prefs:backend.tools.prefs
         Loader{anchors.fill:parent;z:1;active:parent.prefs.background==="液态";sourceComponent:Component{LiquidBackground{}}}
@@ -103,11 +113,6 @@ ApplicationWindow {
         ColumnLayout {
             id:workspace
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: main.height<620?8:14
-            readonly property string destination:main.section
-            onDestinationChanged:if(main.visible && transitionIn) transitionIn.play(true,true)
-            RevealMotion{id:transitionIn;enterTime:175}
-            opacity:.68+.32*transitionIn.amount
-            transform:Translate{y:6*(1-transitionIn.amount)}
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }

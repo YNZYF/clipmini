@@ -277,6 +277,30 @@ class Continuity(unittest.TestCase):
             click(w.findChild(QObject, target))
             self.assertEqual(w.property("displayMode"), mode)
 
+    @unittest.skipUnless(os.environ.get("QT_QPA_PLATFORM")=="offscreen","synthetic drag")
+    def test_mini_drop_keeps_last_position(self):
+        self.b.tools.configure(dict(display_mode=1,pinned=True,edge="right",offset=85))
+        self.load()
+        self.b.services.miniRequested.emit()
+        QTest.qWait(140)
+        panel=self.panel
+        handle=panel.findChild(QObject,"dockHandle")
+        start=handle.mapToScene(QPoint(8,12)).toPoint()
+        dest=panel.screen().availableGeometry().topLeft()+QPoint(14,115)
+        QTest.mousePress(panel,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.mouseMove(panel,start+dest-panel.position(),delay=10)
+        QTest.qWait(60)
+        self.assertEqual(panel.position(),dest)
+        moves=[]
+        panel.xChanged.connect(lambda:moves.append(panel.x()))
+        panel.yChanged.connect(lambda:moves.append(panel.y()))
+        QTest.qWait(100)
+        QTest.mouseRelease(panel,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.qWait(350)
+        self.assertEqual(moves,[])
+        self.assertEqual(panel.position(),dest)
+        self.assertFalse(panel.property("moving"))
+
     def test_quick_panel_single_resize_no_tail(self):
         self.b.tools.configure(dict(display_mode=1,pinned=True,activation="仅点击"))
         self.load()

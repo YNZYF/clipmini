@@ -239,7 +239,7 @@ Window {
     Shortcut { sequence:"Escape"; enabled:floating.active && !floating.busy; onActivated:floating.foldNow() }
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
-        Lens { id:lens; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(25,parent.height/2) }
+        Lens { id:lens; surface:"floating"; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(25,parent.height/2) }
         HoverHandler { id:hover }
         TapHandler { onPressedChanged:if(pressed) floating.passive=false }
         MouseArea {

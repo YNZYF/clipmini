@@ -1,6 +1,7 @@
 import QtQuick
 Item {
     id: lens
+    property string surface:"main"
     property string underlay:""
     readonly property bool compiled:shader.compiled
     property real radius: 26
@@ -64,7 +65,7 @@ Item {
         property real corner:lens.radius
         property real desktopMix:liveImage.visible?1:0
         property real power:backend.tools.prefs.strength
-        fragmentShader:lens.active && Window.window && Window.window.visible ? backend.tools.shader : ""
+        fragmentShader:lens.active ? backend.tools.lensShader(lens.surface) : ""
     }
     Rectangle{
         width:Math.max(0,parent.width-lens.radius*2);height:1;y:1;anchors.horizontalCenter:parent.horizontalCenter

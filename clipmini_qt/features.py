@@ -34,7 +34,14 @@ class Features(QObject):
         self._temp = tempfile.TemporaryDirectory()
         lens = Path(self._temp.name)/"lens.frag.qsb"
         lens.write_bytes(base64.b64decode((Path(__file__).parent/"qml/lens.qsb.b64").read_bytes()))
-        self._shader = QUrl.fromLocalFile(str(lens))
+        # Qt Quick caches a reused shader URL across windows on D3D11.
+        # Each lens needs its own compilation status for desktop capture.
+        self._lenses={}
+        for key in ("main","floating","clipboard"):
+            path=lens.with_name(key+"-lens.frag.qsb")
+            path.write_bytes(lens.read_bytes())
+            self._lenses[key]=QUrl.fromLocalFile(str(path))
+        self._shader = self._lenses["main"]
         flow=Path(self._temp.name)/"liquid.frag.qsb"
         flow.write_bytes(base64.b64decode((Path(__file__).parent/"qml/liquid.qsb.b64").read_bytes()))
         self._liquid=QUrl.fromLocalFile(str(flow))
@@ -44,6 +51,9 @@ class Features(QObject):
 
     @Property(QUrl, constant=True)
     def shader(self): return self._shader
+
+    @Slot(str,result=QUrl)
+    def lensShader(self,key):return self._lenses[key]
 
     @Property(QUrl,constant=True)
     def liquidShader(self):return self._liquid

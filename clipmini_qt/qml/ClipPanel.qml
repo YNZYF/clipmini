@@ -56,7 +56,7 @@ Window {
     Connections{target:backend.tools;function onTopologyChanged(){if(panel.visible)panel.fit()}}
     Timer{interval:45;repeat:true;running:panel.visible && !panel.pinned && !drag.pressed && !resize.pressed
         onTriggered:if(backend.services.dismissClipPanel())panel.hide()}
-    Lens{anchors.fill:parent;radius:22}
+    Lens{surface:"clipboard";anchors.fill:parent;radius:22}
     ColumnLayout{
         anchors.fill:parent;anchors.margins:12;spacing:8
         RowLayout{

@@ -72,6 +72,7 @@ ApplicationWindow {
         anchors.margins: 15;anchors.topMargin:42
         spacing: 16
         Lens {
+            objectName:"navigationLens"
             Layout.preferredWidth: main.width<800?158:190
             Layout.fillHeight: true
             radius: 24

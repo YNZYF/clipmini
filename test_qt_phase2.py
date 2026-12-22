@@ -94,7 +94,7 @@ class PhaseTwo(unittest.TestCase):
         try:
             QTest.qWait(400)
             if os.getenv("CHECK_LENS"):
-                shader=main.findChild(QObject,"lensShader")
+                shader=main.findChild(QObject,"navigationLens").findChild(QObject,"lensShader")
                 self.assertTrue(shader.property("compiled"))
                 first=main.grabWindow()
                 self.f.configure({"strength":1})

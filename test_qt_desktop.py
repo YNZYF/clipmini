@@ -173,7 +173,10 @@ class Compositor(unittest.TestCase):
             app.installNativeEventFilter(b.services.keys)
             try:
                 QTest.qWait(680)
-                self.assertTrue(main.findChild(QObject,"liquidBackground").property("gpu"))
+                self.assertTrue(main.findChild(QObject,"liquidBackground").property("compiled"))
+                first=main.grabWindow()
+                QTest.qWait(350)
+                self.assertNotEqual(first,main.grabWindow())
                 target.show()
                 target.raise_()
                 target.activateWindow()

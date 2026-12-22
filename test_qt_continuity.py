@@ -105,7 +105,15 @@ class Continuity(unittest.TestCase):
         svc.miniRequested.emit()
         QTest.qWait(80)
         self.assertEqual((self.panel.width(),self.panel.height()),(445,363))
-        self.assertTrue(self.panel.findChild(QObject,"resizeGrip").isVisible())
+        grip=self.panel.findChild(QObject,"resizeGrip")
+        self.assertTrue(grip.isVisible())
+        point=grip.mapToScene(QPoint(12,12)).toPoint()
+        dx=10 if grip.property("leftGrip") else -10
+        QTest.mousePress(self.panel,Qt.LeftButton,Qt.NoModifier,point)
+        QTest.mouseMove(self.panel,point+QPoint(dx,-10))
+        QTest.mouseRelease(self.panel,Qt.LeftButton,Qt.NoModifier,point+QPoint(0 if grip.property("leftGrip") else dx,-10))
+        self.assertEqual((b.tools.prefs["mini_width"],b.tools.prefs["mini_height"]),(435,353))
+        self.assertEqual(b.tools.prefs["clip_width"],357)
 
     def test_background_modes(self):
         b=self.b

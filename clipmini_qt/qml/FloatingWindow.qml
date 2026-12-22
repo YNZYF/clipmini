@@ -352,13 +352,16 @@ Window {
         }
         Item {
             id:grip;objectName:"resizeGrip"
-            anchors.right:parent.right;anchors.bottom:parent.bottom
-            width:42;height:38
+            readonly property bool leftGrip:floating.mini && !floating.free && floating.edge==="right"
+            readonly property bool topGrip:floating.mini && !floating.free && floating.edge==="bottom"
+            x:leftGrip?0:parent.width-width
+            y:topGrip?0:parent.height-height
+            width:floating.mini?28:42;height:floating.mini?28:38
             visible:floating.expanded && floating.progress>.98
-            Label{anchors.centerIn:parent;text:"◢";color:Theme.secondary}
+            Label{anchors.centerIn:parent;text:grip.leftGrip?"◣":grip.topGrip?"◥":"◢";color:Theme.secondary}
             MouseArea {
                 id:resize;objectName:"resizeArea";anchors.fill:parent;preventStealing:true
-                cursorShape:Qt.SizeFDiagCursor
+                cursorShape:grip.leftGrip || grip.topGrip?Qt.SizeBDiagCursor:Qt.SizeFDiagCursor
                 property bool active:false
                 property point start
                 property int startW

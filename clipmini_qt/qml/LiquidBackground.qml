@@ -62,6 +62,8 @@ Item {
         interval:root.level===1?Theme.calmFrameMs:Theme.frameMs;repeat:true;running:root.playing || (root.foreground && root.fade<1 && Theme.motion && root.gpu)
         onTriggered:{
             const now=Date.now()
+            // QML timers align to display ticks and may fire early after a stall.
+            if(root.previous && now>=root.previous && now-root.previous<34)return
             const dt=root.previous?Math.min(70,Math.max(0,now-root.previous)):Theme.frameMs
             root.previous=now
             if(root.fade<1){
@@ -99,6 +101,11 @@ Item {
     ShaderEffect{
         id:water;objectName:"liquidShader";anchors.fill:parent
         visible:root.gpu && root.displayed>=0
+        // Limit fragment cost on high-DPI monitors without scaling text or controls.
+        readonly property real ratio:Math.min(1,Math.sqrt(390000/Math.max(1,width*height)))
+        layer.enabled:root.gpu && root.displayed>=5 && ratio<1
+        layer.textureSize:Qt.size(Math.max(1,Math.round(width*ratio)),Math.max(1,Math.round(height*ratio)))
+        layer.smooth:true
         opacity:Math.pow(Math.abs(2*root.fade-1),.65)
         property real effect:Math.max(0,root.displayed)
         property vector4d tail:Qt.vector4d(root.trailPoint.x,root.trailPoint.y,root.trailLife,0)

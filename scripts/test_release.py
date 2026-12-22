@@ -25,7 +25,10 @@ class ReleaseTests(unittest.TestCase):
         self.new = f"{major}.{minor}.{micro + 1}"
 
     def test_rehearsal(self):
-        release.prepare(self.new, "主标题\n更多内容")
+        notes = release.prepare(self.new, "主标题\n更多内容")
+        url = f"{release.URL}/download/v{self.new}/Lenny-v{self.new}-Windows-x64.exe"
+        self.assertIn(url, notes)
+        self.assertIn(url, release.read("README.md"))
         self.assertIn("主标题", release.read("README.md"))
         self.assertIn("更多内容", release.read("CHANGELOG.md"))
         binary = self.root / "example"
@@ -37,6 +40,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.check(), self.new)
         data = release.json.loads(release.read("cloud/current.json"))
         result = release.updater.parse(data, self.old)
+        self.assertTrue(result.url.endswith("/clipmini.exe"))
         self.assertEqual(result.digest, digest)
         self.assertEqual(len(result.chunks), 2)
         self.assertIsNone(release.updater.parse(data, self.new))

@@ -5,35 +5,51 @@ Rectangle{
     property var host:Window.window
     property var exclude:null
     property bool useSystem:true
-    readonly property bool allowed:host && host!==exclude && host.visible && visible && useSystem && backend.tools.prefs.glass && Qt.platform.os==="windows"
+    readonly property bool allowed:host && host!==exclude && host.visible && host.visibility!==Window.Minimized
+        && visible && useSystem && backend.tools.prefs.glass && Qt.platform.pluginName==="windows"
     property bool applied:false
-    property var boundWindow:null
-    readonly property string bounds:host && host.visible && visible ?
-        [host.width,host.height,host.screen?host.screen.devicePixelRatio:1,Theme.dark].join("/"):""
-    function releaseBackdrop(){
-        settle.stop()
-        if(boundWindow && applied && boundWindow.visible)backend.services.frost(boundWindow,false)
-        applied=false
-        boundWindow=null
+    property var backing:null
+    // A radius r arc meets its 45 degree tangent at .293r. Keep even the
+    // rectangular Win10 blur strictly inside that boundary on every monitor.
+    readonly property int inset:Math.ceil(radius*.30)+2
+    readonly property string bounds:allowed ?
+        [host.x,host.y,host.width,host.height,host.screen?host.screen.devicePixelRatio:1,Theme.dark,inset].join("/"):""
+    Component{
+        id:surface
+        Window{
+            transientParent:null
+            color:"transparent"
+            visible:false
+            flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput
+                | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
+                | (pane.host && (pane.host.flags & Qt.WindowStaysOnTopHint)?Qt.WindowStaysOnTopHint:0)
+        }
     }
     function refresh(){
-        releaseBackdrop()
-        if(allowed && bounds)settle.restart()
+        settle.stop()
+        if(backing && backing.visible)backing.hide()
+        applied=false
+        if(bounds)settle.restart()
     }
-    // Coalesce resize events. No DWM calls per frame, and never blur during a drag.
     Timer{
-        id:settle;interval:48
-        onTriggered:if(pane.allowed && pane.bounds){
-            pane.boundWindow=pane.host
-            pane.applied=backend.services.frost(pane.host,true)
+        id:settle;interval:Theme.glassSettle
+        onTriggered:{
+            if(!pane.allowed || !pane.bounds)return
+            if(!pane.backing)pane.backing=surface.createObject(pane)
+            let w=pane.backing, host=pane.host
+            if(!w)return
+            w.x=host.x+pane.inset;w.y=host.y+pane.inset
+            w.width=host.width-2*pane.inset;w.height=host.height-2*pane.inset
+            w.show()
+            pane.applied=backend.services.frost(w,host,pane.inset,Theme.dark)
+            if(!pane.applied)w.hide()
         }
     }
     onBoundsChanged:refresh()
-    onAllowedChanged:refresh()
-    onHostChanged:refresh()
     Component.onCompleted:refresh()
+    Component.onDestruction:if(backing)backing.hide()
     radius:23
-    color:!backend.tools.prefs.glass ? Theme.sheet : applied?Theme.frost:Theme.sheet
+    color:applied?Theme.frost:Theme.sheet
     border.color:Theme.stroke
     Rectangle{anchors.fill:parent;anchors.margins:1;radius:Math.max(0,parent.radius-1)
         gradient:Gradient{GradientStop{position:0;color:Theme.dark?"#13ffffff":"#45ffffff"}

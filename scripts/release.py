@@ -39,6 +39,10 @@ def check():
     return current
 
 
+def download_url(version):
+    return f"{URL}/download/v{version}/Lenny-v{version}-Windows-x64.exe"
+
+
 def prepare(version, notes):
     old = check()
     numbers = updater.version(version)
@@ -53,12 +57,15 @@ def prepare(version, notes):
         write(path, read(path).replace(old, version))
     before, rest = read("README.md").split("<!-- stable -->")
     _, after = rest.split("<!-- /stable -->")
+    previous = download_url(old) if download_url(old) in before else f"{URL}/latest/download/clipmini.exe"
+    require(before.count(previous) == 1, "missing manual download link")
+    before = before.replace(previous, download_url(version))
     write("README.md", before + f"<!-- stable -->\n**{link}** · {lines[0]}\n<!-- /stable -->" + after)
     body = "\n".join("- " + line for line in lines)
     marker = "<!-- releases -->\n"
     write("CHANGELOG.md", read("CHANGELOG.md").replace(marker, marker + f"## {link}\n\n{body}\n\n"))
     write("VERSION", version + "\n")
-    return body
+    return f"[下载 Windows x64 · v{version}]({download_url(version)})\n\n" + body
 
 
 def manifest(binary, expected):

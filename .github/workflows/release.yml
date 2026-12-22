@@ -78,7 +78,10 @@ jobs:
           git add VERSION README.md CHANGELOG.md cloud/current.json clipmini_qt/platform_services.py clipmini_qt/qml/Main.qml
           git commit -m "Release $tag"
           git tag "$tag"
-          gh release create "$tag" clipmini.exe update.json --draft --target "$GITHUB_SHA" --title "Lenny 轻记 $tag" --notes-file release-notes.txt
+          manual="Lenny-$tag-Windows-x64.exe"
+          cp clipmini.exe "$manual"
+          cmp clipmini.exe "$manual"
+          gh release create "$tag" "$manual" clipmini.exe update.json --draft --target "$GITHUB_SHA" --title "Lenny 轻记 $tag" --notes-file release-notes.txt
           git push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v3-qml "refs/tags/$tag"
           gh release edit "$tag" --target "$(git rev-parse HEAD)" --draft=false --latest
           test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false

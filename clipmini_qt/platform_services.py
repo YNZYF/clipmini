@@ -366,53 +366,40 @@ class Services(QObject):
         except OSError as exc:self.host.failed("startup.setting",exc)
         self.changed.emit()
 
-    @Slot(QObject,bool,result=bool)
-    def frost(self,window,on):
-        """Only apply a backdrop to an existing secondary Qt window."""
-        if not WIN or QGuiApplication.platformName()!='windows' or not window or not window.isVisible():
+    @Slot(QObject,QObject,int,bool,result=bool)
+    def frost(self,window,host,inset,dark):
+        """Put an input-transparent, inset acrylic surface directly below its Qt host."""
+        if (not WIN or QGuiApplication.platformName()!='windows' or not window
+                or not host or not host.isVisible() or not window.isVisible() or inset<2):
             return False
         from ctypes import wintypes as wt
         try:
             hwnd=wt.HWND(int(window.winId()))
+            front=wt.HWND(int(host.winId()))
             build=sys.getwindowsversion().build
-            # A QWindow mask can be a hit-test hint only. Require a real, rounded
-            # Win32 region before enabling a system backdrop on a transparent HWND.
-            if on:
-                gdi=ctypes.WinDLL("gdi32")
-                gdi.CreateRectRgn.restype=wt.HANDLE
-                region=wt.HANDLE(gdi.CreateRectRgn(0,0,0,0))
-                if not region:return False
-                try:
-                    if ctypes.windll.user32.GetWindowRgn(hwnd,region)!=3:return False
-                    rect=wt.RECT()
-                    if not gdi.GetRgnBox(region,ctypes.byref(rect)):return False
-                    w,h=rect.right,rect.bottom
-                    if abs(w-window.width()*window.devicePixelRatio())>2 or abs(h-window.height()*window.devicePixelRatio())>2:return False
-                    if not gdi.PtInRegion(region,w//2,h//2):return False
-                    if any(gdi.PtInRegion(region,x,y) for x in (1,w-2) for y in (1,h-2)):return False
-                finally:
-                    gdi.DeleteObject(region)
+            user=ctypes.WinDLL("user32")
+            rect=wt.RECT()
+            if not user.GetWindowRect(front,ctypes.byref(rect)):return False
+            pad=round(inset*host.devicePixelRatio())
+            w,h=rect.right-rect.left-2*pad,rect.bottom-rect.top-2*pad
+            if min(w,h)<12:return False
+            if not user.SetWindowPos(hwnd,front,rect.left+pad,rect.top+pad,w,h,0x0010):return False
+            # The entire backing rectangle fits inside the front rounded path,
+            # including on older compositors that ignore SetWindowRgn for acrylic.
             if build>=22621:
                 dwm=ctypes.WinDLL("dwmapi")
-                mode=ctypes.c_int(3 if on else 1)
-                # The system backdrop fills the whole rectangle unless the
-                # frame is extended into the client area and DWM rounds the
-                # corners itself; without this the corners outside the Qt
-                # mask render as opaque grey squares.
-                corner=ctypes.c_int(2 if on else 1)
-                dwm.DwmSetWindowAttribute(hwnd,33,ctypes.byref(corner),4)
-                margins=(ctypes.c_int*4)(*([-1 if on else 0]*4))
-                frame=dwm.DwmExtendFrameIntoClientArea(hwnd,ctypes.byref(margins))
+                mode=ctypes.c_int(3)
+                # Never extend a rectangular frame across the rounded Qt surface.
                 status=dwm.DwmSetWindowAttribute(hwnd,38,ctypes.byref(mode),4)
-                if on and not status and not frame:return True
+                if not status:return True
             if build>=17134:
                 class Accent(ctypes.Structure):
                     _fields_=[("state",wt.DWORD),("flags",wt.DWORD),("color",wt.DWORD),("id",wt.DWORD)]
                 class Data(ctypes.Structure):
                     _fields_=[("attr",ctypes.c_int),("data",ctypes.c_void_p),("size",ctypes.c_size_t)]
-                accent=Accent(4 if on else 0,0,0x486a4934 if self.host.tools.prefs["appearance"]=="深色" else 0x48fcf9f7,0)
+                accent=Accent(4,0,0x48352510 if dark else 0x48fcf9f7,0)
                 data=Data(19,ctypes.addressof(accent),ctypes.sizeof(accent))
-                return bool(ctypes.WinDLL("user32").SetWindowCompositionAttribute(hwnd,ctypes.byref(data))) and on
+                return bool(ctypes.WinDLL("user32").SetWindowCompositionAttribute(hwnd,ctypes.byref(data)))
         except (AttributeError,RuntimeError,OSError,ValueError):
             pass
         return False

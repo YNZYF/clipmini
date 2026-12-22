@@ -15,6 +15,7 @@ QtObject {
     readonly property color fallback:dark?"#f3152d3d":"#f5f7f9fc"
     readonly property real motifAlpha:dark?.26:.17
     readonly property int flowStrength:Math.max(0,Math.min(2,backend.tools.prefs.flow_strength))
+    readonly property int glassSettle:48
     readonly property int frameMs:35
     readonly property real phaseSpeed:.00034
     readonly property int floodMs:390

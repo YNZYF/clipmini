@@ -28,7 +28,12 @@ GlassButton {
         width:Math.min(410,parent.width-24)
         height:Math.min(parent.height-28,Math.max(212,110+panel.rows.length*124))
         padding:14
-        background:Rectangle {radius:22;color:Theme.sheet;border.color:Theme.stroke}
+        background:SheetSurface{radius:22}
+        transformOrigin:Item.Top
+        enter:Transition{
+            NumberAnimation{property:"scale";from:.87;to:1;duration:Theme.island;easing.type:Easing.OutBack;easing.overshoot:Theme.islandSpring}
+            NumberAnimation{property:"opacity";from:0;to:1;duration:Theme.duration;easing.type:Easing.OutCubic}
+        }
         Connections {target:backend;function onInboxChanged(){panel.refresh()}}
         ColumnLayout {
             anchors.fill:parent

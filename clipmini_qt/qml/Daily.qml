@@ -59,7 +59,7 @@ ColumnLayout{
                 ColumnLayout{
                     anchors.fill:parent;anchors.margins:11
                     Label{text:modelData.kind+"  ·  "+modelData.page;textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideRight;font.pixelSize:12;color:Theme.secondary}
-                    Label{text:modelData.title;textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideRight;maximumLineCount:2;wrapMode:Text.Wrap;color:Theme.ink}
+                    Label{text:modelData.title;font.strikeout:modelData.kind==="已完成";textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideRight;maximumLineCount:2;wrapMode:Text.Wrap;color:Theme.ink}
                 }
                 TapHandler{onTapped:review.jump(modelData.kind==="记录"?"记录":"待办",modelData.key)}
             }

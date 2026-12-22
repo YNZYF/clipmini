@@ -10,7 +10,13 @@ Item {
     property bool night: Theme.dark
     property color sky: night?"#223b59":warm?"#f7d7bd":"#bddcff"
     property color mist: night?"#162439":warm?"#fff5e6":"#e9f7ff"
+    readonly property bool secondary:surface==="floating" || surface==="clipboard"
+    readonly property bool nativeGlass:secondary && !(surface==="floating" && backend.tools.prefs.desktop)
+    FrostPane{anchors.fill:parent;radius:lens.radius;visible:lens.secondary;useSystem:lens.nativeGlass}
     HoverHandler { id: cursor }
+    Item {
+        anchors.fill:parent
+        opacity:lens.secondary?(!backend.tools.prefs.glass?0:lens.nativeGlass && Qt.platform.os==="windows"?.19:1):1
     Rectangle {
         id: backdrop
         anchors.fill:parent
@@ -66,6 +72,7 @@ Item {
         property real desktopMix:liveImage.visible?1:0
         property real power:backend.tools.prefs.strength
         fragmentShader:lens.active ? backend.tools.lensShader(lens.surface) : ""
+    }
     }
     Rectangle{
         width:Math.max(0,parent.width-lens.radius*2);height:1;y:1;anchors.horizontalCenter:parent.horizontalCenter

@@ -46,7 +46,7 @@ Button {
     }
     // Animate the artwork, keeping the hit rectangle stable at its edges.
     property real pressure: 0
-    readonly property real artScale: 1 - pressure * Math.min(.056, 3 / Math.max(width, 1))
+    readonly property real artScale: 1 - pressure * (1 - Theme.press)
     readonly property bool animated: Theme.motion && visible && enabled
     onAnimatedChanged: if (!animated) { recoil.stop(); pressure = 0 }
     onDownChanged: {
@@ -57,7 +57,19 @@ Button {
     }
     NumberAnimation {
         id: recoil; target: control; property: "pressure"; to: 0
-        duration: 215; easing.type: Easing.OutBack; easing.overshoot: 1.18
+        duration: Theme.bounce; easing.type: Easing.OutBack; easing.overshoot: Theme.spring
+    }
+    property bool confirmed:false
+    function confirm(){
+        confirmed=true
+        resetFeedback.restart()
+        pop.restart()
+    }
+    Timer{id:resetFeedback;interval:Theme.confirmMs;onTriggered:control.confirmed=false}
+    Text{
+        id:tick;anchors.centerIn:parent;text:"✓";color:"white";visible:control.confirmed
+        font.pixelSize:17;font.bold:true
+        NumberAnimation{id:pop;target:tick;property:"scale";from:.55;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
     }
     implicitHeight: 36
     padding: 10
@@ -68,6 +80,7 @@ Button {
         scale: control.artScale
         textFormat:Text.PlainText
         text: control.text
+        opacity:control.confirmed?0:1
         color: control.labelInk
         horizontalAlignment: control.glyph?Text.AlignLeft:Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -77,12 +90,12 @@ Button {
     background: Rectangle {
         scale: control.artScale
         radius: 11
-        color: control.down ? Qt.darker(control.fill, 1.14)
+        color: control.confirmed ? "#167253" : control.down ? Qt.darker(control.fill, 1.14)
             : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.dark ? "#18ffffff" : "#10003366")
             : control.fill
         border.color: control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
             : control.accent && control.enabled ? control.fill : Theme.outline
         border.width:control.visualFocus?2:1
-        Behavior on color { enabled:control.animated && !control.down; ColorAnimation { duration: 115 } }
+        Behavior on color { enabled:control.animated && !control.down; ColorAnimation { duration: Theme.duration } }
     }
 }

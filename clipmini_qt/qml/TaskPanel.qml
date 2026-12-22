@@ -38,8 +38,8 @@ Popup {
                 required property int index
                 required property var modelData
                 width:ListView.view.width
-                GlassCheck{checked:modelData.done;onClicked:details.childrenList[index].done=checked}
-                Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight}
+                GlassCheck{id:subCheck;checked:modelData.done;onClicked:details.childrenList[index].done=checked}
+                Label{Layout.fillWidth:true;text:modelData.text;font.strikeout:subCheck.checked;opacity:subCheck.checked?.6:1;Behavior on opacity{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}} textFormat:Text.PlainText;elide:Text.ElideRight}
                 GlassButton{text:"移除";onClicked:details.childrenList=details.childrenList.filter((v,i)=>i!==index)}
             }
         }

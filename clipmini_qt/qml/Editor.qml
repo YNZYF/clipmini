@@ -292,7 +292,10 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         spacing: 7
-        model: {
+        // Hold only the presentation while the controller commits immediately.
+        property var collapsing:[]
+        property var displayed:[]
+        property var sourceRows: {
             let terms=findField.text.trim().toLowerCase().split(/\s+/)
             let tasks=!findField.text.trim()?backend.tasks:backend.tasks.filter(t=>{
                 let body=[t.text,t.due,t.clock,...(t.options.checklist||[]).map(c=>c.text)].join(" ").toLowerCase()
@@ -310,10 +313,42 @@ ColumnLayout {
                 default:return tasks
             }
         }
+        model:displayed
+        function syncRows(){
+            releaseRows.stop()
+            collapsing=[]
+            displayed=sourceRows
+        }
+        onSourceRowsChanged:if(!collapsing.length)displayed=sourceRows
+        Component.onCompleted:displayed=sourceRows
+        onVisibleChanged:if(!visible && collapsing.length)syncRows()
+        Connections{target:Theme;function onMotionChanged(){if(!Theme.motion)taskList.syncRows()}}
+        Connections{target:view;function onActivePageChanged(){if(taskList.collapsing.length)taskList.syncRows()}}
+        Timer{id:releaseRows;interval:Theme.duration+Theme.bounce+Theme.slide;onTriggered:taskList.syncRows()}
+        function complete(row){
+            if(collapsing.includes(row.id))return
+            if(!Theme.motion || row.completed){backend.toggleTask(row.id);return}
+            collapsing=collapsing.concat([row.id])
+            if(backend.toggleTask(row.id))releaseRows.restart()
+            else syncRows()
+        }
         delegate: Rectangle {
+            id:tile
             required property var modelData
+            property bool finishing:taskList.collapsing.includes(modelData.id)
+            property real strike:0
+            property real shrink:0
+            onFinishingChanged:if(finishing)finishMotion.restart()
+            SequentialAnimation{
+                id:finishMotion
+                PauseAnimation{duration:Theme.duration}
+                NumberAnimation{target:tile;property:"strike";to:1;duration:Theme.bounce;easing.type:Easing.OutCubic}
+                NumberAnimation{target:tile;property:"shrink";to:1;duration:Theme.slide;easing.type:Easing.InOutCubic}
+            }
             width: ListView.view.width
-            height: Math.max(58, taskRow.implicitHeight+16)
+            height: Math.max(58, taskRow.implicitHeight+16)*(1-shrink)
+            clip:finishing;opacity:1-shrink
+            enabled:!finishing
             border.color: view.flashKey===modelData.id?Theme.ring:"transparent"
             border.width: 2
             radius: 15
@@ -321,26 +356,29 @@ ColumnLayout {
             EntryRule{}
             RowLayout {
                 id: taskRow
-                anchors.fill: parent
-                anchors.margins: 8
+                x:8;y:8;width:parent.width-16
+                height:Math.max(42,implicitHeight)
                 CheckBox {
-                    id: check
-                    checked:view.selecting?view.selectedIds.includes(modelData.id):!!modelData.completed
+                    id: check;objectName:"completeTask"+tile.modelData.id
+                    checked:view.selecting?view.selectedIds.includes(modelData.id):tile.finishing || !!modelData.completed
                     onClicked:{
                         if(view.selecting)view.selectedIds=checked?view.selectedIds.concat([modelData.id]):view.selectedIds.filter(k=>k!==modelData.id)
-                        else backend.toggleTask(modelData.id)
+                        else taskList.complete(modelData)
                     }
                     indicator: Rectangle {
                         implicitWidth: 24; implicitHeight:24; radius:12
                         x: (check.width-width)/2; y:(check.height-height)/2
                         border.width:2; border.color:check.checked?Theme.selected:"#9bb3cc"
                         color:check.checked?Theme.selected:"transparent"
-                        Text { anchors.centerIn:parent; color:"white"; text:check.checked?"✓":"" }
+                        TickStroke{anchors.fill:parent;marked:check.checked}
                     }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.ink; font.strikeout: !!modelData.completed; font.pixelSize: 15 }
+                    Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.ink; font.strikeout: !!modelData.completed; font.pixelSize: 15
+                        opacity:1-.65*tile.strike
+                        Rectangle{anchors.verticalCenter:parent.verticalCenter;height:1.5;color:Theme.ink;width:Math.min(parent.width,parent.paintedWidth)*tile.strike}
+                    }
                     Label {
                         property var opt:modelData.options
                         visible:!!text; font.pixelSize:11; color:Theme.accent

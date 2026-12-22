@@ -11,15 +11,23 @@ Window {
     color:"transparent"
     readonly property var rows:backend.inbox
     visible:rows.length>0
-    width:Math.min(390,screen.width)
-    height:Math.min(410,64+rows.length*116)
+    property real reveal:visible?1:0
+    Behavior on reveal{enabled:alarm.visible && Theme.motion;NumberAnimation{duration:Theme.island;easing.type:Easing.OutBack;easing.overshoot:Theme.islandSpring}}
+    readonly property real fullWidth:Math.min(390,screen.width)
+    readonly property real fullHeight:Math.min(410,64+rows.length*116)
+    width:Math.round(160+(fullWidth-160)*reveal)
+    height:Math.round(44+(fullHeight-44)*reveal)
     x:screen.virtualX+Math.round((screen.width-width)/2)
     y:screen.virtualY+38
     onClosing:event=>event.accepted=false
-    Rectangle{
-        anchors.fill:parent;radius:21;color:Theme.sheet;border.color:Theme.stroke
+    FrostPane{
+        anchors.fill:parent
+        radius:22+7*alarm.reveal;clip:true
+        Label{anchors.centerIn:parent;color:Theme.ink;text:"待办提醒";opacity:Math.max(0,1-2*alarm.reveal)}
         ColumnLayout{
-            anchors.fill:parent;anchors.margins:12;spacing:8
+            x:12;y:12;width:alarm.fullWidth-24;height:alarm.fullHeight-24;spacing:8
+            opacity:Math.min(1,Math.max(0,(alarm.reveal-.45)/.55))
+            enabled:opacity>.7
             RowLayout{
                 Layout.fillWidth:true
                 Label{Layout.fillWidth:true;text:"待办提醒  ·  "+alarm.rows.length;font.bold:true;font.pixelSize:17;color:Theme.ink}

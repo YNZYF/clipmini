@@ -9,14 +9,10 @@ CheckBox{
         border.width:control.visualFocus?2:1
         border.color:control.checked || control.hovered?Theme.selected:Theme.hint
         color:control.checked?Theme.selected:Theme.button
-        Behavior on color {enabled:Theme.motion; ColorAnimation{duration:100}}
+        Behavior on color {enabled:Theme.motion; ColorAnimation{duration:Theme.duration}}
         scale:control.down && Theme.motion ? .89 : 1
-        Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:135;easing.type:Easing.OutCubic}}
-        Text{
-            anchors.centerIn:parent;color:"white";text:"✓";font.bold:true
-            scale:control.checked ? 1 : 0
-            Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:175;easing.type:Easing.OutBack}}
-        }
+        Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
+        TickStroke{anchors.fill:parent;marked:control.checked}
     }
     contentItem:Text{
         leftPadding:control.indicator.width+(control.text?control.spacing:0)

@@ -366,6 +366,37 @@ class Services(QObject):
         except OSError as exc:self.host.failed("startup.setting",exc)
         self.changed.emit()
 
+    @Slot(QObject,bool,result=bool)
+    def frost(self,window,on):
+        """Only apply a backdrop to an existing secondary Qt window."""
+        if not WIN or QGuiApplication.platformName()!='windows' or not window or not window.isVisible():
+            return False
+        from ctypes import wintypes as wt
+        try:
+            hwnd=wt.HWND(int(window.winId()))
+            build=sys.getwindowsversion().build
+            if build>=22621:
+                dwm=ctypes.WinDLL("dwmapi")
+                mode=ctypes.c_int(3 if on else 1)
+                corner=ctypes.c_int(2)
+                dwm.DwmSetWindowAttribute(hwnd,33,ctypes.byref(corner),4)
+                margins=(ctypes.c_int*4)(*([-1 if on else 0]*4))
+                frame=dwm.DwmExtendFrameIntoClientArea(hwnd,ctypes.byref(margins))
+                status=dwm.DwmSetWindowAttribute(hwnd,38,ctypes.byref(mode),4)
+                if not status and not frame and on:
+                    return True
+            if build>=17134:
+                class Accent(ctypes.Structure):
+                    _fields_=[("state",wt.DWORD),("flags",wt.DWORD),("color",wt.DWORD),("id",wt.DWORD)]
+                class Data(ctypes.Structure):
+                    _fields_=[("attr",ctypes.c_int),("data",ctypes.c_void_p),("size",ctypes.c_size_t)]
+                accent=Accent(4 if on else 0,0,0x589bdcff,0)
+                data=Data(19,ctypes.addressof(accent),ctypes.sizeof(accent))
+                return bool(ctypes.WinDLL("user32").SetWindowCompositionAttribute(hwnd,ctypes.byref(data))) and on
+        except (AttributeError,RuntimeError,OSError,ValueError):
+            pass
+        return False
+
     @Slot(QObject)
     def watchClipPanel(self,window):
         self.clipHandle=int(window.winId()) if window else 0

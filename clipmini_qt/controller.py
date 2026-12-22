@@ -26,6 +26,7 @@ import search_center
 
 class Controller(QObject):
     changed = Signal()
+    clipArrived = Signal(str)
     textChanged = Signal()
     statusChanged = Signal()
     dailyReady = Signal(str)
@@ -328,9 +329,9 @@ class Controller(QObject):
                 return False
             due = due or journal.today()
         return self.mutate("task.save",lambda:self.work.save_task(ident,text,due,clock,lead if clock else 0))
-    @Slot(str)
+    @Slot(str,result=bool)
     def toggleTask(self, ident):
-        self.mutate("task.toggle",lambda:self.work.toggle_task(ident))
+        return self.mutate("task.toggle",lambda:self.work.toggle_task(ident))
     @Slot(str)
     def deleteTask(self, ident):
         self.mutate("task.delete",lambda:self.work.delete_task(ident))
@@ -445,14 +446,20 @@ class Controller(QObject):
             if not is_image and self.tools.prefs["sensitive_filter"] and sensitive(text):return
             tags=[] if is_image else self.tools.classifyClip(text)
             if tags is None:return
-            if self.work.store.capture(text,tags):self.changed.emit()
+            if self.work.store.capture(text,tags):
+                self.changed.emit()
+                self.clipArrived.emit(text)
             self.offer_capture(is_image,text)
         except Exception as exc: self.failed("clipboard.capture",exc)
 
-    @Slot(str)
+    @Slot(str,result=bool)
     def copyClip(self,text):
         p=self.image_path(text)
-        self.writeClipboard(QImage(str(p)) if p else text)
+        value=QImage(str(p)) if p else text
+        self.writeClipboard(value)
+        if p:
+            return not value.isNull() and self.clipboard.mimeData().hasImage()
+        return self.clipboard.text()==text
 
     @Slot(str)
     def copyPlain(self,text):

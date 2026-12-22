@@ -24,7 +24,7 @@ ScrollView {
         }
         Label {
             Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
-            text:!backend.desktop.supported?"需要 Windows 10 2004 或更新版本。":!root.prefs.glass?"请先打开下方的边缘折射。":"仅在悬浮窗展开时读取背后区域，不保存、不上传。截图、录屏和屏幕共享时，悬浮窗可能不可见，背后内容可能露出。"
+            text:!backend.desktop.supported?"需要 Windows 10 2004 或更新版本。":!root.prefs.glass?"请先打开下方的玻璃效果。":"仅在悬浮窗展开时读取背后区域，不保存、不上传。截图、录屏和屏幕共享时，悬浮窗可能不可见，背后内容可能露出。"
         }
         Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;text:"关闭主窗会立即展开悬浮窗。要结束程序，请点「退出轻记」。"}
         ShortcutRecorder{visible:root.service.windows;Layout.fillWidth:true}
@@ -59,7 +59,7 @@ ScrollView {
             Label{text:Math.round(veil.value)+"%"}
         }
         RowLayout {
-            Label{text:"减少动态效果";Layout.fillWidth:true}
+            Label{text:"减少动效";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.reduce_motion;onClicked:backend.tools.configure({reduce_motion:checked})}
         }
         RowLayout {
@@ -104,7 +104,7 @@ ScrollView {
             }
         }
         RowLayout {
-            Label{text:"边缘折射";Layout.fillWidth:true}
+            Label{text:"玻璃效果 · 折射强度";Layout.fillWidth:true}
             Slider {from:1;to:28;stepSize:1;value:root.prefs.strength;enabled:root.prefs.glass;onPressedChanged:if(!pressed)backend.tools.configure({strength:Math.round(value)})}
             GlassSwitch {checked:root.prefs.glass;onClicked:backend.tools.configure({glass:checked})}
         }

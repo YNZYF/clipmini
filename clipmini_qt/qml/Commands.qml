@@ -40,12 +40,16 @@ Popup {
     onOpened:{input.clear();refresh();input.forceActiveFocus()}
     onClosed:{delay.stop();results.model=[];input.clear()}
     Timer{id:delay;interval:140;onTriggered:if(box.visible)box.refresh()}
-    background:SheetSurface{}
+    popupType:Qt.platform.os==="windows" && Qt.platform.pluginName==="windows" ? Popup.Window : Popup.Item
+    background:FrostPane{host:box.contentItem.Window.window;exclude:box.host}
+    RevealMotion{id:entry;enterTime:Theme.slide}
+    onAboutToShow:entry.play(true,true)
     ColumnLayout{
         anchors.fill:parent;spacing:9
         RowLayout{
             GlassField{
                 id:input;objectName:"commandInput";Layout.fillWidth:true;implicitHeight:46;font.pixelSize:17
+                scale:Theme.press+(1-Theme.press)*entry.amount;opacity:.45+.55*entry.amount
                 placeholderText:"搜索指令、记录、待办或剪贴板"
                 onTextEdited:delay.restart()
                 Keys.onDownPressed:if(results.count)results.currentIndex=(results.currentIndex+1)%results.count
@@ -56,19 +60,32 @@ Popup {
         }
         ListView{
             id:results;clip:true;Layout.fillWidth:true;Layout.fillHeight:true;spacing:4
+            highlightFollowsCurrentItem:false
+            highlight:Rectangle{
+                width:results.width;height:49;radius:14;color:Theme.dark?"#365578":"#ccdefb"
+                y:results.currentItem?results.currentItem.y:0
+                Behavior on y{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
+            }
+            onCurrentIndexChanged:if(currentIndex>=0)positionViewAtIndex(currentIndex,ListView.Contain)
             Label{visible:!results.count;anchors.centerIn:parent;color:Theme.secondary;text:"没有匹配项"}
             delegate:Rectangle{
-                id:choice;required property var modelData
+                id:choice;required property var modelData;required property int index
+                opacity:0
+                transform:Translate{y:8*(1-choice.opacity)}
+                SequentialAnimation on opacity {
+                    PauseAnimation{duration:choice.index<9?Theme.stagger*choice.index:0}
+                    NumberAnimation{to:1;duration:Theme.duration;easing.type:Easing.OutCubic}
+                }
                 width:results.width;height:49;radius:14
                 property bool focused:ListView.isCurrentItem
-                color:focused?Theme.selected:hover.hovered?Theme.hover:Theme.card
+                color:focused?"transparent":hover.hovered?Theme.hover:Theme.card
                 HoverHandler{id:hover}
                 TapHandler{onTapped:box.run(choice.modelData)}
                 RowLayout{
                     anchors.fill:parent;anchors.margins:11;spacing:12
-                    Label{text:choice.modelData.kind;color:choice.focused?"white":Theme.accent}
-                    Label{Layout.fillWidth:true;text:choice.modelData.title.slice(0,120).replace(/\s+/g," ");textFormat:Text.PlainText;color:choice.focused?"white":Theme.ink;elide:Text.ElideRight}
-                    Label{text:choice.modelData.kind==="剪贴板"||choice.modelData.kind==="常用"?"复制":choice.modelData.detail?.slice(0,10)||"打开";textFormat:Text.PlainText;color:choice.focused?"white":Theme.secondary}
+                    Label{text:choice.modelData.kind;color:choice.focused?Theme.ink:Theme.accent}
+                    Label{Layout.fillWidth:true;text:choice.modelData.title.slice(0,120).replace(/\s+/g," ");textFormat:Text.PlainText;color:choice.focused?Theme.ink:Theme.ink;elide:Text.ElideRight}
+                    Label{text:choice.modelData.kind==="剪贴板"||choice.modelData.kind==="常用"?"复制":choice.modelData.detail?.slice(0,10)||"打开";textFormat:Text.PlainText;color:choice.focused?Theme.ink:Theme.secondary}
                 }
             }
         }

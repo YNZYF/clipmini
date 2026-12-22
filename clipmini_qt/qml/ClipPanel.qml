@@ -14,6 +14,11 @@ Window {
     property bool pinned:prefs.clip_pinned
     property bool joining:false
     property var chosen:[]
+    property string newest:""
+    Timer{id:clearNew;interval:Theme.slide+Theme.duration;onTriggered:panel.newest=""}
+    Connections{target:backend;function onClipArrived(value){
+        if(panel.visible && Theme.motion){panel.newest=value;clearNew.restart()}
+    }}
     property int separator:0
     property string feedback:""
     property var rows:visible?backend.clips:[]
@@ -46,9 +51,12 @@ Window {
         leaving=true
         travel.play(false)
     }
+    property string pendingValue:""
+    property string pasted:""
+    Timer{id:restore;interval:Theme.confirmMs;onTriggered:panel.pasted=""}
     function pick(value){
         feedback=""
-        if(!joining){backend.services.insertClips([value],"");return}
+        if(!joining){pendingValue=value;backend.services.insertClips([value],"");return}
         chosen=chosen.includes(value)?chosen.filter(t=>t!==value):chosen.concat([value])
     }
     onRowsChanged:{
@@ -57,13 +65,14 @@ Window {
     }
     onVisibleChanged:{
         backend.services.watchClipPanel(visible?panel:null)
-        if(!visible){travel.stop();leaving=false;joining=false;chosen=[];feedback=""}
+        if(!visible){travel.stop();pendingValue="";pasted="";leaving=false;joining=false;chosen=[];feedback=""}
     }
     Connections {
         target:backend.services
         function onClipResult(error){
             panel.feedback=error
-            if(error)return
+            if(error){panel.pendingValue="";return}
+            panel.pasted=panel.pendingValue;panel.pendingValue="";restore.restart()
             panel.chosen=[];panel.joining=false
             if(!panel.pinned)panel.dismiss()
         }
@@ -109,9 +118,9 @@ Window {
             spacing:6;model:panel.rows;boundsBehavior:Flickable.StopAtBounds
             ScrollBar.vertical:ScrollBar{}
             Label{anchors.centerIn:parent;visible:list.count===0;text:backend.paused?"已暂停记录":"复制文字或图片后会出现在这里";color:Theme.secondary}
-            delegate:Rectangle{
+            delegate:ClipEntry{
                 id:row
-                required property var modelData
+                fresh:panel.newest!=="" && modelData.text===panel.newest
                 required property int index
                 readonly property bool picture:modelData.category==="图片"
                 readonly property int order:panel.chosen.indexOf(modelData.text)
@@ -119,12 +128,12 @@ Window {
                 width:list.width-7;height:picture?92:70;radius:15
                 color:"transparent"
                 border.color:order>=0?Theme.ring:hit.containsMouse && hit.enabled?Theme.outline:"transparent"
-                Behavior on border.color {enabled:Theme.motion;ColorAnimation{duration:95}}
+                Behavior on border.color {enabled:Theme.motion;ColorAnimation{duration:Theme.duration}}
                 EntryRule{}
                 RowLayout{
                     anchors.fill:parent;anchors.margins:8
-                    scale:hit.pressed && Theme.motion ? .985 : 1
-                    Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:95;easing.type:Easing.OutCubic}}
+                    scale:hit.pressed ? Theme.press : 1
+                    Behavior on scale {enabled:Theme.motion;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
                     Label{visible:panel.joining && !row.picture;text:row.order<0?"○":row.order+1;color:Theme.accent;font.bold:true;Layout.preferredWidth:22;horizontalAlignment:Text.AlignHCenter}
                     Item{
                         Layout.fillWidth:true;Layout.fillHeight:true
@@ -133,6 +142,11 @@ Window {
                         Label{anchors.fill:parent;visible:!row.picture || !row.modelData.image
                             text:row.picture?"图片已失效":row.modelData.text;textFormat:Text.PlainText;color:Theme.ink
                             wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight;verticalAlignment:Text.AlignVCenter}
+                    }
+                    Label{
+                        id:pastedTick;visible:panel.pasted===row.modelData.text;text:"✓";color:Theme.success;font.bold:true;font.pixelSize:18
+                        onVisibleChanged:if(visible)pop.restart()
+                        NumberAnimation{id:pop;target:pastedTick;property:"scale";from:.6;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
                     }
                     KeepButton{id:keep;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}
@@ -148,6 +162,7 @@ Window {
                 opacity:panel.joining && picture ? .48 : 1
             }
         }
+        JoinStrip{values:panel.chosen;onReordered:ordered=>panel.chosen=ordered}
         RowLayout{
             visible:panel.joining
             Repeater{
@@ -160,7 +175,7 @@ Window {
                 onClicked:backend.services.insertClips(panel.chosen,["\n"," ","，",""][panel.separator])}
         }
         Label{Layout.fillWidth:true;Layout.rightMargin:20;elide:Text.ElideRight;font.pixelSize:12;color:panel.feedback?Theme.warning:Theme.secondary
-            text:panel.feedback||(panel.joining?"按选择顺序拼接文字":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · 再按快捷键收起")}
+            text:panel.feedback||(panel.joining?"选择多条后拖动排序":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · 再按快捷键收起")}
     }
     MouseArea{
         id:resize;enabled:!panel.leaving;opacity:travel.amount;objectName:"clipResize";width:30;height:30;anchors.bottom:parent.bottom;anchors.right:parent.right

@@ -59,6 +59,64 @@ class Continuity(unittest.TestCase):
         self.panel=self.main.findChild(QObject,"floatingWindow")
         QTest.qWait(120)
 
+    def visual(self,window,name):
+        def walk(item):
+            if item.objectName()==name and item.isVisible():
+                return item
+            for child in item.childItems():
+                result=walk(child)
+                if result is not None:return result
+        item=walk(window.contentItem())
+        self.assertIsNotNone(item,name)
+        return item
+
+    def test_join_strip_drag_and_confirmation(self):
+        for name in ["first","second","third"]:self.store.capture(name,[])
+        self.b.tools.configure(dict(clip_pinned=True))
+        self.load()
+        self.b.services.clipRequested.emit()
+        panel=self.main.findChild(QObject,"clipPanel")
+        QTest.qWait(230)
+        panel.setProperty("joining",True)
+        panel.setProperty("chosen",["third","second","first"])
+        QTest.qWait(160)
+        chip=self.visual(panel,"joinChip0")
+        dest=self.visual(panel,"joinChip1")
+        start=chip.mapToScene(QPoint(16,15)).toPoint()
+        end=dest.mapToScene(QPoint(18,15)).toPoint()
+        QTest.mousePress(panel,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.mouseMove(panel,end,delay=35)
+        QTest.qWait(65)
+        QTest.mouseRelease(panel,Qt.LeftButton,Qt.NoModifier,end)
+        QTest.qWait(260)
+        self.assertEqual(panel.property("chosen").toVariant(),["second","third","first"])
+        panel.hide()
+        self.main.setProperty("section","clips")
+        QTest.qWait(200)
+        button=self.visual(self.main,"historyCopy")
+        QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,button.mapToScene(QPoint(14,16)).toPoint())
+        self.assertEqual(self.b.clipboard.text(),"third")
+        self.assertTrue(button.property("confirmed"))
+        QTest.qWait(940)
+        self.assertFalse(button.property("confirmed"))
+
+    def test_check_two_tasks_while_rows_collapse(self):
+        self.b.selectPage("@tasks")
+        for name in ["first","second","third"]:self.b.saveTask("",name,"","",0)
+        self.load()
+        keys=[row["id"] for row in self.b.tasks[:2]]
+        for key in keys:
+            button=self.visual(self.main,"completeTask"+key)
+            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,button.mapToScene(QPoint(12,12)).toPoint())
+            QTest.qWait(60)
+        self.assertEqual({t["id"] for t in self.b.tasks if t["completed"]},set(keys))
+        QTest.qWait(780)
+        rows=self.main.findChild(QObject,"mainTasks")
+        self.assertEqual(rows.property("collapsing").toVariant(),[])
+        self.assertEqual(rows.property("count"),3)
+        self.b.undoAction("tasks")
+        self.assertEqual(sum(bool(t["completed"]) for t in self.b.tasks),1)
+
     def test_clip_window_join_resize_and_shortcut(self):
         import ctypes
         from ctypes.wintypes import MSG

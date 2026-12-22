@@ -111,7 +111,7 @@ Window {
         if(!expanded) { focusDelay.stop(); reveal.stop() }
         morph.from=progress
         morph.to=expanded?1:0
-        morph.duration=Math.round((expanded?255:210)*Math.min(1,Math.sqrt(Math.abs(morph.to-progress))))
+        morph.duration=Math.round((expanded?Theme.island:Theme.slide)*Math.min(1,Math.sqrt(Math.abs(morph.to-progress))))
         morph.easing.bezierCurve=expanded
             ? [.18,.65,.38,1.024,.64,1.024, .79,1.024,.84,1,1,1]
             : [.32,0,.24,1,1,1]
@@ -265,7 +265,7 @@ Window {
         transformOrigin:floating.free ? Item.Center : floating.vertical
             ? (floating.edge==="right" ? Item.Right : Item.Left)
             : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
-        Lens { id:lens; surface:"floating"; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(25,parent.height/2) }
+        Lens { id:lens; surface:"floating"; underlay:backend.desktop.source; anchors.fill:parent; radius:Math.min(parent.height/2,18+11*floating.progress) }
         HoverHandler { id:hover }
         TapHandler { onPressedChanged:if(pressed) floating.passive=false }
         MouseArea {

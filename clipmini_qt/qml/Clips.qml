@@ -21,6 +21,11 @@ ColumnLayout {
     }
     MemoryPane{visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row);onAnnotate:row=>picture.begin(row)}
     property var chosen:[]
+    property string newest:""
+    Timer{id:clearNew;interval:Theme.slide+Theme.duration;onTriggered:root.newest=""}
+    Connections{target:backend;function onClipArrived(value){
+        if(root.visible && Theme.motion){root.newest=value;clearNew.restart()}
+    }}
     property var library:visible && Window.window && Window.window.visible?backend.clips:[]
     readonly property int pinCount:library.filter(c=>c.pinned).length
     readonly property bool foldPins:backend.tools.prefs.fold_pins
@@ -78,6 +83,7 @@ ColumnLayout {
         visible:!root.album && backend.paused;Layout.fillWidth:true;color:Theme.accent
         text:"剪贴板记录已暂停 · "+(backend.resumeTime?backend.resumeTime+" 自动恢复":"等待手动恢复")
     }
+    JoinStrip{values:root.chosen;onReordered:ordered=>root.chosen=ordered}
     Flow {
         Layout.fillWidth:true;spacing:5
         visible:root.chosen.length>0
@@ -108,8 +114,8 @@ ColumnLayout {
         visible:!root.album
         model:root.results
         Label{anchors.centerIn:parent;visible:!root.results.length;text:query.text?"没有匹配的内容":root.foldPins && root.pinCount?"置顶内容已收起":"暂无内容";color:Theme.secondary}
-        delegate:Rectangle {
-            required property var modelData
+        delegate:ClipEntry {
+            fresh:root.newest!=="" && modelData.text===root.newest
             width:ListView.view.width;height:modelData.image?94:70
             color:"transparent"
             EntryRule{}
@@ -123,7 +129,7 @@ ColumnLayout {
                 }
                 GlassButton{visible:!!modelData.image && root.width>590;text:"贴图";tone:GlassButton.Post;onClicked:root.post(modelData)}
                 KeepButton{value:modelData.text;compact:root.width<535}
-                GlassButton{text:"复制";accent:true;onClicked:backend.copyClip(modelData.text)}
+                GlassButton{objectName:"historyCopy";text:"复制";accent:true;onClicked:if(backend.copyClip(modelData.text))confirm()}
                 GlassButton{tone:GlassButton.Pin;accent:modelData.pinned;text:modelData.pinned?"取消置顶":"置顶";onClicked:backend.pinClip(modelData.text)}
                 GlassButton{text:"•••";Accessible.name:"更多操作";onClicked:{root.current=modelData;preview.open()}}
             }

@@ -6,7 +6,18 @@ QtObject {
     readonly property bool warm: backend.tools.prefs.appearance==="暖色"
     readonly property int radius:14
     readonly property int gap:8
-    readonly property int duration:145
+    readonly property int duration:motion?145:0
+    readonly property int bounce:motion?190:0
+    readonly property int slide:motion?260:0
+    readonly property int island:motion?295:0
+    readonly property int stagger:motion?25:0
+    readonly property int confirmMs:800
+    readonly property real press:motion?.96:1
+    readonly property real lift:motion?1.012:1
+    readonly property real dragLift:motion?1.035:1
+    readonly property real spring:1.15
+    readonly property real islandSpring:.82
+    readonly property color frost:dark?"#dd182437":"#ddfff1e2"
     readonly property bool motion: !backend.tools.prefs.reduce_motion
     readonly property color ink: dark?"#f0f5fc":"#20364d"
     readonly property color secondary: dark?"#bdcde3":"#465f77"

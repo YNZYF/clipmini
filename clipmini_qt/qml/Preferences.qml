@@ -34,12 +34,32 @@ ScrollView {
             GlassSwitch{checked:root.prefs.hotkey_panel;onClicked:backend.tools.configure({hotkey_panel:checked})}
         }
         ShortcutRecorder{mini:true;visible:root.service.windows;Layout.fillWidth:true}
+        ShortcutRecorder{clip:true;visible:root.service.windows;Layout.fillWidth:true}
         RowLayout {
             Label{text:"启动时只显示贴边标签";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}
         }
+        Label{text:"主窗背景";font.bold:true;font.pixelSize:17}
+        RowLayout{
+            Layout.fillWidth:true
+            GlassButton{text:"默认";accent:root.prefs.background==="默认";Layout.fillWidth:true;onClicked:backend.tools.configure({background:"默认"})}
+            GlassButton{objectName:"flowChoice";text:"动态液态";accent:root.prefs.background==="液态";Layout.fillWidth:true;onClicked:backend.tools.configure({background:"液态"})}
+            GlassButton{text:"我的图片";accent:root.prefs.background==="图片";Layout.fillWidth:true
+                onClicked:if(backend.tools.wallpaperUrl.toString())backend.tools.configure({background:"图片"});else chooser.open()}
+            GlassButton{text:"选图…";onClicked:chooser.open()}
+        }
+        FileDialog{
+            id:chooser;title:"选择本机背景";nameFilters:["背景图片 (*.jpg *.jpeg *.png *.webp)"]
+            onAccepted:if(!backend.tools.chooseWallpaper(selectedFile))backend.tools.message("无法读取图片，请选用 4800 万像素以内的本地图片")
+        }
+        RowLayout{
+            visible:root.prefs.background==="图片"
+            Label{text:backend.tools.wallpaperUrl.toString()?"图片遮罩":"背景丢失，请重新选图";Layout.fillWidth:true}
+            Slider{id:veil;from:20;to:90;stepSize:1;value:root.prefs.veil;onPressedChanged:if(!pressed)backend.tools.configure({veil:Math.round(value)})}
+            Label{text:Math.round(veil.value)+"%"}
+        }
         RowLayout {
-            Label{text:"减少悬浮窗动画";Layout.fillWidth:true}
+            Label{text:"减少动态效果";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.reduce_motion;onClicked:backend.tools.configure({reduce_motion:checked})}
         }
         RowLayout {

@@ -87,6 +87,8 @@ def main():
         commands.triggered.connect(lambda:backend.services.commandRequested.emit())
         chat=menu.addAction("独立 AI 对话")
         chat.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openDesk"))
+        clips=menu.addAction("剪贴板悬浮板")
+        clips.triggered.connect(lambda:backend.services.clipRequested.emit())
         panel=menu.addAction("展开悬浮窗")
         panel.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openPanel"))
         def summon():

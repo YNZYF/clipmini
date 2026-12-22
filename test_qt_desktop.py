@@ -148,3 +148,71 @@ class Compositor(unittest.TestCase):
                 for h in b.log.handlers[:]:
                     h.close()
                     b.log.removeHandler(h)
+
+    def test_clip_panel_pastes_into_focused_editor(self):
+        from PySide6.QtWidgets import QPlainTextEdit
+        from PySide6.QtCore import QPoint
+        from clipmini_qt.selection import foreground
+        app=QApplication.instance() or QApplication([])
+        app.setQuitOnLastWindowClosed(False)
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            store=Store(root/"test.sqlite",root/"none")
+            b=Controller(Workspace(store),root,configure(root))
+            b.poll.stop()
+            b.cloud.pair=None
+            b.tools.configure(dict(clip_pinned=True,background="液态",translation_key=False))
+            store.capture("Alpha",[])
+            store.capture("Beta",[])
+            engine=QQmlApplicationEngine()
+            engine.rootContext().setContextProperty("backend",b)
+            engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))
+            main=engine.rootObjects()[0]
+            panel=main.findChild(QObject,"clipPanel")
+            target=QPlainTextEdit()
+            app.installNativeEventFilter(b.services.keys)
+            try:
+                QTest.qWait(680)
+                self.assertTrue(main.findChild(QObject,"liquidBackground").property("gpu"))
+                target.show()
+                target.raise_()
+                target.activateWindow()
+                target.setFocus()
+                QTest.qWait(420)
+                self.assertEqual(foreground()[0],int(target.winId()))
+                self.assertTrue(b.services.clipShortcut("Ctrl+Shift+F8"))
+                b.services.clipRequested.emit()
+                QTest.qWait(200)
+                self.assertEqual(foreground()[0],int(target.winId()))
+                def choose(y):
+                    QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,QPoint(105,y))
+                    QTest.qWait(250)
+                choose(82)
+                self.assertEqual(target.toPlainText(),"Beta",panel.property("feedback"))
+                self.assertTrue(panel.isVisible())
+                def click(name):
+                    item=panel.findChild(QObject,name)
+                    QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,item.mapToScene(QPoint(10,15)).toPoint())
+                    QTest.qWait(200)
+                click("clipCombine")
+                choose(158)
+                choose(82)
+                click("clipInsert")
+                self.assertEqual(target.toPlainText(),"BetaAlpha\nBeta",panel.property("feedback"))
+                click("clipStay")
+                choose(158)
+                self.assertEqual(target.toPlainText(),"BetaAlpha\nBetaAlpha",panel.property("feedback"))
+                self.assertFalse(panel.isVisible())
+            finally:
+                panel.hide()
+                target.hide()
+                app.removeNativeEventFilter(b.services.keys)
+                b.services.keys.stop()
+                engine.deleteLater()
+                QTest.qWait(100)
+                b.clipboard.dataChanged.disconnect(b.capture)
+                b.tools._temp.cleanup()
+                store.close()
+                for h in b.log.handlers[:]:
+                    h.close()
+                    b.log.removeHandler(h)

@@ -21,10 +21,17 @@ class Keys(QAbstractNativeEventFilter):
         self.services=services
         self.ident=0
         self.miniIdent=0
+        self.clipIdent=0
 
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
+        if msg.message==0x21 and msg.hWnd and msg.hWnd==self.services.clipHandle:
+            return True,3  # WM_MOUSEACTIVATE / MA_NOACTIVATE: deliver click, keep the caret.
+        if msg.message==0x312 and self.clipIdent and msg.wParam==self.clipIdent:
+            if self.services.recording:self.services.recorded.emit(self.services.clipHotkey)
+            else:self.services.clipRequested.emit()
+            return True,0
         if msg.message==0x312 and self.services.recording:
             if self.miniIdent and msg.wParam==self.miniIdent:
                 self.services.recorded.emit(self.services.miniHotkey)
@@ -71,13 +78,13 @@ class Keys(QAbstractNativeEventFilter):
         if name in ("Alt+F4","Ctrl+Alt+K","Ctrl+Alt+T","Ctrl+Alt+X","Ctrl+Alt+N"):return None
         return name,mods,key
 
-    def register(self,value,save=None,mini=False):
+    def register(self,value,save=None,mini=False,clip=False):
         parsed=self.parse(value)
         if not parsed:return False
         name,mods,key=parsed
-        attr="miniIdent" if mini else "ident"
+        attr="clipIdent" if clip else "miniIdent" if mini else "ident"
         old=getattr(self,attr)
-        first=0x4C15 if mini else 1
+        first=0x4C17 if clip else 0x4C15 if mini else 1
         ident=first+1 if old==first else first
         user=ctypes.windll.user32
         if not user.RegisterHotKey(None,ident,mods|0x4000,key):return False
@@ -93,7 +100,8 @@ class Keys(QAbstractNativeEventFilter):
     def stop(self):
         if self.ident: ctypes.windll.user32.UnregisterHotKey(None,self.ident)
         if self.miniIdent:ctypes.windll.user32.UnregisterHotKey(None,self.miniIdent)
-        self.ident=self.miniIdent=0
+        if self.clipIdent:ctypes.windll.user32.UnregisterHotKey(None,self.clipIdent)
+        self.ident=self.miniIdent=self.clipIdent=0
 
 
 class Services(QObject):
@@ -102,6 +110,8 @@ class Services(QObject):
     commandRequested=Signal()
     showRequested=Signal()
     miniRequested=Signal()
+    clipRequested=Signal()
+    clipResult=Signal(str)
     selectionReady=Signal(str)
     selectionRead=Signal(str)
     changed=Signal()
@@ -110,6 +120,10 @@ class Services(QObject):
     def __init__(self,host):
         super().__init__(host)
         self.host=host
+        self.clipHandle=0
+        self.clipPending=None
+        self.clipTimer=QTimer(self,interval=20)
+        self.clipTimer.timeout.connect(self.sendClip)
         self.recording=False
         self.keys=Keys(self)
         self._translation=False
@@ -212,6 +226,9 @@ class Services(QObject):
         if Keys.parse(self.miniHotkey)==Keys.parse(self.hotkey) or not self.keys.register(self.miniHotkey,mini=True):
             self.host.set_error("迷你窗快捷键已占用，请在设置中更换")
         self.changed.emit()
+        if not self.keys.register(self.clipHotkey,clip=True):
+            self.host.set_error("剪贴板快捷键已占用，请在设置中更换")
+        self.changed.emit()
         if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
         self.commandKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C13,0x4003,ord("K")))
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
@@ -290,21 +307,35 @@ class Services(QObject):
     def miniShortcut(self,value):
         return self._shortcut(value,True)
 
-    def _shortcut(self,value,mini):
+    @Property(str,notify=changed)
+    def clipHotkey(self):return self.host.tools.prefs["clip_hotkey"]
+
+    @Property(bool,notify=changed)
+    def clipUnavailable(self):return self.started and not self.keys.clipIdent
+
+    @Slot(str,result=bool)
+    def clipShortcut(self,value):
+        return self._shortcut(value,False,True)
+
+    def _shortcut(self,value,mini,clip=False):
         parsed=Keys.parse(value)
-        other=self.hotkey if mini else self.miniHotkey
-        if not parsed or not WIN or parsed==Keys.parse(other):
+        bindings=[self.hotkey,self.miniHotkey,self.clipHotkey]
+        index=2 if clip else int(mini)
+        current=bindings.pop(index)
+        if not parsed or not WIN or parsed in map(Keys.parse,bindings) or parsed[0]=="Ctrl+V":
             self.host.set_error("此组合无效或已由轻记使用")
             return False
         name=parsed[0]
-        if (self.keys.miniIdent if mini else self.keys.ident) and parsed==Keys.parse(self.miniHotkey if mini else self.hotkey):
+        if [self.keys.ident,self.keys.miniIdent,self.keys.clipIdent][index] and parsed==Keys.parse(current):
             self.host.set_error("")
             return True
         def save(canonical):
+            if clip:
+                return self.host.tools.change("clip.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"clip_hotkey":canonical}))
             if mini:
                 return self.host.tools.change("mini.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"mini_hotkey":canonical}))
             return self.host.tools.change("shortcut",lambda d:d.update(hotkey=canonical))
-        if not self.keys.register(name,save,mini):
+        if not self.keys.register(name,save,mini,clip):
             self.host.set_error("无法注册或保存快捷键，请检查占用情况")
             return False
         self.changed.emit()
@@ -334,6 +365,77 @@ class Services(QObject):
                 elif self.autostart:winreg.DeleteValue(key,"LennyQt")
         except OSError as exc:self.host.failed("startup.setting",exc)
         self.changed.emit()
+
+    @Slot(QObject)
+    def watchClipPanel(self,window):
+        self.clipHandle=int(window.winId()) if window else 0
+        if not window:
+            self.clipTimer.stop()
+            self.clipPending=None
+
+    @Slot(result=bool)
+    def dismissClipPanel(self):
+        if not WIN or not self.clipHandle:return False
+        from ctypes import wintypes
+        user=ctypes.windll.user32
+        if user.GetAsyncKeyState(27)&0x8000:return True
+        if not any(user.GetAsyncKeyState(k)&0x8000 for k in (1,2)):return False
+        point=wintypes.POINT()
+        bounds=wintypes.RECT()
+        if not user.GetCursorPos(ctypes.byref(point)) or not user.GetWindowRect(
+                wintypes.HWND(self.clipHandle),ctypes.byref(bounds)):return False
+        return not (bounds.left<=point.x<bounds.right and bounds.top<=point.y<bounds.bottom)
+
+    @Slot("QVariantList",str)
+    def insertClips(self,items,separator):
+        from .selection import foreground
+        if self.clipPending:return
+        if not WIN or not self.clipHandle:
+            self.clipResult.emit("请在 Windows 中使用直接粘贴")
+            return
+        target=foreground()
+        if not target[0] or not target[1] or target[0]==self.clipHandle:
+            self.clipResult.emit("请先点选目标输入框")
+            return
+        self.clipPending=(target,items,separator)
+        self.clipTicks=0
+        self.clipTimer.start()
+
+    def sendClip(self):
+        from .selection import foreground
+        from .clip_paste import paste_keys
+        if not self.clipPending:return
+        target,items,sep=self.clipPending
+        self.clipTicks+=1
+        if foreground()==target and self.clipTicks<50 and any(
+                ctypes.windll.user32.GetAsyncKeyState(k)&0x8000 for k in (16,17,18,91,92)):
+            return
+        self.clipTimer.stop()
+        self.clipPending=None
+        if foreground()!=target or self.clipTicks>=50:
+            self.clipResult.emit("请松开快捷键并重新点选输入框")
+            return
+        allowed=set(self.host.work.data["pinned"])|set(self.host.work.data["history"])
+        if not items or not all(isinstance(t,str) and t in allowed for t in items):
+            self.clipResult.emit("所选内容已变化，请重新选择")
+            return
+        image=any(t.startswith("[图片] ") for t in items)
+        if image and (len(items)!=1 or not self.host.image_path(items[0])):
+            self.clipResult.emit("图片已失效或无法拼接")
+            return
+        value=sep.join(items)
+        if not image and value.startswith("[图片] "):
+            self.clipResult.emit("无法粘贴图片标记")
+            return
+        self.host.copyClip(value)
+        cb=self.host.clipboard
+        if not cb.ownsClipboard() or (cb.image().isNull() if image else cb.text()!=value):
+            self.clipResult.emit("剪贴板忙，请重新点选")
+            return
+        if foreground()!=target or not paste_keys():
+            self.clipResult.emit("无法粘贴，请检查窗口及权限")
+            return
+        self.clipResult.emit("")
 
     @Slot(str)
     def paste(self,text):
@@ -417,6 +519,8 @@ class Services(QObject):
         self.changed.emit()
 
     def stop(self):
+        self.clipTimer.stop()
+        self.clipPending=None
         if self.regionKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C14)
         self.regionKey=False
         if self.commandKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C13)

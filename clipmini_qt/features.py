@@ -15,6 +15,8 @@ from .displays import Displays, nearest, resolve, dock_target
 DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
+                clip_hotkey="Alt+V", clip_width=392, clip_height=472, clip_pinned=False,
+                mini_width=380, mini_height=302, background="默认", wallpaper="", veil=48,
                 mini_hotkey="Ctrl+Alt+M", display_mode=0, hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 
@@ -33,12 +35,52 @@ class Features(QObject):
         lens = Path(self._temp.name)/"lens.frag.qsb"
         lens.write_bytes(base64.b64decode((Path(__file__).parent/"qml/lens.qsb.b64").read_bytes()))
         self._shader = QUrl.fromLocalFile(str(lens))
+        flow=Path(self._temp.name)/"liquid.frag.qsb"
+        flow.write_bytes(base64.b64decode((Path(__file__).parent/"qml/liquid.qsb.b64").read_bytes()))
+        self._liquid=QUrl.fromLocalFile(str(flow))
         self.removed = []
         self.last_backup = None
         host.changed.connect(self.changed)
 
     @Property(QUrl, constant=True)
     def shader(self): return self._shader
+
+    @Property(QUrl,constant=True)
+    def liquidShader(self):return self._liquid
+
+    @Property(QUrl,notify=changed)
+    def wallpaperUrl(self):
+        name=self.prefs["wallpaper"]
+        if name not in ("background-a.jpg","background-b.jpg"):return QUrl()
+        path=self.host.folder/name
+        return QUrl.fromLocalFile(str(path)) if path.is_file() and not path.is_symlink() else QUrl()
+
+    @Slot(QUrl,result=bool)
+    def chooseWallpaper(self,url):
+        from PySide6.QtCore import QSaveFile,QIODevice,QSize,Qt
+        from PySide6.QtGui import QImageReader
+        if not url.isLocalFile() or url.host():return False
+        reader=QImageReader(url.toLocalFile())
+        reader.setAutoTransform(True)
+        size=reader.size()
+        if (bytes(reader.format()).lower() not in (b"png",b"jpeg",b"webp")
+                or not size.isValid() or size.isEmpty() or size.width()*size.height()>48000000):
+            return False
+        if max(size.width(),size.height())>2560:
+            reader.setScaledSize(size.scaled(QSize(2560,2560),Qt.KeepAspectRatio))
+        image=reader.read()
+        if image.isNull():return False
+        old=self.wallpaperUrl.toLocalFile()
+        name="background-b.jpg" if old.endswith("background-a.jpg") else "background-a.jpg"
+        path=self.host.folder/name
+        out=QSaveFile(str(path))
+        if not out.open(QIODevice.WriteOnly) or not image.save(out,"JPEG",92) or not out.commit():return False
+        ok=self.change("appearance.wallpaper",lambda d:d.update(floating={**self.prefs,"wallpaper":name,"background":"图片"}))
+        try:
+            if not ok:path.unlink()
+            elif old:Path(old).unlink(missing_ok=True)
+        except OSError:pass
+        return ok
 
     @property
     def data(self): return self.host.work.data
@@ -82,6 +124,12 @@ class Features(QObject):
                 profiles[name]={k:layout[k] for k in ("edge","offset","span","width","height")}
             d["floating"]=prefs
         self.change("panel.preferences",apply)
+
+    @Slot(result="QVariantMap")
+    def clipArea(self):
+        point=QCursor.pos()
+        area=(QGuiApplication.screenAt(point) or QGuiApplication.primaryScreen()).availableGeometry()
+        return dict(x=area.x(),y=area.y(),w=area.width(),h=area.height(),cx=point.x(),cy=point.y())
 
     @Slot(result="QVariantMap")
     def cursorScreen(self):

@@ -52,6 +52,13 @@ ApplicationWindow {
         openPanel()
     }
     background: Rectangle {
+        property var prefs:backend.tools.prefs
+        Loader{anchors.fill:parent;z:1;active:parent.prefs.background==="液态";sourceComponent:Component{LiquidBackground{}}}
+        Image{
+            id:photo;objectName:"wallpaper";z:1;anchors.fill:parent;clip:true;fillMode:Image.PreserveAspectCrop
+            asynchronous:true;cache:false;source:parent.prefs.background==="图片"?backend.tools.wallpaperUrl:""
+            Rectangle{anchors.fill:parent;color:Theme.sheet;opacity:Math.max(.2,Math.min(.9,backend.tools.prefs.veil/100));visible:photo.status===Image.Ready}
+        }
         Rectangle { width:parent.width*0.55; height:width; x:parent.width*0.6; y:-height*0.45; radius:width/2; color:Theme.dark?"#0bffffff":"#33ffffff" }
         Rectangle { width:parent.width*0.55; height:width; x:-width*0.2; y:parent.height*0.65; radius:width/2; color:Theme.dark?"#145493be":Theme.warm?"#28fea681":"#35a2cfef" }
         gradient: Gradient {
@@ -192,6 +199,7 @@ ApplicationWindow {
             }else floating.captureAction(mode,value)
         }
     }
+    ClipPanel {}
     AlarmWindow {}
     FloatingWindow { id:floating; mainWindow:main }
 }

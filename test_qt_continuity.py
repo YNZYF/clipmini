@@ -59,6 +59,78 @@ class Continuity(unittest.TestCase):
         self.panel=self.main.findChild(QObject,"floatingWindow")
         QTest.qWait(120)
 
+    def test_clip_window_join_resize_and_shortcut(self):
+        import ctypes
+        from ctypes.wintypes import MSG
+        import clipmini_qt.platform_services as platform
+        b=self.b
+        b.tools.configure(dict(reduce_motion=True,clip_pinned=True,mini_width=445,mini_height=363))
+        for text in ("first","second"):self.store.capture(text,[])
+        self.load()
+        svc=b.services
+        panel=self.main.findChild(QObject,"clipPanel")
+        self.assertEqual(svc.clipHotkey,"Alt+V")
+        with patch.dict("sys.modules",winreg=unittest.mock.MagicMock()),patch.object(platform,"WIN",True),patch.object(ctypes,"windll",create=True) as native:
+            self.assertFalse(svc.clipShortcut(svc.miniHotkey))
+            self.assertFalse(svc.clipShortcut(svc.hotkey))
+            self.assertFalse(svc.clipShortcut("Ctrl+V"))
+            self.assertTrue(svc.clipShortcut("Ctrl+Shift+J"))
+            msg=MSG()
+            msg.message=0x312
+            msg.wParam=svc.keys.clipIdent
+            svc.keys.nativeEventFilter(None,ctypes.addressof(msg))
+            svc.keys.stop()
+        QTest.qWait(100)
+        self.assertTrue(panel.isVisible())
+        self.assertTrue(self.main.isVisible())
+        def click(name):
+            item=panel.findChild(QObject,name)
+            QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,item.mapToScene(QPoint(15,15)).toPoint())
+            QTest.qWait(50)
+        click("clipCombine")
+        for n in (1,0):
+            QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,QPoint(110,82+n*76))
+        self.assertEqual(panel.property("chosen").toVariant(),["first","second"])
+        p=QPoint(panel.width()-12,panel.height()-12)
+        QTest.mousePress(panel,Qt.LeftButton,Qt.NoModifier,p)
+        QTest.mouseMove(panel,p-QPoint(35,43))
+        QTest.mouseRelease(panel,Qt.LeftButton,Qt.NoModifier,p-QPoint(35,43))
+        self.assertEqual(b.tools.prefs["clip_width"],357)
+        svc.clipRequested.emit()
+        self.assertFalse(panel.isVisible())
+        svc.clipRequested.emit()
+        self.assertEqual(panel.width(),357)
+        self.assertEqual(panel.height(),429)
+        panel.hide()
+        svc.miniRequested.emit()
+        QTest.qWait(80)
+        self.assertEqual((self.panel.width(),self.panel.height()),(445,363))
+        self.assertTrue(self.panel.findChild(QObject,"resizeGrip").isVisible())
+
+    def test_background_modes(self):
+        b=self.b
+        src=self.folder/"source.png"
+        im=QImage(160,80,QImage.Format_RGB32)
+        im.fill(QColor("red"))
+        self.assertTrue(im.save(str(src)))
+        self.assertTrue(b.tools.chooseWallpaper(QUrl.fromLocalFile(str(src))))
+        src.unlink()
+        self.assertTrue(Path(b.tools.wallpaperUrl.toLocalFile()).is_file())
+        self.assertFalse(b.tools.chooseWallpaper(QUrl("https://example.invalid/photo.png")))
+        self.load()
+        self.assertEqual(self.main.findChild(QObject,"wallpaper").property("source"),b.tools.wallpaperUrl)
+        b.tools.configure(dict(background="液态"))
+        QTest.qWait(180)
+        liquid=self.main.findChild(QObject,"liquidBackground")
+        self.assertGreater(liquid.property("time"),0)
+        b.tools.configure(dict(reduce_motion=True))
+        t=liquid.property("time")
+        QTest.qWait(140)
+        self.assertEqual(t,liquid.property("time"))
+        b.tools.configure(dict(reduce_motion=False))
+        self.main.hide()
+        self.assertFalse(liquid.property("playing"))
+
     # Stage 15
     def test_mini_switch_drafts(self):
         b=self.b

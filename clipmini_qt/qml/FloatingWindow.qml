@@ -37,8 +37,8 @@ Window {
     property bool free:false
     property real freeX:0
     property real freeY:0
-    property int panelWidth:mini?Math.min(area.width,380):resize.active?resize.previewW:area.width
-    property int panelHeight:mini?Math.min(area.height,302):resize.active?resize.previewH:area.height
+    property int panelWidth:resize.active?resize.previewW:mini?Math.min(area.w,Math.max(330,prefs.mini_width)):area.width
+    property int panelHeight:resize.active?resize.previewH:mini?Math.min(area.h,Math.max(245,prefs.mini_height)):area.height
     function anchor(){free=false;reposition()}
     function isFree(s){
         let a=s.area
@@ -354,7 +354,7 @@ Window {
             id:grip;objectName:"resizeGrip"
             anchors.right:parent.right;anchors.bottom:parent.bottom
             width:42;height:38
-            visible:!floating.mini && floating.expanded && floating.progress>.98
+            visible:floating.expanded && floating.progress>.98
             Label{anchors.centerIn:parent;text:"◢";color:Theme.secondary}
             MouseArea {
                 id:resize;objectName:"resizeArea";anchors.fill:parent;preventStealing:true
@@ -374,12 +374,13 @@ Window {
                     let pt=mapToGlobal(e.x,e.y),a=floating.area
                     let dx=(pt.x-start.x)*(!floating.free && floating.edge==="right"?-1:1)
                     let dy=(pt.y-start.y)*(!floating.free && floating.edge==="bottom"?-1:1)
-                    previewW=Math.min(a.w,Math.max(380,startW+dx))
-                    previewH=Math.min(a.h,Math.max(510,startH+dy))
+                    previewW=Math.min(a.w,Math.max(floating.mini?330:380,startW+dx))
+                    previewH=Math.min(a.h,Math.max(floating.mini?245:510,startH+dy))
                 }
                 onCanceled:active=false
                 onReleased:{
-                    if(floating.free){
+                    if(floating.mini)backend.tools.configure({mini_width:previewW,mini_height:previewH})
+                    else if(floating.free){
                         floating.area=Object.assign({},floating.area,{width:previewW,height:previewH})
                     }else backend.tools.configure({width:previewW,height:previewH})
                     active=false

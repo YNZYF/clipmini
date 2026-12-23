@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.14](https://github.com/YNZYF/clipmini/releases/tag/v3.0.14)
+
+- 产品更名为轻延，下载文件名包含版本号。Alt+V 剪贴板采用紧凑布局，迷你速记支持弹性开合和连续按键反向过渡。
+
 ## [v3.0.13](https://github.com/YNZYF/clipmini/releases/tag/v3.0.13)
 
 - 剪贴板历史记录改用紧凑按钮和收藏星标，置顶操作保持对齐。

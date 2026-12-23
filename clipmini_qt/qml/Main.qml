@@ -247,7 +247,7 @@ ApplicationWindow {
         return true
     }
     function quitSafely(){
-        if(flushSheets() && backend.flush()){pinManager.saveAll();Qt.quit()}
+        if(flushSheets() && backend.flush()){pinManager.saveAll();backend.desktopPins.beginShutdown();Qt.quit()}
     }
     Connections{target:backend;function onDailyReady(value){desk.launch(value,false,1)}}
     function detachPage(key){

@@ -69,6 +69,7 @@ def main():
         engine=QQmlApplicationEngine()
         backend.desktop.install(engine)
         app.aboutToQuit.connect(backend.desktop.stop)
+        app.aboutToQuit.connect(backend.desktopPins.beginShutdown)
         app.aboutToQuit.connect(backend.assistant.cancel)
         app.aboutToQuit.connect(backend.stopCleanup)
         engine.rootContext().setContextProperty("backend",backend)

@@ -533,6 +533,7 @@ class Services(QObject):
                 release,stage=self.pending
                 updater.handoff(EXE,stage,release.digest)
                 self.pending=None
+                self.host.desktopPins.beginShutdown()
                 QGuiApplication.quit()
             except Exception as exc:self.host.failed("update.install",exc)
             return

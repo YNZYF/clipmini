@@ -28,6 +28,7 @@ class DesktopPins(QObject):
         self._logical = (0, 0)
         self._revision = 0
         self._dragging = False
+        self._quitting = False
         self._rows = []
         try:
             if self.path.is_file():
@@ -41,6 +42,14 @@ class DesktopPins(QObject):
         except (OSError, ValueError):
             self.host.log.warning("Desktop card index unavailable")
         host.changed.connect(self.changed)
+
+    @Property(bool, notify=dragChanged)
+    def quitting(self):
+        return self._quitting
+
+    @Slot()
+    def beginShutdown(self):
+        self._quitting=True
 
     @Property(bool, notify=dragChanged)
     def dragging(self):
@@ -205,6 +214,7 @@ class DesktopPins(QObject):
             self.message.emit("无法截图，请检查屏幕权限")
             return {}
         return dict(x=area.x(), y=area.y(), w=area.width(), h=area.height(),
+                    pw=self._frame.width(), ph=self._frame.height(),
                     source=QUrl.fromLocalFile(str(source)).toString())
 
     @Slot()

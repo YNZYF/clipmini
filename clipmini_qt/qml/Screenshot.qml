@@ -12,6 +12,8 @@ Window {
     flags:Qt.Tool|Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint
     color:"black"
     property string source:""
+    property real pixelX:1
+    property real pixelY:1
     property string rendered:""
     property string tool:"select"
     property string ink:"#ff453a"
@@ -31,7 +33,7 @@ Window {
         backend.desktopPins.endCapture()
         let a=backend.desktopPins.beginCapture()
         if(!a.source)return
-        source=a.source;x=a.x;y=a.y;width=a.w;height=a.h
+        source=a.source;x=a.x;y=a.y;width=a.w;height=a.h;pixelX=a.pw/a.w;pixelY=a.ph/a.h
         reset()
         show();raise();requestActivate()
     }
@@ -119,7 +121,7 @@ Window {
     Label{
         visible:shot.sw>2 && shot.sh>2
         x:shot.sx;y:Math.max(2,shot.sy-height-3);padding:4
-        text:Math.round(shot.sw)+" × "+Math.round(shot.sh)
+        text:Math.round(shot.sw*shot.pixelX)+" × "+Math.round(shot.sh*shot.pixelY)
         color:"white";background:Rectangle{radius:5;color:"#e71c2b3b"}
     }
     MouseArea{
@@ -232,10 +234,10 @@ Window {
             Flow{
                 Layout.fillWidth:true;spacing:4
                 GlassButton{text:"重新框选";onClicked:shot.reset()}
-                GlassButton{text:"钉到桌面";onClicked:shot.finish("pin")}
+                GlassButton{objectName:"screenshotPin";text:"钉到桌面";onClicked:shot.finish("pin")}
                 GlassButton{text:"保存";onClicked:save.open()}
                 GlassButton{text:"取消";onClicked:shot.cancel()}
-                GlassButton{text:"完成 · 复制";accent:true;onClicked:shot.finish("copy")}
+                GlassButton{objectName:"screenshotCopy";text:"完成 · 复制";accent:true;onClicked:shot.finish("copy")}
             }
         }
     }

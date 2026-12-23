@@ -25,7 +25,7 @@ jobs:
           PYTHONUTF8: '1'
         run: |
           New-Item -ItemType Directory -Force previews | Out-Null
-          python -m unittest -v test_qt_continuity.Continuity.test_desktop_pin_limit_persistence_and_task test_qt_continuity.Continuity.test_desktop_pin_drag_from_clipboard test_qt_continuity.Continuity.test_screenshot_crop_marks_outputs test_qt_continuity.Continuity.test_album_and_sticker
+          python -m unittest -v test_qt_continuity.Continuity.test_desktop_pin_limit_persistence_and_task test_qt_continuity.Continuity.test_desktop_pin_drag_from_clipboard test_qt_continuity.Continuity.test_screenshot_crop_marks_outputs test_qt_continuity.Continuity.test_screenshot_ui_annotation_and_pin test_qt_continuity.Continuity.test_album_and_sticker
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Dock-previews

@@ -33,7 +33,7 @@ Window {
     onYChanged:if(ready)persist.restart()
     onWidthChanged:if(ready)persist.restart()
     onHeightChanged:if(ready)persist.restart()
-    onClosing:e=>{e.accepted=false;backend.desktopPins.remove(card.row.id)}
+    onClosing:e=>{card.save();if(!backend.desktopPins.quitting){e.accepted=false;backend.desktopPins.remove(card.row.id)}}
     Shortcut{sequence:"Escape";onActivated:card.close()}
     Rectangle {
         anchors.fill:parent;radius:15;antialiasing:true

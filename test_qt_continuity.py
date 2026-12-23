@@ -1872,6 +1872,44 @@ class Continuity(unittest.TestCase):
         self.assertTrue(self.b.desktopPins.copy(row["id"]))
         self.assertTrue(self.b.desktopPins.remove(row["id"]))
 
+    def test_screenshot_ui_annotation_and_pin(self):
+        pins=self.b.desktopPins
+        pins._frame=QImage(960,660,QImage.Format_RGB32)
+        pins._frame.fill(QColor("#c6dfef"))
+        pins._logical=(960,660)
+        self.load()
+        shot=self.main.findChild(QObject,"screenshotWindow")
+        source=self.folder/"fixture-ui.png"
+        pins._frame.save(str(source))
+        shot.setProperty("source",QUrl.fromLocalFile(str(source)).toString())
+        shot.setGeometry(0,0,960,660)
+        shot.show()
+        QTest.qWait(120)
+        QTest.mousePress(shot,Qt.LeftButton,Qt.NoModifier,QPoint(40,40))
+        QTest.mouseMove(shot,QPoint(540,320),delay=35)
+        QTest.mouseRelease(shot,Qt.LeftButton,Qt.NoModifier,QPoint(540,320))
+        self.assertTrue(shot.property("selected"))
+        shot.setProperty("tool","rect")
+        QTest.mousePress(shot,Qt.LeftButton,Qt.NoModifier,QPoint(70,65))
+        QTest.mouseMove(shot,QPoint(230,150),delay=35)
+        QTest.mouseRelease(shot,Qt.LeftButton,Qt.NoModifier,QPoint(230,150))
+        QTest.qWait(100)
+        self.assertTrue(shot.property("rendered"))
+        if os.getenv("QINGYAN_PREVIEW"):
+            shot.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/"screenshot-ui.png"))
+        QMetaObject.invokeMethod(shot.findChild(QObject,"screenshotPin"),"clicked")
+        QTest.qWait(180)
+        self.assertFalse(shot.isVisible())
+        self.assertEqual(len(pins.cards),1)
+        card=next(w for w in self.app.topLevelWindows() if w.objectName()=="desktopCard" and w.isVisible())
+        if os.getenv("QINGYAN_PREVIEW"):
+            card.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/"desktop-pin.png"))
+        pins.beginShutdown()
+        card.close()
+        QTest.qWait(100)
+        self.assertEqual(len(pins.cards),1)
+        self.assertTrue(pins.remove(pins.cards[0]["id"]))
+
     def test_screenshot_crop_marks_outputs(self):
         from PySide6.QtCore import QPointF
         pins=self.b.desktopPins

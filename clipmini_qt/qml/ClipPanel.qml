@@ -7,7 +7,7 @@ Window {
     id: panel
     objectName:"clipPanel"
     WindowCorners{host:panel;radius:26}
-    title:"轻记 · 剪贴板"
+    title:"轻延 · 剪贴板"
     transientParent:null
     flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
     color:"transparent"

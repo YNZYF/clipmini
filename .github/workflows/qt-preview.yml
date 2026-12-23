@@ -69,14 +69,19 @@ jobs:
       - name: Build portable application after regression tests
         if: inputs.version != ''
         run: |
-          python -m PyInstaller --clean --noconfirm --onefile --windowed --name clipmini --icon icon.ico --add-data "icon.ico;." --add-data "clipmini_qt/qml;clipmini_qt/qml" --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtQuick --collect-submodules comtypes run_qt.py
+          python scripts/windows_version.py
+          python -m PyInstaller --version-file build/version.txt --clean --noconfirm --onefile --windowed --name clipmini --icon icon.ico --add-data "icon.ico;." --add-data "clipmini_qt/qml;clipmini_qt/qml" --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtQuick --collect-submodules comtypes run_qt.py
       - name: Check packaged Windows launch and restart
         if: inputs.version != ''
         timeout-minutes: 3
         shell: pwsh
         run: |
           $exe = Resolve-Path dist/clipmini.exe
-          $folder = Join-Path $env:RUNNER_TEMP 'lenny-frozen'
+          $v = (Get-Content VERSION -Raw).Trim()
+          $info = (Get-Item $exe).VersionInfo
+          if ($info.ProductName -ne '轻延' -or $info.ProductVersion -ne $v) { throw "Wrong product metadata: $info" }
+          $folder = Join-Path $env:RUNNER_TEMP 'qingyan-frozen'
+          $exe = (Copy-Item $exe "dist/轻延-v$v-Windows-x64.exe" -PassThru).FullName
           foreach ($i in 1..2) {
             $p = Start-Process -FilePath $exe -ArgumentList "--smoke --data-dir `"$folder`"" -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "Preview exited with code $($p.ExitCode)" }

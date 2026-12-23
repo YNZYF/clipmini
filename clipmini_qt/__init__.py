@@ -1,1 +1,1 @@
-"""Lenny Qt desktop preview."""
+"""轻延 Qt desktop preview."""

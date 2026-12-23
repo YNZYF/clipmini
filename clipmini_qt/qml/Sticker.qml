@@ -7,7 +7,7 @@ Window{
     transientParent:null
     flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
-    title:"轻记 · 桌面贴图"
+    title:"轻延 · 桌面贴图"
     required property string fileKey
     required property url imageUrl
     property string memoryId:""

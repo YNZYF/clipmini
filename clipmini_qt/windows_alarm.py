@@ -11,7 +11,7 @@ def document():
     # Never put private task titles in the system notification history.
     xml.load_xml("""<toast scenario="alarm" duration="long">
       <visual><binding template="ToastGeneric">
-        <text>轻记 · 待办提醒</text><text>请在桌面提醒卡中完成或稍后提醒。</text>
+        <text>轻延 · 待办提醒</text><text>请在桌面提醒卡中完成或稍后提醒。</text>
       </binding></visual>
       <audio src="ms-winsoundevent:Notification.Reminder" loop="false"/>
       <actions><action activationType="system" arguments="dismiss" content="关闭系统提示"/></actions>
@@ -45,7 +45,7 @@ class WindowsAlarm:
             from winrt.windows.ui.notifications import ToastNotificationManager, ToastNotification, NotificationSetting
             if self.notifier is None:
                 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\AppUserModelId\\"+APP_ID) as key:
-                    winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "Lenny 轻记")
+                    winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "轻延")
                 self.notifier = ToastNotificationManager.create_toast_notifier_with_id(APP_ID)
             if self.notifier.setting != NotificationSetting.ENABLED:
                 self.backend.log.info("alarm.disabled")

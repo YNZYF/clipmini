@@ -272,7 +272,7 @@ def payload(doc, library, prefs):
 def read_backup(path):
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or raw.get("format") != "lenny-backup-1":
-        raise ValueError("不是 Lenny 备份")
+        raise ValueError("不是轻延备份")
     doc = raw["journal"]
     result = payload(doc, raw["snippets"], raw["task_options"])
     if result["snippets"] != raw["snippets"] or result["task_options"] != raw["task_options"]:

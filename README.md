@@ -1,6 +1,6 @@
 <div align="center">
 
-# Lenny 轻记
+# 轻延
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
@@ -30,7 +30,7 @@
 | --- | --- |
 | Alt + V | 剪贴板悬浮板 |
 | Ctrl + Alt + M | 展开或收起迷你速记 |
-| Ctrl + Alt + V | 唤醒轻记 |
+| Ctrl + Alt + V | 唤醒轻延 |
 | Ctrl + Alt + K | 快捷指令 |
 | Ctrl + Alt + X | 框选提字 |
 | Ctrl + Alt + T | 划词翻译 |

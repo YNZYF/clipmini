@@ -579,7 +579,7 @@ class Controller(QObject):
                 if len(pending)==1:
                     self.notification.emit("待办提醒",pending[0][0]["text"])
                 else:
-                    self.notification.emit("待办提醒",f"有 {len(pending)} 项待办需要处理，请打开轻记查看")
+                    self.notification.emit("待办提醒",f"有 {len(pending)} 项待办需要处理，请打开轻延查看")
                 self.log.info("reminder delivered count=%d",len(pending))
             self._minute=minute
             if time.monotonic()-self._last_cleanup>60 or not self._last_cleanup:

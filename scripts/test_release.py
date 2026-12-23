@@ -26,7 +26,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_rehearsal(self):
         notes = release.prepare(self.new, "主标题\n更多内容")
-        url = f"{release.URL}/download/v{self.new}/Lenny-v{self.new}-Windows-x64.exe"
+        url = f"{release.URL}/download/v{self.new}/Qingyan-v{self.new}-Windows-x64.exe"
         self.assertIn(url, notes)
         self.assertIn(url, release.read("README.md"))
         self.assertIn("主标题", release.read("README.md"))

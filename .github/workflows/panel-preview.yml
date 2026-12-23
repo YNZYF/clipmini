@@ -1,14 +1,13 @@
-name: Qingyan branding check
+name: Qingyan Windows preview
 on:
   push:
     branches: [design/qingyan-3014]
 permissions:
   contents: read
+  actions: read
 jobs:
-  labels:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - run: git grep -InEi 'lenny|轻记' -- '*.py' '*.qml' '*.yml' '*.mjs' '*.md' '*.ps1' '*.spec' '*.html' ':!CHANGELOG.md' | cut -c1-190
+  preview:
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: '3.0.14'
+      notes: '产品更名为轻延，手动下载文件名包含版本号。Alt+V 悬浮窗采用紧凑布局，迷你速记支持轻弹展开和反向收起。'

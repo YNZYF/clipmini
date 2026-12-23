@@ -324,7 +324,7 @@ class Services(QObject):
         index=2 if clip else int(mini)
         current=bindings.pop(index)
         if not parsed or not WIN or parsed in map(Keys.parse,bindings) or parsed[0]=="Ctrl+V":
-            self.host.set_error("此组合无效或已由轻记使用")
+            self.host.set_error("此组合无效或已由轻延使用")
             return False
         name=parsed[0]
         if [self.keys.ident,self.keys.miniIdent,self.keys.clipIdent][index] and parsed==Keys.parse(current):

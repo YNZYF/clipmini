@@ -1,8 +1,19 @@
 name: Publish Windows stable
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 新版本号（例如 3.0.6，不加 v）
+        required: true
+        type: string
+      notes:
+        description: 更新摘要（第一行用于首页，每行一项）
+        required: true
+        type: string
+      publish:
+        description: 正式发布并同步主分支，未勾选只演练
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -11,8 +22,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: ${{ inputs.version }}
+      notes: ${{ inputs.notes }}
+
   release:
-    if: github.event.before == 'c1957e3778e7bc2c47add2775c49be7d7fefb618' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    needs: candidate
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -21,9 +39,9 @@ jobs:
     outputs:
       previous: ${{ steps.prepare.outputs.previous }}
     env:
-      VERSION: '3.0.11'
-      NOTES: "新增八种动态背景和剪贴板表格兼容模式，改进快捷键唤起后的直接粘贴。\n在表格中单击单元格，按 Alt+V，首次点亮「表格」后点选文字。该模式会记住选择，使用 Shift+Insert 单次粘贴。\n在设置的主窗背景中选择磁流体尖峰、雨打玻璃、星尘漩涡、沙丘流纹、熔岩灯、油膜虹彩、深海荧光或蜂蜜琥珀。支持强弱调节和失焦暂停。"
-      SCANNED_SHA: 46d66c45f4e26eeb0b45a1f6fe12dfc92ae239c1c7a9279bc7956b685a1e4954
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
+      SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,14 +57,14 @@ jobs:
           test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = "v$previous"
           git merge-base --is-ancestor origin/v3-qml HEAD
           python3 scripts/release.py prepare
-          gh run download "51210989047" -n Windows-candidate -D "$RUNNER_TEMP/candidate"
+          gh run download "$GITHUB_RUN_ID" -n Windows-candidate -D "$RUNNER_TEMP/candidate"
           cp "$RUNNER_TEMP/candidate/clipmini.exe" .
           python3 scripts/release.py manifest
           cp cloud/current.json update.json
           git diff --check
           git diff --stat
       - name: Publish the scanned executable and synchronize refs
-        if: success()
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -63,27 +81,23 @@ jobs:
           manual="Lenny-$tag-Windows-x64.exe"
           cp clipmini.exe "$manual"
           cmp clipmini.exe "$manual"
-          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
-          gh release download "$tag" -D "$RUNNER_TEMP/draft"
-          for asset in clipmini.exe "$manual" update.json; do
-            cmp "$asset" "$RUNNER_TEMP/draft/$asset"
-          done
+          gh release create "$tag" "$manual" clipmini.exe update.json --draft --target "$GITHUB_SHA" --title "Lenny 轻记 $tag" --notes-file release-notes.txt
           git push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v3-qml "refs/tags/$tag"
           gh release edit "$tag" --target "$(git rev-parse HEAD)" --draft=false --latest
           test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false
 
   verify:
-    needs: release
-    if: success()
+    needs: [candidate, release]
+    if: inputs.publish
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/tags/v3.0.11
+          ref: refs/tags/v${{ inputs.version }}
           persist-credentials: false
       - env:
-          VERSION: '3.0.11'
+          VERSION: ${{ inputs.version }}
           PREVIOUS: ${{ needs.release.outputs.previous }}
-          DIGEST: 46d66c45f4e26eeb0b45a1f6fe12dfc92ae239c1c7a9279bc7956b685a1e4954
+          DIGEST: ${{ needs.candidate.outputs.digest }}
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"

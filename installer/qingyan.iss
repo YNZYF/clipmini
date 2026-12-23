@@ -9,16 +9,16 @@
   #error 请用 /DMyAppVersion=x.y.z 传入版本号，不要在脚本里写死
 #endif
 #ifndef SourceExe
-  #define SourceExe ..\dist\clipmini.exe
+  #define SourceExe "..\dist\clipmini.exe"
 #endif
 #ifndef OutputDir
-  #define OutputDir ..\dist
+  #define OutputDir "..\dist"
 #endif
 
-#define MyAppName 轻延
-#define MyAppExeName clipmini.exe
-#define MyAppPublisher YNZYF
-#define MyAppURL https://github.com/YNZYF/clipmini
+#define MyAppName "轻延"
+#define MyAppExeName "clipmini.exe"
+#define MyAppPublisher "YNZYF"
+#define MyAppURL "https://github.com/YNZYF/clipmini"
 
 [Setup]
 AppId={{D732A180-D77C-4C9B-9EED-287CF183D7D4}
@@ -38,12 +38,21 @@ DefaultDirName={localappdata}\Programs\Qingyan
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+DisableWelcomePage=no
+DisableDirPage=no
+DisableReadyPage=no
+AlwaysShowDirOnReadyPage=yes
+AllowRootDirectory=no
+SetupIconFile=..\icon.ico
+LicenseFile=许可说明.txt
+InfoBeforeFile=安全说明.txt
+WizardSizePercent=110
+WizardResizable=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=Qingyan-v{#MyAppVersion}-Setup
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
-Compression=lzma2/ultra64
+Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
@@ -56,15 +65,37 @@ ShowLanguageDialog=no
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
+[Messages]
+WelcomeLabel1=欢迎安装轻延
+WelcomeLabel2=随手速记，整理剪贴板，安排待办。%n%n将为当前用户安装轻延 {#MyAppVersion}。你可以选择存放程序和本地记录的文件夹，并决定是否创建快捷方式。%n%n已有便携版？请从托盘退出并备份原文件夹。安装到新目录不会自动迁移原记录。
+WizardInfoBefore=安全与隐私
+InfoBeforeLabel=安装前，请先了解剪贴板记录、联网功能和数据保存方式。
+WizardSelectDir=安装位置与本地数据
+SelectDirDesc=选择一个只有你使用、可写入的文件夹。
+SelectDirLabel3=点击“浏览”更改位置。请核对下方最终路径。
+SelectDirBrowseLabel=程序、记录和图片将保存在一起。建议使用默认目录或其他磁盘上的专用空文件夹。
+WizardSelectTasks=快捷方式与启动
+SelectTasksDesc=开机启动可以稍后在轻延设置里更改。
+ReadyMemoDir=程序与本地数据将保存在
+FinishedHeadingLabel=轻延已安装
+FinishedLabel=默认快捷键%n%nCtrl + Alt + V    唤起或收起主窗%nCtrl + Alt + M   迷你速记%nAlt + V               剪贴板悬浮窗%n%n要完全退出，请使用任务栏托盘菜单。
+FinishedLabelNoIcons=可从安装目录打开 clipmini.exe。%n%nCtrl + Alt + V    唤起或收起主窗%nCtrl + Alt + M   迷你速记%nAlt + V               剪贴板悬浮窗
+
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："
 Name: "startmenuicon"; Description: "创建开始菜单快捷方式"; GroupDescription: "快捷方式："
 Name: "autostart"; Description: "开机自动启动（之后可在软件设置里开关）"; GroupDescription: "启动选项："; Flags: unchecked
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: replacesameversion
 Source: "安全说明.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "许可说明.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[INI]
+Filename: "{app}\.qingyan-install"; Section: "Qingyan"; Key: "Version"; String: "{#MyAppVersion}"
+
+[UninstallDelete]
+Type: files; Name: "{app}\.qingyan-install"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: startmenuicon
@@ -72,62 +103,97 @@ Name: "{group}\卸载{#MyAppName}"; Filename: "{uninstallexe}"; Tasks: startmenu
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "立即运行{#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "立即运行{#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   RunValueName = 'LennyQt';
 
-function IsQingyanRunning: Boolean;
-var
-  Locator, Services, Processes: Variant;
-begin
-  Result := False;
-  try
-    Locator := CreateOleObject('WbemScripting.SWbemLocator');
-    Services := Locator.ConnectServer('.', 'root\CIMV2');
-    Processes := Services.ExecQuery(
-      'SELECT Name FROM Win32_Process WHERE Name = ''{#MyAppExeName}''');
-    Result := Processes.Count > 0;
-  except
-    Result := False;
-  end;
-end;
+function TempFile(Path, Prefix: String; Unique: Cardinal; Buffer: String): Cardinal;
+  external 'GetTempFileNameW@kernel32.dll stdcall';
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function CheckFolder(Dir: String; Probe: Boolean): String;
+var
+  F: TFindRec;
+  IsNew, Occupied: Boolean;
+  Temp, Target: String;
+  Existing, Incoming: Int64;
 begin
   Result := '';
-  while IsQingyanRunning do
+  Dir := RemoveBackslashUnlessRoot(ExpandFileName(Dir));
+  Target := AddBackslash(Dir) + '{#MyAppExeName}';
+  if (Length(Dir) <= 3) or (Copy(Dir,1,2) = '\\') or
+     (Pos(Lowercase(AddBackslash(ExpandConstant('{win}'))), Lowercase(AddBackslash(Dir))) = 1) or
+     (Pos(Lowercase(AddBackslash(ExpandConstant('{commonpf}'))), Lowercase(AddBackslash(Dir))) = 1) or
+     (Pos(Lowercase(AddBackslash(ExpandConstant('{commonpf32}'))), Lowercase(AddBackslash(Dir))) = 1) then
   begin
-    if MsgBox('检测到轻延正在运行。安装前请先从系统托盘退出轻延，' +
-              '然后点“重试”；点“取消”将中止安装。',
-              mbConfirmation, MB_RETRYCANCEL) = IDCANCEL then
+    Result := '请选择本机的专用文件夹，例如 D:\Qingyan。系统目录、磁盘根目录和网络共享不适合存放轻延记录。';
+    Exit;
+  end;
+  IsNew := not DirExists(Dir);
+  if FileExists(Target) then
+  begin
+    if not FileExists(AddBackslash(Dir) + '.qingyan-install') then
     begin
-      Result := '用户取消：轻延仍在运行。';
+      Result := '这里已有程序。请勿直接覆盖便携版，请另选空文件夹，或先备份并移出原程序。';
       Exit;
     end;
+    if GetPackedVersion(Target, Existing) and StrToVersion('{#MyAppVersion}.0', Incoming) then
+      if Existing > Incoming then
+      begin
+        Result := '此目录已安装更新的轻延版本，不能降级覆盖。';
+        Exit;
+      end;
+  end
+  else if not IsNew and not FileExists(AddBackslash(Dir)+'.qingyan-install') and not FileExists(AddBackslash(Dir)+'clipmini-v3.sqlite') then
+  begin
+    Occupied := False;
+    if FindFirst(AddBackslash(Dir)+'*', F) then
+    try
+      repeat
+        if (F.Name <> '.') and (F.Name <> '..') then Occupied := True;
+      until Occupied or not FindNext(F);
+    finally
+      FindClose(F);
+    end;
+    if Occupied then
+    begin
+      Result := '此文件夹已有其他文件。请新建专用子文件夹，避免与现有文件混放。';
+      Exit;
+    end;
+  end;
+  if not Probe then Exit;
+  Result := '无法写入所选目录。请检查磁盘空间与权限，或改用默认目录。';
+  if IsNew and not ForceDirectories(Dir) then Exit;
+  try
+    SetLength(Temp, 1024);
+    if TempFile(Dir, 'qyn', 0, Temp) <> 0 then
+    begin
+      Temp := Copy(Temp, 1, Pos(#0, Temp)-1);
+      if DeleteFile(Temp) then Result := '';
+    end;
+  finally
+    if IsNew then RemoveDir(Dir);
   end;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
-  Dir, PF, PF86: String;
+  Problem: String;
 begin
   Result := True;
   if CurPageID = wpSelectDir then
   begin
-    Dir := Lowercase(WizardDirValue);
-    PF := Lowercase(ExpandConstant('{commonpf}'));
-    PF86 := Lowercase(ExpandConstant('{commonpf32}'));
-    if (Pos(PF, Dir) = 1) or (Pos(PF86, Dir) = 1) then
-      Result := MsgBox(
-        '你选择了 Program Files 目录。轻延的数据与程序同目录，自动更新也' +
-        '需要直接替换程序文件；装在这里可能因权限不足导致更新和数据写入失败。' +
-        #13#10#13#10 + '推荐保持默认目录（当前用户目录，免管理员）。' +
-        #13#10 + '仍要安装到这里吗？',
-        mbConfirmation, MB_YESNO) = IDYES;
+    Problem := CheckFolder(WizardDirValue, False);
+    Result := Problem = '';
+    if not Result and not WizardSilent then MsgBox(Problem, mbError, MB_OK);
   end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := CheckFolder(ExpandConstant('{app}'), True);
 end;
 
 function QuoteIfNeeded(const S: String): String;
@@ -139,17 +205,10 @@ begin
     Result := S;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ExePath, AppDir: String;
+function StartupCommand: String;
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('autostart') then
-  begin
-    AppDir := ExpandConstant('{app}');
-    ExePath := AppDir + '\{#MyAppExeName}';
-    RegWriteStringValue(HKEY_CURRENT_USER, RunKey, RunValueName,
-      QuoteIfNeeded(ExePath) + ' --data-dir ' + QuoteIfNeeded(AppDir));
-  end;
+  Result := QuoteIfNeeded(ExpandConstant('{app}\{#MyAppExeName}')) +
+            ' --data-dir ' + QuoteIfNeeded(ExpandConstant('{app}'));
 end;
 
 procedure RemoveAutostartIfOurs;
@@ -157,35 +216,21 @@ var
   Value: String;
 begin
   if RegQueryStringValue(HKEY_CURRENT_USER, RunKey, RunValueName, Value) then
-    if Pos(Lowercase(ExpandConstant('{app}')), Lowercase(Value)) > 0 then
+    if CompareText(StartupCommand, Value) = 0 then
       RegDeleteValue(HKEY_CURRENT_USER, RunKey, RunValueName);
 end;
 
-procedure DeleteUserData;
-var
-  AppDir: String;
+procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  AppDir := ExpandConstant('{app}');
-  DeleteFile(AppDir + '\clipmini-v3.sqlite');
-  DeleteFile(AppDir + '\clipmini-v3.sqlite-wal');
-  DeleteFile(AppDir + '\clipmini-v3.sqlite-shm');
-  DeleteFile(AppDir + '\clipmini.json');
-  DeleteFile(AppDir + '\clipmini-v3.lock');
-  DelTree(AppDir + '\clipmini-v3-images', True, True, True);
-  DelTree(AppDir + '\clipmini-images', True, True, True);
-  DelTree(AppDir + '\.clipmini-update-*', True, True, True);
+  if CurStep = ssPostInstall then
+  begin
+    if WizardIsTaskSelected('autostart') then
+      RegWriteStringValue(HKEY_CURRENT_USER, RunKey, RunValueName, StartupCommand)
+    else RemoveAutostartIfOurs;
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if CurUninstallStep = usUninstall then
-  begin
-    RemoveAutostartIfOurs;
-    if not UninstallSilent then
-      if MsgBox('是否一并删除轻延的数据（剪贴板历史、待办、图片等）？' +
-                #13#10#13#10 + '选“否”将保留数据，重装后可继续使用；' +
-                '选“是”将永久删除，无法恢复。',
-                mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-        DeleteUserData;
-  end;
+  if CurUninstallStep = usUninstall then RemoveAutostartIfOurs;
 end;

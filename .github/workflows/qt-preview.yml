@@ -99,7 +99,7 @@ jobs:
           if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 not found' }
           if ($env:INPUT_VERSION) {
             $v = $env:INPUT_VERSION
-            $out = 'dist'
+            $out = (Resolve-Path dist).Path
           } else {
             # 普通 push/PR 只验证安装脚本能编译，不产出正式安装包
             $v = (Get-Content VERSION -Raw).Trim()
@@ -107,7 +107,7 @@ jobs:
             if (-not (Test-Path dist/clipmini.exe)) { Copy-Item icon.ico dist/clipmini.exe }
             $out = Join-Path $env:RUNNER_TEMP 'installer-check'
           }
-          & $iscc "/DMyAppVersion=$v" "/DOutputDir=$out" installer/qingyan.iss
+          & $iscc "/DMyAppVersion=$v" "/O$out" installer/qingyan.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with code $LASTEXITCODE" }
           $setup = Join-Path $out "Qingyan-v$v-Setup.exe"
           if (-not (Test-Path $setup)) { throw "Installer not produced: $setup" }
@@ -150,7 +150,7 @@ jobs:
           sudo systemctl stop clamav-freshclam || true
           sudo freshclam --stdout || sudo freshclam --stdout
           clamscan --version
-          clamscan --max-filesize=256M --max-scansize=1G clipmini.exe
+          clamscan --max-filesize=256M --max-scansize=1G clipmini.exe Qingyan-v*-Setup.exe
 
   range_test:
     if: inputs.version != ''

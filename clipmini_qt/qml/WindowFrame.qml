@@ -1,39 +1,87 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 Item{
     id:frame
     required property var host
     anchors.fill:parent
     z:30
     function toggle(){if(host.visibility===Window.Maximized)host.showNormal();else host.showMaximized()}
-    RowLayout{
-        anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top
-        anchors.leftMargin:22;anchors.topMargin:6;anchors.rightMargin:10;height:32;spacing:7
-        Repeater{
-            model:["#ff625a","#ffbd44","#32c65b"]
-            Item{
-                required property string modelData
-                required property int index
-                implicitWidth:21;implicitHeight:26
-                Rectangle{
-                    anchors.centerIn:parent;width:15;height:15;radius:8;color:modelData
-                    Label{visible:hit.containsMouse;anchors.centerIn:parent;color:"#582a26";font.bold:true;font.pixelSize:12;text:["×","−","+"][index]}
-                }
-                MouseArea{
-                    id:hit;anchors.fill:parent;hoverEnabled:true
-                    objectName:"windowControl"+index
-                    onClicked:{if(index===0)frame.host.close();else if(index===1)frame.host.showMinimized();else frame.toggle()}
-                    ToolTip.visible:containsMouse;ToolTip.delay:500
-                    ToolTip.text:["展开悬浮窗","最小化","最大化或还原"][index]
+    Item {
+        id: titleBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: 6
+        height: 32
+        SpacePicker {
+            id: picker
+            objectName: "mainSpacePicker"
+            host: frame.host
+            anchors.left: parent.left
+            anchors.leftMargin: 15
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Label {
+            anchors.centerIn: parent
+            text: "轻延"
+            font.letterSpacing: 1.3
+            color: Theme.secondary
+            font.pixelSize: 12
+        }
+        Item {
+            objectName: "mainTitleDrag"
+            anchors.left: picker.right
+            anchors.right: controls.left
+            height: parent.height
+            TapHandler { onDoubleTapped: frame.toggle() }
+            DragHandler { target: null; onActiveChanged: if (active) frame.host.startSystemMove() }
+        }
+        Row {
+            id: controls
+            anchors.right: parent.right
+            anchors.rightMargin: 15
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 7
+            Repeater {
+                // Keep the existing control IDs while using Windows caption order.
+                model: [
+                    { key: 1, tint: "#ffbd44", symbol: "−", hint: "最小化" },
+                    { key: 2, tint: "#32c65b", symbol: "+", hint: "最大化或还原" },
+                    { key: 0, tint: "#ff625a", symbol: "×", hint: "展开悬浮窗" }
+                ]
+                Item {
+                    required property var modelData
+                    width: 21
+                    height: 26
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 15; height: 15; radius: 8
+                        color: modelData.tint
+                        Label {
+                            visible: hit.containsMouse
+                            anchors.centerIn: parent
+                            color: "#582a26"
+                            font.bold: true
+                            font.pixelSize: 12
+                            text: modelData.symbol
+                        }
+                    }
+                    MouseArea {
+                        id: hit
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        objectName: "windowControl" + modelData.key
+                        onClicked: {
+                            if (modelData.key === 1) frame.host.showMinimized()
+                            else if (modelData.key === 2) frame.toggle()
+                            else frame.host.close()
+                        }
+                        ToolTip.visible: containsMouse
+                        ToolTip.delay: 500
+                        ToolTip.text: modelData.hint
+                    }
                 }
             }
-        }
-        Item{
-            Layout.fillWidth:true;Layout.fillHeight:true
-            Label{anchors.centerIn:parent;text:"轻延";font.letterSpacing:1.3;color:Theme.secondary;font.pixelSize:12}
-            TapHandler{onDoubleTapped:frame.toggle()}
-            DragHandler{target:null;onActiveChanged:if(active)frame.host.startSystemMove()}
         }
     }
     Repeater{

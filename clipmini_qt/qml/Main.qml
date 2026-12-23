@@ -36,7 +36,6 @@ ApplicationWindow {
         gesturePolicy:TapHandler.DragThreshold
         onPressedChanged:if(pressed)Theme.themeOrigin=Qt.point(point.position.x/main.width,point.position.y/main.height)
     }
-    SpacePicker{host:main;z:31;anchors.right:parent.right;anchors.rightMargin:15;y:5}
     Knowledge{id:knowledge;onAsk:value=>desk.launch(value,false,12)}
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
     width: 960; height: 660

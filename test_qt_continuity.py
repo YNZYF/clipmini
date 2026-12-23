@@ -1582,7 +1582,24 @@ class Continuity(unittest.TestCase):
         def items(node):
             yield node
             for child in node.childItems():yield from items(child)
-        close=next(x for x in items(self.main.contentItem()) if x.objectName()=="windowControl0")
+        by_name={x.objectName():x for x in items(self.main.contentItem()) if x.objectName()}
+        close,mini,maximize=(by_name["windowControl"+str(i)] for i in range(3))
+        picker=by_name["mainSpacePicker"]
+        drag=by_name["mainTitleDrag"]
+        def left(item):
+            return item.mapToScene(QPoint(0,0)).x()
+        self.assertLess(left(picker), 25)
+        self.assertLessEqual(left(picker)+picker.width(),left(drag))
+        self.assertLessEqual(left(drag)+drag.width(),left(mini))
+        self.assertLess(left(mini),left(maximize))
+        self.assertLess(left(maximize),left(close))
+        self.assertLess(self.main.width()-left(close),45)
+        for button,state in ((maximize,Qt.WindowMaximized),(maximize,Qt.WindowNoState),(mini,Qt.WindowMinimized)):
+            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,button.mapToScene(QPoint(8,9)).toPoint())
+            QTest.qWait(80)
+            self.assertEqual(self.main.windowState(),state)
+        self.main.showNormal()
+        QTest.qWait(100)
         QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,close.mapToScene(QPoint(8,9)).toPoint())
         QTest.qWait(130)
         w=self.panel

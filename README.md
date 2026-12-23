@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.20/Qingyan-v3.0.20-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.21/Qingyan-v3.0.21-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.20](https://github.com/YNZYF/clipmini/releases/tag/v3.0.20)** · 贴边浮标新增 75%–200% 大小调节，支持实时预览、自动保存与恢复默认大小。九款动态浮标及经典文字均可缩放，保留表情动效，并适配四个贴边方向。
+**[v3.0.21](https://github.com/YNZYF/clipmini/releases/tag/v3.0.21)** · 新增截图（Ctrl+Alt+S）、框选、画笔、箭头、马赛克、文字标注及复制保存；剪贴板、截图、待办可钉在桌面，最多20个，支持待办联动、置顶、缩放、重启恢复及本机迁移。
 <!-- /stable -->
 
 </div>

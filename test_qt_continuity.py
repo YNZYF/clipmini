@@ -1815,6 +1815,143 @@ class Continuity(unittest.TestCase):
         self.assertFalse(self.b.memory.entries)
         self.assertIn("shipment",self.store.data["history"])
 
+    def test_desktop_pin_limit_persistence_and_task(self):
+        from clipmini_qt.desktop_pins import DesktopPins
+        pins=self.b.desktopPins
+        self.assertTrue(self.b.tools.switchSpace(self.b.tools.space,"tasks"))
+        self.assertTrue(self.b.saveTask("","贴签待办","2030-01-01","12:00",0))
+        task=self.b.tasks[0]["id"]
+        self.assertTrue(pins.pinTask(task,200,200))
+        for i in range(19):
+            self.assertTrue(pins.pinClip("文字 "+str(i),"",200,200))
+        self.assertFalse(pins.pinClip("超限","",200,200))
+        self.assertEqual(len(pins.cards),20)
+        self.assertTrue(self.b.toggleTask(task))
+        self.assertTrue(pins.cards[0]["completed"])
+        task_card=pins.cards[0]["id"]
+        pins.geometry(task_card,40,50,300,160,False)
+        reopened=DesktopPins(self.b)
+        self.assertEqual(len(reopened.cards),20)
+        self.assertEqual(reopened.cards[0]["x"],40)
+        self.assertFalse(reopened.cards[0]["top"])
+        self.assertTrue(reopened.cards[0]["completed"])
+        reopened.deleteLater()
+        for row in pins.cards[1:]:
+            self.assertTrue(pins.remove(row["id"]))
+        self.load()
+        QTest.qWait(160)
+        card=next(w for w in self.app.topLevelWindows() if w.objectName()=="desktopCard" and w.property("row")["id"]==task_card)
+        self.assertTrue(card.isVisible())
+        self.assertEqual(card.width(),300)
+        check=card.findChild(QObject,"pinnedTaskCheck")
+        self.assertTrue(check.property("checked"))
+        self.assertTrue(self.b.toggleTask(task))
+        QTest.qWait(80)
+        self.assertFalse(check.property("checked"))
+        card.close()
+        QTest.qWait(80)
+        self.assertEqual(len(pins.cards),0)
+        self.assertTrue(any(t["id"]==task for t in self.b.work.data["tasks"]))
+
+    def test_desktop_pin_drag_from_clipboard(self):
+        self.b.clipboard.setText("desktop card drag fixture")
+        self.load()
+        self.main.setProperty("section","clips")
+        QTest.qWait(160)
+        handle=self.visual(self.main,"historyDesktopPin")
+        pos=handle.mapToScene(QPoint(12,12)).toPoint()
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,pos)
+        self.assertTrue(self.b.desktopPins.dragging)
+        QTest.mouseMove(self.main,pos+QPoint(130,40),delay=35)
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,pos+QPoint(130,40))
+        QTest.qWait(150)
+        self.assertFalse(self.b.desktopPins.dragging)
+        self.assertEqual(len(self.b.desktopPins.cards),1)
+        row=self.b.desktopPins.cards[0]
+        self.assertEqual(row["text"],"desktop card drag fixture")
+        self.assertTrue(self.b.desktopPins.copy(row["id"]))
+        self.assertTrue(self.b.desktopPins.remove(row["id"]))
+
+    def test_screenshot_ui_annotation_and_pin(self):
+        pins=self.b.desktopPins
+        pins._frame=QImage(960,660,QImage.Format_RGB32)
+        pins._frame.fill(QColor("#c6dfef"))
+        pins._logical=(960,660)
+        self.load()
+        shot=self.main.findChild(QObject,"screenshotWindow")
+        source=self.folder/"fixture-ui.png"
+        pins._frame.save(str(source))
+        shot.setProperty("source",QUrl.fromLocalFile(str(source)).toString())
+        shot.setGeometry(0,0,960,660)
+        shot.show()
+        QTest.qWait(120)
+        QTest.mousePress(shot,Qt.LeftButton,Qt.NoModifier,QPoint(40,40))
+        QTest.mouseMove(shot,QPoint(540,320),delay=35)
+        QTest.mouseRelease(shot,Qt.LeftButton,Qt.NoModifier,QPoint(540,320))
+        self.assertTrue(shot.property("selected"))
+        shot.setProperty("tool","rect")
+        QTest.mousePress(shot,Qt.LeftButton,Qt.NoModifier,QPoint(70,65))
+        QTest.mouseMove(shot,QPoint(230,150),delay=35)
+        QTest.mouseRelease(shot,Qt.LeftButton,Qt.NoModifier,QPoint(230,150))
+        QTest.qWait(100)
+        self.assertTrue(shot.property("rendered"))
+        if os.getenv("QINGYAN_PREVIEW"):
+            shot.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/"screenshot-ui.png"))
+        QMetaObject.invokeMethod(shot.findChild(QObject,"screenshotPin"),"clicked")
+        QTest.qWait(180)
+        self.assertFalse(shot.isVisible())
+        self.assertEqual(len(pins.cards),1)
+        card=next(w for w in self.app.topLevelWindows() if w.objectName()=="desktopCard" and w.isVisible())
+        if os.getenv("QINGYAN_PREVIEW"):
+            card.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/"desktop-pin.png"))
+        pins.beginShutdown()
+        card.close()
+        QTest.qWait(100)
+        self.assertEqual(len(pins.cards),1)
+        self.assertTrue(pins.remove(pins.cards[0]["id"]))
+
+    def test_screenshot_crop_marks_outputs(self):
+        from PySide6.QtCore import QPointF
+        pins=self.b.desktopPins
+        frame=QImage(640,440,QImage.Format_RGB32)
+        frame.fill(QColor("#c6dfef"))
+        pins._frame=frame
+        pins._logical=(320,220)
+        self.load()
+        shot=self.main.findChild(QObject,"screenshotWindow")
+        source=self.folder/"fixture.png"
+        frame.save(str(source))
+        shot.setProperty("source",QUrl.fromLocalFile(str(source)).toString())
+        shot.setGeometry(0,0,320,220)
+        shot.show()
+        QTest.qWait(120)
+        QTest.mousePress(shot,Qt.LeftButton,Qt.NoModifier,QPoint(20,20))
+        QTest.mouseMove(shot,QPoint(215,140),delay=35)
+        QTest.mouseRelease(shot,Qt.LeftButton,Qt.NoModifier,QPoint(215,140))
+        self.assertTrue(shot.property("selected"))
+        box=[20,20,195,120]
+        self.assertEqual(shot.property("sw"),195)
+        marks=[dict(tool="rect",x1=6,y1=6,x2=55,y2=44,color="#ff0000"),
+               dict(tool="arrow",x1=90,y1=18,x2=125,y2=30,color="#0a84ff"),
+               dict(tool="pen",x1=15,y1=65,x2=45,y2=75,color="#00ff00",points=[[15,65],[25,70],[45,75]]),
+               dict(tool="text",x1=80,y1=75,x2=80,y2=75,text="测试",color="#222222"),
+               dict(tool="mosaic",x1=150,y1=30,x2=190,y2=55,color="#ffffff")]
+        image=pins.render(box,marks)
+        self.assertEqual((image.width(),image.height()),(390,240))
+        self.assertGreater(image.pixelColor(12,12).red(),image.pixelColor(12,12).blue())
+        self.assertTrue(pins.preview(box,marks))
+        self.assertTrue(pins.finish(box,marks,"save",QUrl.fromLocalFile(str(self.folder/"test-shot.png"))))
+        self.assertTrue(pins.finish(box,marks,"pin",QUrl()))
+        row=pins.cards[0]
+        self.assertEqual(row["kind"],"image")
+        self.assertTrue(pins.finish(box,marks,"copy",QUrl()))
+        self.assertTrue(self.b.clipboard.mimeData().hasImage())
+        self.assertTrue(pins.copy(row["id"]))
+        QMetaObject.invokeMethod(shot,"cancel")
+        QTest.qWait(100)
+        self.assertFalse(shot.isVisible())
+        self.assertTrue(pins.remove(row["id"]))
+
     def test_album_and_sticker(self):
         image=QImage(240,160,QImage.Format_RGB32)
         image.fill(QColor("green"))
@@ -1834,7 +1971,7 @@ class Continuity(unittest.TestCase):
         post=next(n for n in items(grid) if n.inherits("QQuickAbstractButton") and n.property("text")=="贴图")
         QMetaObject.invokeMethod(post,"clicked")
         QTest.qWait(120)
-        sticker=next(w for w in self.app.topLevelWindows() if w.objectName()=="desktopSticker")
+        sticker=next(w for w in self.app.topLevelWindows() if w.objectName()=="desktopCard")
         self.assertTrue(sticker.isVisible())
         sticker.close()
         QTest.qWait(100)

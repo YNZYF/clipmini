@@ -156,6 +156,11 @@ ApplicationWindow {
                 }
                 Item { Layout.fillHeight: true }
                 GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:if(backend.flush())main.section="settings" }
+                RowLayout{
+                    Layout.fillWidth:true;spacing:4
+                    GlassButton{Layout.fillWidth:true;text:"截图";ToolTip.visible:hovered;ToolTip.text:"Ctrl+Alt+S";onClicked:screenshot.begin()}
+                    GlassButton{Layout.fillWidth:true;text:"贴签 "+pinManager.count+"/20";onClicked:pinManager.open()}
+                }
                 GlassButton { Layout.fillWidth:true; text:"退出轻延"; onClicked: main.quitSafely() }
                 GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: main.openPanel() }
             }
@@ -220,6 +225,10 @@ ApplicationWindow {
         Timer{id:toastTimer;interval:2400}
         Connections{target:backend.tools;function onMessage(value){toast.text=value;toastTimer.restart()}}
     }
+    PinManager{id:pinManager}
+    Screenshot{id:screenshot}
+    Connections{target:backend.services;function onScreenshotRequested(){screenshot.begin()}}
+    Connections{target:backend.desktopPins;function onMessage(value){toast.text=value;toastTimer.restart()}}
     Region{
         id:region
         onSelected:box=>{
@@ -238,7 +247,7 @@ ApplicationWindow {
         return true
     }
     function quitSafely(){
-        if(flushSheets() && backend.flush())Qt.quit()
+        if(flushSheets() && backend.flush()){pinManager.saveAll();backend.desktopPins.beginShutdown();Qt.quit()}
     }
     Connections{target:backend;function onDailyReady(value){desk.launch(value,false,1)}}
     function detachPage(key){

@@ -26,6 +26,16 @@ class Upgrade(unittest.TestCase):
             self.assertEqual((root/LEGACY).read_text(), self.notes)
             self.assertFalse((root/"private.doc").exists())
 
+    def test_desktop_pins_migrated_and_backed_up(self):
+        folder=self.src/"desktop-pins"
+        folder.mkdir()
+        (folder/"cards.json").write_text('[{"id":"fixture"}]')
+        (folder/"fixture.png").write_bytes(b"local pin")
+        self.assertEqual(self.run_upgrade(),0)
+        for root in (self.dest,self.backup):
+            self.assertEqual((root/"desktop-pins"/"cards.json").read_text(),'[{"id":"fixture"}]')
+            self.assertEqual((root/"desktop-pins"/"fixture.png").read_bytes(),b"local pin")
+
     def test_rollback_after_backup(self):
         self.dest.mkdir()
         original = Path.rename

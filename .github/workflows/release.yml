@@ -11,15 +11,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  candidate:
-    if: github.event.before == 'bb8d9dc50f61274ebd1a02b8dc3bbc2e93954c57' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
-    uses: ./.github/workflows/qt-preview.yml
-    with:
-      version: '3.0.11'
-      notes: "新增八种动态背景和剪贴板表格兼容模式，改进快捷键唤起后的直接粘贴。\n在表格中单击单元格，按 Alt+V，首次点亮「表格」后点选文字。该模式会记住选择，使用 Shift+Insert 单次粘贴。\n在设置的主窗背景中选择磁流体尖峰、雨打玻璃、星尘漩涡、沙丘流纹、熔岩灯、油膜虹彩、深海荧光或蜂蜜琥珀。支持强弱调节和失焦暂停。"
-
   release:
-    needs: candidate
+    if: github.event.before == 'c1957e3778e7bc2c47add2775c49be7d7fefb618' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -30,7 +23,7 @@ jobs:
     env:
       VERSION: '3.0.11'
       NOTES: "新增八种动态背景和剪贴板表格兼容模式，改进快捷键唤起后的直接粘贴。\n在表格中单击单元格，按 Alt+V，首次点亮「表格」后点选文字。该模式会记住选择，使用 Shift+Insert 单次粘贴。\n在设置的主窗背景中选择磁流体尖峰、雨打玻璃、星尘漩涡、沙丘流纹、熔岩灯、油膜虹彩、深海荧光或蜂蜜琥珀。支持强弱调节和失焦暂停。"
-      SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
+      SCANNED_SHA: 46d66c45f4e26eeb0b45a1f6fe12dfc92ae239c1c7a9279bc7956b685a1e4954
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -46,7 +39,7 @@ jobs:
           test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = "v$previous"
           git merge-base --is-ancestor origin/v3-qml HEAD
           python3 scripts/release.py prepare
-          gh run download "$GITHUB_RUN_ID" -n Windows-candidate -D "$RUNNER_TEMP/candidate"
+          gh run download "51210989047" -n Windows-candidate -D "$RUNNER_TEMP/candidate"
           cp "$RUNNER_TEMP/candidate/clipmini.exe" .
           python3 scripts/release.py manifest
           cp cloud/current.json update.json
@@ -64,20 +57,23 @@ jobs:
           test -z "$(git ls-remote origin "refs/tags/$tag")"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git restore --source=bb8d9dc50f61274ebd1a02b8dc3bbc2e93954c57 --staged --worktree .github/workflows/release.yml
           git add VERSION README.md CHANGELOG.md cloud/current.json clipmini_qt/platform_services.py clipmini_qt/qml/Main.qml
           git commit -m "Release $tag"
           git tag "$tag"
           manual="Lenny-$tag-Windows-x64.exe"
           cp clipmini.exe "$manual"
           cmp clipmini.exe "$manual"
-          gh release create "$tag" "$manual" clipmini.exe update.json --draft --target "$GITHUB_SHA" --title "Lenny 轻记 $tag" --notes-file release-notes.txt
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release download "$tag" -D "$RUNNER_TEMP/draft"
+          for asset in clipmini.exe "$manual" update.json; do
+            cmp "$asset" "$RUNNER_TEMP/draft/$asset"
+          done
           git push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v3-qml "refs/tags/$tag"
           gh release edit "$tag" --target "$(git rev-parse HEAD)" --draft=false --latest
           test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false
 
   verify:
-    needs: [candidate, release]
+    needs: release
     if: success()
     runs-on: windows-latest
     timeout-minutes: 15
@@ -89,5 +85,5 @@ jobs:
       - env:
           VERSION: '3.0.11'
           PREVIOUS: ${{ needs.release.outputs.previous }}
-          DIGEST: ${{ needs.candidate.outputs.digest }}
+          DIGEST: 46d66c45f4e26eeb0b45a1f6fe12dfc92ae239c1c7a9279bc7956b685a1e4954
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"

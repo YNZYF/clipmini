@@ -18,12 +18,12 @@ Window{
         let maxW=Screen.desktopAvailableWidth*.9,maxH=Screen.desktopAvailableHeight*.9
         let aspect=photo.implicitWidth/Math.max(1,photo.implicitHeight)
         width=Math.min(maxW,Math.max(185,Math.round(width*f)))
-        height=Math.min(maxH,Math.max(110,Math.round((width-8)/aspect)+8))
+        height=Math.min(maxH,Math.max(110,Math.round((width-10)/aspect)+10))
     }
     Rectangle{
-        anchors.fill:parent;radius:12;color:Theme.sheet;border.color:Theme.stroke
+        anchors.fill:parent;radius:13;antialiasing:true;color:Theme.sheet;border.color:Theme.stroke
         Image{
-            id:photo;anchors.fill:parent;anchors.margins:4;source:card.imageUrl
+            id:photo;anchors.fill:parent;anchors.margins:5;source:card.imageUrl
             sourceSize.width:1800;cache:false;asynchronous:true;fillMode:Image.PreserveAspectFit
             onStatusChanged:if(status===Image.Ready)card.zoom(1)
         }

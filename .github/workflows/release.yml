@@ -1,19 +1,8 @@
 name: Publish Windows stable
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 新版本号（例如 3.0.6，不加 v）
-        required: true
-        type: string
-      notes:
-        description: 更新摘要（第一行用于首页，每行一项）
-        required: true
-        type: string
-      publish:
-        description: 正式发布并同步主分支，未勾选只演练
-        type: boolean
-        default: false
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
 permissions:
   actions: read
   contents: read
@@ -23,11 +12,11 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    if: github.event.before == '09000f6267831651f877ff9e4e44dda0568afafd' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
     uses: ./.github/workflows/qt-preview.yml
     with:
-      version: ${{ inputs.version }}
-      notes: ${{ inputs.notes }}
+      version: '3.0.12'
+      notes: "优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边。\n调整提醒、快捷指令、截图工具栏和独立窗口的边缘。玻璃底色改为单层半透明绘制，保留可选的真实桌面折射。"
 
   release:
     needs: candidate
@@ -39,8 +28,8 @@ jobs:
     outputs:
       previous: ${{ steps.prepare.outputs.previous }}
     env:
-      VERSION: ${{ inputs.version }}
-      NOTES: ${{ inputs.notes }}
+      VERSION: '3.0.12'
+      NOTES: "优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边。\n调整提醒、快捷指令、截图工具栏和独立窗口的边缘。玻璃底色改为单层半透明绘制，保留可选的真实桌面折射。"
       SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -64,7 +53,7 @@ jobs:
           git diff --check
           git diff --stat
       - name: Publish the scanned executable and synchronize refs
-        if: inputs.publish
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -88,16 +77,16 @@ jobs:
 
   verify:
     needs: [candidate, release]
-    if: inputs.publish
+    if: success()
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/tags/v${{ inputs.version }}
+          ref: refs/tags/v3.0.12
           persist-credentials: false
       - env:
-          VERSION: ${{ inputs.version }}
+          VERSION: '3.0.12'
           PREVIOUS: ${{ needs.release.outputs.previous }}
           DIGEST: ${{ needs.candidate.outputs.digest }}
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"

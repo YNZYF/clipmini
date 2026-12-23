@@ -32,7 +32,7 @@ Window {
         if(translate && !value)sheet.error="没有读到选区，请复制文字后粘贴。"
     }
     onClosing:event=>{event.accepted=false;sheet.close();hide()}
-    Rectangle{anchors.fill:parent;color:Theme.sheet;radius:24;border.color:Theme.stroke}
+    Rectangle{anchors.fill:parent;color:Theme.sheet;radius:26;antialiasing:true;border.color:Theme.stroke}
     RowLayout{
         anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top
         anchors.margins:8;height:31

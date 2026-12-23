@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.19/Qingyan-v3.0.19-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.20/Qingyan-v3.0.20-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.19](https://github.com/YNZYF/clipmini/releases/tag/v3.0.19)** · 修复通过快捷键或点击浮标打开迷你速记时窗口可能立即收起的问题。新增熊猫、青蛙、企鹅、小幽灵和蜜桃，九款贴边浮标支持眨眼和悬停回弹，可在设置中切换形象或开启减少动效。
+**[v3.0.20](https://github.com/YNZYF/clipmini/releases/tag/v3.0.20)** · 贴边浮标新增 75%–200% 大小调节，支持实时预览、自动保存与恢复默认大小。九款动态浮标及经典文字均可缩放，保留表情动效，并适配四个贴边方向。
 <!-- /stable -->
 
 </div>

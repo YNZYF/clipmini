@@ -396,6 +396,7 @@ ColumnLayout {
                     }
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
+                PinDrag{pinKind:"task";key:tile.modelData.id;Layout.preferredWidth:30;objectName:"taskDesktopPin"+tile.modelData.id}
                 GlassButton {text:"•••";onClicked:taskPanel.load(modelData)}
                 GlassButton { visible:!view.taskFormOpen; text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
             }

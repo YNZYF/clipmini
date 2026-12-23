@@ -121,7 +121,7 @@ Window {
     property bool engaged:false
     readonly property bool quickLeave:quickMode && (passive || (visited && !engaged))
     readonly property bool protectedInput:floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
-    readonly property bool busy:protectedInput || editor.taskFormOpen
+    readonly property bool busy:protectedInput || editor.taskFormOpen || backend.desktopPins.dragging
     property bool animatingEnabled:true
     function startDocked(){
         animatingEnabled=false

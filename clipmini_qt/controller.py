@@ -20,6 +20,7 @@ from .memory import Memory
 from .focus import Focus
 from .assistant import Assistant
 from .desktop import DesktopGlass
+from .desktop_pins import DesktopPins
 from .platform_services import Services
 import search_center
 
@@ -139,6 +140,7 @@ class Controller(QObject):
         self._calendar_day = journal.today()
         self._tools = Features(self)
         self._memory = Memory(self)
+        self._desktop_pins = DesktopPins(self)
         self._focus=Focus(self)
         self._assistant = Assistant(self, account_api=account_api)
         self._services = Services(self)
@@ -185,6 +187,9 @@ class Controller(QObject):
 
     @Property(QObject,constant=True)
     def memory(self):return self._memory
+
+    @Property(QObject,constant=True)
+    def desktopPins(self): return self._desktop_pins
 
     @Property(QObject,constant=True)
     def desktop(self): return self._desktop

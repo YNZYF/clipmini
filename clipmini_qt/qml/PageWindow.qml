@@ -156,6 +156,7 @@ Window{
                 GlassCheck{checked:!!modelData.completed;onClicked:backend.toggleTask(modelData.id)}
                 Label{text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;color:Theme.ink;font.strikeout:!!modelData.completed}
                 Label{text:modelData.due;color:Theme.secondary}
+                PinDrag{pinKind:"task";key:modelData.id;Layout.preferredWidth:30}
                 }
             }
         }

@@ -98,7 +98,7 @@ Window {
         }
     }
     Connections{target:backend.tools;function onTopologyChanged(){if(panel.visible)panel.fit()}}
-    Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !drag.pressed && !resize.pressed
+    Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !drag.pressed && !resize.pressed && !backend.desktopPins.dragging
         onTriggered:if(backend.services.dismissClipPanel())panel.dismiss()}
     Lens{
         surface:"clipboard";anchors.fill:parent;radius:26
@@ -194,6 +194,7 @@ Window {
                         onVisibleChanged:if(visible)pop.restart()
                         NumberAnimation{id:pop;target:pastedTick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
                     }
+                    PinDrag{id:desktopPin;pinKind:"clip";key:row.modelData.text;Layout.preferredWidth:30;objectName:"quickDesktopPin"+row.index}
                     KeepButton{id:keep;quiet:true;implicitHeight:30;Layout.preferredWidth:30;font.pixelSize:17;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}
                     GlassButton{quiet:true;objectName:"quickPin";Layout.preferredWidth:48;text:accent?"已置顶":"置顶";accent:row.modelData.pinned
@@ -202,7 +203,7 @@ Window {
                         onClicked:backend.pinClip(row.modelData.text)}
                 }
                 MouseArea{
-                    id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-keep.x+2
+                    id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-desktopPin.x+2
                     enabled:!row.picture || (!panel.joining && !!row.modelData.image)
                     hoverEnabled:true;cursorShape:Qt.PointingHandCursor
                     onClicked:panel.pick(row.modelData.text)

@@ -39,11 +39,14 @@ class Keys(QAbstractNativeEventFilter):
             if self.ident and msg.wParam==self.ident:
                 self.services.recorded.emit(self.services.hotkey)
                 return True,0
-            if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14):
+            if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14,0x4C19):
                 self.services.recorded.emit("")
                 return True,0
         if msg.message==0x312 and self.miniIdent and msg.wParam==self.miniIdent:
             self.services.miniRequested.emit()
+            return True,0
+        if msg.message==0x312 and msg.wParam==0x4C19 and self.services.screenshotKey:
+            self.services.screenshotRequested.emit()
             return True,0
         if msg.message==0x312 and msg.wParam==0x4C14 and self.services.regionKey:
             self.services.regionRequested.emit()
@@ -107,6 +110,7 @@ class Keys(QAbstractNativeEventFilter):
 class Services(QObject):
     recorded=Signal(str)
     regionRequested=Signal()
+    screenshotRequested=Signal()
     commandRequested=Signal()
     showRequested=Signal()
     miniRequested=Signal()
@@ -139,6 +143,7 @@ class Services(QObject):
         self.timer.timeout.connect(self.checkAutomatically)
         self.flushSheets=None
         self.regionKey=False
+        self.screenshotKey=False
         self.commandKey=False
         self.started=False
         self.queue=[]
@@ -235,6 +240,8 @@ class Services(QObject):
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
         self.regionKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C14,0x4003,ord("X")))
         if not self.regionKey:self.host.set_error("Ctrl+Alt+X 已被占用，可从剪贴板页框选提字")
+        self.screenshotKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C19,0x4003,ord("S")))
+        if not self.screenshotKey:self.host.set_error("Ctrl+Alt+S 已被占用，可从主窗点击截图")
         self.refreshNetwork()
 
     @Property(bool,notify=changed)
@@ -553,6 +560,8 @@ class Services(QObject):
     def stop(self):
         self.clipTimer.stop()
         self.clipPending=None
+        if self.screenshotKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C19)
+        self.screenshotKey=False
         if self.regionKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C14)
         self.regionKey=False
         if self.commandKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C13)

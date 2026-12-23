@@ -6,17 +6,17 @@ ColumnLayout {
     id:root
     Rules{id:rules}
     Picture{id:picture}
-    Component{id:sticker;Sticker{}}
     property bool album:false
     function post(row){
-        let win=sticker.createObject(root,{fileKey:row.text,imageUrl:row.image,memoryId:row.uid||""})
-        if(win){win.show();win.raise()}
+        let a=backend.tools.clipArea()
+        backend.desktopPins.pinClip(row.text||"",row.uid||"",a.cx,a.cy)
     }
     RowLayout{
         GlassButton{text:"历史记录";accent:!root.album;onClicked:root.album=false}
         GlassButton{objectName:"albumToggle";text:"记忆窗格";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
         GlassButton{text:"悬浮板";onClicked:backend.services.clipRequested()}
         GlassButton{text:"规则";onClicked:rules.open()}
+        GlassButton{text:"截图";onClicked:backend.services.screenshotRequested()}
         GlassButton{text:"区域提字";visible:!root.album;onClicked:backend.services.regionRequested()}
     }
     MemoryPane{visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row);onAnnotate:row=>picture.begin(row)}
@@ -161,7 +161,7 @@ ColumnLayout {
                 }
                 RowLayout{
                     spacing:2
-                    GlassButton{quiet:true;visible:!!entry.modelData.image && root.width>590;text:"贴图";onClicked:root.post(entry.modelData)}
+                    PinDrag{pinKind:"clip";key:entry.modelData.text;Layout.preferredWidth:30;objectName:"historyDesktopPin"}
                     KeepButton{quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
                     GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:true;Layout.preferredWidth:46;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
                     GlassButton{
@@ -188,7 +188,7 @@ ColumnLayout {
             }
             Flow{
                 Layout.fillWidth:true;spacing:6
-                GlassButton{text:"贴图";tone:GlassButton.Post;visible:!!root.current.image;onClicked:{preview.close();root.post(root.current)}}
+                GlassButton{text:"钉到桌面";tone:GlassButton.Post;onClicked:{let row=root.current;preview.close();root.post(row)}}
                 GlassButton{text:"AI 处理";visible:!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin(root.current.text)}}
                 GlassButton{text:"提取文字";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",11,root.current.text)}}
                 GlassButton{text:"图片识别";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",10,root.current.text)}}

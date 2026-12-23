@@ -1,6 +1,11 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.12](https://github.com/YNZYF/clipmini/releases/tag/v3.0.12)
+
+- 优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边和贴边图标的矩形底层。
+- 调整提醒、快捷指令、截图工具栏和独立窗口的边缘。玻璃底色改为单层半透明绘制，保留可选的真实桌面折射。
+
 ## [v3.0.11](https://github.com/YNZYF/clipmini/releases/tag/v3.0.11)
 
 - 新增八种动态背景和剪贴板表格兼容模式，改进快捷键唤起后的直接粘贴。

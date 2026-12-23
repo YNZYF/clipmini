@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式版](https://github.com/YNZYF/clipmini/releases/download/v3.0.11/Lenny-v3.0.11-Windows-x64.exe)**　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式版](https://github.com/YNZYF/clipmini/releases/download/v3.0.12/Lenny-v3.0.12-Windows-x64.exe)**　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.11](https://github.com/YNZYF/clipmini/releases/tag/v3.0.11)** · 新增八种动态背景和剪贴板表格兼容模式，改进快捷键唤起后的直接粘贴。
+**[v3.0.12](https://github.com/YNZYF/clipmini/releases/tag/v3.0.12)** · 优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边和贴边图标的矩形底层。
 <!-- /stable -->
 
 </div>

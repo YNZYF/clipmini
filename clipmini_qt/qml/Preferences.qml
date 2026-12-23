@@ -60,6 +60,55 @@ ScrollView {
             Label{text:"启动时只显示贴边标签";Layout.fillWidth:true}
             GlassSwitch {checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}
         }
+        Label { text:"贴边浮标"; color:Theme.ink; font.bold:true }
+        RowLayout {
+            Layout.fillWidth:true
+            spacing:6
+            Repeater {
+                model:["cloud","cat","bunny","star","text"]
+                delegate:AbstractButton {
+                    id:option
+                    required property string modelData
+                    required property int index
+                    objectName:"dockChoice_"+modelData
+                    text:["微笑云","小橘猫","桃桃兔","眨眼星","经典文字"][index]
+                    readonly property bool chosen:root.prefs.dock_face===modelData
+                    Accessible.name:text
+                    Accessible.checked:chosen
+                    Accessible.role:Accessible.RadioButton
+                    Layout.fillWidth:true
+                    Layout.preferredWidth:80
+                    Layout.preferredHeight:68
+                    padding:0
+                    hoverEnabled:true
+                    onClicked:if(!chosen)backend.tools.configure({dock_face:modelData})
+                    background:Rectangle {
+                        radius:13;antialiasing:true
+                        color:option.chosen?(Theme.dark?"#453b30":"#deedff"):option.hovered?Theme.sheet:Theme.mist
+                        border.width:option.chosen || option.visualFocus?2:1
+                        border.color:option.chosen || option.visualFocus?(Theme.dark?Theme.gold:Theme.cobalt):Theme.stroke
+                    }
+                    contentItem:Column {
+                        topPadding:5
+                        Item {
+                            width:parent.width;height:38
+                            DockFace {anchors.centerIn:parent;visible:option.modelData!=="text";kind:option.modelData;happy:option.hovered}
+                            Rectangle {
+                                visible:option.modelData==="text"
+                                anchors.centerIn:parent;width:54;height:29;radius:15
+                                color:Theme.sheet;border.color:Theme.stroke
+                                Label {anchors.centerIn:parent;text:"记录";font.bold:true;font.pixelSize:12;color:Theme.ink}
+                            }
+                        }
+                        Label {
+                            anchors.horizontalCenter:parent.horizontalCenter
+                            text:option.text;font.pixelSize:12;font.bold:option.chosen
+                            color:option.chosen?(Theme.dark?Theme.gold:Theme.cobalt):Theme.secondary
+                        }
+                    }
+                }
+            }
+        }
         SectionTitle{number:"02";text:"主窗背景"}
         RowLayout{
             Layout.fillWidth:true

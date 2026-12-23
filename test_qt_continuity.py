@@ -2249,6 +2249,37 @@ class Continuity(unittest.TestCase):
         QMetaObject.invokeMethod(self.main.findChild(QObject,"mainTaskSave"),"clicked")
         self.assertFalse(self.store.read_draft("@tasks"))
 
+    def test_dock_face_choices(self):
+        self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击"))
+        self.load()
+        panel=self.panel
+        self.assertTrue(QTest.qWaitForWindowExposed(panel,1500))
+        self.assertEqual(self.b.tools.prefs["dock_face"],"cloud")
+        face=panel.findChild(QObject,"dockFace")
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        controls={x.objectName():x for x in items(self.main.contentItem()) if x.objectName().startswith("dockChoice_")}
+        previews=set()
+        for style in ("cloud","cat","bunny","star","text"):
+            choice=controls["dockChoice_"+style]
+            self.assertIsNotNone(choice)
+            QMetaObject.invokeMethod(choice,"clicked")
+            QTest.qWait(120)
+            self.assertTrue(choice.property("chosen"))
+            self.assertEqual(self.store.data["floating"]["dock_face"],style)
+            self.assertEqual(face.property("kind"),style)
+            self.assertEqual(face.property("visible"),style!="text")
+            self.assertEqual((panel.width(),panel.height()),(58,36))
+            shot=panel.grabWindow()
+            if not shot.isNull():
+                self.assertGreater(shot.pixelColor(shot.width()//2,shot.height()//2).alpha(),100)
+                self.assertEqual(shot.pixelColor(1,1).alpha(),0)
+                previews.add(bytes(shot.constBits()))
+                if os.getenv("QINGYAN_PREVIEW"):
+                    shot.save(str(Path(os.environ["QINGYAN_PREVIEW"])/(style+".png")))
+        if previews:self.assertEqual(len(previews),5)
+
     def test_dock_start_and_repeated_expansion(self):
         self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击"))
         self.load()

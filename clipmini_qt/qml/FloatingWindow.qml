@@ -21,6 +21,7 @@ Window {
     property var mainWindow
     property bool expanded: true
     property var prefs: backend.tools.prefs
+    readonly property bool textTab: prefs.dock_face === "text"
     property int displayMode:[0,1,2].includes(prefs.display_mode)?prefs.display_mode:0
     readonly property bool focusMode:displayMode===2
     readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
@@ -358,6 +359,7 @@ Window {
             ? (floating.edge==="right" ? Item.Right : Item.Left)
             : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
         Lens {
+            opacity: floating.textTab ? 1 : Math.min(1, floating.progress * 3)
             id:lens;surface:"floating";tracking:floating.expanded && !floating.dragging
             allowRefraction:floating.expanded && floating.progress===1
             underlay:allowRefraction ? backend.desktop.source : ""
@@ -394,7 +396,17 @@ Window {
             ToolTip.visible:containsMouse && floating.prefs.activation==="仅点击"
             ToolTip.text:backend.tools.spacePages[floating.pageIndex].title+" · 滚轮切页 · 右键 AI"
             onWheel:event=>{if(event.angleDelta.y!==0){floating.cycle(event.angleDelta.y>0?-1:1);event.accepted=true}}
+            DockFace {
+                objectName: "dockFace"
+                anchors.centerIn: parent
+                visible: !floating.textTab
+                kind: floating.prefs.dock_face
+                happy: tab.containsMouse
+                scale: tab.pressed ? 0.92 : 1
+                Behavior on scale { NumberAnimation { duration: Theme.feedback; easing.type: Easing.OutQuad } }
+            }
             Label {
+                visible: floating.textTab
                 anchors.centerIn:parent
                 text:backend.inbox.length?"提醒":backend.pageId && backend.pageId!=="@tasks"?backend.tools.spacePages[floating.pageIndex].title.slice(0,2):backend.kind==="tasks"?"待办":"记录"
                 font.bold:true;font.pixelSize:13;color:Theme.ink

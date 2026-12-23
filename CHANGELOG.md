@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.18](https://github.com/YNZYF/clipmini/releases/tag/v3.0.18)
+
+- 迷你速记新增微笑云、小橘猫、桃桃兔和眨眼星四款贴边浮标，可在设置中预览和切换。安装向导支持选择离线版、本机版和同步版，默认本机版。
+
 ## [v3.0.17](https://github.com/YNZYF/clipmini/releases/tag/v3.0.17)
 
 - 按 Windows 账户加密保存 API 配置。新增离线版、本机版和同步版，升级后默认本机版，需确认才恢复同步。设置支持 Cloudflare 手动下载，主窗按钮移至右上角。

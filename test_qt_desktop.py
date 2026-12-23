@@ -275,7 +275,13 @@ class Compositor(unittest.TestCase):
         for n in range(8):
             widths.clear()
             sample.b.services.miniRequested.emit()
-            QTest.qWait(245 if n%2==0 else 325)
+            expected=58 if n%2==0 else normal.width()
+            # Measure from the final size swap, not the shortcut. WARP frame times vary.
+            for _ in range(50):
+                if panel.width()==expected:break
+                QTest.qWait(10)
+            self.assertEqual(panel.width(),expected)
+            QTest.qWait(100 if n%2==0 else 325)
             verify(panel)
             if n==0:
                 # Inspect the 58x36 dock tab independently of the expanded editor.

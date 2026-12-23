@@ -26,7 +26,7 @@ Window {
     readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
     readonly property bool quickMode:displayMode===1
     readonly property bool reshaping:morph.running
-    WindowCorners{host:floating;radius:expanded?Theme.miniCorner:18;animating:floating.reshaping}
+    WindowCorners{id:cornerMask;host:floating;radius:expanded?Theme.miniCorner:18;animating:floating.reshaping}
     property bool pinned: prefs.pinned || focusMode
     function setMode(n){
         if(editor.composing || !backend.tools.saveMode(n))return false
@@ -168,7 +168,11 @@ Window {
     function completeMini(){
         let close=miniClosing && visible && quickMode && expanded && !protectedInput
         resetMini()
-        if(close)foldNow()
+        if(close){
+            foldNow()
+            // Apply the tab hit region in the same frame as the final size swap.
+            if(!expanded)cornerMask.apply()
+        }
     }
     function animateMini(opening,fresh=false){
         miniSpring.stop()

@@ -266,7 +266,13 @@ class Compositor(unittest.TestCase):
         pixels(sample.main)
         panel=sample.panel
         sample.b.services.miniRequested.emit()
+        # Sample the footer only once the full-size frame has been composited.
         QTest.qWait(320)
+        for _ in range(60):
+            if panel.property("miniPhase")==1:break
+            QTest.qWait(10)
+        self.assertEqual(panel.property("miniPhase"),1)
+        QTest.qWait(100)
         verify(panel)
         pixels(panel)
         normal=panel.geometry()

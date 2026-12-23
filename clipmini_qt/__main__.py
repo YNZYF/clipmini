@@ -64,6 +64,8 @@ def main():
         backend=Controller(Workspace(store),folder,log)
         if args.smoke:
             backend.poll.stop()
+        icon=QIcon(str(root.parent/"icon.ico"))
+        app.setWindowIcon(icon)
         engine=QQmlApplicationEngine()
         backend.desktop.install(engine)
         app.aboutToQuit.connect(backend.desktop.stop)
@@ -75,9 +77,16 @@ def main():
             raise RuntimeError("QML failed to create root")
         window=engine.rootObjects()[0]
         backend.services.flushSheets=window.flushSheets
-        icon=QIcon(str(root.parent/"icon.ico"))
-        app.setWindowIcon(icon)
+        window.setIcon(icon)
         tray=QSystemTrayIcon(icon,app)
+        if args.smoke:
+            for surface in (app.windowIcon(), window.icon(), tray.icon()):
+                if surface.isNull() or surface.cacheKey()!=icon.cacheKey():
+                    raise RuntimeError("Inconsistent desktop icon")
+                for size in (16,20,24,32,40,48,64,256):
+                    image=surface.pixmap(size,size).toImage()
+                    if image.isNull() or image.pixelColor(0,0).alpha()>5:
+                        raise RuntimeError(f"Invalid icon transparency at {size}px")
         menu=QMenu()
         show=menu.addAction("打开轻延")
         def show_main():
@@ -91,12 +100,6 @@ def main():
         clips.triggered.connect(lambda:backend.services.clipRequested.emit())
         panel=menu.addAction("展开悬浮窗")
         panel.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openPanel"))
-        def summon():
-            prefs=backend.tools.prefs
-            if prefs["hotkey_panel"]:
-                QMetaObject.invokeMethod(window,"openPanel")
-            else: show_main()
-        backend.services.showRequested.connect(summon)
         tray.messageClicked.connect(show_main)
         app.aboutToQuit.connect(backend.flush)
         if not args.smoke:

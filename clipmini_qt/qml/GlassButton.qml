@@ -3,15 +3,16 @@ import QtQuick.Controls
 
 Button {
     id: control
+    property bool quiet:false
     property bool accent: false
     enum Tone { Neutral, Save, Pin, Post }
     property int tone: GlassButton.Neutral
-    readonly property color fill: !enabled ? Theme.disabledButton
+    readonly property color fill: quiet ? (accent ? Theme.hoverTint : "transparent") : !enabled ? Theme.disabledButton
         : accent ? (tone === GlassButton.Pin ? "#10705d" : Theme.selected) : destructive ? Theme.dangerButton
         : tone === GlassButton.Save ? Theme.saveButton
         : tone === GlassButton.Pin ? Theme.pinButton
         : tone === GlassButton.Post ? Theme.postButton : Theme.button
-    readonly property color labelInk: !enabled ? Theme.secondary
+    readonly property color labelInk: quiet ? (accent || (tone===GlassButton.Save && !enabled) ? Theme.accent : hovered?Theme.ink:Theme.secondary) : !enabled ? Theme.secondary
         : accent ? "white" : destructive ? Theme.warning
         : tone === GlassButton.Save ? Theme.saveInk
         : tone === GlassButton.Pin ? Theme.success
@@ -72,11 +73,11 @@ Button {
         font.pixelSize:17;font.bold:true
         NumberAnimation{id:pop;target:tick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
     }
-    implicitHeight: 36
-    padding: 10
+    implicitHeight: quiet?30:36
+    padding: quiet?4:10
     font.weight: Font.Medium
     HoverHandler{cursorShape:Qt.PointingHandCursor}
-    font.pixelSize: 13
+    font.pixelSize: quiet?12:13
     contentItem: Text {
         scale: control.artScale
         textFormat:Text.PlainText
@@ -90,12 +91,12 @@ Button {
     }
     background: Rectangle {
         scale: control.artScale
-        radius: 11
+        radius: control.quiet?8:11
         antialiasing:true
-        color: control.confirmed ? Theme.confirmed : control.down ? Qt.darker(control.fill, 1.14)
+        color: control.confirmed ? Theme.confirmed : control.quiet && control.down ? Theme.highlight : control.down ? Qt.darker(control.fill, 1.14)
             : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.hoverTint)
             : control.fill
-        border.color: control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
+        border.color: control.quiet && !control.visualFocus ? "transparent" : control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
             : control.accent && control.enabled ? control.fill : Theme.outline
         border.width:control.visualFocus?2:1
         Behavior on color { enabled:control.animated && !control.down && !control.accent; ColorAnimation { duration: Theme.feedback } }

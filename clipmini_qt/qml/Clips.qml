@@ -110,28 +110,68 @@ ColumnLayout {
     }
     ListView {
         objectName:"historyRows"
-        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:7
+        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:2
         visible:!root.album
+        boundsBehavior:Flickable.StopAtBounds
+        ScrollBar.vertical:ScrollBar{}
         model:root.results
         Label{anchors.centerIn:parent;visible:!root.results.length;text:query.text?"没有匹配的内容":root.foldPins && root.pinCount?"置顶内容已收起":"暂无内容";color:Theme.secondary}
         delegate:ClipEntry {
             fresh:root.newest!=="" && modelData.text===root.newest
-            width:ListView.view.width;height:modelData.image?94:70
-            color:"transparent"
-            EntryRule{}
+            id:entry
+            readonly property bool selected:root.chosen.includes(modelData.text)
+            readonly property var link:/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim())
+            readonly property string pathText:link ? (link[2]||"").replace(/[?#].*$/,"") : ""
+            width:ListView.view.width-8
+            height:modelData.image?84:link || summary.lineCount>1?62:52
+            radius:10
+            color:selected?Theme.hoverTint:"transparent"
+            Rectangle{
+                anchors.left:parent.left;anchors.leftMargin:40;anchors.right:parent.right
+                anchors.bottom:parent.bottom;height:1;color:Theme.divider;opacity:.48
+            }
             RowLayout {
-                anchors.fill:parent;anchors.margins:8
-                GlassCheck{visible:modelData.category!=="图片";checked:root.chosen.includes(modelData.text);onClicked:root.chosen=checked?root.chosen.concat([modelData.text]):root.chosen.filter(t=>t!==modelData.text)}
-                Image{visible:!!modelData.image;TapHandler{onTapped:picture.begin(modelData)} source:modelData.image;cache:false;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.fillHeight:true;fillMode:Image.PreserveAspectFit}
-                Label{
-                    Layout.fillWidth:true;text:modelData.image?"截图  ·  "+modelData.text.slice(5,13)+"  "+modelData.text.slice(14,16)+":"+modelData.text.slice(16,18):modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14
-                    TapHandler{onTapped:{root.current=modelData;preview.open()}}
+                anchors.fill:parent;anchors.leftMargin:5;anchors.rightMargin:4;spacing:7
+                GlassCheck{
+                    visible:entry.modelData.category!=="图片";checked:entry.selected
+                    indicator.implicitWidth:16;indicator.implicitHeight:16
+                    Accessible.name:"选择此条记录"
+                    onClicked:root.chosen=checked?root.chosen.concat([entry.modelData.text]):root.chosen.filter(t=>t!==entry.modelData.text)
                 }
-                GlassButton{visible:!!modelData.image && root.width>590;text:"贴图";tone:GlassButton.Post;onClicked:root.post(modelData)}
-                KeepButton{value:modelData.text;compact:root.width<535}
-                GlassButton{objectName:"historyCopy";text:"复制";accent:true;onClicked:if(backend.copyClip(modelData.text))confirm()}
-                GlassButton{tone:GlassButton.Pin;accent:modelData.pinned;text:modelData.pinned?"取消置顶":"置顶";onClicked:backend.pinClip(modelData.text)}
-                GlassButton{text:"•••";Accessible.name:"更多操作";onClicked:{root.current=modelData;preview.open()}}
+                Image{visible:!!entry.modelData.image;TapHandler{onTapped:picture.begin(entry.modelData)} source:entry.modelData.image;cache:false;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.preferredHeight:68;fillMode:Image.PreserveAspectFit}
+                Item{
+                    Layout.fillWidth:true;Layout.minimumWidth:0;Layout.fillHeight:true
+                    Column{
+                        width:parent.width;anchors.verticalCenter:parent.verticalCenter;spacing:3
+                        Text{
+                            id:summary;width:parent.width
+                            text:entry.modelData.image?"截图  ·  "+entry.modelData.text.slice(5,13)+"  "+entry.modelData.text.slice(14,16)+":"+entry.modelData.text.slice(16,18)
+                                :entry.link?entry.link[1]:entry.modelData.text
+                            textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:entry.link?1:2
+                            elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14
+                        }
+                        Text{
+                            width:parent.width;visible:!!entry.link
+                            text:entry.pathText+(entry.link && /[?#]/.test(entry.link[2]||"")?" …":"")
+                            textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12
+                        }
+                    }
+                    HoverHandler{cursorShape:Qt.PointingHandCursor}
+                    TapHandler{onTapped:{root.current=entry.modelData;preview.open()}}
+                }
+                RowLayout{
+                    spacing:2
+                    GlassButton{quiet:true;visible:!!entry.modelData.image && root.width>590;text:"贴图";onClicked:root.post(entry.modelData)}
+                    KeepButton{quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
+                    GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:true;Layout.preferredWidth:46;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
+                    GlassButton{
+                        quiet:true;accent:entry.modelData.pinned;text:accent?"已置顶":"置顶";Layout.preferredWidth:48
+                        Accessible.name:accent?"取消置顶":"置顶"
+                        ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:Accessible.name
+                        onClicked:backend.pinClip(entry.modelData.text)
+                    }
+                    GlassButton{quiet:true;Layout.preferredWidth:30;text:"•••";Accessible.name:"更多操作";onClicked:{root.current=entry.modelData;preview.open()}}
+                }
             }
         }
     }

@@ -67,7 +67,7 @@ Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Messages]
 WelcomeLabel1=欢迎安装轻延
-WelcomeLabel2=随手速记，整理剪贴板，安排待办。%n%n将为当前用户安装轻延 {#MyAppVersion}。你可以选择存放程序和本地记录的文件夹，并决定是否创建快捷方式。%n%n已有便携版？请从托盘退出并备份原文件夹。安装到新目录不会自动迁移原记录。
+WelcomeLabel2=随手速记，整理剪贴板，安排待办。%n%n将为当前用户安装轻延 {#MyAppVersion}。你可以选择存放程序和本地记录的文件夹，并决定是否创建快捷方式。%n%n请从托盘退出旧版。默认保留原记录并自动备份。便携版用户可手动选择原文件夹。
 WizardInfoBefore=安全与隐私
 InfoBeforeLabel=安装前，请先了解剪贴板记录、联网功能和数据保存方式。
 WizardSelectDir=安装位置与本地数据
@@ -87,6 +87,7 @@ Name: "startmenuicon"; Description: "创建开始菜单快捷方式"; GroupDescr
 Name: "autostart"; Description: "开机自动启动（之后可在软件设置里开关）"; GroupDescription: "启动选项："; Flags: unchecked
 
 [Files]
+Source: "..\dist\QingyanMigration.exe"; Flags: dontcopy
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: replacesameversion
 Source: "安全说明.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "许可说明.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -109,6 +110,135 @@ Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "立即运�
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   RunValueName = 'LennyQt';
+
+
+var
+  ModePage: TInputOptionWizardPage;
+  SourcePage: TInputDirWizardPage;
+  SavedAt, MigratedTo, OldRun, RunFolder: String;
+  Completed, Multiple: Boolean;
+
+function HasData(const Dir: String): Boolean;
+begin
+  Result := (Dir <> '') and (FileExists(AddBackslash(Dir)+'clipmini-v3.sqlite') or
+    FileExists(AddBackslash(Dir)+'clipmini.json') or FileExists(AddBackslash(Dir)+'clipmini.json.bak'));
+end;
+
+function NormalDir(const Dir: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(ExpandFileName(Dir));
+end;
+
+procedure Consider(Dir: String);
+begin
+  if not HasData(Dir) then Exit;
+  Dir := NormalDir(Dir);
+  if SourcePage.Values[0] = '' then SourcePage.Values[0] := Dir
+  else if CompareText(SourcePage.Values[0], Dir) <> 0 then Multiple := True;
+end;
+
+procedure InspectShortcut(Path: String);
+var
+  Shell, Link: Variant;
+  Target: String;
+begin
+  if not FileExists(Path) then Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(Path);
+    Target := Link.TargetPath;
+    Consider(ExtractFileDir(Target));
+  except
+    Log('Shortcut unavailable');
+  end;
+end;
+
+procedure InitializeWizard;
+var
+  Previous, Spec: String;
+  P: Integer;
+begin
+  ModePage := CreateInputOptionPage(wpSelectDir, '旧版数据与备份',
+    '升级前请从托盘退出旧版轻延。', '', True, False);
+  ModePage.Add('保留数据升级（推荐）');
+  ModePage.Add('全新安装（使用空目录，不导入旧记录）');
+  ModePage.Add('自定义迁移（手动选择原数据目录）');
+  ModePage.SelectedValueIndex := 0;
+  SourcePage := CreateInputDirPage(ModePage.ID, '确认原数据目录',
+    '选择存放数据库的文件夹，无需选择程序文件。',
+    '保留原文件，先备份并校验，再迁移到安装位置。'+#13#10+
+    '备份可能含私人记录，请妥善保管。'+#13#10+
+    '备份位置：'+ExpandConstant('{localappdata}\Qingyan\Backups'), False, '');
+  SourcePage.Add('原文件夹（含 clipmini-v3.sqlite 或 clipmini.json）');
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Qingyan', 'LastDataDir', Previous) then Consider(Previous);
+  Consider(WizardDirValue);
+  if RegQueryStringValue(HKEY_CURRENT_USER, RunKey, RunValueName, OldRun) then
+  begin
+    P := Pos(' --data-dir ', OldRun);
+    if P > 0 then
+    begin
+      RunFolder := RemoveQuotes(Copy(OldRun,P+12,Length(OldRun)));
+      Consider(RunFolder);
+    end;
+  end;
+  InspectShortcut(ExpandConstant('{userdesktop}\轻延.lnk'));
+  InspectShortcut(ExpandConstant('{userdesktop}\Lenny 轻记.lnk'));
+  InspectShortcut(ExpandConstant('{userprograms}\轻延\轻延.lnk'));
+  Consider(ExpandConstant('{localappdata}\Programs\Qingyan'));
+  Consider(ExpandConstant('{localappdata}\Programs\Lenny'));
+  Consider(ExpandConstant('{localappdata}\ClipMini'));
+  Consider(ExpandConstant('{src}'));
+  Consider(ExpandConstant('{userdesktop}\轻延'));
+  Consider(ExpandConstant('{userdesktop}\Lenny'));
+  Spec := ExpandConstant('{param:MIGRATE|}');
+  if Spec <> '' then
+  begin
+    SourcePage.Values[0] := Spec;
+    ModePage.SelectedValueIndex := 2;
+  end;
+  if ExpandConstant('{param:FRESH|0}') = '1' then ModePage.SelectedValueIndex := 1;
+end;
+
+function SelectedSource: String;
+begin
+  Result := '';
+  if ModePage.SelectedValueIndex = 1 then Exit;
+  if (ModePage.SelectedValueIndex = 0) and HasData(WizardDirValue) then Result := WizardDirValue
+  else Result := SourcePage.Values[0];
+  if Result <> '' then Result := NormalDir(Result);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Hint: String;
+begin
+  if CurPageID = ModePage.ID then
+  begin
+    if HasData(WizardDirValue) then Hint := '当前目录已有轻延数据，默认原地升级。'
+    else if SourcePage.Values[0] = '' then Hint := '未发现旧数据，将创建新资料库。若用过便携版，请选自定义迁移。'
+    else if Multiple then Hint := '检测到多处旧数据，请在下一步核对来源。'
+    else Hint := '已发现旧数据，下一步可核对来源。';
+    ModePage.SubCaptionLabel.Caption := Hint + #13#10 + '升级前自动备份。原记录不会被删除或合并。';
+  end;
+  if (CurPageID = wpFinished) and (SavedAt <> '') then
+    WizardForm.FinishedLabel.Caption := '已保留旧记录。备份保存在：'+#13#10+SavedAt+#13#10+#13#10+
+      '主窗  Ctrl + Alt + V     速记  Ctrl + Alt + M'+#13#10+'剪贴板  Alt + V';
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = SourcePage.ID) and (ModePage.SelectedValueIndex <> 2) and
+    ((ModePage.SelectedValueIndex = 1) or HasData(WizardDirValue) or (SourcePage.Values[0] = ''));
+end;
+
+function UpdateReadyMemo(Space, NewLine, UserInfo, DirInfo, TypeInfo, Components, GroupInfo, TasksInfo: String): String;
+var
+  Summary: String;
+begin
+  if SelectedSource = '' then Summary := '新建资料库，不导入旧记录'
+  else Summary := '备份并保留数据：' + NewLine + Space + SelectedSource;
+  Result := DirInfo + NewLine + NewLine + Summary + NewLine + NewLine + TasksInfo;
+end;
 
 function TempFile(Path, Prefix: String; Unique: Cardinal; Buffer: String): Cardinal;
   external 'GetTempFileNameW@kernel32.dll stdcall';
@@ -183,6 +313,12 @@ var
   Problem: String;
 begin
   Result := True;
+  if (CurPageID = SourcePage.ID) and not HasData(SourcePage.Values[0]) then
+  begin
+    Result := False;
+    if not WizardSilent then MsgBox('未找到轻延数据，请检查原文件夹。', mbError, MB_OK);
+    Exit;
+  end;
   if CurPageID = wpSelectDir then
   begin
     Problem := CheckFolder(WizardDirValue, False);
@@ -192,8 +328,56 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Src, Dest, Params, Stamp: String;
+  Code: Integer;
 begin
-  Result := CheckFolder(ExpandConstant('{app}'), True);
+  Dest := NormalDir(ExpandConstant('{app}'));
+  if MigratedTo <> '' then
+  begin
+    Result := '已生成迁移副本。请取消安装后重试。';
+    Exit;
+  end;
+  Result := CheckFolder(Dest, True);
+  if Result <> '' then Exit;
+  Src := SelectedSource;
+  if HasData(Dest) and (CompareText(Src,Dest) <> 0) then
+  begin
+    Result := '安装位置已有记录。请返回选择保留数据升级，或改用新的空目录。';
+    Exit;
+  end;
+  if (Src = '') and (ModePage.SelectedValueIndex <> 2) then Exit;
+  if not HasData(Src) or (Copy(Src,1,2) = '\\') or (Length(Src) <= 3) then
+  begin
+    Result := '未找到本机旧数据，请返回并选择正确的原文件夹。';
+    Exit;
+  end;
+  Stamp := GetDateTimeString('yyyymmdd-hhnnss','-','-') + '-' + IntToStr(Random(1000000));
+  SavedAt := ExpandConstant('{localappdata}\Qingyan\Backups\') + Stamp;
+  if not FileExists(ExpandConstant('{tmp}\QingyanMigration.exe')) then ExtractTemporaryFile('QingyanMigration.exe');
+  Params := '"' + Src + '" "' + Dest + '" "' + SavedAt + '"';
+  if not Exec(ExpandConstant('{tmp}\QingyanMigration.exe'), Params, ExpandConstant('{tmp}'),
+              SW_HIDE, ewWaitUntilTerminated, Code) then Code := 14;
+  case Code of
+    0: if CompareText(Src,Dest) <> 0 then MigratedTo := Dest;
+    11: Result := '旧数据被占用或正在变化。请从托盘退出旧版，再重试。';
+    12: Result := '目标文件夹不为空，请选择新的空文件夹。';
+    13: Result := '旧数据库损坏或版本不支持，已停止安装。原文件未改动。';
+  else
+    Result := '无法完成备份或迁移。请检查可用空间、权限和目录，原数据未改动。';
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  Recovery: String;
+begin
+  if not Completed and (MigratedTo <> '') and DirExists(MigratedTo) then
+  begin
+    Recovery := MigratedTo + '.partial-' + ExtractFileName(SavedAt);
+    if not RenameFile(MigratedTo,Recovery) then
+      SuppressibleMsgBox('旧版与备份仍保留。请检查未完成的迁移副本：' + MigratedTo, mbError, MB_OK, IDOK);
+  end;
 end;
 
 function QuoteIfNeeded(const S: String): String;
@@ -224,8 +408,12 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    Completed := True;
+    RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Qingyan', 'LastDataDir', ExpandConstant('{app}'));
     if WizardIsTaskSelected('autostart') then
       RegWriteStringValue(HKEY_CURRENT_USER, RunKey, RunValueName, StartupCommand)
+    else if (MigratedTo <> '') and (RunFolder <> '') and (CompareText(RunFolder,SelectedSource) = 0) then
+      RegDeleteValue(HKEY_CURRENT_USER,RunKey,RunValueName)
     else RemoveAutostartIfOurs;
   end;
 end;

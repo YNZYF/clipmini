@@ -98,6 +98,8 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
           if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 not found' }
           if ($env:INPUT_VERSION) {
+            python -m PyInstaller --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
+            if ($LASTEXITCODE) { throw 'Helper build failed' }
             $v = $env:INPUT_VERSION
             $out = (Resolve-Path dist).Path
           } else {
@@ -105,6 +107,7 @@ jobs:
             $v = (Get-Content VERSION -Raw).Trim()
             New-Item -ItemType Directory -Force dist | Out-Null
             if (-not (Test-Path dist/clipmini.exe)) { Copy-Item icon.ico dist/clipmini.exe }
+            Copy-Item icon.ico dist/QingyanMigration.exe
             $out = Join-Path $env:RUNNER_TEMP 'installer-check'
           }
           & $iscc "/DMyAppVersion=$v" "/O$out" installer/qingyan.iss
@@ -112,6 +115,10 @@ jobs:
           $setup = Join-Path $out "Qingyan-v$v-Setup.exe"
           if (-not (Test-Path $setup)) { throw "Installer not produced: $setup" }
           (Get-FileHash $setup -Algorithm SHA256).Hash
+      - name: Verify migration on the release installer
+        if: inputs.version != ''
+        shell: pwsh
+        run: ./installer/test-install.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.version != ''
         with:

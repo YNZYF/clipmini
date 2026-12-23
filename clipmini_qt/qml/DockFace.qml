@@ -5,8 +5,9 @@ Item {
     id: face
     required property string kind
     property bool happy: false
-    implicitWidth: 58
-    implicitHeight: 36
+    property real sizeFactor: 1
+    implicitWidth: 58*sizeFactor
+    implicitHeight: 36*sizeFactor
     property bool motion: true
     property bool idle: true
     readonly property bool live: motion && visible && Window.window !== null && Window.window.visible && kind !== "text"
@@ -57,19 +58,19 @@ Item {
     }
     transform: [
         Scale {
-            origin.x:29;origin.y:18
+            origin.x:face.width/2;origin.y:face.height/2
             xScale:1-0.102*face.pulse*face.spring
             yScale:1+0.096*face.pulse*face.spring-0.012*face.lid
         },
-        Rotation { origin.x:29;origin.y:18;angle:face.tilt*face.pulse },
-        Translate { y:-0.5*face.pulse+0.18*face.lid }
+        Rotation { origin.x:face.width/2;origin.y:face.height/2;angle:face.tilt*face.pulse },
+        Translate { y:(-0.5*face.pulse+0.18*face.lid)*face.sizeFactor }
     ]
     Canvas {
         id: art
         width: 232
         height: 144
         anchors.centerIn: parent
-        scale: 0.25
+        scale: 0.25*face.sizeFactor
         smooth: true
         onAvailableChanged: if (available) requestPaint()
         onVisibleChanged: if (visible) requestPaint()

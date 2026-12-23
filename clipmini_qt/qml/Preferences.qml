@@ -11,6 +11,8 @@ ScrollView {
         return Object.assign({},raw,{edge:backend.tools.screenAt(-99999,0).edge})
     }
     property var service:backend.services
+    readonly property bool dockSizeAdjusting: dockSizeSlider.pressed
+    readonly property real dockSizeValue: dockSizeSlider.value
     ColumnLayout {
         width:root.availableWidth-14; spacing:10
         RowLayout {
@@ -108,6 +110,76 @@ ScrollView {
                             color:option.chosen?(Theme.dark?Theme.gold:Theme.cobalt):Theme.secondary
                         }
                     }
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth:true
+            spacing:12
+            Rectangle {
+                Layout.preferredWidth:144
+                Layout.preferredHeight:98
+                radius:14;antialiasing:true;color:Theme.mist;border.color:Theme.stroke
+                Column {
+                    anchors.centerIn:parent
+                    spacing:2
+                    Item {
+                        width:132;height:76
+                        Rectangle {
+                            visible:root.prefs.dock_face==="text"
+                            anchors.centerIn:parent
+                            width:Math.round(58*dockSizeSlider.value/100)
+                            height:Math.round(36*dockSizeSlider.value/100)
+                            radius:height/2;antialiasing:true
+                            color:Theme.sheet;border.color:Theme.stroke
+                            Label {anchors.centerIn:parent;text:"记录";font.bold:true;font.pixelSize:Math.round(13*dockSizeSlider.value/100);color:Theme.ink}
+                        }
+                        DockFace {
+                            objectName:"dockSizePreview"
+                            anchors.centerIn:parent
+                            visible:root.prefs.dock_face!=="text"
+                            kind:root.prefs.dock_face
+                            sizeFactor:dockSizeSlider.value/100
+                            happy:previewHover.hovered
+                            motion:!root.prefs.reduce_motion
+                            idle:false
+                            HoverHandler{id:previewHover}
+                        }
+                    }
+                    Label {anchors.horizontalCenter:parent.horizontalCenter;text:"实时预览";font.pixelSize:11;color:Theme.secondary}
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth:true
+                spacing:4
+                RowLayout {
+                    Layout.fillWidth:true
+                    Label {text:"浮标大小";font.bold:true;color:Theme.ink;Layout.fillWidth:true}
+                    Label {text:Math.round(dockSizeSlider.value)+"%";color:Theme.ink;font.bold:true;objectName:"dockSizeValue"}
+                    GlassButton {text:"恢复默认";onClicked:backend.tools.configure({dock_size:100});enabled:dockSizeSlider.value!==100;objectName:"dockSizeReset"}
+                }
+                Slider {
+                    id:dockSizeSlider
+                    objectName:"dockSizeSlider"
+                    Accessible.name:"浮标大小"
+                    Layout.fillWidth:true
+                    from:75;to:200;stepSize:5
+                    snapMode:Slider.SnapAlways
+                    value:root.prefs.dock_size
+                    function saveSize(){
+                        if(Math.round(value)!==root.prefs.dock_size)
+                            backend.tools.configure({dock_size:Math.round(value)})
+                    }
+                    onPressedChanged:if(!pressed)saveSize()
+                    onMoved:if(!pressed)saveSize()
+                }
+                RowLayout {
+                    Layout.fillWidth:true
+                    Label {text:"75%";font.pixelSize:11;color:Theme.secondary}
+                    Item {Layout.fillWidth:true}
+                    Label {text:Math.round(58*dockSizeSlider.value/100)+" × "+Math.round(36*dockSizeSlider.value/100)+" px";font.pixelSize:11;color:Theme.secondary}
+                    Item {Layout.fillWidth:true}
+                    Label {text:"200%";font.pixelSize:11;color:Theme.secondary}
                 }
             }
         }

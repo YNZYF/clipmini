@@ -153,6 +153,7 @@ class SyncLoop:
     def __init__(self, state, snapshot, apply, show):
         self.state, self.snapshot, self.apply, self.show = state, snapshot, apply, show
         self.box = queue.SimpleQueue()
+        self.cancelled = threading.Event()
         self.busy = False
         self.due = 0
         self.pair = None
@@ -166,17 +167,30 @@ class SyncLoop:
             self.due = time.monotonic() + delay
             self.show("等待同步")
 
-    def run(self, pair, snap, state):
+    def pause(self):
+        # Discard late results and prevent a GET already in progress from starting a PUT.
+        self.cancelled.set()
+        self.cancelled = threading.Event()
+        self.box = queue.SimpleQueue()
+        self.busy = False
+        self.pair = None
+        self.due = 0
+
+    def run(self, pair, snap, state, box, cancelled):
+        def guarded_exchange(*args):
+            if cancelled.is_set():
+                raise InterruptedError()
+            return exchange(*args)
         try:
-            self.box.put((snap, sync(pair, snap, state), None))
+            box.put((snap, sync(pair, snap, state, api=guarded_exchange), None))
         except OSError as exc:
-            self.box.put((snap, None, network_message(exc)))
+            box.put((snap, None, network_message(exc)))
         except OverflowError:
-            self.box.put((snap, None, "超出容量"))
+            box.put((snap, None, "超出容量"))
         except (InvalidTag, ValueError, TypeError, KeyError, gzip.BadGzipFile):
-            self.box.put((snap, None, "版本或密钥异常"))
+            box.put((snap, None, "版本或密钥异常"))
         except Exception as exc:
-            self.box.put((snap, None, f"同步异常 · {type(exc).__name__}"))
+            box.put((snap, None, f"同步异常 · {type(exc).__name__}"))
 
     def tick(self):
         if not self.pair:
@@ -203,5 +217,5 @@ class SyncLoop:
         elif time.monotonic() >= self.due:
             self.busy = True
             self.show("同步中…")
-            threading.Thread(target=self.run, args=(self.pair, self.snapshot(), self.state),
+            threading.Thread(target=self.run, args=(self.pair, self.snapshot(), self.state, self.box, self.cancelled),
                              daemon=True).start()

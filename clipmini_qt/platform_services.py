@@ -235,7 +235,7 @@ class Services(QObject):
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
         self.regionKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C14,0x4003,ord("X")))
         if not self.regionKey:self.host.set_error("Ctrl+Alt+X 已被占用，可从剪贴板页框选提字")
-        if FROZEN and self.autoUpdate:self.timer.start(12000)
+        self.refreshNetwork()
 
     @Property(bool,notify=changed)
     def translationActive(self):return self._translation
@@ -257,6 +257,7 @@ class Services(QObject):
         self.changed.emit()
 
     def translate(self):
+        if self.host.offline:return
         from .selection import foreground, read_selection
         if self.reading or self.host.assistant.busy or self.host.assistant.panelOpen:return
         target=foreground()
@@ -272,7 +273,7 @@ class Services(QObject):
     @Slot(str)
     def selectionDone(self,text):
         self.reading=False
-        if not self._translation or self.host.assistant.panelOpen:return
+        if self.host.offline or not self._translation or self.host.assistant.panelOpen:return
         if self.host.assistant.containsKey(text) or text.startswith("sk-"):text=""
         self.selectionReady.emit(text)
 
@@ -490,14 +491,18 @@ class Services(QObject):
         QTimer.singleShot(180,send)
 
     @Property(bool,notify=changed)
-    def autoUpdate(self):return self.host.work.data.get("auto_update",True)
+    def autoUpdate(self):return not self.host.offline and self.host.work.data.get("auto_update",True)
+
+    def refreshNetwork(self):
+        self.timer.stop()
+        if FROZEN and self.autoUpdate and not self.pending and not self.busy:
+            self.timer.start(12000)
+        self.changed.emit()
 
     @Slot(bool)
     def auto(self,value):
         self.host.tools.change("updates.auto",lambda d:d.update(auto_update=value))
-        self.timer.stop()
-        if value and FROZEN:self.timer.start(12000)
-        self.changed.emit()
+        self.refreshNetwork()
 
     @Property(str,notify=changed)
     def updateLabel(self):return self.label
@@ -513,7 +518,7 @@ class Services(QObject):
 
     @Slot()
     def check(self):
-        if self.busy:return
+        if self.host.offline or self.busy:return
         if self.pending:
             if self.flushSheets and not self.flushSheets():return
             if not self.host.flush():return

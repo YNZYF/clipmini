@@ -13,6 +13,27 @@ ScrollView {
     property var service:backend.services
     ColumnLayout {
         width:root.availableWidth-14; spacing:10
+        RowLayout {
+            Label { text:"隐私与联网";font.bold:true;font.pixelSize:16;color:Theme.ink;Layout.fillWidth:true }
+            GlassButton { objectName:"modeOffline";text:"离线版";accent:backend.offline;onClicked:backend.setPrivacyMode("offline") }
+            GlassButton { objectName:"modeLocal";text:"本机版";accent:backend.privacyMode==="local";onClicked:backend.setPrivacyMode("local") }
+            GlassButton { objectName:"modeSync";text:"同步版";accent:backend.privacyMode==="sync";onClicked:if(!accent)syncConsent.open() }
+        }
+        Label {
+            Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:12
+            text:backend.offline?"仅在本机保存。已关闭云同步、在线 AI、在线翻译和更新检查。":
+                backend.privacyMode==="local"?"不上传记录。可检查更新，使用在线 AI 时会发送所选内容。":
+                "配对后自动同步记录、页面和待办。剪贴板、API 密钥留在本机。"
+        }
+        Flow {
+            visible:backend.privacyMode==="sync"
+            Layout.fillWidth:true;spacing:6
+            GlassButton{text:"导入配对";onClicked:pair.open()}
+            GlassButton{text:"立即同步";onClicked:backend.syncNow()}
+            GlassButton{text:"暂停同步";onClicked:backend.tools.disconnectSync()}
+            GlassButton{text:"同步诊断";onClicked:syncPanel.open()}
+        }
+        Label {visible:!!backend.errorText;text:backend.errorText;color:Theme.warning;wrapMode:Text.Wrap;Layout.fillWidth:true}
         SectionTitle{number:"01";text:"悬浮窗与玻璃"}
         RowLayout {
             Label {text:"真实桌面折射";Layout.fillWidth:true}
@@ -174,7 +195,7 @@ ScrollView {
         RowLayout{
             visible:root.service.windows
             Label{text:"跨应用选词翻译  Ctrl+Alt+T";Layout.fillWidth:true}
-            GlassSwitch{checked:root.service.translationActive;onClicked:root.service.setTranslation(checked)}
+            GlassSwitch{enabled:!backend.offline;checked:!backend.offline && root.service.translationActive;onClicked:root.service.setTranslation(checked)}
         }
         RowLayout{
             Label{text:"向兼容接口请求流式 Token 用量";Layout.fillWidth:true}
@@ -182,21 +203,36 @@ ScrollView {
         }
         Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;text:backend.assistant.chat.storage}
         SyncPanel{id:syncPanel}
-        SectionTitle{number:"04";text:"本机与云端"}
+        SectionTitle{number:"04";text:"备份与更新"}
         Flow {
             Layout.fillWidth:true;spacing:6
-            GlassButton{text:"同步诊断";onClicked:syncPanel.open()}
-            GlassButton{text:"导入配对";onClicked:pair.open()}
-            GlassButton{text:"立即同步";onClicked:backend.syncNow()}
-            GlassButton{text:"暂停同步";onClicked:backend.tools.disconnectSync()}
             GlassButton{text:"立即备份";onClicked:backend.tools.backup()}
             GlassButton{text:"合并备份";onClicked:restore.open()}
             GlassButton{text:"打开日志";onClicked:backend.openLogs()}
         }
         RowLayout{Label{text:"自动记录剪贴板";Layout.fillWidth:true} GlassSwitch {checked:!backend.paused;onClicked:backend.pauseCapture()}}
         RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} GlassSwitch {checked:root.service.autostart;onClicked:root.service.startup(checked)}}
-        RowLayout{Label{text:"正式版自动更新";Layout.fillWidth:true} GlassSwitch {checked:root.service.autoUpdate;onClicked:root.service.auto(checked)} GlassButton{text:root.service.updateLabel;onClicked:root.service.check()}}
-        Label{text:backend.errorText;visible:!!text;color:Theme.warning}
+        RowLayout{enabled:!backend.offline;Label{text:"正式版自动更新";Layout.fillWidth:true} GlassSwitch {checked:root.service.autoUpdate;onClicked:root.service.auto(checked)} GlassButton{text:root.service.updateLabel;onClicked:root.service.check()}}
+        RowLayout {
+            Label {text:"手动更新";Layout.fillWidth:true;color:Theme.ink}
+            GlassButton {objectName:"manualDownload";text:"下载最新版";accent:true;enabled:!backend.offline
+                onClicked:if(!backend.downloadInstaller())linkStatus.text="浏览器未打开，请复制链接"
+            }
+            GlassButton {text:"复制链接";onClicked:{backend.copyInstallerUrl();linkStatus.text="已复制安装版链接";resetLink.restart()}}
+        }
+        Label {
+            id:linkStatus;Layout.fillWidth:true;color:Theme.secondary;font.pixelSize:12;wrapMode:Text.WrapAnywhere
+            text:backend.installerUrl
+            Timer {id:resetLink;interval:2200;onTriggered:linkStatus.text=backend.installerUrl}
+        }
+    }
+    GlassDialog {
+        id:syncConsent;objectName:"syncConsent";parent:Overlay.overlay;anchors.centerIn:parent;modal:true;width:370
+        title:"开启同步版？";standardButtons:Dialog.Ok|Dialog.Cancel
+        contentItem:Label {wrapMode:Text.Wrap;color:Theme.ink
+            text:"确认后，已配对的设备将立即同步本机已有和后续的记录、标签、页面与待办。未配对时需要先导入配对文件。\n\n切回离线版或本机版可停止后续同步，已上传的数据不会自动删除。"
+        }
+        onAccepted:backend.setPrivacyMode("sync")
     }
     FileDialog{id:pair;title:"选择配对文件";nameFilters:["JSON (*.json)"];onAccepted:backend.pairFile(selectedFile)}
     FileDialog{id:restore;title:"合并缺失的记录、待办和常用语";nameFilters:["JSON (*.json)"];onAccepted:backend.tools.restore(selectedFile)}

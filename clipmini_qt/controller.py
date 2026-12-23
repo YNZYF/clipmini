@@ -101,7 +101,7 @@ class Controller(QObject):
             return stamp.strftime("%m 月 %d 日  %H:%M:%S 提醒")
         except (ValueError,OverflowError): return "日期或时间格式不正确"
     # QML forms are independent: no editing flag can block navigation or close.
-    def __init__(self, workspace, folder, log):
+    def __init__(self, workspace, folder, log, account_api=False):
         super().__init__()
         self.work, self.folder, self.log = workspace, folder, log
         self._draft = workspace.note_text()
@@ -114,7 +114,10 @@ class Controller(QObject):
         self.cloud = cloud_sync.SyncLoop(workspace.data.get("sync", {}), workspace.snapshot,
                                          self.apply_cloud, self.sync_status)
         self.saved_pair = self.cloud.pair
-        if self.cloud.pair and workspace.data.get("qt_sync_enabled") and self.pair_matches():
+        if self.privacyMode != "sync":
+            self.cloud.pause()
+            self._sync = "离线版 · 仅本机" if self.offline else "本机版 · 未同步"
+        elif self.cloud.pair and workspace.data.get("qt_sync_enabled") and self.pair_matches():
             self.cloud.schedule(0)
         elif self.cloud.pair:
             self.cloud.pair = None
@@ -137,7 +140,7 @@ class Controller(QObject):
         self._tools = Features(self)
         self._memory = Memory(self)
         self._focus=Focus(self)
-        self._assistant = Assistant(self)
+        self._assistant = Assistant(self, account_api=account_api)
         self._services = Services(self)
         self._desktop = DesktopGlass(self)
         self._backup_at = 0
@@ -363,8 +366,53 @@ class Controller(QObject):
     def pair_matches(self):
         return bool(self.saved_pair and self.work.data.get("qt_pair_id")==self.pair_id(self.saved_pair))
 
+    @Property(str,notify=changed)
+    def privacyMode(self):
+        mode=self.work.data.get("privacy_mode","local")
+        return mode if mode in ("sync","local","offline") else "offline"
+
+    @Property(bool,notify=changed)
+    def offline(self):
+        return self.privacyMode=="offline"
+
+    @Slot(str,result=bool)
+    def setPrivacyMode(self,mode):
+        if mode not in ("sync","local","offline"): return False
+        if mode==self.privacyMode: return True
+        if mode=="offline" and self.services.busy:
+            self.set_error("正在检查或下载更新，请稍后再切换离线版")
+            return False
+        enable=mode=="sync" and self.pair_matches()
+        if not self.tools.change("privacy.mode",lambda d:d.update(privacy_mode=mode,qt_sync_enabled=enable)):
+            return False
+        self.cloud.pause()
+        if self.offline:
+            self.assistant.cancel()
+            self.sync_status("离线版 · 仅本机")
+        elif enable:
+            self.cloud.pair=self.saved_pair
+            self.cloud.schedule(0)
+        else:
+            self.sync_status("同步版 · 请导入配对" if mode=="sync" else "本机版 · 未同步")
+        self.services.refreshNetwork()
+        return True
+
+    @Property(str,constant=True)
+    def installerUrl(self):
+        from updater import MIRROR
+        return MIRROR+"/download"
+
+    @Slot()
+    def copyInstallerUrl(self):
+        self.writeClipboard(self.installerUrl)
+
+    @Slot(result=bool)
+    def downloadInstaller(self):
+        return not self.offline and QDesktopServices.openUrl(QUrl(self.installerUrl))
+
     @Slot()
     def syncNow(self):
+        if self.privacyMode!="sync": return
         if not self.flush(): return
         if not self.pair_matches():
             self.sync_status("请先导入配对文件")
@@ -376,6 +424,7 @@ class Controller(QObject):
         except Exception as exc: self.failed("sync.enable",exc)
     @Slot(QUrl,result=bool)
     def pairFile(self, url):
+        if self.privacyMode!="sync": return False
         def pair():
             if self.cloud.busy:
                 raise ValueError("Sync busy")
@@ -531,7 +580,7 @@ class Controller(QObject):
                 if self.work.day == self._calendar_day: self.today()
                 self._calendar_day = current
                 self.inboxChanged.emit()
-            if time.monotonic() >= self._retry_cloud:
+            if self.privacyMode=="sync" and time.monotonic() >= self._retry_cloud:
                 try:
                     self.cloud.tick()
                 except Exception as exc:

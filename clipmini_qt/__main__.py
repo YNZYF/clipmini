@@ -61,7 +61,7 @@ def main():
                     if not (dest/name).exists(): shutil.copy2(original,dest/name)
             data=store.data.copy(); data["qt_images_imported"]=True
             store.commit(data)
-        backend=Controller(Workspace(store),folder,log)
+        backend=Controller(Workspace(store),folder,log,account_api=FROZEN and not args.smoke)
         if args.smoke:
             backend.poll.stop()
         icon=QIcon(str(root.parent/"icon.ico"))

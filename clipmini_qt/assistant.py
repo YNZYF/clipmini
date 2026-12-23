@@ -97,7 +97,7 @@ class Assistant(QObject):
         self._panel=value
         self.panelOpenChanged.emit()
     completed=Signal(str,"QVariantList",str)
-    def __init__(self,host):
+    def __init__(self,host,account_api=False):
         super().__init__(host)
         self.host=host
         self.network=None
@@ -117,7 +117,7 @@ class Assistant(QObject):
         self.pending=None
         self._models=[]
         self._index=-1
-        self.profile=Profile(host.folder)
+        self.profile=Profile(host.folder,account=account_api)
         self._saved=False
         self._warning=""
         try:
@@ -125,6 +125,11 @@ class Assistant(QObject):
             if stored:
                 rows=[(*self.credentials(*r),True) for r in [stored]+self.profile.others]
                 self.activate(rows,0)
+                if self.profile.imported:
+                    try:
+                        self.profile.save(*stored,self.profile.others)
+                    except OSError:
+                        self._warning="旧配置仍可用，未能迁移到当前账户。请检查本地目录权限后重新应用。"
         except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
             self._warning="无法读取加密配置。请用原 Windows 账户打开，或重新填写后应用。"
 
@@ -174,7 +179,7 @@ class Assistant(QObject):
         saved=[(u.toString(),m,k) for u,m,k,persist in ordered if persist]
         try:
             if saved: self.profile.save(*saved[0],saved[1:])
-            elif self._warning or any(row[3] for row in self._models): self.profile.clear()
+            elif any(row[3] for row in self._models): self.profile.clear()
         except OSError:
             return "配置未更改，请检查本地加密和目录权限"
         self.activate(rows,index)
@@ -351,6 +356,9 @@ class Assistant(QObject):
                 self.completed.emit("请检查时间和文字，每次最多 30 行，每行 500 字",[],"")
                 return
             self.completed.emit("",rows,"")
+            return
+        if self.host.offline:
+            self.completed.emit("离线版不发送网络请求。可在设置中切换到本机版使用在线 AI。",[],"")
             return
         if provider not in ("api","probe","image") or not self.configured:
             self.completed.emit("请先配置 API",[],"")

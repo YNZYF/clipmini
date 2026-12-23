@@ -209,7 +209,7 @@ Popup {
             }
             RowLayout{
                 visible:sheet.service.canSave
-                Label{text:"在此电脑加密保存";Layout.fillWidth:true;color:Theme.ink}
+                Label{text:"为当前 Windows 账户加密保存";Layout.fillWidth:true;color:Theme.ink}
                 GlassSwitch{id:remember;objectName:sheet.detached?"deskRemember":sheet.fromClips?"clipRemember":sheet.compact?"floatRemember":"mainRemember"}
             }
             GlassField{id:endpoint;objectName:"apiEndpoint";readOnly:providerBox.currentIndex!==3;onTextEdited:{sheet.notice="";secret.clear()} Layout.fillWidth:true;placeholderText:"https://服务地址/v1";selectByMouse:true}
@@ -218,12 +218,12 @@ Popup {
                 placeholderText:sheet.service.configured && endpoint.text===sheet.service.endpoint?"已配置 · 留空沿用原密钥":"API 密钥"
                 inputMethodHints:Qt.ImhSensitiveData | Qt.ImhNoPredictiveText}
             Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
-                text:remember.checked?"应用后由 Windows 当前用户加密保存，下次自动读取。设置期间暂停采集。":
+                text:remember.checked?"应用后加密保存，升级和更换目录后自动读取。设置期间暂停采集。":
                      sheet.service.saved && !sheet.adding?"应用后移除此模型的本机存档，仅本次有效。":"仅本次运行有效。设置期间暂停剪贴板采集。"}
             RowLayout{
                 Label{text:"测试会发固定短消息，可能收费。";font.pixelSize:11;color:Theme.secondary;Layout.fillWidth:true;wrapMode:Text.Wrap}
                 GlassButton{
-                text:sheet.probing?"测试中…":"应用并测试连接"
+                enabled:!backend.offline; text:backend.offline?"离线版已停用联网测试":sheet.probing?"测试中…":"应用并测试连接"
                 onClicked:{
                     if(!configuration.applyApi())return
                     sheet.probing=true;sheet.waiting=true;sheet.notice=""
@@ -259,7 +259,7 @@ Popup {
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:6
             RowLayout{
                 GlassChoice{id:mode;objectName:sheet.detached?"deskAiMode":sheet.fromClips?"clipAiMode":sheet.compact?"floatAiMode":"mainAiMode";onActivated:{sheet.error="";request.clear();if(!sheet.visual)sheet.vision.clear()} model:["提取待办","整理日报","离线拆行","生成周报","会议纪要","提炼要点","润色文字","译为智利西语","译为简体中文","自定义指令","图片识别","截图提取文字","直接对话"];Layout.fillWidth:true}
-                GlassButton{text:sheet.service.saved?"API · 已加密":"API 设置";onClicked:sheet.configureApi()}
+                GlassButton{text:sheet.service.saved?"API · 已保存":"API 设置";onClicked:sheet.configureApi()}
             }
             RowLayout{
                 visible:mode.currentIndex!==2 && sheet.service.models.length>1;Layout.fillWidth:true

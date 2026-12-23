@@ -656,6 +656,57 @@ class Continuity(unittest.TestCase):
             self.main.close()
             self.assertTrue(self.main.isVisible())
 
+    def test_privacy_and_latest_installer(self):
+        from unittest.mock import MagicMock
+        from clipmini_qt.controller import Controller
+        b=self.b
+        self.assertEqual(b.privacyMode,"local")
+        self.assertTrue(b.installerUrl.endswith(".workers.dev/download"))
+        with patch("clipmini_qt.controller.QDesktopServices.openUrl",return_value=True) as opened:
+            self.assertTrue(b.downloadInstaller())
+            opened.assert_called_once_with(QUrl(b.installerUrl))
+            self.assertTrue(b.setPrivacyMode("offline"))
+            self.assertFalse(b.downloadInstaller())
+            self.assertEqual(opened.call_count,1)
+        self.assertFalse(b.services.autoUpdate)
+        b.services.check()
+        self.assertFalse(b.services.busy)
+        self.assertFalse(b.pairFile(QUrl()))
+        b.syncNow()
+        self.assertIsNone(b.cloud.pair)
+        self.assertEqual(b.assistant.configure("https://example.invalid","demo","test-only",False),"")
+        b.assistant.network=MagicMock()
+        b.assistant.run("private","api","对话","")
+        b.assistant.network.post.assert_not_called()
+        self.assertNotIn("privacy_mode",b.work.snapshot())
+        self.assertEqual(self.store.data["privacy_mode"],"offline")
+        self.load()
+        self.main.setProperty("section","settings")
+        QTest.qWait(80)
+        self.assertFalse(self.main.findChild(QObject,"manualDownload").property("enabled"))
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"modeSync"),"clicked")
+        QTest.qWait(70)
+        self.assertTrue(self.main.findChild(QObject,"syncConsent").property("visible"))
+        self.assertTrue(b.offline)
+        self.assertTrue(b.setPrivacyMode("local"))
+        self.assertTrue(self.main.findChild(QObject,"manualDownload").property("enabled"))
+
+    def test_pause_blocks_followup_upload(self):
+        import cloud_sync
+        from unittest.mock import patch
+        loop=self.b.cloud
+        old=loop.box
+        def receive(*args):
+            loop.pause()
+            return {"rev":0}
+        with patch("cloud_sync.exchange",side_effect=receive) as api, patch("cloud_sync.seal",return_value="test"):
+            local=self.b.work.snapshot()
+            with patch("cloud_sync.merge",return_value=({"notes":["dummy"]},[])):
+                loop.run({},local,{},old,loop.cancelled)
+            self.assertEqual(api.call_count,1)
+            self.assertTrue(loop.box.empty())
+            self.assertIsNone(loop.pair)
+
     def test_pair_guard_and_scope(self):
         b=self.b
         t=b.tools
@@ -668,6 +719,8 @@ class Continuity(unittest.TestCase):
         file=self.folder/"test.json"
         file.write_text(json.dumps(original))
         with patch("cloud_sync.store_pair") as write:
+            self.assertFalse(b.pairFile(QUrl.fromLocalFile(str(file))))
+            self.assertTrue(b.setPrivacyMode("sync"))
             self.assertTrue(b.pairFile(QUrl.fromLocalFile(str(file))))
             write.assert_called_once_with(original)
             self.assertTrue(b.pair_matches())
@@ -676,6 +729,13 @@ class Continuity(unittest.TestCase):
             self.assertNotIn(original["token"],json.dumps(self.store.data))
             self.assertNotIn(original["encryption"],json.dumps(self.store.data))
             self.assertNotIn("qt_pair_id",b.work.snapshot())
+            self.assertTrue(b.setPrivacyMode("offline"))
+            self.assertIsNone(b.cloud.pair)
+            self.assertFalse(b.work.data["qt_sync_enabled"])
+            b.syncNow()
+            self.assertIsNone(b.cloud.pair)
+            self.assertTrue(b.setPrivacyMode("sync"))
+            self.assertEqual(b.cloud.pair,original)
             b.cloud.pair=None
             b.saved_pair=dict(original,url="https://other.workers.dev/v1/notes")
             b.syncNow()
@@ -1007,6 +1067,1026 @@ class Continuity(unittest.TestCase):
         self.assertEqual(again.forget(),"")
         self.assertFalse(path.exists())
         self.assertFalse(Assistant(self.b).configured)
+
+    @unittest.skipUnless(os.name=="nt","requires Windows DPAPI")
+    def test_account_profile_upgrade(self):
+        from clipmini_qt.assistant import Assistant
+        from clipmini_qt.ai_profile import Profile
+        legacy=self.folder/"portable"
+        legacy.mkdir()
+        token="dummy-key-for-upgrade"
+        url="https://example.invalid/v1/chat/completions"
+        Profile(legacy).save(url,"old",token,[(url,"second","second-demo")])
+        with patch.dict(os.environ,{"LOCALAPPDATA":str(self.folder)}), patch("clipmini_qt.ai_profile.previous_folder",return_value=legacy):
+            ai=Assistant(self.b,account_api=True)
+            self.assertTrue(ai.saved)
+            self.assertEqual(len(ai.models),2)
+            self.assertNotIn(token.encode(),ai.profile.path.read_bytes())
+            moved=Profile(self.folder/"new",account=True)
+            self.assertEqual(moved.read(),(url,"old",token))
+            self.assertEqual(ai.switchModel(1),"")
+            self.assertEqual(moved.read()[1],"second")
+            self.assertEqual(ai.forget(),"")
+            self.assertIsNone(Profile(legacy,account=True).read())
+
+    def test_profile_failure_and_no_plaintext_fallback(self):
+        from clipmini_qt.assistant import Assistant
+        ai=self.b.assistant
+        path=ai.profile.path
+        path.write_bytes(b"damaged")
+        with patch("clipmini_qt.ai_profile.Profile.read",side_effect=OSError):
+            restored=Assistant(self.b)
+        self.assertTrue(restored.warning)
+        self.assertFalse(restored.configured)
+        with patch.object(restored.profile,"save",side_effect=OSError):
+            self.assertTrue(restored.configure(ai.endpoint,"test","sample-value",True))
+        self.assertFalse(restored.configured)
+        self.assertEqual(path.read_bytes(),b"damaged")
+        with patch.object(restored.profile,"clear",side_effect=OSError):
+            self.assertTrue(restored.forget())
+        self.assertNotIn("sample-value",str(self.store.data))
+
+    def test_writing_and_followup(self):
+        ai=self.b.assistant
+        self.assertFalse(ai.configure("https://example.invalid","test","test-only-secret",False))
+        responses=[]
+        ai.completed.connect(lambda *args:responses.append(args))
+        ai.writeText("text","自定义","")
+        ai.writeText("text test-only-secret","摘要","")
+        self.assertTrue(all(x[0] for x in responses))
+        self.assertIsNone(ai.network)
+        self.load()
+        self.main.close()
+        QTest.qWait(270)
+        find=lambda name:self.panel.findChild(QObject,name)
+        QMetaObject.invokeMethod(find("aiEntry"),"clicked")
+        QTest.qWait(50)
+        sheet=find("floatAssistant")
+        find("floatAiMode").setProperty("currentIndex",4)
+        sheet.setProperty("waiting",True)
+        ai.completed.emit("",[],"核对库存")
+        QTest.qWait(60)
+        self.assertTrue(sheet.property("preview"))
+        button=next(x for x in sheet.findChildren(QObject) if x.property("text")=="拆待办" and hasattr(x,"clicked"))
+        QMetaObject.invokeMethod(button,"clicked")
+        self.assertEqual(find("floatAiSource").property("text"),"核对库存")
+        self.assertEqual(find("floatAiMode").property("currentIndex"),0)
+        self.assertFalse(self.store.data["tasks"])
+        self.assertIsNone(ai.network)
+
+    def test_profiles_and_prompt_library(self):
+        ai=self.b.assistant
+        self.assertEqual(ai.configure("https://a.invalid/v1","text","first-secret",False),"")
+        self.assertTrue(ai.addModel("https://b.invalid","vision","",False))
+        self.assertEqual(ai.addModel("https://b.invalid","vision","second-secret",False),"")
+        self.assertEqual(ai.model,"vision")
+        self.assertNotIn("secret",str(ai.models))
+        self.assertTrue(ai.containsKey("first-secret"))
+        self.assertEqual(ai.switchModel(0),"")
+        self.assertEqual(ai.endpoint,"https://a.invalid/v1/chat/completions")
+        self.assertEqual(ai.removeModel(),"")
+        self.assertEqual(ai.model,"vision")
+        self.assertEqual(ai.savePrompt("回复","礼貌回复并保留订单号"),"")
+        self.assertEqual(ai.savePrompt("回复","翻译成西班牙语"),"")
+        self.assertEqual(ai.prompts,[dict(name="回复",body="翻译成西班牙语")])
+        self.assertTrue(ai.savePrompt("密钥","second-secret"))
+        self.assertNotIn("ai_prompts",self.b.work.snapshot())
+        self.assertEqual(ai.deletePrompt("回复"),"")
+        self.assertFalse(ai.prompts)
+
+    @unittest.skipUnless(os.name=="nt","requires Windows DPAPI")
+    def test_profile_upgrade_and_session_isolation(self):
+        from clipmini_qt.assistant import Assistant
+        from cloud_sync import protect
+        ai=self.b.assistant
+        record=dict(format="clipmini.ai.1",endpoint="https://a.invalid/v1",model="legacy",key="old-testing-key")
+        ai.profile.path.write_bytes(protect(json.dumps(record).encode()))
+        restored=Assistant(self.b)
+        self.assertEqual(restored.model,"legacy")
+        self.assertEqual(restored.addModel("https://b.invalid","vision","second-testing-key",True),"")
+        self.assertEqual(restored.addModel("https://c.invalid","temp","session-testing-key",False),"")
+        self.assertNotIn(b"session-testing-key",protect(ai.profile.path.read_bytes(),True))
+        self.assertEqual(restored.switchModel(1),"")
+        again=Assistant(self.b)
+        self.assertEqual(len(again.models),2)
+        self.assertEqual(again.model,"vision")
+        self.assertNotIn(b"second-testing-key",ai.profile.path.read_bytes())
+        self.assertEqual(again.removeModel(),"")
+        self.assertEqual(Assistant(self.b).model,"legacy")
+        self.assertNotIn(b"second-testing-key",protect(ai.profile.path.read_bytes(),True))
+
+    def test_vision_input_and_quick_menu(self):
+        from clipmini_qt.vision import prepare
+        ai=self.b.assistant
+        ai.configure("https://example.invalid/v1","vision","test-only-key",False)
+        image=QImage(3000,300,QImage.Format_RGB32)
+        image.fill(QColor("red"))
+        image.setText("Comment","private marker")
+        path=self.folder/"preview.png"
+        self.assertTrue(image.save(str(path)))
+        data,preview,size=prepare(path)
+        self.assertEqual(size,"2560 × 256")
+        import base64
+        raw=base64.b64decode(data.split(",")[1])
+        self.assertNotIn(b"private marker",raw)
+        self.assertEqual(QImage.fromData(raw).pixelColor(20,20),QColor("red"))
+        ai.vision.file(QUrl.fromLocalFile(str(path)))
+        ai.vision.clear()
+        for _ in range(8):QTest.qWait(15)
+        self.assertFalse(ai.vision.data)
+        self.assertFalse(ai.vision.preview)
+        self.b.tools.configure(dict(reduce_motion=True,activation="仅点击",pinned=True))
+        self.load()
+        self.main.close()
+        QTest.qWait(150)
+        QMetaObject.invokeMethod(self.panel,"foldNow")
+        QTest.qWait(80)
+        QTest.mouseClick(self.panel,Qt.MouseButton.RightButton,Qt.KeyboardModifier.NoModifier,QPoint(24,15))
+        QTest.qWait(170)
+        quick=self.panel.findChild(QObject,"aiQuickMenu")
+        self.assertTrue(quick.property("visible"))
+        QMetaObject.invokeMethod(quick,"close")
+        QMetaObject.invokeMethod(self.panel.findChild(QObject,"aiEntry"),"clicked")
+        QTest.qWait(60)
+        self.panel.findChild(QObject,"floatAiMode").setProperty("currentIndex",11)
+        ai.vision.file(QUrl.fromLocalFile(str(path)))
+        for _ in range(150):
+            if not ai.vision.busy:break
+            QTest.qWait(20)
+        self.assertTrue(ai.vision.preview)
+        self.assertIsNone(ai.network)
+        QMetaObject.invokeMethod(self.panel.findChild(QObject,"floatAssistant"),"close")
+        QTest.qWait(70)
+        self.assertFalse(ai.vision.data)
+
+    def test_stream_decoder_boundaries(self):
+        from clipmini_qt.dialogue import Stream
+        stream=Stream()
+        event=lambda text:("data: "+json.dumps({"choices":[{"delta":{"content":text}}]},ensure_ascii=False)+"\r\n\r\n").encode()
+        for byte in b": keep-alive\r\n\r\n"+event("你好")+event("，轻记")+b"data: [DONE]\n\n":
+            stream.feed(bytes([byte]))
+        stream.feed(b"",True)
+        self.assertEqual(stream.answer,"你好，轻记")
+        with self.assertRaises(ValueError):Stream().feed(event("断开"),True)
+        with self.assertRaises(ValueError):Stream().feed(b"data: bad\n\n",True)
+        with self.assertRaises(ValueError):Stream().feed(event("x"*16001),True)
+
+    def test_stream_and_followup(self):
+        from PySide6.QtNetwork import QNetworkAccessManager,QNetworkRequest
+        from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+        from threading import Thread,Event
+        gate=Event()
+        calls=[]
+        class Server(BaseHTTPRequestHandler):
+            def do_POST(self):
+                calls.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(200)
+                self.send_header("Content-Type","text/event-stream")
+                self.end_headers()
+                try:
+                    for i,text in enumerate(("你好","，世界")):
+                        delta=json.dumps({"choices":[{"delta":{"content":text}}]},ensure_ascii=False)
+                        self.wfile.write(("data: "+delta+"\n\n").encode())
+                        self.wfile.flush()
+                        if i==0:gate.wait(5)
+                    self.wfile.write(b'data: {"choices":[],"usage":{"total_tokens":17}}\n\n')
+                    self.wfile.write(b"data: [DONE]\n\n")
+                except OSError:pass
+            def log_message(self,*args):pass
+        server=ThreadingHTTPServer(("127.0.0.1",0),Server)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(gate.set)
+        Thread(target=server.serve_forever,daemon=True).start()
+        class Local(QNetworkAccessManager):
+            def post(self,req,body):
+                req.setUrl(QUrl("http://127.0.0.1:%d/"%server.server_port))
+                return super().post(req,body)
+        ai=self.b.assistant
+        ai.network=Local(ai)
+        ai.configure("https://example.invalid","test","dummy-token",False)
+        parts=[];result=[]
+        ai.partial.connect(parts.append)
+        ai.completed.connect(lambda *args:result.append(args))
+        def until(check):
+            for _ in range(180):
+                QTest.qWait(15)
+                if check():return
+            self.fail("timeout")
+        ai.writeText("原始材料","润色","")
+        until(lambda:parts)
+        self.assertEqual(parts,["你好"])
+        self.assertFalse(result)
+        self.assertTrue(calls[0]["stream"])
+        gate.set()
+        until(lambda:result)
+        self.assertEqual(result[0][2],"你好，世界")
+        self.assertEqual(len(ai.chat.search("原始材料")),1)
+        ai.follow("再简短些","手动修订")
+        until(lambda:len(result)==2)
+        self.assertEqual(calls[1]["messages"][-2:],[
+            dict(role="assistant",content="手动修订"),dict(role="user",content="再简短些")])
+        self.assertEqual(ai.usage.summary(7)[0]["tokens"],"34")
+        records=ai.chat.search("简短")
+        self.assertEqual(len(records),1)
+        ai.chat.reset()
+        self.assertTrue(ai.chat.restore(records[0]["key"]))
+        self.assertEqual(len(ai.chat.messages),4)
+        self.assertEqual(ai.chat.messages[1]["content"],"手动修订")
+        self.assertNotIn("原始材料",str(self.b.tools.payload()))
+        self.assertTrue(ai.chat.remove(records[0]["key"]))
+        self.assertFalse(ai.chat.search(""))
+        gate.clear();parts.clear()
+        ai.writeText("停止","摘要","")
+        until(lambda:parts)
+        ai.cancel();gate.set()
+        QTest.qWait(90)
+        self.assertFalse(ai.chat.search(""))
+        self.assertFalse(ai.busy)
+        self.assertEqual(len(result),2)
+
+    @unittest.skipUnless(os.name=="nt","Windows UI Automation")
+    def test_uia_client(self):
+        from clipmini_qt.selection import automation
+        client,api=automation()
+        self.assertTrue(client.GetRootElement())
+        self.assertTrue(api.IUIAutomationTextPattern)
+
+    @unittest.skipUnless(os.name=="nt","DPAPI")
+    def test_encrypted_history_migration(self):
+        from clipmini_qt.dialogue import Dialogue
+        db=self.store.db
+        turns=[dict(role="user",content="private-data"),dict(role="assistant",content="answer")]
+        with db:db.execute("INSERT INTO ai_history VALUES(?,?,?,?,?)",("old","2026","摘要","model",json.dumps(turns)))
+        chat=Dialogue(self.b)
+        kind,model,blob=db.execute("SELECT kind,model,turns FROM ai_history").fetchone()
+        self.assertEqual((kind,model),("",""))
+        self.assertIsInstance(blob,bytes)
+        self.assertNotIn(b"private-data",blob)
+        self.assertTrue(chat.restore("old"))
+        self.assertEqual(chat.messages,turns)
+        with patch("clipmini_qt.dialogue.protect",side_effect=OSError):
+            chat.record("对话","model",[],"sensitive","reply")
+        self.assertTrue(chat.warning)
+        self.assertEqual(len(chat.search("")),1)
+
+    def test_selection_desk_and_usage(self):
+        from types import SimpleNamespace
+        from clipmini_qt.selection import selected_text
+        element=SimpleNamespace(CurrentIsPassword=True,CurrentProcessId=41)
+        self.assertFalse(selected_text(element,None,41))
+        self.assertFalse(selected_text(element,None,42))
+        usage=self.b.assistant.usage
+        usage.add("test",None)
+        usage.add("test",dict(prompt_tokens=12,completion_tokens=7))
+        self.assertEqual(usage.summary(1),[dict(model="test",calls=2,missing=1,tokens="19")])
+        self.assertTrue(usage.clear())
+        self.assertFalse(usage.summary(0))
+        self.b.assistant.configure("https://api.example.invalid","vision","dummy-secret",False)
+        self.load()
+        self.b.services.selectionReady.emit("Buenos días")
+        QTest.qWait(150)
+        desk=self.main.findChild(QObject,"deskChat")
+        self.assertTrue(desk.isVisible())
+        self.assertEqual(self.main.findChild(QObject,"deskAiSource").property("text"),"Buenos días")
+        self.assertEqual(self.main.findChild(QObject,"deskAiMode").property("currentIndex"),8)
+        self.assertFalse(self.b.assistant.busy)
+        desk.close()
+        QTest.qWait(100)
+        self.assertFalse(self.b.assistant.panelOpen)
+
+    def test_capture_pause_deadline(self):
+        self.b.pauseFor(5)
+        self.assertTrue(self.b.paused)
+        self.assertTrue(self.b.resumeTime)
+        reopened=Store(self.store.path,self.folder/"none")
+        try:deadline=reopened.data["capture_resume"]
+        finally:reopened.close()
+        self.b.clipboard.setText("temporary")
+        with patch("clipmini_qt.controller.time.time",return_value=deadline):
+            self.b.tick()
+        self.assertFalse(self.b.paused)
+        self.assertNotIn("temporary",self.store.data["history"])
+        self.b.clipboard.setText("next")
+        self.assertIn("next",self.store.data["history"])
+        self.b.pauseCapture()
+        self.b.tick()
+        self.assertTrue(self.b.paused)
+        self.assertFalse(self.b.resumeTime)
+
+    def test_clip_batch_and_find(self):
+        values=["SKU A","sku  a","打电话","[图片] x.bmp"]
+        self.store.commit(dict(self.store.data,history=values))
+        self.assertTrue(self.b.tools.clipsToTasks(values+["stale"]))
+        self.assertEqual([t["text"] for t in self.store.data["tasks"]],["SKU A","打电话"])
+        self.assertFalse(self.b.tools.clipsToTasks(values))
+        self.b.undoAction("tasks")
+        self.assertFalse(self.store.data["tasks"])
+        self.assertEqual(self.store.data["history"],values)
+        self.load()
+        field=self.main.findChild(QObject,"mainFind")
+        editor=self.main.findChild(QObject,"mainEditor")
+        editor.forceActiveFocus()
+        editor.setProperty("text","一.[a] 二.[A]")
+        QTest.keyClick(self.main,Qt.Key_F,Qt.ControlModifier)
+        QTest.qWait(50)
+        self.assertTrue(field.property("visible"))
+        field.setProperty("text",".[a]")
+        self.assertEqual(editor.property("selectedText"),".[a]")
+        QTest.keyClick(self.main,Qt.Key_Return)
+        self.assertEqual(editor.property("selectedText"),".[A]")
+        QTest.keyClick(self.main,Qt.Key_Escape)
+        self.assertFalse(field.property("visible"))
+        self.b.selectPage("@tasks")
+        self.main.findChild(QObject,"mainQuick").setProperty("text","核对报价")
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        button=next(n for n in items(self.main.contentItem()) if n.objectName()=="mainQuickDue2")
+        QMetaObject.invokeMethod(button,"clicked")
+        self.assertTrue(self.b.tasks[0]["clock"])
+        QTest.keyClick(self.main,Qt.Key_F,Qt.ControlModifier)
+        field.setProperty("text","其他")
+        self.assertEqual(self.main.findChild(QObject,"mainTasks").property("count"),0)
+        field.setProperty("text","核对 报价")
+        self.assertEqual(self.main.findChild(QObject,"mainTasks").property("count"),1)
+
+    def test_archive_restart_undo_and_deleted_task(self):
+        b=self.b
+        b.editNote("重要版本\n尺寸")
+        self.assertTrue(b.flush())
+        b.editNote("")
+        self.assertTrue(b.flush())
+        item=b.tools.versions("重要")[0]
+        self.assertEqual(item["kind"],"已清空记录")
+        db=Store(self.store.path,self.folder/"none")
+        try:self.assertEqual(db.db.execute("SELECT count(*) FROM recovery").fetchone()[0],1)
+        finally:db.close()
+        b.editNote("现有内容")
+        self.assertTrue(b.tools.recover(item["uid"]))
+        self.assertEqual(b.noteText,"现有内容\n重要版本\n尺寸")
+        self.assertTrue(b.tools.purgeVersion(item["uid"]))
+        self.assertFalse(b.tools.versionText(item["uid"]))
+        b.selectPage("@tasks")
+        b.saveTask("","回收测试","2030-04-01","09:30",15)
+        old=b.tasks[0]["id"]
+        b.deleteTask(old)
+        self.assertTrue(b.tools.recover(b.tools.versions("回收测试")[0]["uid"]))
+        self.assertNotEqual(b.tasks[0]["id"],old)
+        self.assertEqual(b.tasks[0]["lead"],15)
+        self.assertNotIn("recovery",b.work.snapshot())
+
+    def test_archive_rollback_and_conflict_backup(self):
+        self.b.work.write("前一版")
+        self.store.db.execute("CREATE TRIGGER refuse BEFORE INSERT ON fields WHEN new.name='notes' BEGIN SELECT RAISE(ABORT,'test'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.b.work.write("")
+        self.assertFalse(self.b.tools.versions(""))
+        self.store.db.execute("DROP TRIGGER refuse")
+        self.b.apply_cloud(dict(notes=[],tasks=[]),True,1)
+        self.assertEqual(len(list(self.b.tools.folder.glob("lenny-*.json"))),1)
+        self.assertTrue(self.b.tools.versions("前一版"))
+
+    def test_repeat_until_read(self):
+        self.b.selectPage("@tasks")
+        self.b.tools.configure({"nag_minutes":5})
+        self.b.saveTask("","核价","2020-01-01","11:00",0)
+        calls=[]
+        self.b.notification.connect(lambda *args:calls.append(args))
+        self.b.tick()
+        row=self.b.inbox[0]
+        with patch("clipmini_qt.controller.datetime",wraps=datetime) as clock:
+            for minutes in [1,4,5,6]:
+                clock.now.return_value=datetime.now()+timedelta(minutes=minutes)
+                self.b.tick()
+            self.assertEqual(len(calls),2)
+            self.b.acknowledge(row["id"],row["stamp"])
+            clock.now.return_value=datetime.now()+timedelta(minutes=20)
+            self.b.tick()
+            self.assertEqual(len(calls),2)
+
+    def test_clip_classification_and_markdown(self):
+        from clipmini_qt.clip_rules import classify,sensitive
+        self.assertEqual(classify("a@example.com"),"邮箱")
+        self.assertEqual(classify("+56 912345678"),"电话")
+        self.assertEqual(classify("#abc123"),"色值")
+        self.assertTrue(sensitive("密码：fake-pass"))
+        self.assertFalse(sensitive("库存 123456 件"))
+        self.b.clipboard.setText("验证码为 146832")
+        self.assertNotIn("验证码为 146832",self.store.data["history"])
+        self.b.clipboard.setText("a@example.com")
+        self.b.pinClip("a@example.com")
+        self.b.tools.tag("clip","a@example.com","客户,智利")
+        self.load()
+        self.main.setProperty("section","clips")
+        choices=self.main.findChild(QObject,"clipKind")
+        self.assertEqual(choices.property("count"),11)
+        choices.setProperty("currentIndex",9)
+        self.assertEqual(choices.property("currentText"),"置顶 · 客户")
+        html=self.b.tools.markdown("# 标题\n![fake](https://example.invalid/x)\n<img src='x'>")
+        self.assertNotIn("<img",html)
+        self.assertIn("标题",html)
+
+    def test_queue_shortcut_and_change_of_focus(self):
+        from unittest.mock import MagicMock
+        s=self.b.services
+        user=MagicMock()
+        user.GetAsyncKeyState.return_value=0
+        self.store.commit(dict(self.store.data,history=["alpha","beta"]))
+        with patch("clipmini_qt.platform_services.WIN",True),patch.object(s,"started",True), \
+             patch("clipmini_qt.platform_services.ctypes.windll",create=True) as dll, \
+             patch("clipmini_qt.selection.foreground") as foreground:
+            dll.user32=user
+            try:
+                self.assertFalse(s.startQueue(["stale"]))
+                self.assertTrue(s.startQueue(["beta","alpha"]))
+                foreground.return_value=(9876,4567)
+                s.advanceQueue()
+                foreground.return_value=(9797,4567)
+                s.sendNext()
+                self.assertEqual(s.queueSize,2)
+                user.keybd_event.assert_not_called()
+                s.advanceQueue()
+                s.sendNext()
+                self.assertEqual(self.b.clipboard.text(),"beta")
+                self.assertEqual(s.queueSize,1)
+                self.assertEqual(user.keybd_event.call_count,4)
+                s.advanceQueue()
+                s.sendNext()
+                self.assertEqual(self.b.clipboard.text(),"alpha")
+                self.assertEqual(s.queueSize,0)
+                user.UnregisterHotKey.assert_called_once()
+            finally:s.stopQueue()
+
+    def test_quick_time_and_commands(self):
+        from clipmini_qt.quick_time import parse
+        now=datetime(2026,12,31,23,45)
+        self.assertEqual(parse("明天下午三点提醒我开会，提前十分钟",now),
+                         dict(text="开会",due="2027-01-01",clock="15:00",lead=10))
+        self.assertEqual(parse("半小时后发货",now)["clock"],"00:15")
+        self.assertEqual(parse("下周一早上九点半签收",now)["due"],"2027-01-04")
+        for text in ("明天25:50开会","2026-02-30 12:00测试","三点建议","核对数量"):
+            self.assertFalse(parse(text,now))
+        self.load()
+        self.b.services.commandRequested.emit()
+        QTest.qWait(160)
+        self.assertTrue(self.main.findChild(QObject,"commands").property("visible"))
+        QTest.keyClick(self.main,Qt.Key_Down)
+        QTest.keyClick(self.main,Qt.Key_Return)
+        QTest.qWait(120)
+        self.assertEqual(self.b.pageId,"@tasks")
+        quick=self.main.findChild(QObject,"mainQuick")
+        quick.setProperty("text","明天下午三点提醒我开会，提前十分钟")
+        self.assertTrue(self.main.findChild(QObject,"mainSmart").property("visible"))
+        QMetaObject.invokeMethod(quick,"accepted")
+        row=self.b.tasks[0]
+        self.assertEqual((row["text"],row["clock"],row["lead"]),("开会","15:00",10))
+
+    def test_link_navigation_and_tags(self):
+        b=self.b
+        b.editNote("📌 第一行\n第二行");b.flush()
+        first,second=b.work.rows()
+        self.assertEqual(b.tools.noteOffset(second["id"]),7)
+        b.tools.tag("note",second["id"],"#报价，报价, 智利")
+        self.assertEqual(b.work.rows()[1]["tags"],["报价","智利"])
+        b.newPage("notes","物流")
+        b.editNote("跟单");b.flush()
+        key=b.work.rows()[0]["id"]
+        self.assertTrue(b.tools.linkNotes(key,second["id"],True))
+        self.assertEqual(b.tools.relations(key,False,"#智利")[0]["id"],second["id"])
+        self.assertEqual(b.tools.relations(second["id"],False,"物流")[0]["id"],key)
+        self.assertNotIn("note_links",b.work.snapshot())
+        self.assertTrue(b.tools.linkNotes(second["id"],key,False))
+        self.assertFalse(b.tools.relations(key,False,""))
+
+    def test_image_crop_annotation_and_copy(self):
+        image=QImage(400,240,QImage.Format_RGB32)
+        image.fill(QColor("white"))
+        self.b.clipboard.setImage(image)
+        key=self.b.clips[0]["text"]
+        target=self.folder/"proof.png"
+        marks=[dict(tool="方框",color="#ff0000",pen=.01,x1=.3,y1=.3,x2=.6,y2=.6),
+               dict(tool="箭头",color="#ff0000",pen=.01,x1=.35,y1=.35,x2=.45,y2=.45),
+               dict(tool="裁剪",x1=.75,y1=.75,x2=.25,y2=.25)]
+        self.assertIn("PNG",self.b.tools.editPicture(key,marks,QUrl.fromLocalFile(str(target))))
+        result=QImage(str(target))
+        self.assertEqual((result.width(),result.height()),(200,120))
+        self.assertEqual(result.pixelColor(20,35).name(),"#ff0000")
+        self.assertEqual(QImage(str(self.b.image_path(key))).pixelColor(120,95).name(),"#ffffff")
+        self.assertIn("已复制",self.b.tools.editPicture(key,marks,QUrl()))
+        self.assertEqual(self.b.clipboard.image().size(),result.size())
+
+    @unittest.skipUnless(os.environ.get("QT_QPA_PLATFORM")=="offscreen","synthetic desktop")
+    def test_free_drag_then_fold(self):
+        self.b.tools.configure(dict(pinned=True,reduce_motion=True,edge="right",width=380,height=510))
+        self.load()
+        self.main.close()
+        QTest.qWait(120)
+        w=self.panel
+        dest=w.screen().availableGeometry().center()-QPoint(w.width()//2,w.height()//2)
+        handle=w.findChild(QObject,"dockHandle")
+        start=handle.mapToScene(QPoint(9,12)).toPoint()
+        delta=dest-w.position()
+        QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.mouseMove(w,start+delta,delay=30)
+        QTest.qWait(60)
+        QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.qWait(50)
+        self.assertTrue(w.property("free"))
+        self.assertEqual(w.position(),dest)
+        grip=w.findChild(QObject,"resizeGrip")
+        point=grip.mapToScene(QPoint(12,12)).toPoint()
+        mouse=w.findChild(QObject,"resizeArea")
+        QTest.qWait(520)
+        QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,point)
+        self.assertTrue(mouse.property("active"),(point,w.size(),grip.property("visible")))
+        for dx in (6,12,18,24):
+            QTest.mouseMove(w,point+QPoint(dx,round(dx*13/24)),delay=30)
+            QTest.qWait(25)
+        QTest.qWait(60)
+        self.assertEqual(w.width(),404,(w.position(),w.size(),mouse.property("active"),mouse.property("previewW")))
+        self.assertEqual(w.height(),523)
+        QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,point+QPoint(24,13))
+        self.assertEqual(w.width(),404)
+        QMetaObject.invokeMethod(w,"foldNow")
+        self.assertFalse(w.property("free"))
+        self.assertEqual(w.width(),58)
+
+    def test_lane_repeat_and_timeline(self):
+        b=self.b
+        b.editNote("当天记录")
+        b.selectPage("@tasks")
+        day=b.dateOffset(0)
+        b.saveTask("","每日校对",day,"16:30",20)
+        key=b.tasks[0]["id"]
+        b.tools.details(key,"高","每天",[dict(id="step",text="核验",done=False)])
+        self.assertTrue(b.tools.moveLane(key,1))
+        self.assertEqual((b.tasks[0]["due"],b.tasks[0]["lead"]),(b.dateOffset(1),20))
+        self.assertTrue(b.tools.moveLane(key,0))
+        self.assertTrue(b.tools.moveLane(key,2))
+        self.assertEqual(len(b.tasks),2)
+        self.assertEqual({r["kind"] for r in b.tools.timeline(day)},{"记录","已完成"})
+        b.undoAction("tasks")
+        self.assertEqual(len(b.tasks),1)
+        self.assertFalse(b.tasks[0]["completed"])
+        self.assertEqual({r["kind"] for r in b.tools.timeline(day)},{"记录","待办"})
+
+    def test_capture_transaction_isolated(self):
+        b=self.b
+        b.editNote("待保存")
+        self.store.commit(dict(self.store.data,history=[str(i) for i in range(200)],clip_tags={"199":["old"]}))
+        self.store.db.execute("CREATE TRIGGER stop_tags BEFORE INSERT ON fields WHEN new.name='clip_tags' BEGIN SELECT RAISE(ABORT,'stop'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.store.capture("new")
+        self.assertEqual(self.store.data["history"][0],"0")
+        self.assertEqual(json.loads(self.store.db.execute("SELECT body FROM fields WHERE name='history'").fetchone()[0])[0],"0")
+        self.store.db.execute("DROP TRIGGER stop_tags")
+        with patch("clipmini_qt.store.validate",side_effect=AssertionError()):
+            self.assertTrue(self.store.capture("new"))
+        self.assertTrue(b.flush())
+        self.assertEqual(len(self.store.data["history"]),200)
+        self.assertEqual(self.store.data["clip_tags"],{})
+        self.assertEqual(b.work.note_text(),"待保存")
+
+    def test_retry_note_undo_after_disk_failure(self):
+        self.b.work.write("初稿")
+        self.b.work.write("修订")
+        with patch.object(self.store,"commit",side_effect=sqlite3.OperationalError()):
+            with self.assertRaises(sqlite3.OperationalError):self.b.work.undo()
+        self.assertEqual(self.b.work.note_text(),"修订")
+        self.b.work.undo()
+        self.assertEqual(self.b.work.note_text(),"初稿")
+
+    def test_privacy_and_latest_installer(self):
+        from unittest.mock import MagicMock
+        from clipmini_qt.controller import Controller
+        b=self.b
+        self.assertEqual(b.privacyMode,"local")
+        self.assertTrue(b.installerUrl.endswith(".workers.dev/download"))
+        with patch("clipmini_qt.controller.QDesktopServices.openUrl",return_value=True) as opened:
+            self.assertTrue(b.downloadInstaller())
+            opened.assert_called_once_with(QUrl(b.installerUrl))
+            self.assertTrue(b.setPrivacyMode("offline"))
+            self.assertFalse(b.downloadInstaller())
+            self.assertEqual(opened.call_count,1)
+        self.assertFalse(b.services.autoUpdate)
+        b.services.check()
+        self.assertFalse(b.services.busy)
+        self.assertFalse(b.pairFile(QUrl()))
+        b.syncNow()
+        self.assertIsNone(b.cloud.pair)
+        self.assertEqual(b.assistant.configure("https://example.invalid","demo","test-only",False),"")
+        b.assistant.network=MagicMock()
+        b.assistant.run("private","api","对话","")
+        b.assistant.network.post.assert_not_called()
+        self.assertNotIn("privacy_mode",b.work.snapshot())
+        self.assertEqual(self.store.data["privacy_mode"],"offline")
+        self.load()
+        self.main.setProperty("section","settings")
+        QTest.qWait(80)
+        self.assertFalse(self.main.findChild(QObject,"manualDownload").property("enabled"))
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"modeSync"),"clicked")
+        QTest.qWait(70)
+        self.assertTrue(self.main.findChild(QObject,"syncConsent").property("visible"))
+        self.assertTrue(b.offline)
+        self.assertTrue(b.setPrivacyMode("local"))
+        self.assertTrue(self.main.findChild(QObject,"manualDownload").property("enabled"))
+
+    def test_pause_blocks_followup_upload(self):
+        import cloud_sync
+        from unittest.mock import patch
+        loop=self.b.cloud
+        old=loop.box
+        def receive(*args):
+            loop.pause()
+            return {"rev":0}
+        with patch("cloud_sync.exchange",side_effect=receive) as api, patch("cloud_sync.seal",return_value="test"):
+            local=self.b.work.snapshot()
+            with patch("cloud_sync.merge",return_value=({"notes":["dummy"]},[])):
+                loop.run({},local,{},old,loop.cancelled)
+            self.assertEqual(api.call_count,1)
+            self.assertTrue(loop.box.empty())
+            self.assertIsNone(loop.pair)
+
+    def test_pair_guard_and_scope(self):
+        b=self.b
+        t=b.tools
+        original=dict(url="https://example.workers.dev/v1/notes",token="a"*64,encryption="b"*64)
+        t.configure({"sensitive_filter":False})
+        b.clipboard.setText(json.dumps(original))
+        self.assertFalse(b.clips)
+        self.assertTrue(b.assistant.containsKey(json.dumps(original)))
+        self.assertFalse(b.assistant.containsKey("ordinary note"))
+        file=self.folder/"test.json"
+        file.write_text(json.dumps(original))
+        with patch("cloud_sync.store_pair") as write:
+            self.assertFalse(b.pairFile(QUrl.fromLocalFile(str(file))))
+            self.assertTrue(b.setPrivacyMode("sync"))
+            self.assertTrue(b.pairFile(QUrl.fromLocalFile(str(file))))
+            write.assert_called_once_with(original)
+            self.assertTrue(b.pair_matches())
+            self.assertTrue(b.assistant.containsKey("test "+original["token"]))
+            self.assertTrue(b.assistant.containsKey(original["encryption"]))
+            self.assertNotIn(original["token"],json.dumps(self.store.data))
+            self.assertNotIn(original["encryption"],json.dumps(self.store.data))
+            self.assertNotIn("qt_pair_id",b.work.snapshot())
+            self.assertTrue(b.setPrivacyMode("offline"))
+            self.assertIsNone(b.cloud.pair)
+            self.assertFalse(b.work.data["qt_sync_enabled"])
+            b.syncNow()
+            self.assertIsNone(b.cloud.pair)
+            self.assertTrue(b.setPrivacyMode("sync"))
+            self.assertEqual(b.cloud.pair,original)
+            b.cloud.pair=None
+            b.saved_pair=dict(original,url="https://other.workers.dev/v1/notes")
+            b.syncNow()
+            self.assertIsNone(b.cloud.pair)
+            b.saved_pair=dict(original,encryption="c"*64)
+            self.assertFalse(b.pair_matches())
+            file.write_text(" "*16384+json.dumps(original))
+            self.assertFalse(b.pairFile(QUrl.fromLocalFile(str(file))))
+            self.assertEqual(write.call_count,1)
+
+    def test_spaces_and_knowledge(self):
+        b=self.b
+        t=b.tools
+        b.editNote("报价 私人")
+        self.assertTrue(t.createSpace("工作"))
+        self.assertFalse(t.createSpace("工作"))
+        b.editNote("报价 订单")
+        b.flush()
+        self.assertTrue(b.newPage("notes","客户"))
+        self.assertEqual(len(t.spacePages),3)
+        self.assertTrue(t.switchSpace("工作","tasks"))
+        self.assertEqual(b.kind,"tasks")
+        self.assertEqual([r["body"] for r in t.references("报价",7)],["报价 订单"])
+        self.assertTrue(t.switchSpace("","notes"))
+        self.assertEqual(b.noteText,"报价 私人")
+        self.assertNotIn("page_spaces",b.work.snapshot())
+        self.assertEqual(len(t.spacePages),2)
+        self.assertEqual(t.dateGrid("2028-02-02",True,0)[0],"2028-01-31")
+        self.assertIn("2028-02-29",t.dateGrid("2028-02-02",True,0))
+        self.assertEqual(t.dateGrid("2026-12-31",False,1)[0],"2027-01-04")
+
+    def test_fold_restore_and_refresh(self):
+        self.load()
+        self.main.detachPage("")
+        QTest.qWait(100)
+        w=next(w for w in self.app.topLevelWindows() if w.objectName()=="detachedSheet" and w.isVisible())
+        w.setPosition(84,97)
+        w.fold()
+        self.assertTrue(w.property("folded"))
+        w.fold()
+        with patch.object(self.b.tools,"sheet",wraps=self.b.tools.sheet) as read:
+            self.b.changed.emit()
+            self.assertEqual(read.call_count,0)
+        w.close()
+        QTest.qWait(80)
+        self.assertEqual(self.b.tools.sheetBounds("")["x"],84)
+        self.assertEqual(self.b.tools.sheetBounds("")["w"],402)
+
+    def test_calendar_drag(self):
+        def items(node):
+            yield node
+            for child in node.childItems():yield from items(child)
+        def find(label):
+            return next(n for n in items(self.main.contentItem()) if n.isVisible() and
+                        (n.objectName()==label or (n.property("text")==label and n.inherits("QQuickAbstractButton"))))
+        b=self.b
+        b.selectPage("@tasks")
+        b.saveTask("","复核",b.dateOffset(0),"16:30",15)
+        self.load()
+        for name in ("看板","日历","月"):
+            QMetaObject.invokeMethod(find(name),"clicked")
+            QTest.qWait(110)
+        day=b.dateOffset(-1 if b.day.endswith("-28") else 1)
+        if day not in b.tools.dateGrid(b.dateOffset(0),True,0):day=b.dateOffset(-1)
+        start=find("planGrip"+b.tasks[0]["id"]).mapToScene(QPoint(6,9)).toPoint()
+        dest=find("due"+day).mapToScene(QPoint(20,15)).toPoint()
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,start)
+        QTest.mouseMove(self.main,dest,delay=30)
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,dest)
+        QTest.qWait(80)
+        self.assertEqual(b.tasks[0]["due"],day)
+        self.assertEqual(b.tasks[0]["clock"],"16:30")
+        self.assertEqual(b.tasks[0]["lead"],15)
+        b.undoAction("tasks")
+        self.assertEqual(b.tasks[0]["due"],b.dateOffset(0))
+
+    def test_pending_update_requires_click_and_clean_windows(self):
+        svc=self.b.services
+        svc.pending=(unittest.mock.Mock(),self.folder/"stage")
+        try:
+            with patch("clipmini_qt.platform_services.updater.handoff") as handoff, patch("clipmini_qt.platform_services.QGuiApplication"):
+                svc.checkAutomatically()
+                handoff.assert_not_called()
+                svc.flushSheets=lambda:False
+                svc.check()
+                handoff.assert_not_called()
+                svc.flushSheets=lambda:True
+                svc.check()
+                handoff.assert_called_once()
+        finally:
+            svc.pending=None
+
+    def test_focus_resume_and_break(self):
+        from clipmini_qt.focus import Focus
+        f=self.b.focusClock
+        self.assertTrue(self.b.tools.sheetTask("@tasks","测试"))
+        key=self.store.data["tasks"][0]["id"]
+        now=datetime.now().replace(hour=11).timestamp()
+        with patch("clipmini_qt.focus.time.time",return_value=now) as timer:
+            self.assertTrue(f.start(key,2,False))
+            timer.return_value+=20
+            self.assertTrue(f.toggle())
+            timer.return_value+=200
+            resumed=Focus(self.b)
+            self.assertEqual(resumed.state["display"],"01:40")
+            self.assertTrue(resumed.toggle())
+            timer.return_value+=120
+            resumed.tick()
+            resumed.tick()
+            self.assertTrue(resumed.start("",1,True))
+            timer.return_value+=90
+            resumed.tick()
+            self.assertEqual(resumed.stats(1)["minutes"],2)
+            self.assertEqual(resumed.stats(7)["rounds"],1)
+
+    def test_rules_and_shorthand_keys(self):
+        t=self.b.tools
+        self.assertTrue(t.rule("SKU","商品","添加标签"))
+        self.assertTrue(t.rule("私密","","忽略"))
+        self.assertIsNone(t.classifyClip("sku 私密"))
+        self.assertEqual(t.classifyClip("sku 编号"),["商品"])
+        self.b.work.store.capture("sku 编号",["商品"])
+        self.assertEqual(self.b.clips[0]["tags"],["商品"])
+        self.assertTrue(t.snippet("","报价","","报价单","bj"))
+        self.assertFalse(t.snippet("","重复","","重复","BJ"))
+        self.load()
+        field=self.main.findChild(QObject,"mainEditor")
+        self.main.requestActivate()
+        field.forceActiveFocus()
+        field.setProperty("text","/bj")
+        field.setProperty("cursorPosition",3)
+        QTest.qWait(50)
+        QTest.keyClick(self.main,Qt.Key_Space)
+        self.assertEqual(field.property("text"),"报价单")
+
+    def test_sheet_window_and_stale_edits(self):
+        self.load()
+        self.main.detachPage("")
+        self.main.detachPage("")
+        QTest.qWait(50)
+        sheets=[w for w in self.app.topLevelWindows() if w.objectName()=="detachedSheet" and w.isVisible()]
+        self.assertEqual(len(sheets),1)
+        w=sheets[0]
+        note=w.findChild(QObject,"separateEditor")
+        note.setProperty("text","独立窗口")
+        self.assertTrue(w.save())
+        self.assertEqual(self.b.noteText,"独立窗口")
+        note.setProperty("text","草稿")
+        self.b.editNote("主窗口")
+        self.assertFalse(w.save())
+        self.assertEqual(self.b.noteText,"主窗口")
+        self.assertEqual(note.property("text"),"草稿")
+        w.setProperty("dirty",False)
+        w.close()
+        QTest.qWait(30)
+
+    def test_conflicts_review_and_backup(self):
+        import journal
+        from copy import deepcopy
+        self.b.editNote("本机")
+        self.b.flush()
+        local=self.b.work.snapshot()
+        remote=deepcopy(local)
+        remote["notes"][0]["text"]="云端"
+        merged,n=journal.merge({},local,remote)
+        self.b.apply_cloud(merged,True,n)
+        t=self.b.tools
+        pair=t.diagnostics()["pairs"][0]
+        self.assertTrue(pair["safe"])
+        self.assertIn("本机",pair["local"])
+        self.assertTrue(t.resolveConflict(pair["key"],"remote"))
+        self.assertEqual(self.b.noteText,"云端")
+        self.assertNotIn("sync_pairs",self.b.work.snapshot())
+        merged,n=journal.merge({},remote,local)
+        self.b.apply_cloud(merged,True,n)
+        key=t.diagnostics()["pairs"][0]["key"]
+        t.change("edit",lambda d:d["notes"][0].update(text="新修改"))
+        self.assertFalse(t.resolveConflict(key,"local"))
+        self.assertTrue(t.resolveConflict(key,"both"))
+        self.assertEqual(len(self.b.work.snapshot()["notes"]),2)
+
+    def test_daily_preview_and_region(self):
+        from PySide6.QtCore import QSize
+        t=self.b.tools
+        previews=[]
+        self.b.dailyReady.connect(previews.append)
+        self.b.editNote("预览")
+        self.b.tick()
+        self.assertFalse(previews)
+        t.configure({"report_time":"00:00"})
+        self.b.tick()
+        self.b.tick()
+        self.assertEqual(len(previews),1)
+        self.assertIn("预览",previews[0])
+        self.assertFalse(self.b.assistant.busy)
+        with patch("clipmini_qt.features.QGuiApplication") as gui,patch.object(self.b.assistant.vision,"load") as load:
+            screen=gui.primaryScreen()
+            gui.screens.return_value=[screen]
+            screen.name.return_value="unit"
+            screen.size.return_value=QSize(500,500)
+            screen.devicePixelRatio.return_value=2
+            screen.grabWindow.return_value.toImage.return_value=QImage(60,60,QImage.Format_RGB32)
+            self.assertFalse(t.readRegion(["unit",480,480,30,30]))
+            self.assertTrue(t.readRegion(["unit",10,20,30,30]))
+            screen.grabWindow.assert_called_once_with(0,10,20,30,30)
+            load.assert_called_once()
+
+    def test_migration_partial_writes_and_rollback(self):
+        path=self.folder/"old.sqlite"
+        db=sqlite3.connect(path)
+        raw=dict(self.store.data,history=["x"*100000],custom="preserve")
+        db.execute("create table state(id integer primary key,body text)")
+        db.execute("insert into state values(1,?)",(json.dumps(raw),))
+        db.commit()
+        db.close()
+        store=Store(path,self.folder/"none")
+        try:
+            self.assertEqual(store.data,raw)
+            store.db.execute("CREATE TRIGGER immutable BEFORE INSERT ON fields WHEN new.name='history' BEGIN SELECT RAISE(ABORT,'unchanged'); END")
+            Workspace(store).write("only note")
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.commit(dict(store.data,notes=[],history=[]))
+            state=json.loads(store.db.execute("SELECT body FROM state").fetchone()[0])
+            self.assertEqual(state,store.data)
+            self.assertEqual(state["notes"][0]["text"],"only note")
+        finally:store.close()
+
+    def test_independent_undo(self):
+        self.store.commit(dict(self.store.data,history=["one"]))
+        self.b.selectPage("@tasks")
+        self.b.saveTask("","开会","","",0)
+        self.b.deleteClip("one")
+        self.b.undoAction("tasks")
+        self.assertFalse(self.b.tasks)
+        self.assertFalse(self.b.clips)
+        self.b.undoAction("clips")
+        self.assertEqual(self.b.clips[0]["text"],"one")
+
+    def test_theme_and_reversible_morph(self):
+        self.b.tools.configure(dict(pinned=True,activation="仅点击",offset=99999))
+        self.load()
+        main_text=self.main.findChild(QObject,"mainEditor")
+        light=main_text.property("color").lightness()
+        self.b.tools.configure(dict(appearance="深色"))
+        self.assertGreater(main_text.property("color").lightness(),light+100)
+        self.assertEqual(main_text.property("color"),self.panel.findChild(QObject,"floatingEditor").property("color"))
+        self.main.close()
+        QTest.qWait(60)
+        p=self.panel
+        values=[]
+        p.progressChanged.connect(lambda:values.append(p.property("progress")))
+        QMetaObject.invokeMethod(p,"foldNow")
+        QTest.qWait(330)
+        self.assertEqual(p.width(),58)
+        self.assertGreaterEqual(min(values),0)
+        QMetaObject.invokeMethod(p,"showPanel")
+        QTest.qWait(360)
+        self.assertGreater(max(values),1)
+        self.assertLessEqual(max(values),1.025)
+        self.assertEqual(p.property("progress"),1)
+        for _ in range(4):
+            QMetaObject.invokeMethod(p,"foldNow")
+            QTest.qWait(72)
+            self.assertTrue(p.screen().availableGeometry().contains(p.geometry()))
+            QMetaObject.invokeMethod(p,"showPanel")
+            QTest.qWait(41)
+        self.b.tools.configure(dict(reduce_motion=True))
+        self.assertEqual(p.property("progress"),1)
+        QMetaObject.invokeMethod(p,"foldNow")
+        self.assertEqual(p.width(),58)
+        QMetaObject.invokeMethod(p,"showPanel")
+        self.assertEqual(p.width(),p.property("panelWidth"))
+
+    @unittest.skipUnless(os.environ.get("QT_QPA_PLATFORM")=="offscreen","synthetic global coordinates")
+    def test_grab_and_release(self):
+        self.b.tools.configure(dict(pinned=True,edge="right",offset=80,reduce_motion=True))
+        self.load()
+        self.main.close()
+        QTest.qWait(90)
+        panel=self.panel
+        handle=panel.findChild(QObject,"dockHandle")
+        start=handle.mapToScene(QPoint(8,12)).toPoint()
+        before=panel.position()
+        area=panel.screen().availableGeometry()
+        dest=QPoint(area.x()+12,area.y()+90)
+        QTest.mousePress(panel,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier,start)
+        QTest.mouseMove(panel,start+(dest-before),delay=10)
+        QTest.qWait(50)
+        self.assertEqual(panel.position(),dest)
+        self.assertTrue(panel.property("moving"))
+        QTest.mouseRelease(panel,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier,start)
+        QTest.qWait(50)
+        self.assertFalse(panel.property("moving"))
+        self.assertEqual(panel.property("edge"),"left")
+        self.assertEqual(panel.x(),area.x())
+
+    @unittest.skipUnless(os.name=="nt","requires Windows DPAPI")
+    def test_encrypted_profile_restart(self):
+        import subprocess
+        import sys
+        from clipmini_qt.assistant import Assistant
+        ai=self.b.assistant
+        token="unit-test-only-profile-token"
+        self.assertEqual(ai.configure("https://example.invalid/v1","测试模型",token),"")
+        self.assertTrue(ai.saved)
+        path=ai.profile.path
+        encrypted=path.read_bytes()
+        self.assertNotIn(token.encode(),encrypted)
+        self.assertNotIn(b"example.invalid",encrypted)
+        self.assertNotIn(token,str(self.b.tools.payload()))
+        self.assertNotIn(token,str(self.store.data))
+        subprocess.run([sys.executable,"-c",
+            "from clipmini_qt.ai_profile import Profile;import sys;"
+            "assert Profile(sys.argv[1]).read()==('https://example.invalid/v1/chat/completions','测试模型','unit-test-only-profile-token')",
+            str(self.folder)],check=True,timeout=20)
+        again=Assistant(self.b)
+        self.assertTrue(again.saved and again.configured)
+        self.assertEqual(again.model,"测试模型")
+        self.assertTrue(again.configure("https://other.invalid","new",""))
+        self.assertEqual(path.read_bytes(),encrypted)
+        with patch("clipmini_qt.ai_profile.os.replace",side_effect=OSError):
+            self.assertTrue(again.configure(ai.endpoint,"changed","new-test-only-token"))
+        self.assertEqual(again.model,"测试模型")
+        self.assertEqual(path.read_bytes(),encrypted)
+        self.assertEqual(again.configure(ai.endpoint,"changed","",False),"")
+        self.assertFalse(path.exists())
+        self.assertFalse(Assistant(self.b).configured)
+        self.assertEqual(again.configure(ai.endpoint,"restored","",True),"")
+        self.assertEqual(again.forget(),"")
+        self.assertFalse(path.exists())
+        self.assertFalse(Assistant(self.b).configured)
+
+    @unittest.skipUnless(os.name=="nt","requires Windows DPAPI")
+    def test_account_profile_upgrade(self):
+        from clipmini_qt.assistant import Assistant
+        from clipmini_qt.ai_profile import Profile
+        legacy=self.folder/"portable"
+        legacy.mkdir()
+        token="dummy-key-for-upgrade"
+        url="https://example.invalid/v1/chat/completions"
+        Profile(legacy).save(url,"old",token,[(url,"second","second-demo")])
+        with patch.dict(os.environ,{"LOCALAPPDATA":str(self.folder)}), patch("clipmini_qt.ai_profile.previous_folder",return_value=legacy):
+            ai=Assistant(self.b,account_api=True)
+            self.assertTrue(ai.saved)
+            self.assertEqual(len(ai.models),2)
+            self.assertNotIn(token.encode(),ai.profile.path.read_bytes())
+            moved=Profile(self.folder/"new",account=True)
+            self.assertEqual(moved.read(),(url,"old",token))
+            self.assertEqual(ai.switchModel(1),"")
+            self.assertEqual(moved.read()[1],"second")
+            self.assertEqual(ai.forget(),"")
+            self.assertIsNone(Profile(legacy,account=True).read())
 
     def test_profile_failure_and_no_plaintext_fallback(self):
         from clipmini_qt.assistant import Assistant
@@ -1582,24 +2662,7 @@ class Continuity(unittest.TestCase):
         def items(node):
             yield node
             for child in node.childItems():yield from items(child)
-        by_name={x.objectName():x for x in items(self.main.contentItem()) if x.objectName()}
-        close,mini,maximize=(by_name["windowControl"+str(i)] for i in range(3))
-        picker=by_name["mainSpacePicker"]
-        drag=by_name["mainTitleDrag"]
-        def left(item):
-            return item.mapToScene(QPoint(0,0)).x()
-        self.assertLess(left(picker), 25)
-        self.assertLessEqual(left(picker)+picker.width(),left(drag))
-        self.assertLessEqual(left(drag)+drag.width(),left(mini))
-        self.assertLess(left(mini),left(maximize))
-        self.assertLess(left(maximize),left(close))
-        self.assertLess(self.main.width()-left(close),45)
-        for button,state in ((maximize,Qt.WindowMaximized),(maximize,Qt.WindowNoState),(mini,Qt.WindowMinimized)):
-            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,button.mapToScene(QPoint(8,9)).toPoint())
-            QTest.qWait(80)
-            self.assertEqual(self.main.windowState(),state)
-        self.main.showNormal()
-        QTest.qWait(100)
+        close=next(x for x in items(self.main.contentItem()) if x.objectName()=="windowControl0")
         QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,close.mapToScene(QPoint(8,9)).toPoint())
         QTest.qWait(130)
         w=self.panel

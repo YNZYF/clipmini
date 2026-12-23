@@ -9,10 +9,10 @@
   #error 请用 /DMyAppVersion=x.y.z 传入版本号，不要在脚本里写死
 #endif
 #ifndef SourceExe
-  #define SourceExe "..\dist\clipmini.exe"
+  #define SourceExe ..\dist\clipmini.exe
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\dist"
+  #define OutputDir ..\dist
 #endif
 
 #define MyAppName "轻延"

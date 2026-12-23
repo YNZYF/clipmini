@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式版](https://github.com/YNZYF/clipmini/releases/download/v3.0.15/Qingyan-v3.0.15-Windows-x64.exe)**　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式版](https://github.com/YNZYF/clipmini/releases/download/v3.0.16/Qingyan-v3.0.16-Windows-x64.exe)**　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.15](https://github.com/YNZYF/clipmini/releases/tag/v3.0.15)** · 程序、任务栏和托盘统一采用白底冰川蓝图标。主窗在前台时，再按唤起快捷键可保存并收起到贴边图标。
+**[v3.0.16](https://github.com/YNZYF/clipmini/releases/tag/v3.0.16)** · 安装向导默认保留数据升级，支持旧版识别、自定义迁移、自动备份和失败回滚。安装版请下载 Setup.exe，软件内更新保留现有目录。
 <!-- /stable -->
 
 </div>

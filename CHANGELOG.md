@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.16](https://github.com/YNZYF/clipmini/releases/tag/v3.0.16)
+
+- 安装向导默认保留数据升级，支持旧版识别、自定义迁移、自动备份和失败回滚。安装版请下载 Setup.exe，软件内更新保留现有目录。
+
 ## [v3.0.15](https://github.com/YNZYF/clipmini/releases/tag/v3.0.15)
 
 - 程序、任务栏和托盘统一采用白底冰川蓝图标。主窗在前台时，再按唤起快捷键可保存并收起到贴边图标。

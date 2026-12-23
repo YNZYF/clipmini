@@ -393,8 +393,10 @@ class Continuity(unittest.TestCase):
         self.assertEqual(widths,[58])
         self.b.tools.configure(dict(reduce_motion=True))
         toggle()
-        self.assertEqual(panel.geometry(),before)
+        self.assertEqual(panel.width(),before.width())
         self.assertEqual(panel.property("miniPhase"),1)
+        QTest.qWait(24)  # Deliver the native position change after resizing the dock tab.
+        self.assertEqual(panel.geometry(),before)
         toggle()
         self.assertEqual(panel.width(),58)
 

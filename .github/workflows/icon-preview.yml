@@ -1,0 +1,46 @@
+name: Qingyan icon Windows preview
+on:
+  push:
+    branches: [design/qingyan-ice-3015]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: '3.0.15'
+      notes: '轻延更新白底冰川蓝图标，统一程序、任务栏和系统托盘显示。'
+  verify-icon:
+    needs: preview
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download $env:GITHUB_RUN_ID -n Windows-candidate -D dist
+      - name: Match all eight Windows icon resources byte for byte
+        shell: python
+        run: |
+          import ctypes as c, struct, pathlib
+          k=c.WinDLL("kernel32",use_last_error=True)
+          H=c.c_void_p
+          for name,args,res in [('LoadLibraryExW',[c.c_wchar_p,H,c.c_uint],H),('FindResourceW',[H,H,H],H),('LoadResource',[H,H],H),('LockResource',[H],H),('SizeofResource',[H,H],c.c_uint)]:
+              fn=getattr(k,name)
+              fn.argtypes,fn.restype=args,res
+          h=k.LoadLibraryExW(str(pathlib.Path("dist/clipmini.exe").resolve()),None,2)
+          assert h
+          def data(num,kind):
+              r=k.FindResourceW(h,num,kind)
+              assert r
+              return c.string_at(k.LockResource(k.LoadResource(h,r)),k.SizeofResource(h,r))
+          source=pathlib.Path("icon.ico").read_bytes()
+          group=data(1,14)
+          assert group[:6]==source[:6]==struct.pack("<3H",0,1,8)
+          for i in range(8):
+              size,offset=struct.unpack_from("<II",source,6+i*16+8)
+              index=struct.unpack_from("<H",group,6+i*14+12)[0]
+              assert data(index,3)==source[offset:offset+size]
+              print("Verified icon",source[6+i*16] or 256)

@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式版](https://github.com/YNZYF/clipmini/releases/download/v3.0.14/Qingyan-v3.0.14-Windows-x64.exe)**　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式版](https://github.com/YNZYF/clipmini/releases/download/v3.0.15/Qingyan-v3.0.15-Windows-x64.exe)**　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.14](https://github.com/YNZYF/clipmini/releases/tag/v3.0.14)** · 产品更名为轻延，下载文件名包含版本号。Alt+V 剪贴板采用紧凑布局，迷你速记支持弹性开合和连续按键反向过渡。
+**[v3.0.15](https://github.com/YNZYF/clipmini/releases/tag/v3.0.15)** · 程序、任务栏和托盘统一采用白底冰川蓝图标。主窗在前台时，再按唤起快捷键可保存并收起到贴边图标。
 <!-- /stable -->
 
 </div>

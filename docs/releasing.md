@@ -35,6 +35,8 @@ python -m unittest discover -s scripts -p test_release.py
 
 正式流程将同一版本写入应用、首页、更新日志和清单。Windows 启动测试、断点续传测试与 ClamAV 扫描通过后，发布作业再次比对文件哈希，上传草稿，原子推送 main、v3-qml 和标签，再公开为 Latest。应用和清单附在 Release 中，仓库不存放 EXE。
 
+Release 附件共四件：`Qingyan-vX-Windows-x64.exe`（便携版）、`Qingyan-vX-Setup.exe`（Inno Setup 安装向导，脚本在 `installer/qingyan.iss`，默认装到当前用户目录以保证自动更新可原地替换）、`clipmini.exe`（自动更新下载件，勿改名）和 `update.json`（更新清单）。普通 push/PR 的回归也会用占位 EXE 编译一遍安装脚本做语法验证，但不产出正式安装包。
+
 **仅上述入口会同步。** 手工创建 Release、推标签或提交普通代码不会启动正式发布。需要允许 Actions 写入两个分支及标签。流程不会强推，也不会自动部署 Worker。
 
 ## 异常处理

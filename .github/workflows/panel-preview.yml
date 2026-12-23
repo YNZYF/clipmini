@@ -1,7 +1,7 @@
-name: Alt V Windows preview
+name: Mini motion Windows preview
 on:
   push:
-    branches: [design/alt-v-3014]
+    branches: [design/mini-spring-3014]
 permissions:
   contents: read
   actions: read
@@ -10,4 +10,4 @@ jobs:
     uses: ./.github/workflows/qt-preview.yml
     with:
       version: '3.0.14'
-      notes: 'Alt+V 剪贴板悬浮窗使用紧凑按钮、收藏星标和分行链接，保留点击粘贴与多选拼接。'
+      notes: '迷你速记快捷键支持轻弹展开、缩回和连续按键反向过渡。Alt+V 悬浮窗同步采用紧凑布局。'

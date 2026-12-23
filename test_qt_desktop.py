@@ -275,7 +275,7 @@ class Compositor(unittest.TestCase):
         for n in range(8):
             widths.clear()
             sample.b.services.miniRequested.emit()
-            QTest.qWait(100)
+            QTest.qWait(245 if n%2==0 else 325)
             verify(panel)
             if n==0:
                 # Inspect the 58x36 dock tab independently of the expanded editor.

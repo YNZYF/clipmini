@@ -45,6 +45,8 @@ jobs:
       - name: Check and render clipboard history
         shell: python
         run: |
+          import sys, os
+          sys.path.insert(0,os.getcwd())
           from test_qt_continuity import Continuity, QTest, QPoint, Qt
           from PySide6.QtGui import QFontDatabase
           print("CJK fonts",QFontDatabase.WritingSystem.SimplifiedChinese)

@@ -1,4 +1,5 @@
 ﻿; 轻延 Qingyan Windows 安装向导（Inno Setup 6）
+; 简体中文语言文件随仓库打包（installer/ChineseSimplified.isl，官方 6.5.0+ 版），不依赖本机 Inno 安装。
 ; 编译：ISCC.exe /DMyAppVersion=3.0.16 installer\qingyan.iss
 ; 可选：/DSourceExe=<clipmini.exe 路径> /DOutputDir=<输出目录>
 ; 设计约束（勿改）：数据与程序同目录、自动更新原地替换 exe，

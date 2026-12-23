@@ -20,7 +20,7 @@ permissions:
 jobs:
   desktop:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       PYTHONUTF8: '1'
       QT_QPA_PLATFORM: offscreen
@@ -33,6 +33,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/release.py check
+      - run: python -m unittest discover -s installer -p test_migrate.py
       - run: python -m unittest discover -s scripts -p test_release.py
       - if: inputs.version != ''
         env:

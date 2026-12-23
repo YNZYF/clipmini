@@ -47,7 +47,6 @@ SetupIconFile=..\icon.ico
 LicenseFile=许可说明.txt
 InfoBeforeFile=安全说明.txt
 WizardSizePercent=110
-WizardResizable=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=Qingyan-v{#MyAppVersion}-Setup
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -115,7 +114,7 @@ const
 var
   ModePage: TInputOptionWizardPage;
   SourcePage: TInputDirWizardPage;
-  SavedAt, MigratedTo, OldRun, RunFolder: String;
+  SavedAt, MigratedTo, OriginalSource, OldRun, RunFolder: String;
   Completed, Multiple: Boolean;
 
 function HasData(const Dir: String): Boolean;
@@ -159,7 +158,7 @@ var
   P: Integer;
 begin
   ModePage := CreateInputOptionPage(wpSelectDir, '旧版数据与备份',
-    '升级前请从托盘退出旧版轻延。', '', True, False);
+    '升级前请从托盘退出旧版轻延。', '请确认数据来源。'+#13#10+'升级前自动备份。原记录不会被删除或合并。', True, False);
   ModePage.Add('保留数据升级（推荐）');
   ModePage.Add('全新安装（使用空目录，不导入旧记录）');
   ModePage.Add('自定义迁移（手动选择原数据目录）');
@@ -190,6 +189,10 @@ begin
   Consider(ExpandConstant('{src}'));
   Consider(ExpandConstant('{userdesktop}\轻延'));
   Consider(ExpandConstant('{userdesktop}\Lenny'));
+  Consider(ExpandConstant('{userdesktop}\ClipMini'));
+  Consider(ExpandConstant('{userdesktop}\Lenny 轻记'));
+  Consider(ExpandConstant('{userdesktop}'));
+  Consider(ExpandConstant('{%USERPROFILE}\Downloads\轻延'));
   Spec := ExpandConstant('{param:MIGRATE|}');
   if Spec <> '' then
   begin
@@ -341,6 +344,7 @@ begin
   Result := CheckFolder(Dest, True);
   if Result <> '' then Exit;
   Src := SelectedSource;
+  OriginalSource := Src;
   if HasData(Dest) and (CompareText(Src,Dest) <> 0) then
   begin
     Result := '安装位置已有记录。请返回选择保留数据升级，或改用新的空目录。';
@@ -412,7 +416,7 @@ begin
     RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Qingyan', 'LastDataDir', ExpandConstant('{app}'));
     if WizardIsTaskSelected('autostart') then
       RegWriteStringValue(HKEY_CURRENT_USER, RunKey, RunValueName, StartupCommand)
-    else if (MigratedTo <> '') and (RunFolder <> '') and (CompareText(RunFolder,SelectedSource) = 0) then
+    else if (MigratedTo <> '') and (RunFolder <> '') and (CompareText(RunFolder,OriginalSource) = 0) then
       RegDeleteValue(HKEY_CURRENT_USER,RunKey,RunValueName)
     else RemoveAutostartIfOurs;
   end;

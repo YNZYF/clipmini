@@ -181,7 +181,7 @@ ApplicationWindow {
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
-            Preferences { visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
+            Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
             Daily {
                 onSummary:value=>desk.launch(value,false,1)
                 visible:main.section==="每日回顾";Layout.fillWidth:true;Layout.fillHeight:true
@@ -276,5 +276,5 @@ ApplicationWindow {
         }
     }
     AlarmWindow {}
-    FloatingWindow { id:floating; mainWindow:main }
+    FloatingWindow { id:floating; mainWindow:main; dockScalePreview: main.visible && preferences.visible && preferences.dockSizeAdjusting ? preferences.dockSizeValue/100 : 0 }
 }

@@ -2291,6 +2291,71 @@ class Continuity(unittest.TestCase):
                 face.setProperty("motion",False)
         if previews:self.assertEqual(len(previews),10)
 
+    def test_dock_size_live_preview_and_geometry(self):
+        self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击",
+                                    display_mode=1,pinned=True,edge="right"))
+        self.load()
+        panel=self.panel
+        self.main.show()
+        self.main.setProperty("section","settings")
+        QTest.qWait(120)
+        slider=self.main.findChild(QObject,"dockSizeSlider")
+        preview=self.main.findChild(QObject,"dockSizePreview")
+        face=panel.findChild(QObject,"dockFace")
+        self.assertEqual(slider.property("value"),100)
+        self.assertTrue(slider.setProperty("pressed",True))
+        self.assertTrue(slider.setProperty("value",200))
+        QTest.qWait(120)
+        self.assertEqual(self.b.tools.prefs["dock_size"],100)
+        self.assertEqual(preview.property("width"),116)
+        self.assertEqual(face.property("width"),116)
+        self.assertEqual((panel.width(),panel.height()),(116,72))
+        slider.setProperty("pressed",False)
+        QTest.qWait(100)
+        self.assertEqual(self.store.data["floating"]["dock_size"],200)
+        for size,width,height in ((75,44,27),(100,58,36),(150,87,54),(200,116,72)):
+            self.b.tools.configure(dict(dock_size=size))
+            QTest.qWait(120)
+            self.assertEqual(slider.property("value"),size)
+            self.assertEqual((panel.width(),panel.height()),(width,height))
+            self.assertEqual(face.property("sizeFactor"),size/100)
+            self.assertEqual(preview.property("sizeFactor"),size/100)
+            shot=panel.grabWindow()
+            if not shot.isNull():
+                self.assertGreater(shot.pixelColor(shot.width()//2,shot.height()//2).alpha(),100)
+                self.assertEqual(shot.pixelColor(0,0).alpha(),0)
+                if os.getenv("QINGYAN_PREVIEW"):
+                    shot.save(str(Path(os.environ["QINGYAN_PREVIEW"])/("size-"+str(size)+".png")))
+        reopened=Store(self.folder/"store.sqlite",self.folder/"none")
+        try:
+            self.assertEqual(Workspace(reopened).data["floating"]["dock_size"],200)
+        finally:
+            reopened.close()
+        for edge in ("left","top","bottom","right"):
+            self.b.tools.configure(dict(edge=edge,offset=99999))
+            QTest.qWait(80)
+            screen=panel.screen().availableGeometry()
+            self.assertTrue(screen.contains(panel.geometry()))
+            self.assertEqual((panel.width(),panel.height()),(116,72))
+        self.b.tools.configure(dict(dock_face="text"))
+        QTest.qWait(100)
+        self.assertEqual((panel.width(),panel.height()),(116,72))
+        self.assertFalse(face.property("visible"))
+        self.b.tools.configure(dict(dock_face="cloud"))
+        self.main.hide()
+        QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,QPoint(95,40))
+        QTest.qWait(140)
+        self.assertTrue(panel.property("expanded"))
+        self.assertGreater(panel.width(),116)
+        self.b.services.miniRequested.emit()
+        QTest.qWait(140)
+        self.assertEqual((panel.width(),panel.height()),(116,72))
+        reset=self.main.findChild(QObject,"dockSizeReset")
+        QMetaObject.invokeMethod(reset,"clicked")
+        QTest.qWait(100)
+        self.assertEqual(self.b.tools.prefs["dock_size"],100)
+        self.assertEqual((panel.width(),panel.height()),(58,36))
+
     def test_explicit_mini_stays_open(self):
         self.b.tools.configure(dict(start_docked=True,display_mode=1,pinned=False,
                                     activation="仅点击",mini_leave_ms=120,hide_ms=400))

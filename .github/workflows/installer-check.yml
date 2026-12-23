@@ -1,7 +1,7 @@
 name: Windows installer check
 on:
   push:
-    branches: [main, feat/installer]
+    branches: [preview/dock-size-319]
     paths: ['installer/**', 'clipmini_qt/qml/DockFace.qml', '.github/workflows/installer-check.yml', 'icon.ico']
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           PYTHONUTF8: '1'
         run: |
           New-Item -ItemType Directory -Force previews | Out-Null
-          python -m unittest -v test_qt_continuity.Continuity.test_dock_face_choices
+          python -m unittest -v test_qt_continuity.Continuity.test_dock_face_choices test_qt_continuity.Continuity.test_dock_size_live_preview_and_geometry
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Dock-previews

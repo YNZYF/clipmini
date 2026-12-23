@@ -21,13 +21,18 @@ Window {
     property var mainWindow
     property bool expanded: true
     property var prefs: backend.tools.prefs
+    // A temporary scale mirrors the settings slider until the preference is saved.
+    property real dockScalePreview: 0
+    readonly property real dockScale: dockScalePreview>0 ? dockScalePreview : prefs.dock_size/100
+    readonly property int dockWidth: Math.round(58*dockScale)
+    readonly property int dockHeight: Math.round(36*dockScale)
     readonly property bool textTab: prefs.dock_face === "text"
     property int displayMode:[0,1,2].includes(prefs.display_mode)?prefs.display_mode:0
     readonly property bool focusMode:displayMode===2
     readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
     readonly property bool quickMode:displayMode===1
     readonly property bool reshaping:morph.running
-    WindowCorners{id:cornerMask;host:floating;radius:expanded?Theme.miniCorner:18;animating:floating.reshaping}
+    WindowCorners{id:cornerMask;host:floating;radius:expanded?Theme.miniCorner:Math.round(dockHeight/2);animating:floating.reshaping}
     property bool pinned: prefs.pinned || focusMode
     function setMode(n){
         if(editor.composing || !backend.tools.saveMode(n))return false
@@ -162,8 +167,8 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
     opacity: Math.max(.55,Math.min(1,(prefs.tab_opacity*(1-progress)+prefs.opacity*progress)/100))
-    width: Math.min(area.w,Math.round(58+(panelWidth-58)*progress))
-    height: Math.min(area.h,Math.round(36+(panelHeight-36)*progress))
+    width: Math.min(area.w,Math.round(dockWidth+(panelWidth-dockWidth)*progress))
+    height: Math.min(area.h,Math.round(dockHeight+(panelHeight-dockHeight)*progress))
     readonly property real dockX:area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
     readonly property real dockY:area.y+(vertical ? Math.max(0,Math.min(area.h-height,area.offset)) : edge==="bottom"?area.h-height:0)
     readonly property real freeWeight:free ? Math.min(1,progress) : 0
@@ -397,7 +402,7 @@ Window {
                 origin.y:floating.edge==="bottom"?lens.height:0
                 xScale:1-.035*(1-lens.swell);yScale:1-.055*(1-lens.swell)
             }
-            radius:Math.min(parent.height/2,18+(Theme.miniCorner-18)*floating.progress*swell)
+            radius:Math.min(parent.height/2,floating.dockHeight/2+(Theme.miniCorner-floating.dockHeight/2)*floating.progress*swell)
         }
         HoverHandler {
             id:hover
@@ -427,6 +432,7 @@ Window {
                 anchors.centerIn: parent
                 visible: !floating.textTab
                 kind: floating.prefs.dock_face
+                sizeFactor: floating.dockScale
                 happy: tab.containsMouse
                 motion: !floating.prefs.reduce_motion && tab.enabled
                 scale: tab.pressed && motion ? 0.92 : 1
@@ -436,9 +442,9 @@ Window {
                 visible: floating.textTab
                 anchors.centerIn:parent
                 text:backend.inbox.length?"提醒":backend.pageId && backend.pageId!=="@tasks"?backend.tools.spacePages[floating.pageIndex].title.slice(0,2):backend.kind==="tasks"?"待办":"记录"
-                font.bold:true;font.pixelSize:13;color:Theme.ink
+                font.bold:true;font.pixelSize:Math.round(13*floating.dockScale);color:Theme.ink
             }
-            Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:5;width:8;height:8;radius:4;color:"#df5540";border.color:Theme.stroke}
+            Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:Math.round(5*floating.dockScale);width:Math.round(8*floating.dockScale);height:width;radius:width/2;color:"#df5540";border.color:Theme.stroke}
         }
         ColumnLayout {
             id:body

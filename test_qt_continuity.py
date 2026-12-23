@@ -658,7 +658,6 @@ class Continuity(unittest.TestCase):
 
     def test_privacy_and_latest_installer(self):
         from unittest.mock import MagicMock
-        from clipmini_qt.controller import Controller
         b=self.b
         self.assertEqual(b.privacyMode,"local")
         self.assertTrue(b.installerUrl.endswith(".workers.dev/download"))
@@ -672,6 +671,9 @@ class Continuity(unittest.TestCase):
         b.services.check()
         self.assertFalse(b.services.busy)
         self.assertFalse(b.pairFile(QUrl()))
+        with patch.object(b.cloud,"tick") as tick:
+            b.tick()
+            tick.assert_not_called()
         b.syncNow()
         self.assertIsNone(b.cloud.pair)
         self.assertEqual(b.assistant.configure("https://example.invalid","demo","test-only",False),"")
@@ -2135,6 +2137,7 @@ class Continuity(unittest.TestCase):
             self.assertIsNone(self.b._scan)
 
     def test_cloud_failure_does_not_block_reminders(self):
+        self.assertTrue(self.b.setPrivacyMode("sync"))
         self.b.selectPage("@tasks")
         self.b.saveTask("","meeting","2020-01-01","10:30",0)
         with patch.object(self.b.cloud,"tick",side_effect=OSError()) as tick:

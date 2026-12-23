@@ -176,7 +176,9 @@ class SyncLoop:
         self.pair = None
         self.due = 0
 
-    def run(self, pair, snap, state, box, cancelled):
+    def run(self, pair, snap, state, box=None, cancelled=None):
+        if box is None: box = self.box
+        if cancelled is None: cancelled = self.cancelled
         def guarded_exchange(*args):
             if cancelled.is_set():
                 raise InterruptedError()

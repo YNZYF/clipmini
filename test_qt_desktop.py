@@ -242,7 +242,8 @@ class Compositor(unittest.TestCase):
                 # The old inset acrylic rectangle introduced a sharp step 10px
                 # above the bottom. A clean footer should have only a slow tint.
                 colors=[frame.pixelColor(frame.width()//2,frame.height()-1-round(y*win.devicePixelRatio()))
-                        for y in range(4,16)]
+                        # The editor starts 13 logical pixels from the edge.
+                        for y in range(4,13)]
                 self.assertLess(max(abs(a.red()-b.red()) for a,b in zip(colors,colors[1:])),8)
         def verify(win):
             user=ctypes.windll.user32
@@ -276,6 +277,14 @@ class Compositor(unittest.TestCase):
             sample.b.services.miniRequested.emit()
             QTest.qWait(100)
             verify(panel)
+            if n==0:
+                # Inspect the 58x36 dock tab independently of the expanded editor.
+                QTest.qWait(220)
+                tab=panel.grabWindow()
+                for x in (2,tab.width()-3):
+                    for y in (2,tab.height()-3):
+                        self.assertEqual(tab.pixelColor(x,y).alpha(),0)
+                self.assertGreater(tab.pixelColor(tab.width()//2,tab.height()//2).alpha(),100)
             self.assertEqual(widths,[58 if n%2==0 else normal.width()])
         QTest.qWait(400)
         self.assertEqual(panel.geometry(),normal)

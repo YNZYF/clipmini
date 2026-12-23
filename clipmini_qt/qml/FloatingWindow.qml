@@ -296,7 +296,8 @@ Window {
             : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
         Lens {
             id:lens;surface:"floating";tracking:floating.expanded && !floating.dragging
-            underlay:backend.desktop.source
+            allowRefraction:floating.expanded && floating.progress===1
+            underlay:allowRefraction ? backend.desktop.source : ""
             anchors.fill:parent
             // Animate the decorative surface only, never the window or hit targets.
             readonly property real swell:floating.quickMode && floating.expanded ? arrival.amount : 1

@@ -12,11 +12,11 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.event.before == '09000f6267831651f877ff9e4e44dda0568afafd' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    if: github.event.before == 'ac23ac335c5b61bf98e03731f408073e15497d85' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
     uses: ./.github/workflows/qt-preview.yml
     with:
       version: '3.0.12'
-      notes: "优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边。\n调整提醒、快捷指令、截图工具栏和独立窗口的边缘。玻璃底色改为单层半透明绘制，保留可选的真实桌面折射。"
+      notes: "优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边和贴边图标的矩形底层。\n调整提醒、快捷指令、截图工具栏和独立窗口的边缘。玻璃底色改为单层半透明绘制，保留可选的真实桌面折射。"
 
   release:
     needs: candidate
@@ -29,7 +29,7 @@ jobs:
       previous: ${{ steps.prepare.outputs.previous }}
     env:
       VERSION: '3.0.12'
-      NOTES: "优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边。\n调整提醒、快捷指令、截图工具栏和独立窗口的边缘。玻璃底色改为单层半透明绘制，保留可选的真实桌面折射。"
+      NOTES: "优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边和贴边图标的矩形底层。\n调整提醒、快捷指令、截图工具栏和独立窗口的边缘。玻璃底色改为单层半透明绘制，保留可选的真实桌面折射。"
       SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

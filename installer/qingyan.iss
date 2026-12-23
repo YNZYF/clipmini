@@ -15,10 +15,10 @@
   #define OutputDir ..\dist
 #endif
 
-#define MyAppName "轻延"
-#define MyAppExeName "clipmini.exe"
-#define MyAppPublisher "YNZYF"
-#define MyAppURL "https://github.com/YNZYF/clipmini"
+#define MyAppName 轻延
+#define MyAppExeName clipmini.exe
+#define MyAppPublisher YNZYF
+#define MyAppURL https://github.com/YNZYF/clipmini
 
 [Setup]
 AppId={{D732A180-D77C-4C9B-9EED-287CF183D7D4}

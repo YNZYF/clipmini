@@ -1,7 +1,7 @@
 name: Windows installer check
 on:
   push:
-    branches: [main, feat/installer]
+    branches: [preview/mini-faces-318]
     paths: ['installer/**', 'clipmini_qt/qml/DockFace.qml', '.github/workflows/installer-check.yml', 'icon.ico']
 permissions:
   contents: read

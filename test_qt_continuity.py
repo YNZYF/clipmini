@@ -2261,7 +2261,7 @@ class Continuity(unittest.TestCase):
             for child in node.childItems():yield from items(child)
         controls={x.objectName():x for x in items(self.main.contentItem()) if x.objectName().startswith("dockChoice_")}
         previews=set()
-        for style in ("cloud","cat","bunny","star","text"):
+        for style in ("cloud","cat","bunny","star","panda","frog","penguin","ghost","peach","text"):
             choice=controls["dockChoice_"+style]
             self.assertIsNotNone(choice)
             QMetaObject.invokeMethod(choice,"clicked")
@@ -2278,7 +2278,39 @@ class Continuity(unittest.TestCase):
                 previews.add(bytes(shot.constBits()))
                 if os.getenv("QINGYAN_PREVIEW"):
                     shot.save(str(Path(os.environ["QINGYAN_PREVIEW"])/(style+".png")))
-        if previews:self.assertEqual(len(previews),5)
+            if style=="text":continue
+            self.assertFalse(face.property("motion"))
+            if os.getenv("QINGYAN_PREVIEW"):
+                face.setProperty("motion",True)
+                face.setProperty("happy",True)
+                QTest.qWait(125)
+                panel.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/(style+"-pop.png")))
+                QTest.qWait(330)
+                self.assertEqual(face.property("pulse"),0)
+                face.setProperty("happy",False)
+                face.setProperty("motion",False)
+        if previews:self.assertEqual(len(previews),10)
+
+    def test_explicit_mini_stays_open(self):
+        self.b.tools.configure(dict(start_docked=True,display_mode=1,pinned=False,
+                                    activation="仅点击",mini_leave_ms=120,hide_ms=400))
+        self.load()
+        panel=self.panel
+        QTest.qWait(160)
+        QTest.mouseMove(panel,QPoint(22,15))
+        QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,QPoint(22,15))
+        QTest.mouseMove(panel,QPoint(-100,15))
+        QTest.qWait(820)
+        self.assertTrue(panel.property("expanded"))
+        self.assertFalse(panel.property("quickLeave"))
+        self.b.services.miniRequested.emit()
+        QTest.qWait(400)
+        self.assertFalse(panel.property("expanded"))
+        self.b.services.miniRequested.emit()
+        QTest.qWait(960)
+        self.assertTrue(panel.isVisible() and panel.property("expanded"))
+        self.assertGreater(panel.width(),200)
+        self.assertEqual(panel.property("miniPhase"),1)
 
     def test_dock_start_and_repeated_expansion(self):
         self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击"))

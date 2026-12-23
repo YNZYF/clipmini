@@ -7,8 +7,63 @@ Item {
     property bool happy: false
     implicitWidth: 58
     implicitHeight: 36
-    onKindChanged: art.requestPaint()
-    onHappyChanged: art.requestPaint()
+    property bool motion: true
+    property bool idle: true
+    readonly property bool live: motion && visible && Window.window !== null && Window.window.visible && kind !== "text"
+    property real pulse: 0
+    property int lid: 0
+    readonly property real tilt: ({cloud:2,cat:-8,bunny:4,star:13,panda:7,frog:0,penguin:-9,ghost:8,peach:-5})[kind] || 0
+    readonly property real spring: kind==="frog" ? 1.2 : kind==="bunny" ? 0.8 : 1
+    function settle() {
+        bounce.stop()
+        blink.stop()
+        pulse=0
+        lid=0
+    }
+    function react() {
+        settle()
+        if (live && happy) bounce.restart()
+        art.requestPaint()
+    }
+    onKindChanged: react()
+    onHappyChanged: react()
+    onLiveChanged: if (!live) settle()
+    onLidChanged: art.requestPaint()
+    SequentialAnimation {
+        id: bounce
+        NumberAnimation { target:face; property:"pulse"; to:-0.72; duration:58; easing.type:Easing.OutQuad }
+        NumberAnimation { target:face; property:"pulse"; to:1; duration:94; easing.type:Easing.OutCubic }
+        NumberAnimation { target:face; property:"pulse"; to:-0.27; duration:88; easing.type:Easing.InOutSine }
+        NumberAnimation { target:face; property:"pulse"; to:0; duration:90; easing.type:Easing.OutQuad }
+    }
+    Timer {
+        interval: 2900 + Math.floor(Math.random()*2500)
+        repeat:true
+        running: face.live && face.idle && !face.happy
+        onTriggered: {
+            blink.restart()
+            interval=2700+Math.floor(Math.random()*2900)
+        }
+    }
+    SequentialAnimation {
+        id: blink
+        ScriptAction { script: face.lid=1 }
+        PauseAnimation { duration: 38 }
+        ScriptAction { script: face.lid=2 }
+        PauseAnimation { duration: 83 }
+        ScriptAction { script: face.lid=1 }
+        PauseAnimation { duration: 42 }
+        ScriptAction { script: face.lid=0 }
+    }
+    transform: [
+        Scale {
+            origin.x:29;origin.y:18
+            xScale:1-0.102*face.pulse*face.spring
+            yScale:1+0.096*face.pulse*face.spring-0.012*face.lid
+        },
+        Rotation { origin.x:29;origin.y:18;angle:face.tilt*face.pulse },
+        Translate { y:-0.5*face.pulse+0.18*face.lid }
+    ]
     Canvas {
         id: art
         width: 232
@@ -53,6 +108,8 @@ Item {
                 c.stroke()
             }
             const cat=face.kind==="cat", bunny=face.kind==="bunny", star=face.kind==="star"
+            const panda=face.kind==="panda", frog=face.kind==="frog", penguin=face.kind==="penguin"
+            const ghost=face.kind==="ghost", peach=face.kind==="peach"
             let y=20, gap=6
             c.beginPath()
             if (cat) {
@@ -93,6 +150,65 @@ Item {
                 finish("#fff295","#ffb83d","#c17a29")
                 line(26,10,27,8,29,6,"#fffdeb",2.2)
                 y=18;gap=5
+            } else if (panda) {
+                for (let s of [-1,1]) {
+                    oval(29+s*13,9,6.4,6.4,ink)
+                    oval(29+s*13,9,3.4,3.4,"#797896")
+                }
+                c.beginPath()
+                c.ellipse(10,5,38,28)
+                finish("#fffef8","#d4d6eb","#565979")
+                for (let s of [-1,1]) oval(29+s*7,18,5,5.6,"#424562")
+                y=18;gap=7
+            } else if (frog) {
+                c.moveTo(12,15)
+                c.bezierCurveTo(10,2,23,1,26,10)
+                c.lineTo(32,10)
+                c.bezierCurveTo(35,1,48,2,46,15)
+                c.bezierCurveTo(57,30,40,33,29,33)
+                c.bezierCurveTo(18,33,1,30,12,15)
+                finish("#aff497","#5ece9c","#318770")
+                oval(29,27.4,12,4.7,"#e6ffc9")
+                for (let s of [-1,1]) oval(29+s*9,12.6,5.1,5.3,"#fffef2")
+                y=13;gap=9
+            } else if (penguin) {
+                c.moveTo(12,20)
+                c.bezierCurveTo(13,-4,45,-4,46,20)
+                c.bezierCurveTo(51,35,7,39,12,20)
+                finish("#48678a","#223551","#243c62")
+                for(let s of [-1,1]) {
+                    oval(29+s*6,20,8.2,10.4,"#f5fcff")
+                    line(29+s*16,18,29+s*21,22,29+s*20,face.happy?14:25,"#385579",4)
+                    oval(29+s*8,31,4,1.7,"#ffb449")
+                }
+                oval(29,25,11,6,"#f5fcff")
+                y=17
+            } else if (ghost) {
+                c.moveTo(13,19)
+                c.bezierCurveTo(14,-2,43,-3,44,18)
+                c.bezierCurveTo(45,25,54,32,42,30)
+                c.quadraticCurveTo(37,36,32,30)
+                c.quadraticCurveTo(26,36,22,30)
+                c.bezierCurveTo(11,36,8,31,13,19)
+                finish("#fffaff","#bdb6ff","#897cc9")
+                for (let s of [-1,1])
+                    line(29+s*13,22,29+s*20,23,29+s*20,face.happy?13:19,"#dedaff",5)
+                y=16
+            } else if (peach) {
+                c.moveTo(29,11)
+                c.quadraticCurveTo(28,1,14,3)
+                c.quadraticCurveTo(18,12,29,11)
+                c.quadraticCurveTo(33,1,44,4)
+                c.quadraticCurveTo(41,13,29,11)
+                finish("#95e7ad","#39ae84","#49966a")
+                c.beginPath()
+                c.moveTo(29,10)
+                c.bezierCurveTo(10,-1,-1,24,29,33)
+                c.bezierCurveTo(59,24,48,-1,29,10)
+                finish("#ffe0cf","#ff899b","#d8607a")
+                line(29,10,32,12,31,15,"#ffa29a",1.6)
+                line(16,15,17,12,20,12,"#fff3de",2.2)
+                y=19;gap=5
             } else {
                 c.moveTo(14,31)
                 c.bezierCurveTo(1,30,1,15,14,14)
@@ -108,14 +224,19 @@ Item {
             for (let side of [-1,1]) {
                 const x=29+side*gap
                 oval(x+side*3.4,y+3.3,2.9,1.65,cat?"#ff987a":"#ffadba")
-                if (face.happy || (star && side===1))
-                    line(x-1.9,y+0.4,x,y-3.4,x+1.9,y+0.4,ink,1.7)
+                const eye=panda?"#ffffff":ink
+                if (face.lid===2)
+                    line(x-1.7,y,x,y+1.3,x+1.7,y,eye,1.45)
+                else if (face.happy || (star && side===1))
+                    line(x-1.9,y+0.4,x,y-3.4,x+1.9,y+0.4,eye,1.7)
                 else {
-                    oval(x,y,1.65,2.2,ink)
-                    oval(x-0.4,y-0.8,0.55,0.65,"#ffffff")
+                    oval(x,y,1.65,face.lid?1:2.2,eye)
+                    if (!face.lid) oval(x-0.4,y-0.8,0.55,0.65,panda?ink:"#ffffff")
                 }
             }
-            if (cat || bunny) {
+            if (penguin) oval(29,21,3.4,face.happy?2.7:1.8,"#ffac2e")
+            else if (frog) line(23,19,29,face.happy?28:24,35,19,ink,1.5)
+            else if (cat || bunny || panda) {
                 line(26,y+3,27.5,y+5.7,29,y+2.7,ink,1.2)
                 line(29,y+2.7,30.5,y+5.7,32,y+3,ink,1.2)
                 oval(29,y+1.7,1.35,0.95,bunny?"#db7491":ink)

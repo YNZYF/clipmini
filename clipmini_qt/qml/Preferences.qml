@@ -61,17 +61,19 @@ ScrollView {
             GlassSwitch {checked:root.prefs.start_docked;onClicked:backend.tools.configure({start_docked:checked})}
         }
         Label { text:"贴边浮标"; color:Theme.ink; font.bold:true }
-        RowLayout {
+        GridLayout {
             Layout.fillWidth:true
-            spacing:6
+            columns:5
+            rowSpacing:6
+            columnSpacing:6
             Repeater {
-                model:["cloud","cat","bunny","star","text"]
+                model:["cloud","cat","bunny","star","panda","frog","penguin","ghost","peach","text"]
                 delegate:AbstractButton {
                     id:option
                     required property string modelData
                     required property int index
                     objectName:"dockChoice_"+modelData
-                    text:["微笑云","小橘猫","桃桃兔","眨眼星","经典文字"][index]
+                    text:["微笑云","小橘猫","桃桃兔","眨眼星","团团熊","青豆蛙","冰冰鹅","小幽灵","蜜桃酱","经典文字"][index]
                     readonly property bool chosen:root.prefs.dock_face===modelData
                     Accessible.name:text
                     Accessible.checked:chosen
@@ -92,7 +94,7 @@ ScrollView {
                         topPadding:5
                         Item {
                             width:parent.width;height:38
-                            DockFace {anchors.centerIn:parent;visible:option.modelData!=="text";kind:option.modelData;happy:option.hovered}
+                            DockFace {anchors.centerIn:parent;visible:option.modelData!=="text";kind:option.modelData;happy:option.hovered;motion:!root.prefs.reduce_motion;idle:false}
                             Rectangle {
                                 visible:option.modelData==="text"
                                 anchors.centerIn:parent;width:54;height:29;radius:15

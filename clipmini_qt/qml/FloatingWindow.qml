@@ -91,6 +91,25 @@ Window {
         else backend.desktop.stop()
     }
     property bool passive: false
+    // Explicit opens must not inherit a visit from the 58px tab. Windows
+    // can briefly drop focus while the native window changes geometry.
+    property bool explicitMini:false
+    property bool hadFocus:false
+    Timer {
+        id:openingGuard;interval:480
+        onTriggered: {
+            if(!floating.explicitMini || !floating.expanded || !floating.visible)return
+            floating.hadFocus=floating.active
+        }
+    }
+    function claimMini(){
+        explicitMini=true
+        hadFocus=false
+        passive=false
+        engaged=true
+        openingGuard.restart()
+    }
+    readonly property bool canDismiss: !quickMode || !explicitMini || (!openingGuard.running && hadFocus)
     // An explicit hotkey can open away from the pointer. Only arm pointer
     // dismissal after an actual visit. Editing and menus own the focus.
     property bool visited:false
@@ -114,6 +133,7 @@ Window {
         if(!expanded && free)anchor()
     }
     onExpandedChanged:{
+        if(!expanded){explicitMini=false;openingGuard.stop()}
         resetMini()
         reveal.stop()
         focusDelay.stop()
@@ -196,6 +216,7 @@ Window {
         if(protectedInput)return
         if(visible && expanded && quickMode){
             if(miniClosing){
+                claimMini()
                 animateMini(true)
                 requestActivate()
                 editor.focusInput()
@@ -262,9 +283,11 @@ Window {
     function openPanel(quiet) {
         if(miniClosing)animateMini(true)
         if(!free && !visible)reposition()
-        visited=hover.hovered
+        visited=false
         engaged=false
         passive=!!quiet
+        explicitMini=false
+        if(quickMode && !quiet)claimMini()
         reveal.stop()
         if(!visible) {
             expanded=true
@@ -301,7 +324,10 @@ Window {
     }
     onClosing:function(event){event.accepted=false;foldNow()}
     onVisibleChanged:if(!visible){resetMini();if(free)anchor();reveal.stop();focusDelay.stop();finishArrival();settle()}
-    onActiveChanged:if(active && expanded && !passive && !quickMode)focusDelay.restart()
+    onActiveChanged:{
+        if(active && expanded && !passive && !quickMode)focusDelay.restart()
+        if(active && explicitMini && !openingGuard.running)hadFocus=true
+    }
     onVisibilityChanged:if(floating.visibility===Window.Minimized){anchor();expanded=false;showNormal()}
     Connections {
         target:backend.tools
@@ -332,8 +358,8 @@ Window {
         id:hideDelay
         interval:floating.quickLeave && floating.prefs.mini_leave_ms>=0
             ? floating.prefs.mini_leave_ms : Math.max(400,floating.prefs.hide_ms)
-        running: floating.visible && floating.expanded && !miniSpring.running && !floating.pinned && !hover.hovered && !floating.busy && (!floating.active || floating.passive || floating.quickLeave)
-        onTriggered:if(!hover.hovered && floating.visible && floating.expanded && (!floating.active || floating.passive || floating.quickLeave))floating.collapse()
+        running: floating.canDismiss && floating.visible && floating.expanded && !miniSpring.running && !floating.pinned && !hover.hovered && !floating.busy && (!floating.active || floating.passive || floating.quickLeave)
+        onTriggered:if(floating.canDismiss && !floating.busy && !floating.pinned && !hover.hovered && floating.visible && floating.expanded && (!floating.active || floating.passive || floating.quickLeave))floating.collapse()
     }
     Timer { id:suppressReveal; interval:350 }
     Timer { id:reveal; interval:Math.max(100,floating.prefs.hover_ms); onTriggered:if(tab.containsMouse && floating.visible && !floating.expanded && !suppressReveal.running && floating.prefs.activation!=="仅点击")floating.openPanel(true) }
@@ -402,7 +428,8 @@ Window {
                 visible: !floating.textTab
                 kind: floating.prefs.dock_face
                 happy: tab.containsMouse
-                scale: tab.pressed ? 0.92 : 1
+                motion: !floating.prefs.reduce_motion && tab.enabled
+                scale: tab.pressed && motion ? 0.92 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.feedback; easing.type: Easing.OutQuad } }
             }
             Label {

@@ -88,11 +88,37 @@ jobs:
             if (!(Test-Path "$folder/clipmini-v3.sqlite")) { throw 'No preview database' }
           }
           (Get-FileHash $exe -Algorithm SHA256).Hash
+      - name: Build installer with Inno Setup
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 not found' }
+          if ($env:INPUT_VERSION) {
+            $v = $env:INPUT_VERSION
+            $out = 'dist'
+          } else {
+            # 普通 push/PR 只验证安装脚本能编译，不产出正式安装包
+            $v = (Get-Content VERSION -Raw).Trim()
+            New-Item -ItemType Directory -Force dist | Out-Null
+            if (-not (Test-Path dist/clipmini.exe)) { Copy-Item icon.ico dist/clipmini.exe }
+            $out = Join-Path $env:RUNNER_TEMP 'installer-check'
+          }
+          & $iscc "/DMyAppVersion=$v" "/DOutputDir=$out" installer/qingyan.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with code $LASTEXITCODE" }
+          $setup = Join-Path $out "Qingyan-v$v-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Installer not produced: $setup" }
+          (Get-FileHash $setup -Algorithm SHA256).Hash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.version != ''
         with:
           name: Windows-candidate
-          path: dist/clipmini.exe
+          path: |
+            dist/clipmini.exe
+            dist/Qingyan-v*-Setup.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

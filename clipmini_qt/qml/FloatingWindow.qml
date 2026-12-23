@@ -295,7 +295,7 @@ Window {
             ? (floating.edge==="right" ? Item.Right : Item.Left)
             : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
         Lens {
-            id:lens;surface:"floating";stable:!floating.dragging && !floating.reshaping && !arrival.running;tracking:floating.expanded && !floating.dragging
+            id:lens;surface:"floating";tracking:floating.expanded && !floating.dragging
             underlay:backend.desktop.source
             anchors.fill:parent
             // Animate the decorative surface only, never the window or hit targets.

@@ -1,8 +1,7 @@
 import QtQuick
 import QtQuick.Window
 
-// Clip the native window as well as the painted surface. Background images,
-// shaders and the compositor's own backdrop otherwise cover the corners.
+// The native region leaves space for the painted edge and its alpha ramp.
 QtObject {
     id:shape
     required property var host

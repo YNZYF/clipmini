@@ -367,44 +367,6 @@ class Services(QObject):
         except OSError as exc:self.host.failed("startup.setting",exc)
         self.changed.emit()
 
-    @Slot(QObject,QObject,int,bool,result=bool)
-    def frost(self,window,host,inset,dark):
-        """Put an input-transparent, inset acrylic surface directly below its Qt host."""
-        if (not WIN or QGuiApplication.platformName()!='windows' or not window
-                or not host or not host.isVisible() or not window.isVisible() or inset<2):
-            return False
-        from ctypes import wintypes as wt
-        try:
-            hwnd=wt.HWND(int(window.winId()))
-            front=wt.HWND(int(host.winId()))
-            build=sys.getwindowsversion().build
-            user=ctypes.WinDLL("user32")
-            rect=wt.RECT()
-            if not user.GetWindowRect(front,ctypes.byref(rect)):return False
-            pad=round(inset*host.devicePixelRatio())
-            w,h=rect.right-rect.left-2*pad,rect.bottom-rect.top-2*pad
-            if min(w,h)<12:return False
-            if not user.SetWindowPos(hwnd,front,rect.left+pad,rect.top+pad,w,h,0x0010):return False
-            # The entire backing rectangle fits inside the front rounded path,
-            # including on older compositors that ignore SetWindowRgn for acrylic.
-            if build>=22621:
-                dwm=ctypes.WinDLL("dwmapi")
-                mode=ctypes.c_int(3)
-                # Never extend a rectangular frame across the rounded Qt surface.
-                status=dwm.DwmSetWindowAttribute(hwnd,38,ctypes.byref(mode),4)
-                if not status:return True
-            if build>=17134:
-                class Accent(ctypes.Structure):
-                    _fields_=[("state",wt.DWORD),("flags",wt.DWORD),("color",wt.DWORD),("id",wt.DWORD)]
-                class Data(ctypes.Structure):
-                    _fields_=[("attr",ctypes.c_int),("data",ctypes.c_void_p),("size",ctypes.c_size_t)]
-                accent=Accent(4,0,0x48352510 if dark else 0x48fcf9f7,0)
-                data=Data(19,ctypes.addressof(accent),ctypes.sizeof(accent))
-                return bool(ctypes.WinDLL("user32").SetWindowCompositionAttribute(hwnd,ctypes.byref(data)))
-        except (AttributeError,RuntimeError,OSError,ValueError):
-            pass
-        return False
-
     @Slot()
     def rememberClipTarget(self):
         from .selection import foreground

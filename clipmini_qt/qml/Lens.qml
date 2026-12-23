@@ -6,7 +6,6 @@ Item {
     property string underlay:""
     readonly property bool compiled:shader.compiled
     property real radius: 26
-    property bool stable:true
     readonly property bool refract:surface==="floating" && backend.tools.prefs.desktop
     property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass && (!secondary || refract)
     property bool night: Theme.dark
@@ -14,15 +13,14 @@ Item {
     property color mist:Theme.mist
     readonly property bool secondary:surface==="floating" || surface==="clipboard"
     FrostPane{
-        anchors.fill:parent;radius:lens.radius;visible:lens.secondary
-        useSystem:!lens.refract && lens.stable
+        anchors.fill:parent;radius:lens.radius;visible:lens.secondary && !(lens.refract && lens.active && shader.compiled)
     }
     HoverHandler { id: cursor }
     Item {
         anchors.fill:parent
         visible:!lens.secondary || lens.refract && lens.active
     Rectangle {
-        id: backdrop
+        id: backdrop;antialiasing:true
         anchors.fill:parent
         radius:lens.radius
         gradient:Gradient {
@@ -88,5 +86,5 @@ Item {
             GradientStop{position:1;color:"#00ffffff"}
         }
     }
-    Rectangle { anchors.fill: parent; radius:lens.radius; color:"transparent"; border.color:lens.night?"#4aaccbef":"#afffffff"; border.width:1 }
+    Rectangle { visible:!lens.secondary || lens.refract; antialiasing:true; anchors.fill: parent; radius:lens.radius; color:"transparent"; border.color:lens.night?"#4aaccbef":"#afffffff"; border.width:1 }
 }

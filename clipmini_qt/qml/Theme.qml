@@ -15,7 +15,6 @@ QtObject {
     readonly property color fallback:dark?"#f3152d3d":"#f5f7f9fc"
     readonly property real motifAlpha:dark?.26:.17
     readonly property int flowStrength:Math.max(0,Math.min(2,backend.tools.prefs.flow_strength))
-    readonly property int glassSettle:48
     // Index zero keeps the original layered look for existing installations.
     readonly property var effects:["随主题组合","水墨晕染","液态融合球","祥云流动","分层流波",
         "磁流体尖峰","雨打玻璃","星尘漩涡","沙丘流纹","熔岩灯","油膜虹彩","深海荧光","蜂蜜琥珀"]
@@ -51,8 +50,8 @@ QtObject {
     readonly property color hoverTint:dark?"#20ebbd73":"#12164f9d"
     readonly property color switchOff:dark?"#59717c":"#879caf"
     readonly property color confirmed:"#167253"
-    readonly property int mainCorner:24
-    readonly property int miniCorner:25
+    readonly property int mainCorner:30
+    readonly property int miniCorner:28
     readonly property int island:motion?295:0
     readonly property int stagger:motion?25:0
     readonly property int confirmMs:800
@@ -63,7 +62,7 @@ QtObject {
     readonly property real islandSpring:.82
     readonly property color glaze:dark?"#78ebbd73":"#62164f9d"
     readonly property color foot:dark?"#20112e37":"#11164f9d"
-    readonly property color frost:dark?"#ca102535":"#d2f7f9fc"
+    readonly property color frost:dark?"#ed102535":"#eaf7f9fc"
     readonly property bool motion: !backend.tools.prefs.reduce_motion
     readonly property color ink: dark?"#f0f5fc":"#20364d"
     readonly property color secondary: dark?"#bdcde3":"#465f77"

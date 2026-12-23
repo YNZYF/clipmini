@@ -48,7 +48,6 @@ Window {
     RevealMotion{id:arrival;enterTime:Theme.slide;elastic:true}
     WindowCorners{host:bar;radius:27}
     FrostPane{
-        useSystem:!arrival.running
         anchors.centerIn:parent;radius:height/2;clip:true
         width:82+(bar.width-82)*arrival.amount;height:36+18*arrival.amount
         HoverHandler{id:over}

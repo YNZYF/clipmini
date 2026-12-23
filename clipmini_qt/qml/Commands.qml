@@ -42,7 +42,6 @@ Popup {
     Timer{id:delay;interval:140;onTriggered:if(box.visible)box.refresh()}
     popupType:Qt.platform.os==="windows" && Qt.platform.pluginName==="windows" ? Popup.Window : Popup.Item
     background:FrostPane{
-        host:box.contentItem.Window.window;exclude:box.host;useSystem:!entry.running
         WindowCorners{host:box.contentItem.Window.window===box.host?null:box.contentItem.Window.window;radius:23}
     }
     RevealMotion{id:entry;enterTime:Theme.slide}

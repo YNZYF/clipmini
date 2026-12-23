@@ -64,7 +64,7 @@ ApplicationWindow {
         openPanel()
     }
     Rectangle {
-        id:wallMask
+        id:wallMask;antialiasing:true
         width:main.width; height:main.height; radius:Theme.mainCorner
         visible:false
         layer.enabled:GraphicsInfo.api!==GraphicsInfo.Software
@@ -72,16 +72,49 @@ ApplicationWindow {
     background: Rectangle {
         // Radius alone does not clip wallpaper, animated water or decorations.
         layer.enabled:wallMask.layer.enabled
-        layer.effect:MultiEffect {maskEnabled:true;maskSource:wallMask;autoPaddingEnabled:false}
+        layer.effect:MultiEffect {maskEnabled:true;maskSource:wallMask;maskThresholdMin:0.5;maskSpreadAtMin:1;autoPaddingEnabled:false}
+        antialiasing:true
         radius:Theme.mainCorner
         property var prefs:backend.tools.prefs
         color:Theme.ground
-        EdgeMotif{anchors.fill:parent;z:2;visible:parent.prefs.background!=="图片" && (parent.prefs.background!=="液态" || Theme.effectIndex<5)}
+        EdgeMotif{anchors.fill:parent;anchors.margins:wallMask.layer.enabled?0:10;z:2;visible:parent.prefs.background!=="图片" && (parent.prefs.background!=="液态" || Theme.effectIndex<5)}
         Loader{id:waterLayer;anchors.fill:parent;z:1;active:parent.prefs.background!=="图片";sourceComponent:Component{LiquidBackground{}}}
         Image{
-            id:photo;objectName:"wallpaper";z:1;anchors.fill:parent;clip:true;fillMode:Image.PreserveAspectCrop
+            id:photo;onStatusChanged:if(status===Image.Ready && !wallMask.layer.enabled)softwarePhoto.requestPaint();visible:wallMask.layer.enabled;objectName:"wallpaper";z:1;anchors.fill:parent;clip:true;fillMode:Image.PreserveAspectCrop
             asynchronous:true;cache:false;source:parent.prefs.background==="图片"?backend.tools.wallpaperUrl:""
             Rectangle{anchors.fill:parent;color:Theme.sheet;opacity:Math.max(.2,Math.min(.9,backend.tools.prefs.veil/100));visible:photo.status===Image.Ready}
+        }
+        // The software backend has no shader mask. Paint a cached crop only
+        // when its image or geometry changes.
+        Canvas {
+            id:softwarePhoto
+            anchors.fill:parent
+            visible:!wallMask.layer.enabled && photo.source.toString()!==""
+            property url imageUrl:visible?photo.source:""
+            property url loaded:""
+            onImageUrlChanged:{
+                if(loaded.toString())unloadImage(loaded)
+                loaded=imageUrl
+                if(loaded.toString())loadImage(loaded)
+                requestPaint()
+            }
+            onImageLoaded:requestPaint()
+            onWidthChanged:requestPaint()
+            onHeightChanged:requestPaint()
+            onPaint:{
+                const c=getContext("2d")
+                c.reset()
+                if(!loaded.toString() || !isImageLoaded(loaded))return
+                const size=photo.sourceSize
+                if(!size.width || !size.height)return
+                const scale=Math.max(width/size.width,height/size.height)
+                const w=size.width*scale,h=size.height*scale
+                c.beginPath()
+                c.roundedRect(0,0,width,height,Theme.mainCorner,Theme.mainCorner)
+                c.clip()
+                c.drawImage(loaded,(width-w)/2,(height-h)/2,w,h)
+            }
+            Rectangle{anchors.fill:parent;radius:Theme.mainCorner;color:Theme.sheet;opacity:Math.max(.2,Math.min(.9,backend.tools.prefs.veil/100))}
         }
     }
     RevealMotion {id:returnMotion;enterTime:Theme.slide}

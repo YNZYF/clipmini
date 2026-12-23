@@ -22,7 +22,6 @@ Window {
     onClosing:event=>event.accepted=false
     WindowCorners{host:alarm;radius:29;animating:alarm.reveal!==1}
     FrostPane{
-        useSystem:alarm.reveal===1
         anchors.fill:parent
         radius:22+7*alarm.reveal;clip:true
         Label{anchors.centerIn:parent;color:Theme.ink;text:"待办提醒";opacity:Math.max(0,1-2*alarm.reveal)}

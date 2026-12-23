@@ -132,6 +132,9 @@ class Features(QObject):
         if not window or not window.isVisible():return
         shape=QRegion()
         if radius>0:
+            # This region only excludes the transparent tips from hit testing.
+            # Its binary pixel grid must stay outside the antialiased Qt arc.
+            radius=max(8,radius-7) if radius>=12 else radius
             path=QPainterPath()
             path.addRoundedRect(0,0,window.width(),window.height(),radius,radius)
             shape=QRegion(path.toFillPolygon().toPolygon())

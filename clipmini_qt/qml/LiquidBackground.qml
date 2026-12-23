@@ -90,6 +90,7 @@ Item {
         }
     }
     Rectangle{
+        radius:Theme.mainCorner;antialiasing:true
         anchors.fill:parent;visible:!root.gpu || !root.compiled
         gradient:Gradient{
             GradientStop{position:0;color:Theme.ceramicEdge}

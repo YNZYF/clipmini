@@ -228,6 +228,22 @@ class Compositor(unittest.TestCase):
             for x in (2,frame.width()-3):
                 for y in (2,frame.height()-3):
                     self.assertTrue(green(x,y),(win.objectName(),x,y,frame.pixelColor(x,y).name()))
+            # Transparent corner pixels alone cannot detect a jagged binary arc.
+            surface=win.grabWindow()
+            edge=round(32*win.devicePixelRatio())
+            for right in (False,True):
+                for bottom in (False,True):
+                    partial=sum(1 for x in range(edge) for y in range(edge)
+                                if 5 < surface.pixelColor(surface.width()-1-x if right else x,
+                                                         surface.height()-1-y if bottom else y).alpha() < 200)
+                    print("arc coverage",win.objectName(),right,bottom,partial)
+                    self.assertGreaterEqual(partial,6)
+            if win is sample.panel:
+                # The old inset acrylic rectangle introduced a sharp step 10px
+                # above the bottom. A clean footer should have only a slow tint.
+                colors=[frame.pixelColor(frame.width()//2,frame.height()-1-round(y*win.devicePixelRatio()))
+                        for y in range(4,16)]
+                self.assertLess(max(abs(a.red()-b.red()) for a,b in zip(colors,colors[1:])),8)
         def verify(win):
             user=ctypes.windll.user32
             gdi=ctypes.windll.gdi32

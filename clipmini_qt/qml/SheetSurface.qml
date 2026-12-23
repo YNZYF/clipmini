@@ -1,5 +1,6 @@
 import QtQuick
 Rectangle {
+    antialiasing:true
     radius:21
     color:Theme.sheet
     border.color:Theme.outline

@@ -21,6 +21,7 @@ Button {
     property string glyph:""
     leftPadding:glyph?42:padding
     Canvas{
+        antialiasing:true
         visible:!!control.glyph;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
         width:20;height:20
         property color ink:control.accent?"white":Theme.accent
@@ -90,6 +91,7 @@ Button {
     background: Rectangle {
         scale: control.artScale
         radius: 11
+        antialiasing:true
         color: control.confirmed ? Theme.confirmed : control.down ? Qt.darker(control.fill, 1.14)
             : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.hoverTint)
             : control.fill

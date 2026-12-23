@@ -6,7 +6,7 @@ import QtQuick.Window
 Window {
     id: panel
     objectName:"clipPanel"
-    WindowCorners{host:panel;radius:22}
+    WindowCorners{host:panel;radius:26}
     title:"轻记 · 剪贴板"
     transientParent:null
     flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
@@ -101,7 +101,7 @@ Window {
     Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !drag.pressed && !resize.pressed
         onTriggered:if(backend.services.dismissClipPanel())panel.dismiss()}
     Lens{
-        surface:"clipboard";stable:!travel.running && !drag.pressed && !resize.pressed;anchors.fill:parent;radius:22
+        surface:"clipboard";anchors.fill:parent;radius:26
         scale:Theme.press+(1-Theme.press)*travel.amount
         opacity:travel.amount
     }

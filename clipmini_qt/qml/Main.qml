@@ -50,6 +50,19 @@ ApplicationWindow {
         if(floating.visible)main.hide()
         floating.raise()
     }
+    Connections {
+        target:backend.services
+        function onShowRequested(){
+            if(backend.tools.prefs.hotkey_panel){main.openPanel();return}
+            if(!main.visible || main.visibility===Window.Minimized || !main.active){
+                main.restoreMain()
+                return
+            }
+            if(!backend.flush())return
+            main.hide()
+            floating.startDocked()
+        }
+    }
     function restoreMain() {
         floating.hide()
         let restoring = !main.visible || main.visibility===Window.Minimized

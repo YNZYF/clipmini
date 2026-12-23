@@ -10,7 +10,7 @@ jobs:
     uses: ./.github/workflows/qt-preview.yml
     with:
       version: '3.0.15'
-      notes: '轻延更新白底冰川蓝图标，统一程序、任务栏和系统托盘显示。'
+      notes: '轻延更新白底冰川蓝图标，统一程序、任务栏和系统托盘显示。主窗快捷键再次按下可保存并收起。'
   verify-icon:
     needs: preview
     runs-on: windows-latest

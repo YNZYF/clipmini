@@ -340,6 +340,35 @@ class Continuity(unittest.TestCase):
         self.b.tools.configure(dict(appearance="深色"))
         self.assertEqual(changes,["深色"])
 
+    def test_main_shortcut_returns_to_tab(self):
+        self.b.tools.configure(dict(start_docked=True,hotkey_panel=False,activation="仅点击"))
+        self.load()
+        toggle=self.b.services.showRequested.emit
+        self.assertFalse(self.main.isVisible())
+        toggle()
+        QTest.qWait(150)
+        self.assertTrue(self.main.isActive())
+        self.assertFalse(self.panel.isVisible())
+        self.b.editNote("快捷键收起前保存")
+        with patch.object(self.b,"persistDrafts",return_value=False):
+            toggle()
+            self.assertTrue(self.main.isVisible())
+        toggle()
+        QTest.qWait(90)
+        self.assertFalse(self.main.isVisible())
+        self.assertTrue(self.panel.isVisible())
+        self.assertFalse(self.panel.property("expanded"))
+        self.assertEqual(self.b.work.note_text(),"快捷键收起前保存")
+        toggle()
+        QTest.qWait(100)
+        self.assertTrue(self.main.isVisible())
+        self.main.showMinimized()
+        QTest.qWait(80)
+        toggle()
+        QTest.qWait(100)
+        self.assertTrue(self.main.isVisible())
+        self.assertFalse(self.main.windowState() & Qt.WindowMinimized)
+
     def test_quick_panel_single_resize_no_tail(self):
         self.b.tools.configure(dict(display_mode=1,pinned=True,activation="仅点击"))
         self.load()

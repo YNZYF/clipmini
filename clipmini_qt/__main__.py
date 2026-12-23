@@ -100,12 +100,6 @@ def main():
         clips.triggered.connect(lambda:backend.services.clipRequested.emit())
         panel=menu.addAction("展开悬浮窗")
         panel.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openPanel"))
-        def summon():
-            prefs=backend.tools.prefs
-            if prefs["hotkey_panel"]:
-                QMetaObject.invokeMethod(window,"openPanel")
-            else: show_main()
-        backend.services.showRequested.connect(summon)
         tray.messageClicked.connect(show_main)
         app.aboutToQuit.connect(backend.flush)
         if not args.smoke:

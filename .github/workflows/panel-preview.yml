@@ -1,13 +1,30 @@
-name: Qingyan Windows preview
+name: Verify Qingyan public filenames
 on:
   push:
     branches: [design/qingyan-3014]
 permissions:
   contents: read
-  actions: read
 jobs:
-  preview:
-    uses: ./.github/workflows/qt-preview.yml
-    with:
-      version: '3.0.14'
-      notes: '产品更名为轻延，手动下载文件名包含版本号。Alt+V 悬浮窗采用紧凑布局，迷你速记支持轻弹展开和反向收起。'
+  filenames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: python
+        run: |
+          import urllib.request as http, time, hashlib, json
+          from urllib.parse import unquote
+          root = 'https://clipmini-updates.amberlynnlester058.workers.dev'
+          tag = 'v3.0.14'
+          for attempt in range(15):
+              with http.urlopen(root+'/latest',timeout=20) as f: meta=json.load(f)
+              if meta['tag_name']==tag: break
+              time.sleep(6)
+          assert meta['tag_name']==tag
+          for url in (root+'/'+tag+'/clipmini.exe','https://github.com/YNZYF/clipmini/releases/download/'+tag+'/Qingyan-'+tag+'-Windows-x64.exe'):
+              with http.urlopen(url,timeout=60) as f:
+                  cd=unquote(f.headers['Content-Disposition'])
+                  print(cd)
+                  assert ('轻延-' if url.startswith(root) else 'Qingyan-')+tag+'-Windows-x64.exe' in cd
+                  digest=hashlib.sha256(f.read()).hexdigest()
+                  print(digest)
+                  assert 'sha256:'+digest==meta['assets'][0]['digest']

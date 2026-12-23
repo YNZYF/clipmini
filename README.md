@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.21/Qingyan-v3.0.21-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.22/Qingyan-v3.0.22-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.21](https://github.com/YNZYF/clipmini/releases/tag/v3.0.21)** · 新增截图（Ctrl+Alt+S）、框选、画笔、箭头、马赛克、文字标注及复制保存；剪贴板、截图、待办可钉在桌面，最多20个，支持待办联动、置顶、缩放、重启恢复及本机迁移。
+**[v3.0.22](https://github.com/YNZYF/clipmini/releases/tag/v3.0.22)** · 截图快捷键支持自定义，桌面贴签全面优化，新增贴签搜索、分类、单独隐藏与一键收纳。快捷键冲突检测与失败回滚；文字、图片和待办贴签适配深浅主题；保留20个贴签上限、原有数据与设置。
 <!-- /stable -->
 
 </div>

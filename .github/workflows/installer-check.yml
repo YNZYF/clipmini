@@ -1,7 +1,7 @@
 name: Windows installer check
 on:
   push:
-    branches: [main, feat/installer]
+    branches: [preview/pin-polish-321]
     paths: ['installer/**', 'clipmini_qt/qml/DockFace.qml', 'clipmini_qt/desktop_pins.py', 'clipmini_qt/qml/Screenshot.qml', '.github/workflows/installer-check.yml', 'icon.ico']
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           PYTHONUTF8: '1'
         run: |
           New-Item -ItemType Directory -Force previews | Out-Null
-          python -m unittest -v test_qt_continuity.Continuity.test_dock_face_choices test_qt_continuity.Continuity.test_desktop_pin_limit_persistence_and_task test_qt_continuity.Continuity.test_desktop_pin_drag_from_clipboard test_qt_continuity.Continuity.test_screenshot_crop_marks_outputs test_qt_continuity.Continuity.test_screenshot_ui_annotation_and_pin test_qt_continuity.Continuity.test_album_and_sticker
+          python -m unittest -v test_qt_continuity.Continuity.test_dock_face_choices test_qt_continuity.Continuity.test_desktop_pin_limit_persistence_and_task test_qt_continuity.Continuity.test_desktop_pin_drag_from_clipboard test_qt_continuity.Continuity.test_screenshot_crop_marks_outputs test_qt_continuity.Continuity.test_screenshot_ui_annotation_and_pin test_qt_continuity.Continuity.test_album_and_sticker test_qt_continuity.Continuity.test_screenshot_shortcut_record_and_rollback test_qt_continuity.Continuity.test_pin_manager_filter_and_visibility
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Dock-previews

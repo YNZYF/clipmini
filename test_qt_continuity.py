@@ -1815,6 +1815,125 @@ class Continuity(unittest.TestCase):
         self.assertFalse(self.b.memory.entries)
         self.assertIn("shipment",self.store.data["history"])
 
+    def test_screenshot_shortcut_record_and_rollback(self):
+        import ctypes, sys
+        from ctypes.wintypes import MSG
+        from unittest.mock import MagicMock
+        import clipmini_qt.platform_services as platform
+        svc=self.b.services
+        self.assertEqual(svc.screenshotHotkey,"Ctrl+Alt+S")
+        with patch.dict(sys.modules,winreg=MagicMock()),patch.object(platform,"WIN",True),patch.object(ctypes,"windll",create=True) as native:
+            user=native.user32
+            user.RegisterHotKey.return_value=True
+            self.load()
+            self.main.setProperty("section","settings")
+            self.main.requestActivate()
+            QTest.qWait(120)
+            box=self.main.findChild(QObject,"screenshotShortcutRecorder")
+            self.assertIsNotNone(box)
+            box.forceActiveFocus()
+            QTest.qWait(40)
+            self.assertTrue(svc.recording)
+            QTest.keyClick(self.main,Qt.Key_S,Qt.ControlModifier|Qt.ShiftModifier)
+            QTest.keyClick(self.main,Qt.Key_Return)
+            self.assertEqual(svc.screenshotHotkey,"Ctrl+Shift+S")
+            self.assertEqual(svc.keys.screenshotIdent,0x4C19)
+            user.RegisterHotKey.assert_called_once_with(None,0x4C19,0x4006,83)
+            for value in (svc.hotkey,svc.miniHotkey,svc.clipHotkey,"Ctrl+V","Ctrl+Alt+X"):
+                self.assertFalse(svc.screenshotShortcut(value))
+            self.assertFalse(svc.miniShortcut(svc.screenshotHotkey))
+            self.assertFalse(svc.shortcut(svc.screenshotHotkey))
+            self.assertFalse(svc.clipShortcut(svc.screenshotHotkey))
+            self.assertTrue(svc.screenshotShortcut("Ctrl+Shift+S"))
+            self.assertEqual(user.RegisterHotKey.call_count,1)
+            with patch.object(self.b.tools,"change",return_value=False):
+                self.assertFalse(svc.screenshotShortcut("Ctrl+Shift+R"))
+            user.UnregisterHotKey.assert_called_once_with(None,0x4C1A)
+            user.RegisterHotKey.return_value=False
+            self.assertFalse(svc.screenshotShortcut("Ctrl+Alt+F8"))
+            self.assertEqual(svc.keys.screenshotIdent,0x4C19)
+            self.assertEqual(svc.screenshotHotkey,"Ctrl+Shift+S")
+            user.RegisterHotKey.return_value=True
+            self.assertTrue(svc.screenshotShortcut("Ctrl+Alt+F8"))
+            self.assertEqual(svc.keys.screenshotIdent,0x4C1A)
+            msg=MSG()
+            msg.message=0x312
+            msg.wParam=0x4C19
+            self.assertFalse(svc.keys.nativeEventFilter(None,ctypes.addressof(msg))[0])
+            recorded=[]
+            svc.recorded.connect(recorded.append)
+            svc.setRecording(True)
+            msg.wParam=svc.keys.screenshotIdent
+            self.assertTrue(svc.keys.nativeEventFilter(None,ctypes.addressof(msg))[0])
+            self.assertEqual(recorded,["Ctrl+Alt+F8"])
+            svc.setRecording(False)
+            calls=[]
+            svc.screenshotRequested.connect(lambda:calls.append(True))
+            with patch.object(self.b.desktopPins,"beginCapture",return_value={}):
+                self.assertTrue(svc.keys.nativeEventFilter(None,ctypes.addressof(msg))[0])
+            self.assertEqual(calls,[True])
+            svc.keys.stop()
+            self.assertEqual(svc.keys.screenshotIdent,0)
+        reopened=Store(self.folder/"store.sqlite",self.folder/"none")
+        try:
+            self.assertEqual(Workspace(reopened).data["floating"]["screenshot_hotkey"],"Ctrl+Alt+F8")
+        finally:
+            reopened.close()
+
+    def test_pin_manager_filter_and_visibility(self):
+        pins=self.b.desktopPins
+        self.assertTrue(pins.pinClip("客户报价","",200,200))
+        self.assertTrue(pins.pinClip("采购记录","",400,300))
+        self.assertTrue(self.b.tools.switchSpace(self.b.tools.space,"tasks"))
+        self.assertTrue(self.b.saveTask("","确认样品","2030-01-01","12:00",0))
+        self.assertTrue(pins.pinTask(self.b.tasks[0]["id"],500,450))
+        self.b.tools.configure(dict(reduce_motion=True))
+        self.load()
+        manager=self.main.findChild(QObject,"pinManager")
+        self.assertEqual(manager.property("shownCount"),3)
+        QMetaObject.invokeMethod(manager,"open")
+        QTest.qWait(160)
+        search=self.main.findChild(QObject,"pinSearch")
+        filter_box=self.main.findChild(QObject,"pinFilter")
+        listing=self.main.findChild(QObject,"pinList")
+        self.assertEqual(listing.property("count"),3)
+        search.setProperty("text","报价")
+        QTest.qWait(80)
+        self.assertEqual(listing.property("count"),1)
+        first=pins.cards[0]["id"]
+        toggle=self.visual(self.main,"pinVisibility"+first)
+        QMetaObject.invokeMethod(toggle,"clicked")
+        QTest.qWait(80)
+        self.assertEqual(manager.property("shownCount"),2)
+        QMetaObject.invokeMethod(toggle,"clicked")
+        QTest.qWait(80)
+        self.assertEqual(manager.property("shownCount"),3)
+        search.setProperty("text","")
+        filter_box.setProperty("currentIndex",3)
+        QTest.qWait(80)
+        self.assertEqual(listing.property("count"),1)
+        QMetaObject.invokeMethod(manager,"toggle")
+        QTest.qWait(80)
+        self.assertEqual(manager.property("shownCount"),0)
+        self.assertEqual(len(pins.cards),3)
+        QMetaObject.invokeMethod(manager,"toggle")
+        QTest.qWait(80)
+        self.assertEqual(manager.property("shownCount"),3)
+        card=next(w for w in self.app.topLevelWindows() if w.objectName()=="desktopCard" and w.property("row")["id"]==first)
+        QMetaObject.invokeMethod(card.findChild(QObject,"pinCopy"),"clicked")
+        self.assertEqual(self.b.clipboard.text(),"客户报价")
+        QMetaObject.invokeMethod(card.findChild(QObject,"pinTop"),"clicked")
+        self.assertFalse(card.property("alwaysTop"))
+        self.assertFalse(pins.cards[0]["top"])
+        if os.getenv("QINGYAN_PREVIEW"):
+            card.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/"pin-text-light.png"))
+            self.b.tools.configure(dict(appearance="深色"))
+            QTest.qWait(80)
+            card.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/"pin-text-dark.png"))
+        QMetaObject.invokeMethod(card.findChild(QObject,"pinClose"),"clicked")
+        QTest.qWait(80)
+        self.assertEqual(len(pins.cards),2)
+
     def test_desktop_pin_limit_persistence_and_task(self):
         from clipmini_qt.desktop_pins import DesktopPins
         pins=self.b.desktopPins

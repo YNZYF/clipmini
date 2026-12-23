@@ -42,6 +42,48 @@ jobs:
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
       - run: python -m pip check
       - run: python -c "from clipmini_qt.controller import Controller"
+      - name: Check and render clipboard history
+        shell: python
+        run: |
+          from test_qt_continuity import Continuity, QTest, QPoint, Qt
+          from PySide6.QtGui import QFontDatabase
+          print("CJK fonts",QFontDatabase.WritingSystem.SimplifiedChinese)
+          Continuity.setUpClass()
+          print(QFontDatabase.families(QFontDatabase.WritingSystem.SimplifiedChinese))
+          c=Continuity()
+          c.setUp()
+          url="https://www.mercadolibre.cl/kit-de-herramientas-para-el-hogar/p/MLC123456?source=search&tracking_id=abcdef"
+          try:
+              for val in ["整理本周的采购清单","周五前确认包装尺寸和发货时间","新品市场调研及样品采购（已完成）","https://www.mercadolibre.cl/organizador-de-cocina/p/MLC3456?tracking=1234",url,"不锈钢大号心形刮痧板手部脸部刮痧美容工具","12.22 工作总结"]:
+                  c.store.capture(val,[])
+              c.b.pinClip("12.22 工作总结")
+              c.load()
+              c.main.setProperty("section","clips")
+              c.main.resize(980,680)
+              for mode,name in [("深色","dark"),("浅色","light")]:
+                  c.b.tools.configure(dict(appearance=mode))
+                  QTest.qWait(650)
+                  view=c.visual(c.main,"historyRows")
+                  pt=view.mapToScene(QPoint(0,0)).toPoint()
+                  frame=c.main.grabWindow()
+                  assert frame.copy(pt.x(),pt.y(),int(view.width()),int(view.height())).save(name+".png")
+              def items(n):
+                  yield n
+                  for child in n.childItems():yield from items(child)
+              btn=next(n for n in items(view) if n.objectName()=="historyCopy" and n.parentItem().parentItem().parentItem().property("pathText").startswith("/kit-"))
+              assert btn.height()==30
+              QTest.mouseClick(c.main,Qt.LeftButton,Qt.NoModifier,btn.mapToScene(QPoint(15,15)).toPoint())
+              assert c.b.clipboard.text()==url
+          finally:
+              c.tearDown()
+              c.doCleanups()
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: history-screens
+          path: |
+            dark.png
+            light.png
       - run: python -m unittest -v test_qt_store test_qt_ui test_journal test_productivity test_qt_phase2 test_qt_continuity test_updater
       - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"
       - name: Verify lens with Direct3D 11 WARP

@@ -1,0 +1,13 @@
+name: Clipboard Windows preview
+on:
+  push:
+    branches: [design/clipboard-history-3013]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: '3.0.13'
+      notes: '剪贴板历史记录采用紧凑操作区，长链接按域名和路径分行显示。'

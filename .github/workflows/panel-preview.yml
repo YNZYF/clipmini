@@ -1,0 +1,13 @@
+name: Alt V Windows preview
+on:
+  push:
+    branches: [design/alt-v-3014]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: '3.0.14'
+      notes: 'Alt+V 剪贴板悬浮窗使用紧凑按钮、收藏星标和分行链接，保留点击粘贴与多选拼接。'

@@ -109,11 +109,11 @@ Window {
         enabled:!panel.leaving
         opacity:travel.amount
         transform:Translate{y:7*(1-travel.amount)}
-        anchors.fill:parent;anchors.margins:12;spacing:8
+        anchors.fill:parent;anchors.margins:12;spacing:6
         RowLayout{
             Layout.fillWidth:true
             Label{
-                text:"剪贴板";font.pixelSize:17;font.bold:true;color:Theme.ink;Layout.fillWidth:true;Layout.preferredHeight:36
+                text:"剪贴板";font.pixelSize:16;font.bold:true;color:Theme.ink;Layout.fillWidth:true;Layout.preferredHeight:32
                 verticalAlignment:Text.AlignVCenter
                 MouseArea{
                     id:drag;anchors.fill:parent;cursorShape:Qt.SizeAllCursor
@@ -127,24 +127,24 @@ Window {
                     onReleased:panel.area=backend.tools.clipArea()
                 }
             }
-            GlassButton{
+            GlassButton{quiet:true;
                 objectName:"clipGrid";text:"表格";accent:panel.prefs.clip_grid
-                padding:7;enabled:!panel.inserting
+                Layout.preferredWidth:44;enabled:!panel.inserting
                 ToolTip.visible:hovered;ToolTip.text:"网页表格兼容模式 · 使用 Shift+Insert 粘贴一次"
                 onClicked:{
                     backend.tools.configure({clip_grid:!panel.prefs.clip_grid})
                     panel.feedback=""
                 }
             }
-            GlassButton{objectName:"clipCombine";text:panel.joining?"取消":"拼接";accent:panel.joining
+            GlassButton{quiet:true;objectName:"clipCombine";Layout.preferredWidth:44;text:panel.joining?"取消":"拼接";accent:panel.joining
                 onClicked:{panel.chosen=[];panel.feedback="";panel.joining=!panel.joining}}
-            GlassButton{objectName:"clipStay";text:panel.pinned?"已固定":"固定窗口";accent:panel.pinned
+            GlassButton{quiet:true;objectName:"clipStay";Layout.preferredWidth:64;text:panel.pinned?"已固定":"固定窗口";accent:panel.pinned
                 onClicked:backend.tools.configure({clip_pinned:!panel.pinned})}
-            GlassButton{text:"×";font.pixelSize:18;Accessible.name:"关闭剪贴板";onClicked:panel.dismiss()}
+            GlassButton{quiet:true;Layout.preferredWidth:30;text:"×";font.pixelSize:18;Accessible.name:"关闭剪贴板";onClicked:panel.dismiss()}
         }
         ListView{
             id:list;objectName:"quickClips";Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-            spacing:6;model:panel.rows;boundsBehavior:Flickable.StopAtBounds
+            spacing:2;model:panel.rows;boundsBehavior:Flickable.StopAtBounds
             ScrollBar.vertical:ScrollBar{}
             Label{anchors.centerIn:parent;visible:list.count===0;text:backend.paused?"已暂停记录":"复制文字或图片后会出现在这里";color:Theme.secondary}
             delegate:ClipEntry{
@@ -154,36 +154,55 @@ Window {
                 readonly property bool picture:modelData.category==="图片"
                 readonly property int order:panel.chosen.indexOf(modelData.text)
                 objectName:"quickClip"+index
-                width:list.width-7;height:picture?92:70;radius:15
-                color:"transparent"
-                border.color:order>=0?Theme.ring:hit.containsMouse && hit.enabled?Theme.outline:"transparent"
+                readonly property var link:/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim())
+                readonly property string pathText:link ? (link[2]||"").replace(/[?#].*$/,"") : ""
+                width:list.width-8;height:picture?84:(link || summary.lineCount>1?62:52);radius:10
+                color:order>=0?Theme.hoverTint:"transparent"
+                border.color:order>=0?Theme.ring:"transparent"
                 Behavior on border.color {enabled:Theme.motion;ColorAnimation{duration:Theme.duration}}
-                EntryRule{}
+                Rectangle{
+                    anchors.left:parent.left;anchors.leftMargin:8;anchors.right:parent.right;anchors.rightMargin:4
+                    anchors.bottom:parent.bottom;height:1;color:Theme.divider;opacity:.48
+                }
                 RowLayout{
-                    anchors.fill:parent;anchors.margins:8
+                    id:contents;anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:4;spacing:4
                     scale:hit.pressed ? Theme.press : 1
                     Behavior on scale {enabled:Theme.motion && !hit.pressed;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
                     Label{visible:panel.joining && !row.picture;text:row.order<0?"○":row.order+1;color:Theme.accent;font.bold:true;Layout.preferredWidth:22;horizontalAlignment:Text.AlignHCenter}
                     Item{
-                        Layout.fillWidth:true;Layout.fillHeight:true
-                        Image{anchors.fill:parent;visible:row.picture && !!row.modelData.image
+                        Layout.fillWidth:true;Layout.minimumWidth:0;Layout.fillHeight:true
+                        Image{anchors.fill:parent;anchors.margins:6;visible:row.picture && !!row.modelData.image
                             source:row.modelData.image;sourceSize.height:160;fillMode:Image.PreserveAspectFit;horizontalAlignment:Image.AlignLeft;asynchronous:true;cache:false}
-                        Label{anchors.fill:parent;visible:!row.picture || !row.modelData.image
-                            text:row.picture?"图片已失效":row.modelData.text;textFormat:Text.PlainText;color:Theme.ink
-                            wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight;verticalAlignment:Text.AlignVCenter}
+                        Column{
+                            visible:!row.picture || !row.modelData.image
+                            width:parent.width;anchors.verticalCenter:parent.verticalCenter;spacing:3
+                            Text{
+                                id:summary;width:parent.width
+                                text:row.picture?"图片已失效":row.link?row.link[1]:row.modelData.text
+                                textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:row.link?1:2
+                                elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14
+                            }
+                            Text{
+                                width:parent.width;visible:!!row.link
+                                text:row.pathText+(row.link && /[?#]/.test(row.link[2]||"")?" …":"")
+                                textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12
+                            }
+                        }
                     }
                     Label{
                         id:pastedTick;visible:panel.pasted===row.modelData.text;text:"✓";color:Theme.success;font.bold:true;font.pixelSize:18
                         onVisibleChanged:if(visible)pop.restart()
                         NumberAnimation{id:pop;target:pastedTick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
                     }
-                    KeepButton{id:keep;value:row.modelData.text;compact:true
+                    KeepButton{id:keep;quiet:true;implicitHeight:30;Layout.preferredWidth:30;font.pixelSize:17;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}
-                    GlassButton{id:pin;tone:GlassButton.Pin;text:row.modelData.pinned?"取消置顶":"置顶";accent:row.modelData.pinned;implicitHeight:30;padding:7
+                    GlassButton{quiet:true;objectName:"quickPin";Layout.preferredWidth:48;text:accent?"已置顶":"置顶";accent:row.modelData.pinned
+                        Accessible.name:accent?"取消置顶":"置顶"
+                        ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:Accessible.name
                         onClicked:backend.pinClip(row.modelData.text)}
                 }
                 MouseArea{
-                    id:hit;anchors.fill:parent;anchors.rightMargin:pin.width+keep.width+18
+                    id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-keep.x+2
                     enabled:!row.picture || (!panel.joining && !!row.modelData.image)
                     hoverEnabled:true;cursorShape:Qt.PointingHandCursor
                     onClicked:panel.pick(row.modelData.text)
@@ -196,11 +215,11 @@ Window {
             visible:panel.joining
             Repeater{
                 model:["换行","空格","逗号","无"]
-                GlassButton{required property int index;required property string modelData
+                GlassButton{quiet:true;required property int index;required property string modelData
                     text:modelData;accent:index===panel.separator;padding:6;Layout.fillWidth:true
                     onClicked:panel.separator=index}
             }
-            GlassButton{objectName:"clipInsert";text:"粘贴 "+panel.chosen.length;accent:true;enabled:panel.chosen.length>0
+            GlassButton{padding:6;font.pixelSize:12;objectName:"clipInsert";implicitHeight:30;text:"粘贴 "+panel.chosen.length;accent:true;enabled:panel.chosen.length>0
                 onClicked:{panel.submit(panel.chosen,["\n"," ","，",""][panel.separator])}}
         }
         Label{Layout.fillWidth:true;Layout.rightMargin:20;elide:Text.ElideRight;font.pixelSize:12;color:panel.feedback?Theme.warning:Theme.secondary

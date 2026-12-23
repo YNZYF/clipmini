@@ -164,7 +164,8 @@ class Continuity(unittest.TestCase):
             QTest.qWait(50)
         click("clipCombine")
         for n in (1,0):
-            QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,QPoint(110,82+n*76))
+            row=self.visual(panel,"quickClip"+str(n))
+            QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,row.mapToScene(QPoint(80,20)).toPoint())
         self.assertEqual(panel.property("chosen").toVariant(),["first","second"])
         p=QPoint(panel.width()-12,panel.height()-12)
         QTest.mousePress(panel,Qt.LeftButton,Qt.NoModifier,p)

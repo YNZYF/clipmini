@@ -42,6 +42,69 @@ jobs:
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
       - run: python -m pip check
       - run: python -c "from clipmini_qt.controller import Controller"
+      - name: Check and render Alt+V clipboard panel
+        env:
+          QT_QPA_PLATFORM: windows
+        shell: python
+        run: |
+          import sys, os
+          sys.path.insert(0,os.getcwd())
+          from test_qt_continuity import Continuity, QTest, QPoint, Qt
+          from PySide6.QtGui import QFontDatabase
+          print("CJK fonts",QFontDatabase.WritingSystem.SimplifiedChinese)
+          Continuity.setUpClass()
+          if not QFontDatabase.families(QFontDatabase.WritingSystem.SimplifiedChinese):
+              import urllib.request
+              with urllib.request.urlopen("https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf",timeout=30) as response:
+                  font=QFontDatabase.addApplicationFontFromData(response.read())
+              assert font>=0
+              from PySide6.QtGui import QFont
+              Continuity.app.setFont(QFont(QFontDatabase.applicationFontFamilies(font)[0]))
+          c=Continuity()
+          c.setUp()
+          url="https://www.mercadolibre.cl/kit-de-herramientas-para-el-hogar/p/MLC123456?source=search&tracking_id=abcdef"
+          try:
+              for val in ["整理本周的采购清单","周五前确认包装尺寸和发货时间","新品市场调研及样品采购（已完成）","https://www.mercadolibre.cl/organizador-de-cocina/p/MLC3456?tracking=1234",url,"不锈钢大号心形刮痧板手部脸部刮痧美容工具","12.22 工作总结"]:
+                  c.store.capture(val,[])
+              c.b.pinClip("12.22 工作总结")
+              c.load()
+              c.b.tools.configure(dict(clip_pinned=True,clip_width=392,clip_height=472))
+              c.b.services.clipRequested.emit()
+              from PySide6.QtCore import QObject
+              panel=c.main.findChild(QObject,"clipPanel")
+              def click(item,x=12):
+                  QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,item.mapToScene(QPoint(x,15)).toPoint())
+                  QTest.qWait(170)
+              for mode,name in [("深色","dark"),("浅色","light")]:
+                  c.b.tools.configure(dict(appearance=mode))
+                  QTest.qWait(650)
+                  assert panel.grabWindow().save(name+".png")
+              panel.resize(330,360)
+              QTest.qWait(200)
+              keep=c.visual(panel,"keepClip")
+              assert keep.height()==30
+              click(keep)
+              assert c.b.memory.contains("12.22 工作总结")
+              click(c.visual(panel,"quickPin"))
+              assert "12.22 工作总结" not in c.store.data["pinned"]
+              assert not panel.property("pendingValue")
+              click(c.visual(panel,"clipCombine"))
+              row=next(c.visual(panel,"quickClip"+str(i)) for i in range(4) if c.visual(panel,"quickClip"+str(i)).property("pathText").startswith("/kit-"))
+              click(row,70)
+              assert panel.property("chosen").toVariant()==[url]
+              assert panel.grabWindow().save("narrow.png")
+              panel.hide()
+          finally:
+              c.tearDown()
+              c.doCleanups()
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: panel-screens
+          path: |
+            dark.png
+            light.png
+            narrow.png
       - run: python -m unittest -v test_qt_store test_qt_ui test_journal test_productivity test_qt_phase2 test_qt_continuity test_updater
       - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"
       - name: Verify lens with Direct3D 11 WARP

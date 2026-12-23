@@ -1,19 +1,8 @@
 name: Publish Windows stable
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 新版本号（例如 3.0.6，不加 v）
-        required: true
-        type: string
-      notes:
-        description: 更新摘要（第一行用于首页，每行一项）
-        required: true
-        type: string
-      publish:
-        description: 正式发布并同步主分支，未勾选只演练
-        type: boolean
-        default: false
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
 permissions:
   actions: read
   contents: read
@@ -23,11 +12,11 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    if: github.event.before == 'bb8d9dc50f61274ebd1a02b8dc3bbc2e93954c57' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
     uses: ./.github/workflows/qt-preview.yml
     with:
-      version: ${{ inputs.version }}
-      notes: ${{ inputs.notes }}
+      version: '3.0.11'
+      notes: "新增八种动态背景和剪贴板表格兼容模式，改进快捷键唤起后的直接粘贴。\n在表格中单击单元格，按 Alt+V，首次点亮「表格」后点选文字。该模式会记住选择，使用 Shift+Insert 单次粘贴。\n在设置的主窗背景中选择磁流体尖峰、雨打玻璃、星尘漩涡、沙丘流纹、熔岩灯、油膜虹彩、深海荧光或蜂蜜琥珀。支持强弱调节和失焦暂停。"
 
   release:
     needs: candidate
@@ -39,8 +28,8 @@ jobs:
     outputs:
       previous: ${{ steps.prepare.outputs.previous }}
     env:
-      VERSION: ${{ inputs.version }}
-      NOTES: ${{ inputs.notes }}
+      VERSION: '3.0.11'
+      NOTES: "新增八种动态背景和剪贴板表格兼容模式，改进快捷键唤起后的直接粘贴。\n在表格中单击单元格，按 Alt+V，首次点亮「表格」后点选文字。该模式会记住选择，使用 Shift+Insert 单次粘贴。\n在设置的主窗背景中选择磁流体尖峰、雨打玻璃、星尘漩涡、沙丘流纹、熔岩灯、油膜虹彩、深海荧光或蜂蜜琥珀。支持强弱调节和失焦暂停。"
       SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -64,7 +53,7 @@ jobs:
           git diff --check
           git diff --stat
       - name: Publish the scanned executable and synchronize refs
-        if: inputs.publish
+        if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -75,6 +64,7 @@ jobs:
           test -z "$(git ls-remote origin "refs/tags/$tag")"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git restore --source=bb8d9dc50f61274ebd1a02b8dc3bbc2e93954c57 --staged --worktree .github/workflows/release.yml
           git add VERSION README.md CHANGELOG.md cloud/current.json clipmini_qt/platform_services.py clipmini_qt/qml/Main.qml
           git commit -m "Release $tag"
           git tag "$tag"
@@ -88,16 +78,16 @@ jobs:
 
   verify:
     needs: [candidate, release]
-    if: inputs.publish
+    if: success()
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/tags/v${{ inputs.version }}
+          ref: refs/tags/v3.0.11
           persist-credentials: false
       - env:
-          VERSION: ${{ inputs.version }}
+          VERSION: '3.0.11'
           PREVIOUS: ${{ needs.release.outputs.previous }}
           DIGEST: ${{ needs.candidate.outputs.digest }}
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"

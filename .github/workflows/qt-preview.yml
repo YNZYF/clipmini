@@ -99,7 +99,7 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
           if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 not found' }
           if ($env:INPUT_VERSION) {
-            python -m PyInstaller --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
+            python -m PyInstaller --paths . --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
             if ($LASTEXITCODE) { throw 'Helper build failed' }
             $v = $env:INPUT_VERSION
             $out = (Resolve-Path dist).Path

@@ -103,7 +103,7 @@ Name: "{group}\卸载{#MyAppName}"; Filename: "{uninstallexe}"; Tasks: startmenu
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "立即运行{#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "立即运行{#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: PrivacyReady
 
 [Code]
 const
@@ -112,10 +112,10 @@ const
 
 
 var
-  ModePage: TInputOptionWizardPage;
+  ModePage, PrivacyPage: TInputOptionWizardPage;
   SourcePage: TInputDirWizardPage;
   SavedAt, MigratedTo, OriginalSource, OldRun, RunFolder: String;
-  Completed, Multiple: Boolean;
+  Completed, Multiple, PrivacySaved: Boolean;
 
 function HasData(const Dir: String): Boolean;
 begin
@@ -152,6 +152,26 @@ begin
   end;
 end;
 
+function PrivacyValue: String;
+begin
+  case PrivacyPage.SelectedValueIndex of
+    1: Result := 'offline';
+    2: Result := 'sync';
+  else
+    Result := 'local';
+  end;
+end;
+
+function PrivacyName: String;
+begin
+  case PrivacyPage.SelectedValueIndex of
+    1: Result := '离线版';
+    2: Result := '同步版';
+  else
+    Result := '本机版';
+  end;
+end;
+
 procedure InitializeWizard;
 var
   Previous, Spec: String;
@@ -169,6 +189,17 @@ begin
     '备份可能含私人记录，请妥善保管。'+#13#10+
     '备份位置：'+ExpandConstant('{localappdata}\Qingyan\Backups'), False, '');
   SourcePage.Add('原文件夹（含 clipmini-v3.sqlite 或 clipmini.json）');
+  PrivacyPage := CreateInputOptionPage(SourcePage.ID, '选择使用模式',
+    '安装后可随时在“设置 → 隐私与联网”中切换，无需重装。',
+    '三种模式都能使用本地速记、剪贴板和待办。'+#13#10+
+    '使用在线 AI 时，所选内容会发送给你配置的服务商。', True, False);
+  PrivacyPage.Add('本机版（默认）　记录仅存本机，可用在线 AI、翻译和更新检查。');
+  PrivacyPage.Add('离线版　记录仅存本机，关闭在线 AI、翻译和更新检查。');
+  PrivacyPage.Add('同步版　包含本机版功能，配对后同步记录、页面和待办。');
+  PrivacyPage.SelectedValueIndex := 0;
+  Spec := Lowercase(ExpandConstant('{param:PRIVACY|local}'));
+  if Spec = 'offline' then PrivacyPage.SelectedValueIndex := 1
+  else if Spec = 'sync' then PrivacyPage.SelectedValueIndex := 2;
   if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Qingyan', 'LastDataDir', Previous) then Consider(Previous);
   Consider(WizardDirValue);
   if RegQueryStringValue(HKEY_CURRENT_USER, RunKey, RunValueName, OldRun) then
@@ -223,6 +254,7 @@ begin
     else Hint := '已发现旧数据，下一步可核对来源。';
     ModePage.SubCaptionLabel.Caption := Hint + #13#10 + '升级前自动备份。原记录不会被删除或合并。';
   end;
+  if CurPageID = wpFinished then WizardForm.FinishedHeadingLabel.Caption := '轻延已安装 · ' + PrivacyName;
   if (CurPageID = wpFinished) and (SavedAt <> '') then
     WizardForm.FinishedLabel.Caption := '已保留旧记录。备份保存在：'+#13#10+SavedAt+#13#10+#13#10+
       '主窗  Ctrl + Alt + V     速记  Ctrl + Alt + M'+#13#10+'剪贴板  Alt + V';
@@ -240,7 +272,9 @@ var
 begin
   if SelectedSource = '' then Summary := '新建资料库，不导入旧记录'
   else Summary := '备份并保留数据：' + NewLine + Space + SelectedSource;
-  Result := DirInfo + NewLine + NewLine + Summary + NewLine + NewLine + TasksInfo;
+  Result := DirInfo + NewLine + NewLine + Summary + NewLine + NewLine +
+    '使用模式：' + PrivacyName + NewLine + Space + '可在设置中的“隐私与联网”切换。' +
+    NewLine + NewLine + TasksInfo;
 end;
 
 function TempFile(Path, Prefix: String; Unique: Cardinal; Buffer: String): Cardinal;
@@ -316,6 +350,14 @@ var
   Problem: String;
 begin
   Result := True;
+  if (CurPageID = PrivacyPage.ID) and (PrivacyValue = 'sync') and not WizardSilent then
+  begin
+    Result := MsgBox('确认开启同步版？' + #13#10 + #13#10 +
+      '已有匹配的配对时，启动后将自动同步已有和新增的记录、标签、页面及待办。未配对时请先在设置中导入配对文件。' +
+      #13#10 + #13#10 + '剪贴板和 API 密钥留在本机。停止同步不会删除已上传的数据。',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    Exit;
+  end;
   if (CurPageID = SourcePage.ID) and not HasData(SourcePage.Values[0]) then
   begin
     Result := False;
@@ -408,10 +450,25 @@ begin
       RegDeleteValue(HKEY_CURRENT_USER, RunKey, RunValueName);
 end;
 
+function PrivacyReady: Boolean;
+begin
+  Result := PrivacySaved;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+  Helper: String;
 begin
   if CurStep = ssPostInstall then
   begin
+    Helper := ExpandConstant('{tmp}\QingyanMigration.exe');
+    if not FileExists(Helper) then ExtractTemporaryFile('QingyanMigration.exe');
+    if not Exec(Helper, '--privacy "' + ExpandConstant('{app}') + '" ' + PrivacyValue,
+                ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) then Code := 14;
+    if Code <> 0 then
+      RaiseException('无法保存使用模式，轻延不会自动启动。请退出旧版并检查目录写入权限后重试。');
+    PrivacySaved := True;
     Completed := True;
     RegWriteStringValue(HKEY_CURRENT_USER, 'Software\Qingyan', 'LastDataDir', ExpandConstant('{app}'));
     if WizardIsTaskSelected('autostart') then

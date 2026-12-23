@@ -142,9 +142,47 @@ def migrate(src, dest, backup):
     return 0
 
 
+def set_privacy(folder, mode):
+    """Set the same local preferences as Settings, before the first launch."""
+    from clipmini_qt.store import Store
+    if mode not in ("local", "offline", "sync"):
+        return 15
+    check_path(folder)
+    if (folder/"clipmini-v3.lock").exists():
+        return 11
+    for name in (DB, DB+"-wal", DB+"-shm", DB+"-journal", LEGACY, LEGACY+".bak"):
+        if os.path.lexists(folder/name):
+            check_path(folder/name)
+    db = folder/DB
+    # Fresh and legacy installations use the application's normal initial schema.
+    if not db.exists():
+        with closing(Store(db, folder/LEGACY)) as store:
+            store.commit(dict(store.data, privacy_mode=mode, qt_sync_enabled=mode=="sync"))
+        return 0
+    with closing(sqlite3.connect(db)) as con:
+        con.execute("PRAGMA trusted_schema=OFF")
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
+            with closing(Store(db, folder/LEGACY)) as store:
+                store.commit(dict(store.data, privacy_mode=mode, qt_sync_enabled=mode=="sync"))
+            return 0
+        if version != 1:
+            return 13
+        with con:
+            con.execute("BEGIN IMMEDIATE")
+            for key, value in (("privacy_mode", mode), ("qt_sync_enabled", mode=="sync")):
+                body = json.dumps(value)
+                if con.execute("SELECT body FROM fields WHERE name=?", (key,)).fetchone() != (body,):
+                    con.execute("INSERT OR REPLACE INTO fields(name,body) VALUES (?,?)", (key,body))
+    return 0
+
+
 if __name__ == "__main__":
     try:
-        result = migrate(*(Path(p).absolute() for p in sys.argv[1:]))
+        if sys.argv[1] == "--privacy":
+            result = set_privacy(Path(sys.argv[2]).absolute(), sys.argv[3])
+        else:
+            result = migrate(*(Path(p).absolute() for p in sys.argv[1:]))
     except Exception:
         result = 14
     sys.exit(result)

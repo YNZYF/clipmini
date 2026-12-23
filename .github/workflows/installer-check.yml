@@ -1,7 +1,7 @@
 name: Windows installer check
 on:
   push:
-    branches: [feat/installer]
+    branches: [main, feat/installer]
     paths: ['installer/**', '.github/workflows/installer-check.yml', 'icon.ico']
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
-      - run: python -m PyInstaller --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
+      - run: python -m PyInstaller --paths . --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
       - name: Verify released payload and compile Chinese wizard
         shell: pwsh
         run: |

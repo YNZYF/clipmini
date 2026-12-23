@@ -11,6 +11,23 @@ function Invoke-Wizard($file, $options, $step, $reject = $false) {
     Write-Host "$step exit $code"
     if (($code -ne 0) -ne $reject) { Get-Content $log -Tail 35; throw "$step failed" }
 }
+function Assert-Privacy($folder, $mode) {
+    $check = @'
+import json, sqlite3, sys
+from pathlib import Path
+path = Path(sys.argv[1]) / "clipmini-v3.sqlite"
+assert path.is_file()
+with sqlite3.connect(path.as_uri()+"?mode=ro", uri=True) as db:
+    data = {k:json.loads(v) for k,v in db.execute("SELECT name,body FROM fields")}
+    assert data["privacy_mode"] == sys.argv[2]
+    assert data["qt_sync_enabled"] is (sys.argv[2]=="sync")
+    if sys.argv[3]=="empty":
+        assert not any(data[k] for k in ("notes", "tasks", "history", "pinned"))
+    print("Privacy verified:", sys.argv[2])
+'@
+    $check | python - "$folder" "$mode" "$($args[0])"
+    if ($LASTEXITCODE) { throw "Wrong installer privacy setting: $mode" }
+}
 $dir = "/DIR=`"$dest`""
 New-Item -ItemType Directory $dest | Out-Null
 Set-Content "$dest\unrelated.txt" 'retain'
@@ -18,10 +35,12 @@ Invoke-Wizard $setup $dir 'occupied' $true
 if ((Test-Path $exe) -or !(Test-Path "$dest\unrelated.txt")) { throw 'Overwrote occupied folder' }
 Remove-Item "$dest\unrelated.txt"
 Invoke-Wizard $setup "$dir /TASKS=`"desktopicon,startmenuicon,autostart`"" 'install'
+Assert-Privacy $dest 'local' 'empty'
 if ((Get-FileHash $exe).Hash -ne (Get-FileHash dist/clipmini.exe).Hash) { throw 'Payload changed' }
 if ((Get-ItemPropertyValue $key LennyQt) -ne "`"$exe`" --data-dir `"$dest`"") { throw 'Startup command mismatch' }
 if (!(Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) '轻延.lnk'))) { throw 'Missing shortcut' }
 if ((Start-Process $exe -ArgumentList "--smoke --data-dir `"$dest`"" -Wait -PassThru).ExitCode) { throw 'Launch failed' }
+Assert-Privacy $dest 'local' 'used'
 $before = (Get-FileHash $db).Hash
 Invoke-Wizard $setup "$dir /MERGETASKS=`"!autostart`"" 'reinstall'
 if ((Get-ItemProperty $key).LennyQt) { throw 'Startup still enabled' }
@@ -51,8 +70,17 @@ Invoke-Wizard $setup "/DIR=`"$custom`" /MIGRATE=`"$bad`"" 'corrupt' $true
 if (Test-Path "$custom\clipmini-v3.sqlite") { throw 'Corrupt copy published' }
 Invoke-Wizard $setup "/DIR=`"$custom`" /MIGRATE=`"$old`"" 'custom'
 if ((Get-FileHash "$custom\clipmini-v3.sqlite").Hash -ne $before) { throw 'Custom migration failed' }
+Invoke-Wizard $setup "/DIR=`"$custom`" /PRIVACY=offline" 'offline-upgrade'
+Assert-Privacy $custom 'offline' 'used'
+if ((Start-Process "$custom\clipmini.exe" -ArgumentList "--smoke --data-dir `"$custom`"" -Wait -PassThru).ExitCode) { throw 'Offline launch failed' }
+Assert-Privacy $custom 'offline' 'used'
+Invoke-Wizard $setup "/DIR=`"$custom`" /PRIVACY=sync" 'sync-upgrade'
+Assert-Privacy $custom 'sync' 'used'
+Invoke-Wizard $setup "/DIR=`"$custom`"" 'local-upgrade'
+Assert-Privacy $custom 'local' 'used'
 Invoke-Wizard "$custom\unins000.exe" '' 'remove-custom'
 $fresh = Join-Path $env:RUNNER_TEMP '全新'
 Invoke-Wizard $setup "/DIR=`"$fresh`" /FRESH=1" 'fresh'
-if (Test-Path "$fresh\clipmini-v3.sqlite") { throw 'Fresh copied data' }
+Assert-Privacy $fresh 'local' 'empty'
+if (Test-Path "$fresh\clipmini-memory\test.bmp") { throw 'Fresh copied data' }
 Invoke-Wizard "$fresh\unins000.exe" '' 'remove-fresh'

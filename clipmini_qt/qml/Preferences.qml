@@ -26,7 +26,7 @@ ScrollView {
             Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
             text:!backend.desktop.supported?"需要 Windows 10 2004 或更新版本。":!root.prefs.glass?"请先打开下方的玻璃效果。":"仅在悬浮窗展开时读取背后区域，不保存、不上传。截图、录屏和屏幕共享时，悬浮窗可能不可见，背后内容可能露出。"
         }
-        Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;text:"关闭主窗会立即展开悬浮窗。要结束程序，请点「退出轻记」。"}
+        Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;text:"关闭主窗会立即展开悬浮窗。要结束程序，请点「退出轻延」。"}
         ShortcutRecorder{visible:root.service.windows;Layout.fillWidth:true}
         RowLayout{
             visible:root.service.windows

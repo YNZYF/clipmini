@@ -41,7 +41,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
-    title: "Lenny 轻记 · 3.0.13"
+    title: "轻延 · 3.0.13"
     color:"transparent"
     WindowCorners{host:main;radius:Theme.mainCorner}
     function openPanel(){
@@ -132,7 +132,7 @@ ApplicationWindow {
 
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 12; spacing: main.height<640?4:8
-                Label { text: "Lenny 轻记"; color: Theme.ink; font.pixelSize: 22; font.bold:true;visible:main.height>=640 }
+                Label { text: "轻延"; color: Theme.ink; font.pixelSize: 22; font.bold:true;visible:main.height>=640 }
 
 
                 GlassButton { Layout.fillWidth:true; glyph:"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"notes")) main.section="workspace" } }
@@ -144,7 +144,7 @@ ApplicationWindow {
                 }
                 Item { Layout.fillHeight: true }
                 GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:if(backend.flush())main.section="settings" }
-                GlassButton { Layout.fillWidth:true; text:"退出轻记"; onClicked: main.quitSafely() }
+                GlassButton { Layout.fillWidth:true; text:"退出轻延"; onClicked: main.quitSafely() }
                 GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: main.openPanel() }
             }
         }

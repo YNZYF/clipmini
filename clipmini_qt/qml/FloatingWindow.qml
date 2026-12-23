@@ -26,7 +26,7 @@ Window {
     readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
     readonly property bool quickMode:displayMode===1
     readonly property bool reshaping:morph.running
-    WindowCorners{host:floating;radius:expanded?Theme.miniCorner:18;animating:floating.reshaping}
+    WindowCorners{id:cornerMask;host:floating;radius:expanded?Theme.miniCorner:18;animating:floating.reshaping}
     property bool pinned: prefs.pinned || focusMode
     function setMode(n){
         if(editor.composing || !backend.tools.saveMode(n))return false
@@ -113,6 +113,7 @@ Window {
         if(!expanded && free)anchor()
     }
     onExpandedChanged:{
+        resetMini()
         reveal.stop()
         focusDelay.stop()
         arrival.stop()
@@ -135,7 +136,7 @@ Window {
             : [.32,0,.24,1,1,1]
         morph.start()
     }
-    Connections {target:Theme; function onMotionChanged(){if(!Theme.motion)floating.settle()}}
+    Connections {target:Theme; function onMotionChanged(){if(!Theme.motion){floating.completeMini();floating.settle()}}}
     visible:false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
@@ -151,14 +152,64 @@ Window {
     Binding {target:floating;property:"y";value:floating.restY;when:!floating.moving;restoreMode:Binding.RestoreNone}
     FocusPanel{id:floatClock}
     function showPanel() { openPanel(false) }
+    // Only transform the scene. Native geometry changes once per completed toggle.
+    property real miniPhase:1
+    property bool miniClosing:false
+    NumberAnimation {
+        id:miniSpring;target:floating;property:"miniPhase"
+        easing.type:Easing.BezierSpline
+        onFinished:floating.completeMini()
+    }
+    function resetMini(){
+        miniSpring.stop()
+        miniClosing=false
+        miniPhase=1
+    }
+    function completeMini(){
+        let close=miniClosing && visible && quickMode && expanded && !protectedInput
+        resetMini()
+        if(close){
+            foldNow()
+            // Apply the tab hit region in the same frame as the final size swap.
+            if(!expanded)cornerMask.apply()
+        }
+    }
+    function animateMini(opening,fresh=false){
+        miniSpring.stop()
+        finishArrival()
+        if(fresh)miniPhase=0
+        miniClosing=!opening
+        let distance=Math.abs((opening?1:0)-miniPhase)
+        if(!Theme.motion || distance<.001){completeMini();return}
+        miniSpring.from=miniPhase
+        miniSpring.to=opening?1:0
+        miniSpring.duration=Math.max(65,Math.round((opening?285:165)*Math.sqrt(distance)))
+        // Settle from inside the frame so the native rounded mask never clips the bounce.
+        miniSpring.easing.bezierCurve=opening
+            ? [.16,.63,.30,1,.49,1, .58,1,.62,.944,.72,.944, .83,.944,.88,1,1,1]
+            : [.29,.02,.46,.30,.70,.74, .84,.94,.93,1,1,1]
+        miniSpring.start()
+    }
+    onQuickModeChanged:if(!quickMode)resetMini()
     function toggleMini(){
         if(protectedInput)return
-        if(visible && expanded && quickMode){foldNow();return}
+        if(visible && expanded && quickMode){
+            if(miniClosing){
+                animateMini(true)
+                requestActivate()
+                editor.focusInput()
+            }else if(backend.flush()){
+                suppressReveal.restart()
+                animateMini(false)
+            }
+            return
+        }
         if(!quickMode && (editor.taskFormOpen || !setMode(1)))return
         if(visible && !mainWindow.visible){
             openPanel(false)
             raise()
         }else mainWindow.openPanel()
+        if(visible && expanded && quickMode)animateMini(true,true)
     }
     Connections{target:backend.services;function onMiniRequested(){floating.toggleMini()}}
     function captureAction(index,value){
@@ -208,6 +259,7 @@ Window {
         arrival.amount=1
     }
     function openPanel(quiet) {
+        if(miniClosing)animateMini(true)
         if(!free && !visible)reposition()
         visited=hover.hovered
         engaged=false
@@ -247,7 +299,7 @@ Window {
         if (!editor.composing && backend.flush()) { suppressReveal.restart();dock();reveal.stop() }
     }
     onClosing:function(event){event.accepted=false;foldNow()}
-    onVisibleChanged:if(!visible){if(free)anchor();reveal.stop();focusDelay.stop();finishArrival();settle()}
+    onVisibleChanged:if(!visible){resetMini();if(free)anchor();reveal.stop();focusDelay.stop();finishArrival();settle()}
     onActiveChanged:if(active && expanded && !passive && !quickMode)focusDelay.restart()
     onVisibilityChanged:if(floating.visibility===Window.Minimized){anchor();expanded=false;showNormal()}
     Connections {
@@ -279,7 +331,7 @@ Window {
         id:hideDelay
         interval:floating.quickLeave && floating.prefs.mini_leave_ms>=0
             ? floating.prefs.mini_leave_ms : Math.max(400,floating.prefs.hide_ms)
-        running: floating.visible && floating.expanded && !floating.pinned && !hover.hovered && !floating.busy && (!floating.active || floating.passive || floating.quickLeave)
+        running: floating.visible && floating.expanded && !miniSpring.running && !floating.pinned && !hover.hovered && !floating.busy && (!floating.active || floating.passive || floating.quickLeave)
         onTriggered:if(!hover.hovered && floating.visible && floating.expanded && (!floating.active || floating.passive || floating.quickLeave))floating.collapse()
     }
     Timer { id:suppressReveal; interval:350 }
@@ -289,7 +341,18 @@ Window {
     Shortcut { sequence:"Escape"; enabled:floating.active && !floating.busy; onActivated:floating.foldNow() }
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
-        opacity:floating.quickMode ? 1 : .42+.58*arrival.amount
+        opacity:floating.quickMode ? Math.min(1,floating.miniPhase*1.32) : .42+.58*arrival.amount
+        transform:Scale {
+            // Pivot at the dock tab, even when clamped to a screen corner.
+            origin.x:floating.free?floating.width/2:floating.vertical
+                ? (floating.edge==="right"?floating.width:0)
+                : Math.min(floating.width,Math.max(0,floating.area.x+floating.area.offset+29-floating.x))
+            origin.y:floating.free?floating.height/2:!floating.vertical
+                ? (floating.edge==="bottom"?floating.height:0)
+                : Math.min(floating.height,Math.max(0,floating.area.y+floating.area.offset+18-floating.y))
+            xScale:.60+.40*floating.miniPhase
+            yScale:.52+.48*floating.miniPhase
+        }
         scale:floating.quickMode ? 1 : Theme.panelScale+(1-Theme.panelScale)*arrival.amount
         transformOrigin:floating.free ? Item.Center : floating.vertical
             ? (floating.edge==="right" ? Item.Right : Item.Left)
@@ -315,7 +378,7 @@ Window {
                 if(!hovered && floating.quickMode)floating.finishArrival()
             }
         }
-        TapHandler { onPressedChanged:if(pressed){floating.passive=false;floating.engaged=true;floating.finishArrival()} }
+        TapHandler { onPressedChanged:if(pressed){floating.passive=false;floating.engaged=true;floating.resetMini();floating.finishArrival()} }
         MouseArea {
             id:tab; anchors.fill:parent
             opacity:Math.max(0,1-floating.progress*3)
@@ -432,7 +495,7 @@ Window {
             }
             PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
-            Editor {id:editor;onQuickEdited:{floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
+            Editor {id:editor;onQuickEdited:{if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 visible:!floating.displayMode
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

@@ -32,7 +32,7 @@ def check():
     release = updater.parse(json.loads(read("cloud/current.json")), "0.0.0")
     require(release and release.tag == "v" + current and release.chunks, "manifest mismatch")
     for path, marker in [(SERVICE, f'check_release("{current}"'),
-                         (WINDOW, f'Lenny 轻记 · {current}"'),
+                         (WINDOW, f'轻延 · {current}"'),
                          ("README.md", f'<!-- stable -->\n**[v{current}]'),
                          ("CHANGELOG.md", f'<!-- releases -->\n## [v{current}]')]:
         require(read(path).count(marker) == 1, f"version mismatch in {path}")
@@ -40,7 +40,7 @@ def check():
 
 
 def download_url(version):
-    return f"{URL}/download/v{version}/Lenny-v{version}-Windows-x64.exe"
+    return f"{URL}/download/v{version}/Qingyan-v{version}-Windows-x64.exe"
 
 
 def prepare(version, notes):
@@ -58,6 +58,9 @@ def prepare(version, notes):
     before, rest = read("README.md").split("<!-- stable -->")
     _, after = rest.split("<!-- /stable -->")
     previous = download_url(old) if download_url(old) in before else f"{URL}/latest/download/clipmini.exe"
+    legacy = download_url(old).replace("/Qingyan-v", "/Lenny-v")
+    if legacy in before:
+        previous = legacy
     require(before.count(previous) == 1, "missing manual download link")
     before = before.replace(previous, download_url(version))
     write("README.md", before + f"<!-- stable -->\n**{link}** · {lines[0]}\n<!-- /stable -->" + after)

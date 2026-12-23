@@ -64,7 +64,7 @@ export default {
       if (size && Number(size)!==(partial?end-start+1:asset.size)) throw Error("size");
       return new Response(file.body,{status:file.status,headers:{"Accept-Ranges":"bytes",
         ...(partial?{"Content-Range":cr}:{}),"Content-Type":"application/octet-stream",
-        "Content-Disposition":'attachment; filename="clipmini.exe"', "X-Content-Type-Options":"nosniff",
+        "Content-Disposition":`attachment; filename="Qingyan-${meta.tag_name}-Windows-x64.exe"; filename*=UTF-8''${encodeURIComponent("轻延")}-${meta.tag_name}-Windows-x64.exe`, "X-Content-Type-Options":"nosniff",
         "Cache-Control":"no-store"}});
     } catch (e) {
       return new Response("Update temporarily unavailable: "+(/^(HTTP \d{3}|invalid|size|upstream)$/.test(e.message)?e.message:e.name),{status:502});

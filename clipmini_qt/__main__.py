@@ -31,13 +31,13 @@ def main():
     folder.mkdir(parents=True,exist_ok=True)
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE","Basic")
     app=QApplication([sys.argv[0]])
-    app.setApplicationName("Lenny 轻记")
+    app.setApplicationName("轻延")
     app.setQuitOnLastWindowClosed(False)
     log=configure(folder)
     log.info("v3 preview startup")
     lock=QLockFile(str(folder/"clipmini-v3.lock"))
     if not lock.tryLock(0):
-        if not args.smoke: QMessageBox.information(None,"Lenny","轻记已在运行，请使用系统托盘。")
+        if not args.smoke: QMessageBox.information(None,"轻延","轻延已在运行，请使用系统托盘。")
         return 2
     def qt_message(mode, context, message):
         # Raw QML errors can include text values and filesystem paths.
@@ -79,7 +79,7 @@ def main():
         app.setWindowIcon(icon)
         tray=QSystemTrayIcon(icon,app)
         menu=QMenu()
-        show=menu.addAction("打开轻记")
+        show=menu.addAction("打开轻延")
         def show_main():
             QMetaObject.invokeMethod(window,"restoreMain")
         show.triggered.connect(show_main)
@@ -107,7 +107,7 @@ def main():
             QMetaObject.invokeMethod(window,"quitSafely")
         quit_action.triggered.connect(quit_app)
         tray.setContextMenu(menu)
-        tray.setToolTip("Lenny 轻记")
+        tray.setToolTip("轻延")
         tray.activated.connect(lambda reason:show.trigger() if reason==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():
             tray.show()
@@ -147,7 +147,7 @@ def main():
     except Exception as exc:
         failure(log,"startup",exc)
         if not args.smoke:
-            QMessageBox.critical(None,"轻记启动失败","无法打开数据或界面。旧版文件保持原样，请查看运行日志。")
+            QMessageBox.critical(None,"轻延启动失败","无法打开数据或界面。旧版文件保持原样，请查看运行日志。")
         return 1
     finally:
         if store: store.close()

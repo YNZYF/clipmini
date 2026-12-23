@@ -10,7 +10,7 @@ Window {
     width:456;height:620
     flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
-    title:"轻记 · AI 对话"
+    title:"轻延 · AI 对话"
     palette.window:Theme.sheet
     palette.base:Theme.field
     palette.text:Theme.ink
@@ -37,7 +37,7 @@ Window {
         anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top
         anchors.margins:8;height:31
         Label{
-            Layout.fillWidth:true;Layout.fillHeight:true;text:"   ⠿   轻记   /   AI 对话";color:Theme.secondary;verticalAlignment:Text.AlignVCenter
+            Layout.fillWidth:true;Layout.fillHeight:true;text:"   ⠿   轻延   /   AI 对话";color:Theme.secondary;verticalAlignment:Text.AlignVCenter
             MouseArea{anchors.fill:parent;cursorShape:Qt.OpenHandCursor;onPressed:desk.startSystemMove()}
         }
         GlassButton{text:"最小化";implicitHeight:30;onClicked:desk.showMinimized()}

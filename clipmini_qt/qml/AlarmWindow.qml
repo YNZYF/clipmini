@@ -32,7 +32,7 @@ Window {
             RowLayout{
                 Layout.fillWidth:true
                 Label{Layout.fillWidth:true;text:"待办提醒  ·  "+alarm.rows.length;font.bold:true;font.pixelSize:17;color:Theme.ink}
-                Label{text:"Lenny 轻记";color:Theme.secondary}
+                Label{text:"轻延";color:Theme.secondary}
                 DragHandler{target:null;onActiveChanged:if(active)alarm.startSystemMove()}
             }
             ListView{

@@ -31,7 +31,7 @@ Item{
         }
         Item{
             Layout.fillWidth:true;Layout.fillHeight:true
-            Label{anchors.centerIn:parent;text:"Lenny  ·  轻记";font.letterSpacing:1.3;color:Theme.secondary;font.pixelSize:12}
+            Label{anchors.centerIn:parent;text:"轻延";font.letterSpacing:1.3;color:Theme.secondary;font.pixelSize:12}
             TapHandler{onDoubleTapped:frame.toggle()}
             DragHandler{target:null;onActiveChanged:if(active)frame.host.startSystemMove()}
         }

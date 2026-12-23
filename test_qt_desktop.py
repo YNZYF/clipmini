@@ -275,7 +275,13 @@ class Compositor(unittest.TestCase):
         for n in range(8):
             widths.clear()
             sample.b.services.miniRequested.emit()
-            QTest.qWait(100)
+            expected=58 if n%2==0 else normal.width()
+            # Measure from the final size swap, not the shortcut. WARP frame times vary.
+            for _ in range(50):
+                if panel.width()==expected:break
+                QTest.qWait(10)
+            self.assertEqual(panel.width(),expected)
+            QTest.qWait(100 if n%2==0 else 325)
             verify(panel)
             if n==0:
                 # Inspect the 58x36 dock tab independently of the expanded editor.
@@ -469,12 +475,12 @@ class Compositor(unittest.TestCase):
                     QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,item.mapToScene(QPoint(10,15)).toPoint())
                     QTest.qWait(200)
                 click("clipCombine")
-                choose(158)
+                choose(130)
                 choose(82)
                 click("clipInsert")
                 self.assertEqual(target.toPlainText(),"BetaAlpha\nBeta",panel.property("feedback"))
                 click("clipStay")
-                choose(158)
+                choose(130)
                 self.assertEqual(target.toPlainText(),"BetaAlpha\nBetaAlpha",panel.property("feedback"))
                 self.assertFalse(panel.isVisible())
             finally:

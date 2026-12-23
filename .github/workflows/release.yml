@@ -59,6 +59,7 @@ jobs:
           python3 scripts/release.py prepare
           gh run download "$GITHUB_RUN_ID" -n Windows-candidate -D "$RUNNER_TEMP/candidate"
           cp "$RUNNER_TEMP/candidate/clipmini.exe" .
+          cp "$RUNNER_TEMP/candidate/Qingyan-v$VERSION-Setup.exe" .
           python3 scripts/release.py manifest
           cp cloud/current.json update.json
           git diff --check
@@ -81,7 +82,9 @@ jobs:
           manual="Qingyan-$tag-Windows-x64.exe"
           cp clipmini.exe "$manual"
           cmp clipmini.exe "$manual"
-          gh release create "$tag" "$manual" clipmini.exe update.json --draft --target "$GITHUB_SHA" --title "轻延 $tag" --notes-file release-notes.txt
+          setup="Qingyan-$tag-Setup.exe"
+          test -f "$setup"
+          gh release create "$tag" "$manual" "$setup" clipmini.exe update.json --draft --target "$GITHUB_SHA" --title "轻延 $tag" --notes-file release-notes.txt
           git push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v3-qml "refs/tags/$tag"
           gh release edit "$tag" --target "$(git rev-parse HEAD)" --draft=false --latest
           test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false

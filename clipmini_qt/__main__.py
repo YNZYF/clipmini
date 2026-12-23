@@ -141,6 +141,14 @@ def main():
         beat,stop=watch(log)
         heartbeat.timeout.connect(beat)
         heartbeat.start()
+        if FROZEN and not args.smoke and sys.platform=="win32":
+            # Only remember a successfully opened user workspace for the next installer.
+            try:
+                import winreg
+                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Qingyan") as key:
+                    winreg.SetValueEx(key, "LastDataDir", 0, winreg.REG_SZ, str(folder))
+            except OSError:
+                log.warning("Could not remember installation folder")
         result=app.exec()
         stop()
         backend.services.stop()

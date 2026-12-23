@@ -35,6 +35,8 @@ python -m unittest discover -s scripts -p test_release.py
 
 正式流程将同一版本写入应用、首页、更新日志和清单。Windows 启动测试、断点续传测试与 ClamAV 扫描通过后，发布作业再次比对文件哈希，上传草稿，原子推送 main、v3-qml 和标签，再公开为 Latest。应用和清单附在 Release 中，仓库不存放 EXE。
 
+Release 附件共四件：`Qingyan-vX-Windows-x64.exe`（便携版）、`Qingyan-vX-Setup.exe`（Inno Setup 安装向导，脚本在 `installer/qingyan.iss`，默认装到当前用户目录以保证自动更新可原地替换）、`clipmini.exe`（自动更新下载件，勿改名）和 `update.json`（更新清单）。普通 push/PR 的回归也会用占位 EXE 编译一遍安装脚本做语法验证，但不产出正式安装包。
+
 **仅上述入口会同步。** 手工创建 Release、推标签或提交普通代码不会启动正式发布。需要允许 Actions 写入两个分支及标签。流程不会强推，也不会自动部署 Worker。
 
 ## 异常处理
@@ -43,3 +45,9 @@ python -m unittest discover -s scripts -p test_release.py
 - 若草稿上传后推送失败，先核对远端两个分支、标签和草稿。确认没有发布且标签不存在后再清理该次草稿。
 - 若推送成功但公开失败，核对标签指向、草稿附件和清单哈希，发布同一份草稿并设为 Latest。不要移动已有标签或重复打包覆盖。
 - 若仅 verify 失败，先排查缓存和网络，重跑失败作业。已经公开的版本有错误时递增版本号发布修正。
+
+### 安装向导验收
+
+修改 `feat/installer` 的安装脚本后，Windows installer check 会核对 `cloud/current.json` 中的版本和 SHA-256，用对应正式版的原始 EXE 编译测试安装包。测试在临时 Windows 环境中运行，验证目录冲突、中文路径、开机启动、数据库保留和卸载。测试产物仅供验收，不会更改正式更新源。
+
+发布前请手动走一遍中文向导，在不同缩放比例下检查说明文字、浏览目录、返回修改选项和完成页启动。确认托盘已退出后再测试升级。正式发布工作流会同时扫描便携程序与安装包。

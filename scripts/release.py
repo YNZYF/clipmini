@@ -68,7 +68,8 @@ def prepare(version, notes):
     marker = "<!-- releases -->\n"
     write("CHANGELOG.md", read("CHANGELOG.md").replace(marker, marker + f"## {link}\n\n{body}\n\n"))
     write("VERSION", version + "\n")
-    return f"[下载 Windows x64 · v{version}]({download_url(version)})\n\n" + body
+    return (f"[下载安装向导 · v{version}]({URL}/download/v{version}/Qingyan-v{version}-Setup.exe)"
+            f" · [下载便携版]({download_url(version)})\n\n" + body)
 
 
 def manifest(binary, expected):

@@ -1,0 +1,70 @@
+name: Windows installer check
+on:
+  push:
+    branches: [feat/installer]
+    paths: ['installer/**', '.github/workflows/installer-check.yml', 'icon.ico']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - run: python -m PyInstaller --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
+      - name: Verify released payload and compile Chinese wizard
+        shell: pwsh
+        run: |
+          $release = Get-Content cloud/current.json -Raw | ConvertFrom-Json
+          $tag = $release.tag_name
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid tag' }
+          $v = $tag.Substring(1)
+          New-Item -ItemType Directory -Force dist | Out-Null
+          curl.exe -fL --retry 3 "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/clipmini.exe" -o dist/clipmini.exe
+          $hash = (Get-FileHash dist/clipmini.exe).Hash.ToLowerInvariant()
+          if ("sha256:$hash" -ne ($release.assets | Where-Object name -eq clipmini.exe).digest) { throw 'Hash mismatch' }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$v" "/O$((Resolve-Path dist).Path)" installer/qingyan.iss
+          if ($LASTEXITCODE) { throw 'ISCC failed' }
+          Get-FileHash dist/*Setup.exe | Format-List
+      - name: Test custom path, startup, reinstall, uninstall and data retention
+        shell: pwsh
+        run: ./installer/test-install.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Qingyan-Setup
+          path: dist/Qingyan-v*-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+  scan:
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - id: antivirus
+        name: Scan exact artifact locally with ClamAV
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -n Qingyan-Setup -D candidate
+          cd candidate
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --stdout || sudo freshclam --stdout
+          clamscan --version
+          clamscan --max-filesize=256M --max-scansize=1G Qingyan-v*-Setup.exe
+

@@ -58,7 +58,8 @@ ScrollView {
         }
         ShortcutRecorder{mini:true;visible:root.service.windows;Layout.fillWidth:true}
         ShortcutRecorder{clip:true;visible:root.service.windows;Layout.fillWidth:true}
-        Label{text:"截图 Ctrl+Alt+S · 区域提字 Ctrl+Alt+X";color:Theme.secondary;font.pixelSize:12;Layout.fillWidth:true}
+        ShortcutRecorder{screenshot:true;visible:root.service.windows;Layout.fillWidth:true}
+        Label{text:"区域提字 Ctrl+Alt+X";color:Theme.secondary;font.pixelSize:12;Layout.fillWidth:true}
         Label{text:"剪贴板、待办和截图可钉在桌面，最多 20 个，贴签数据仅本机保存。";color:Theme.secondary;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true}
         RowLayout {
             Label{text:"启动时只显示贴边标签";Layout.fillWidth:true}

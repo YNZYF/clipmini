@@ -22,6 +22,7 @@ class Keys(QAbstractNativeEventFilter):
         self.ident=0
         self.miniIdent=0
         self.clipIdent=0
+        self.screenshotIdent=0
 
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
@@ -32,6 +33,10 @@ class Keys(QAbstractNativeEventFilter):
             if self.services.recording:self.services.recorded.emit(self.services.clipHotkey)
             else:self.services.clipRequested.emit()
             return True,0
+        if msg.message==0x312 and self.screenshotIdent and msg.wParam==self.screenshotIdent:
+            if self.services.recording:self.services.recorded.emit(self.services.screenshotHotkey)
+            else:self.services.screenshotRequested.emit()
+            return True,0
         if msg.message==0x312 and self.services.recording:
             if self.miniIdent and msg.wParam==self.miniIdent:
                 self.services.recorded.emit(self.services.miniHotkey)
@@ -39,14 +44,11 @@ class Keys(QAbstractNativeEventFilter):
             if self.ident and msg.wParam==self.ident:
                 self.services.recorded.emit(self.services.hotkey)
                 return True,0
-            if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14,0x4C19):
+            if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14):
                 self.services.recorded.emit("")
                 return True,0
         if msg.message==0x312 and self.miniIdent and msg.wParam==self.miniIdent:
             self.services.miniRequested.emit()
-            return True,0
-        if msg.message==0x312 and msg.wParam==0x4C19 and self.services.screenshotKey:
-            self.services.screenshotRequested.emit()
             return True,0
         if msg.message==0x312 and msg.wParam==0x4C14 and self.services.regionKey:
             self.services.regionRequested.emit()
@@ -81,13 +83,13 @@ class Keys(QAbstractNativeEventFilter):
         if name in ("Alt+F4","Ctrl+Alt+K","Ctrl+Alt+T","Ctrl+Alt+X","Ctrl+Alt+N"):return None
         return name,mods,key
 
-    def register(self,value,save=None,mini=False,clip=False):
+    def register(self,value,save=None,mini=False,clip=False,screenshot=False):
         parsed=self.parse(value)
         if not parsed:return False
         name,mods,key=parsed
-        attr="clipIdent" if clip else "miniIdent" if mini else "ident"
+        attr="screenshotIdent" if screenshot else "clipIdent" if clip else "miniIdent" if mini else "ident"
         old=getattr(self,attr)
-        first=0x4C17 if clip else 0x4C15 if mini else 1
+        first=0x4C19 if screenshot else 0x4C17 if clip else 0x4C15 if mini else 1
         ident=first+1 if old==first else first
         user=ctypes.windll.user32
         if not user.RegisterHotKey(None,ident,mods|0x4000,key):return False
@@ -104,7 +106,8 @@ class Keys(QAbstractNativeEventFilter):
         if self.ident: ctypes.windll.user32.UnregisterHotKey(None,self.ident)
         if self.miniIdent:ctypes.windll.user32.UnregisterHotKey(None,self.miniIdent)
         if self.clipIdent:ctypes.windll.user32.UnregisterHotKey(None,self.clipIdent)
-        self.ident=self.miniIdent=self.clipIdent=0
+        if self.screenshotIdent:ctypes.windll.user32.UnregisterHotKey(None,self.screenshotIdent)
+        self.ident=self.miniIdent=self.clipIdent=self.screenshotIdent=0
 
 
 class Services(QObject):
@@ -143,7 +146,6 @@ class Services(QObject):
         self.timer.timeout.connect(self.checkAutomatically)
         self.flushSheets=None
         self.regionKey=False
-        self.screenshotKey=False
         self.commandKey=False
         self.started=False
         self.queue=[]
@@ -240,8 +242,10 @@ class Services(QObject):
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
         self.regionKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C14,0x4003,ord("X")))
         if not self.regionKey:self.host.set_error("Ctrl+Alt+X 已被占用，可从剪贴板页框选提字")
-        self.screenshotKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C19,0x4003,ord("S")))
-        if not self.screenshotKey:self.host.set_error("Ctrl+Alt+S 已被占用，可从主窗点击截图")
+        if (Keys.parse(self.screenshotHotkey) in map(Keys.parse,(self.hotkey,self.miniHotkey,self.clipHotkey))
+                or not self.keys.register(self.screenshotHotkey,screenshot=True)):
+            self.host.set_error("截图快捷键已被占用，请在设置中更换，或从主窗点击截图")
+        self.changed.emit()
         self.refreshNetwork()
 
     @Property(bool,notify=changed)
@@ -326,25 +330,37 @@ class Services(QObject):
     def clipShortcut(self,value):
         return self._shortcut(value,False,True)
 
-    def _shortcut(self,value,mini,clip=False):
+    @Property(str,notify=changed)
+    def screenshotHotkey(self):return self.host.tools.prefs["screenshot_hotkey"]
+
+    @Property(bool,notify=changed)
+    def screenshotUnavailable(self):return self.started and not self.keys.screenshotIdent
+
+    @Slot(str,result=bool)
+    def screenshotShortcut(self,value):
+        return self._shortcut(value,False,False,True)
+
+    def _shortcut(self,value,mini,clip=False,screenshot=False):
         parsed=Keys.parse(value)
-        bindings=[self.hotkey,self.miniHotkey,self.clipHotkey]
-        index=2 if clip else int(mini)
+        bindings=[self.hotkey,self.miniHotkey,self.clipHotkey,self.screenshotHotkey]
+        index=3 if screenshot else 2 if clip else int(mini)
         current=bindings.pop(index)
         if not parsed or not WIN or parsed in map(Keys.parse,bindings) or parsed[0]=="Ctrl+V":
             self.host.set_error("此组合无效或已由轻延使用")
             return False
         name=parsed[0]
-        if [self.keys.ident,self.keys.miniIdent,self.keys.clipIdent][index] and parsed==Keys.parse(current):
+        if [self.keys.ident,self.keys.miniIdent,self.keys.clipIdent,self.keys.screenshotIdent][index] and parsed==Keys.parse(current):
             self.host.set_error("")
             return True
         def save(canonical):
+            if screenshot:
+                return self.host.tools.change("screenshot.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"screenshot_hotkey":canonical}))
             if clip:
                 return self.host.tools.change("clip.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"clip_hotkey":canonical}))
             if mini:
                 return self.host.tools.change("mini.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"mini_hotkey":canonical}))
             return self.host.tools.change("shortcut",lambda d:d.update(hotkey=canonical))
-        if not self.keys.register(name,save,mini,clip):
+        if not self.keys.register(name,save,mini,clip,screenshot):
             self.host.set_error("无法注册或保存快捷键，请检查占用情况")
             return False
         self.changed.emit()
@@ -561,8 +577,6 @@ class Services(QObject):
     def stop(self):
         self.clipTimer.stop()
         self.clipPending=None
-        if self.screenshotKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C19)
-        self.screenshotKey=False
         if self.regionKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C14)
         self.regionKey=False
         if self.commandKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C13)

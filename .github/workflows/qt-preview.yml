@@ -43,6 +43,8 @@ jobs:
       - run: python -m pip check
       - run: python -c "from clipmini_qt.controller import Controller"
       - name: Check and render clipboard history
+        env:
+          QT_QPA_PLATFORM: windows
         shell: python
         run: |
           import sys, os
@@ -51,7 +53,13 @@ jobs:
           from PySide6.QtGui import QFontDatabase
           print("CJK fonts",QFontDatabase.WritingSystem.SimplifiedChinese)
           Continuity.setUpClass()
-          print(QFontDatabase.families(QFontDatabase.WritingSystem.SimplifiedChinese))
+          if not QFontDatabase.families(QFontDatabase.WritingSystem.SimplifiedChinese):
+              import urllib.request
+              with urllib.request.urlopen("https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf",timeout=30) as response:
+                  font=QFontDatabase.addApplicationFontFromData(response.read())
+              assert font>=0
+              from PySide6.QtGui import QFont
+              Continuity.app.setFont(QFont(QFontDatabase.applicationFontFamilies(font)[0]))
           c=Continuity()
           c.setUp()
           url="https://www.mercadolibre.cl/kit-de-herramientas-para-el-hogar/p/MLC123456?source=search&tracking_id=abcdef"

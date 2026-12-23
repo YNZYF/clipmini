@@ -1,13 +1,13 @@
 {
-  "tag_name": "v3.0.16",
+  "tag_name": "v3.0.17",
   "assets": [
     {
       "name": "clipmini.exe",
       "state": "uploaded",
-      "size": 78090178,
-      "digest": "sha256:62e881aa378004e19e3b24a0d67b205bdfcf69c5234864cd82ac2e9798ada8da",
+      "size": 78094827,
+      "digest": "sha256:80ea134915578c4c510b1a639585c96670e6a00316b7676570aee449d5523761",
       "chunks": [
-        "432dee9e36684d0aed99e3eb484888ec1e2a0f2fb7f39cf67618358c9a5865a1",
+        "601996f0f38acf565675d8682afb5c440da5dfdebaa3e376522106d84618b4a6",
         "27c38774b9c5e29a60d1a511d20f0576bbed39441fff32c347c666b2355ab304",
         "330bda470c74ead40dd471cd1571db6c9045d26ea3c6e814d34f53d16b9ebcdb",
         "970bbaf7814d610c62b489984f2ce2f9cddbd2408874fd30d0d87525c44806c6",
@@ -20,14 +20,14 @@
         "a8df2892574f97cf1f581f9b63ae2f380391924260511a4d5ff1accf2de6104b",
         "3d251d16cb25a74f698e704f1641620693c79f104bfa45896760123051ce9388",
         "5803ecb2d5b52a700cc035aa867b707caa0bd1c8759f16242715f12145c9bbbd",
-        "0c6e55805b35dcfc3dc888380deec330768a5bf1bf9e85bfc9fe4c473b2705f3",
-        "61cb10f21b6d4345bc3d3abd92cc5235b655dc6b7965b2a099a8bfa5317278a6",
-        "098bfac1a05e508575d278022956359da04a1d1edffb07383e01161d1b04773c",
-        "f869f53d7445c2e035310f1f637c3b206ca659f86412229875209e7cca2160f7",
-        "a4f99029f3262dff8732e2a2cf1e48b696577e96aaf747823f8c1151ab104d92",
-        "cf44b07ab468fc8ce7584b30f1376ea9bd022e5bc24140fcbf4e1fe00b0d88df"
+        "08e012838459871d32c9e3d10cb759d42a0250b97e070132c7da2e24670831b8",
+        "c3cb6fa7bee1ba500c0555c9ce14cab479390f5cca91c0d0f37bf8a36b994a10",
+        "1717112444983c239bea2dff9cd205c2afeba4de3d2efd9048765b8c52385815",
+        "7df7e5f70d71ff22980b18fa38321e97d2d9507bc31a94e5943086fbb793bcec",
+        "fbef4a503951152f4e5edfebef28c6c4e07dce52e9f197878ed69afd48efa516",
+        "db3be9c33fb8dcf7d62597b01dcfeed5d89f5d21b7c282ef594661fe011195fc"
       ],
-      "browser_download_url": "https://github.com/YNZYF/clipmini/releases/download/v3.0.16/clipmini.exe"
+      "browser_download_url": "https://github.com/YNZYF/clipmini/releases/download/v3.0.17/clipmini.exe"
     }
   ]
 }

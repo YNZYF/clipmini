@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.17](https://github.com/YNZYF/clipmini/releases/tag/v3.0.17)
+
+- 按 Windows 账户加密保存 API 配置。新增离线版、本机版和同步版，升级后默认本机版，需确认才恢复同步。设置支持 Cloudflare 手动下载，主窗按钮移至右上角。
+
 ## [v3.0.16](https://github.com/YNZYF/clipmini/releases/tag/v3.0.16)
 
 - 安装向导默认保留数据升级，支持旧版识别、自定义迁移、自动备份和失败回滚。安装版请下载 Setup.exe，软件内更新保留现有目录。

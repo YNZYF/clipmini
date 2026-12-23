@@ -104,3 +104,6 @@ jobs:
           PREVIOUS: ${{ needs.release.outputs.previous }}
           DIGEST: ${{ needs.candidate.outputs.digest }}
         run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"
+      - name: Compare Cloudflare installers with the published GitHub asset
+        shell: bash
+        run: bash cloud/check_setup.sh

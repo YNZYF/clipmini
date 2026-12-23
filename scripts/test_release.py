@@ -27,6 +27,8 @@ class ReleaseTests(unittest.TestCase):
     def test_rehearsal(self):
         notes = release.prepare(self.new, "主标题\n更多内容")
         url = f"{release.URL}/download/v{self.new}/Qingyan-v{self.new}-Windows-x64.exe"
+        self.assertTrue(notes.startswith(f"[下载 Windows 安装版 · v{self.new}]({release.updater.MIRROR}/v{self.new}/setup.exe)"))
+        self.assertIn(f"{release.updater.MIRROR}/download", release.read("README.md").split(url)[0])
         self.assertIn(url, notes)
         self.assertIn(url, release.read("README.md"))
         self.assertIn("主标题", release.read("README.md"))

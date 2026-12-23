@@ -36,18 +36,40 @@ async function latest() {
   return {tag_name:tag,assets:[{name:"clipmini.exe",state:"uploaded",size:asset.size,
     digest:asset.digest,chunks:asset.chunks,browser_download_url:asset.browser_download_url}]};
 }
+// Stream only named public Windows installers, never substitute the update executable.
+async function installer(tag,method) {
+  const name="Qingyan-"+tag+"-Setup.exe";
+  const file=await github(root+"download/"+tag+"/"+name);
+  const size=file.headers.get("Content-Length");
+  if (!size || !Number.isSafeInteger(Number(size)) || Number(size)<1024 ||
+      Number(size)>134217728 || file.headers.get("Content-Type")?.includes("text/")) {
+    await file.body.cancel();
+    throw Error("size");
+  }
+  if (method==="HEAD") await file.body.cancel();
+  return new Response(method==="HEAD" ? null : file.body,{headers:{
+    "Content-Type":"application/octet-stream",
+    "Content-Length":size,
+    "Content-Disposition":`attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent("轻延")}-${tag}-Setup.exe`,
+    "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"
+  }});
+}
 export default {
   async fetch(req,env,ctx) {
     const u=new URL(req.url);
     const info=u.pathname==="/latest";
-    if (req.method!=="GET" || u.search || (!info && !/^\/v\d{1,6}\.\d{1,6}\.\d{1,6}\/clipmini\.exe$/.test(u.pathname)))
+    const pinned=/^\/(v\d{1,6}\.\d{1,6}\.\d{1,6})\/setup\.exe$/.exec(u.pathname);
+    const setup=u.pathname==="/download" || u.pathname==="/" || !!pinned;
+    if ((req.method!=="GET" && !(setup && req.method==="HEAD")) || u.search || (!setup && !info && !/^\/v\d{1,6}\.\d{1,6}\.\d{1,6}\/clipmini\.exe$/.test(u.pathname)))
       return new Response("Not found",{status:404});
     try {
+      if (pinned) return await installer(pinned[1],req.method);
       const cache=caches.default;
       const key=u.origin+"/latest";
       const hit=await cache.match(key);
       const meta=hit ? await hit.json() : await latest();
       if (!hit) ctx.waitUntil(cache.put(key,Response.json(meta,{headers:{"Cache-Control":"public,max-age=60"}})).catch(()=>{}));
+      if (setup) return await installer(meta.tag_name,req.method);
       if (info) return Response.json(meta,{headers:{"Cache-Control":"no-store"}});
       if (u.pathname!=="/"+meta.tag_name+"/clipmini.exe") return new Response(null,{status:404});
       const asset=meta.assets[0];

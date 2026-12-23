@@ -1,6 +1,11 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.13](https://github.com/YNZYF/clipmini/releases/tag/v3.0.13)
+
+- 剪贴板历史记录改用紧凑按钮和收藏星标，置顶操作保持对齐。
+- 长链接分行显示域名与路径，复制时保留完整内容。
+
 ## [v3.0.12](https://github.com/YNZYF/clipmini/releases/tag/v3.0.12)
 
 - 优化主窗、迷你速记与剪贴板的圆角抗锯齿，去掉悬浮窗内侧的矩形白边和贴边图标的矩形底层。

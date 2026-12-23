@@ -1,0 +1,13 @@
+name: Lenny rounded Windows preview
+on:
+  push:
+    branches: [build/rounded-mini-3012]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: '3.0.12'
+      notes: '优化主窗、迷你速记和剪贴板圆角抗锯齿，去除速记白边和贴边胶囊矩形底层。'

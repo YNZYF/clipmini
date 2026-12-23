@@ -6,7 +6,8 @@ Item {
     property string underlay:""
     readonly property bool compiled:shader.compiled
     property real radius: 26
-    readonly property bool refract:surface==="floating" && backend.tools.prefs.desktop
+    property bool allowRefraction:true
+    readonly property bool refract:allowRefraction && surface==="floating" && backend.tools.prefs.desktop
     property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass && (!secondary || refract)
     property bool night: Theme.dark
     property color sky:Theme.ceramicEdge

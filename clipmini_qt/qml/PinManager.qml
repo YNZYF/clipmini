@@ -15,7 +15,7 @@ Item{
     readonly property bool hidden:count>0 && shownCount===0
     readonly property var filteredRows:{
         let q=search.text.trim().toLowerCase()
-        let kind=["","text","image","task"][filter.currentIndex]||""
+        let kind=["","text","image","task","zone"][filter.currentIndex]||""
         return backend.desktopPins.cards.filter(r=>
             (!kind||r.kind===kind)&&(!q||[r.text,r.due,r.clock,r.kind==="image"?"图片":r.kind==="task"?"待办":"文字"].join(" ").toLowerCase().includes(q)))
     }
@@ -28,7 +28,7 @@ Item{
             }
         }
         for(let row of rows){
-            if(active[row.id])active[row.id].row=row
+            if(active[row.id]){if(row.kind==="task"||row.kind==="zone"||active[row.id].row.text!==row.text)active[row.id].row=row}
             else{
                 let win=component.createObject(manager,{row:row})
                 if(!win)continue
@@ -61,7 +61,7 @@ Item{
         visibilityRevision++
     }
     function open(){search.text="";filter.currentIndex=0;panel.open()}
-    function saveAll(){for(let key of Object.keys(windows))windows[key].save()}
+    function saveAll(){for(let key of Object.keys(windows)){windows[key].flushNote();windows[key].save()}}
     Component{id:component;DesktopCard{}}
     Component.onCompleted:sync()
     Connections{target:backend.desktopPins;function onChanged(){manager.sync()}}
@@ -79,6 +79,7 @@ Item{
                     Label{text:"桌面贴签";font.weight:Font.DemiBold;font.pixelSize:19;color:Theme.ink}
                     Label{text:manager.count+" / 20 个 · 已显示 "+manager.shownCount;color:Theme.secondary;font.pixelSize:12}
                 }
+                GlassButton{quiet:true;text:"+ 分区";onClicked:if(backend.desktopPins.zone("新分区 "+(manager.count+1)))panel.close()}
                 GlassButton{quiet:true;text:manager.hidden?"显示全部":"隐藏全部";enabled:manager.count>0;onClicked:manager.toggle()}
                 PinAction{glyph:"close";text:"关闭管理";onClicked:panel.close()}
             }
@@ -90,7 +91,7 @@ Item{
                     font.pixelSize:13;selectByMouse:true;leftPadding:10
                     background:Rectangle{radius:10;color:Theme.field;border.color:search.activeFocus?Theme.ring:Theme.outline}
                 }
-                GlassChoice{id:filter;objectName:"pinFilter";model:["全部","文字","图片","待办"];Layout.preferredWidth:108}
+                GlassChoice{id:filter;objectName:"pinFilter";model:["全部","文字","图片","待办","分区"];Layout.preferredWidth:108}
             }
             ListView{
                 id:listing;objectName:"pinList";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:5
@@ -104,7 +105,7 @@ Item{
                         Rectangle{
                             Layout.preferredWidth:46;Layout.preferredHeight:46;radius:10;color:Theme.field
                             Image{anchors.fill:parent;anchors.margins:2;visible:entry.modelData.kind==="image";source:entry.modelData.image||"";fillMode:Image.PreserveAspectFit;sourceSize.width:100;sourceSize.height:100;asynchronous:true}
-                            PinGlyph{anchors.centerIn:parent;visible:entry.modelData.kind!=="image";shape:entry.modelData.kind;ink:entry.modelData.kind==="task"?Theme.success:Theme.accent}
+                            PinGlyph{anchors.centerIn:parent;visible:entry.modelData.kind!=="image";shape:entry.modelData.kind==="zone"?"text":entry.modelData.kind;ink:entry.modelData.kind==="task"?Theme.success:Theme.accent}
                         }
                         ColumnLayout{
                             Layout.fillWidth:true;spacing:3
@@ -115,7 +116,7 @@ Item{
                             }
                             Label{
                                 Layout.fillWidth:true;color:entry.modelData.completed?Theme.success:Theme.hint;font.pixelSize:11;elide:Text.ElideRight
-                                text:(entry.modelData.kind==="task"?(entry.modelData.missing?"原待办已删除":entry.modelData.completed?"已完成":"待办")+(entry.modelData.due?" · "+entry.modelData.due:""):entry.modelData.kind==="image"?"图片":"文字")+" · "+(manager.isShown(entry.modelData.id)?"已显示":"已隐藏")
+                                text:(entry.modelData.kind==="task"?(entry.modelData.missing?"原待办已删除":entry.modelData.completed?"已完成":"待办")+(entry.modelData.due?" · "+entry.modelData.due:""):entry.modelData.kind==="zone"?"分区":entry.modelData.kind==="image"?"图片":"文字")+" · "+(manager.isShown(entry.modelData.id)?"已显示":"已隐藏")
                             }
                         }
                         PinAction{
@@ -123,7 +124,7 @@ Item{
                             glyph:manager.isShown(entry.modelData.id)?"hide":"view";text:manager.isShown(entry.modelData.id)?"隐藏贴签":"显示贴签"
                             onClicked:if(manager.isShown(entry.modelData.id))manager.hideOne(entry.modelData.id);else manager.showOne(entry.modelData.id)
                         }
-                        PinAction{glyph:"close";text:"移除贴签";danger:true;onClicked:backend.desktopPins.remove(entry.modelData.id)}
+                        PinAction{glyph:"close";text:"移除贴签";danger:true;onClicked:{let k=entry.modelData.id;panel.close();manager.showOne(k);manager.windows[k].close()}}
                     }
                 }
                 Label{anchors.centerIn:parent;visible:listing.count===0;color:Theme.secondary;text:manager.count===0?"拖出剪贴板或待办即可创建贴签":"没有匹配的贴签"}

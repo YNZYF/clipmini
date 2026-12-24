@@ -17,7 +17,7 @@ ColumnLayout {
         if(reporting) report.text=tools.report(period.currentText)
     }
     onSectionChanged:{
-        if(section!=="全局搜索")results=[]
+        if(section!=="全局搜索"){results=[];scope="全部"}
         Qt.callLater(refresh)
     }
     Connections {target:backend;function onChanged(){if(root.visible)root.refresh()}}
@@ -28,23 +28,48 @@ ColumnLayout {
         }
         GlassButton {visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();alias.clear();aliasError.text="";group.clear();body.clear();edit.open()}}
     }
+    RowLayout{
+        visible:root.section==="全局搜索"
+        spacing:6
+        Repeater{
+            model:["全部","记录","待办","剪贴板","常用"]
+            GlassButton{
+                required property string modelData
+                text:modelData;quiet:true;accent:root.scope===modelData
+                leftPadding:9;rightPadding:9
+                onClicked:root.scope=modelData
+            }
+        }
+        Item{Layout.fillWidth:true}
+        Label{text:matches.count+" 条结果";color:Theme.secondary;font.pixelSize:12}
+    }
+    property string scope:"全部"
     ListView {
+        id:matches
+        ScrollBar.vertical:ScrollBar{}
+        Label{visible:root.section==="全局搜索" && !matches.count;anchors.centerIn:parent;color:Theme.secondary;text:query.text.trim()?"没有匹配结果，试试其他关键词或分类":"输入关键词查找内容"}
+        onModelChanged:positionViewAtBeginning()
         visible:!root.reporting; Layout.fillWidth:true; Layout.fillHeight:true;spacing:7;clip:true
-        model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):root.results
+        model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):(root.scope==="全部"?root.results:root.results.filter(r=>r.kind===root.scope))
         delegate:Rectangle {
             required property var modelData
-            width:ListView.view.width;height:76;radius:17;color:"transparent"
-            EntryRule{}
+            id:resultRow
+            width:ListView.view.width-8;height:root.library?76:Math.max(76,summary.implicitHeight+26);radius:14
+            color:root.library?"transparent":hit.hovered?Theme.hover:Theme.card
+            HoverHandler{id:hit}
+            EntryRule{visible:root.library}
             RowLayout {
-                anchors.fill:parent;anchors.margins:10
+                anchors.fill:parent;anchors.margins:12;spacing:12
+                Rectangle{visible:!root.library;implicitWidth:56;implicitHeight:26;radius:8;color:modelData.kind==="待办"?Theme.pinButton:Theme.field
+                    Label{anchors.centerIn:parent;text:resultRow.modelData.kind||"";font.pixelSize:12;color:resultRow.modelData.kind==="待办"?Theme.success:Theme.accent}}
                 ColumnLayout {
-                    Layout.fillWidth:true
-                    Label {Layout.fillWidth:true;text:modelData.title;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
-                    Label {Layout.fillWidth:true;text:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):(modelData.kind+" · "+modelData.detail);textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary}
+                    id:summary;spacing:5;Layout.fillWidth:true
+                    Label {Layout.fillWidth:true;text:modelData.title;wrapMode:Text.Wrap;maximumLineCount:root.library?1:3;lineHeight:1.16;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
+                    Label {Layout.fillWidth:true;text:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):(modelData.detail||"");textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:13;visible:!!text}
                 }
                 GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {
-                    text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
+                    quiet:!root.library;accent:!root.library;text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
                     onClicked:{
                         if(root.library) backend.copyClip(modelData.text)
                         else {let openRow=text==="打开";root.tools.jump(modelData.kind,modelData.value);if(openRow)root.navigate()}

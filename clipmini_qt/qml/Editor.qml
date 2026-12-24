@@ -267,11 +267,12 @@ ColumnLayout {
     }
     RowLayout {
         visible:!view.minimal && backend.kind==="tasks" && !view.taskFormOpen
-        GlassButton{visible:!view.finding && !view.selecting;text:"查找";onClicked:view.find()}
-        GlassButton{visible:!view.selecting;text:"看板";onClicked:plan.open()}
+        GlassButton{quiet:!view.compact;visible:!view.finding && !view.selecting;text:"查找";onClicked:view.find()}
+        GlassButton{quiet:!view.compact;visible:!view.selecting;text:"看板";onClicked:plan.open()}
+        Label{visible:!view.compact && view.width>540;text:taskList.sourceRows.length+" 项";font.pixelSize:13;color:Theme.secondary}
         GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
         GlassButton{text:view.selecting?"取消":"多选";onClicked:if(view.selecting)view.finishSelection();else view.selecting=true}
-        GlassButton{visible:!view.selecting;text:"撤回";onClicked:backend.undoAction()}
+        GlassButton{quiet:!view.compact;visible:!view.selecting;text:"撤回";onClicked:backend.undoAction()}
         GlassButton{
             visible:view.selecting;text:"操作 "+view.selectedIds.length;enabled:view.selectedIds.length>0
             onClicked:batchMenu.open()
@@ -349,17 +350,24 @@ ColumnLayout {
                 NumberAnimation{target:tile;property:"shrink";to:1;duration:Theme.slide;easing.type:Easing.InOutCubic}
             }
             width: ListView.view.width
-            height: Math.max(58, taskRow.implicitHeight+16)*(1-shrink)
+            height: Math.max(view.compact?58:66, taskRow.implicitHeight+(view.compact?16:24))*(1-shrink)
             clip:finishing;opacity:1-shrink
             enabled:!finishing
             border.color: view.flashKey===modelData.id?Theme.ring:"transparent"
             border.width: 2
             radius: 15
-            color: "transparent"
-            EntryRule{}
+            color:view.compact?"transparent":view.selecting && view.selectedIds.includes(modelData.id)?Theme.highlight:taskHover.hovered?Theme.hover:Theme.card
+            HoverHandler{id:taskHover}
+            EntryRule{visible:view.compact}
+            Rectangle{
+                visible:!view.compact && !tile.modelData.completed && (late || tile.modelData.options.priority==="高")
+                readonly property bool late:!!tile.modelData.due && tile.modelData.due<backend.dateOffset(0)
+                x:3;anchors.verticalCenter:parent.verticalCenter;width:3;height:26;radius:1.5
+                color:late?Theme.warning:Theme.accent
+            }
             RowLayout {
                 id: taskRow
-                x:8;y:8;width:parent.width-16
+                x:view.compact?8:14;anchors.verticalCenter:parent.verticalCenter;width:parent.width-2*x;spacing:view.compact?5:9
                 height:Math.max(42,implicitHeight)
                 CheckBox {
                     id: check;objectName:"completeTask"+tile.modelData.id
@@ -378,27 +386,27 @@ ColumnLayout {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.ink; font.strikeout: !!modelData.completed; font.pixelSize: 15
+                    Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color:modelData.completed?Theme.secondary:Theme.ink; font.strikeout: !!modelData.completed; font.pixelSize:view.compact?15:16;lineHeight:1.15
                         opacity:1-.65*tile.strike
                         Rectangle{anchors.verticalCenter:parent.verticalCenter;height:1.5;color:Theme.ink;width:Math.min(parent.width,parent.paintedWidth)*tile.strike}
                     }
                     Label {
                         property var opt:modelData.options
-                        visible:!!text; font.pixelSize:11; color:Theme.accent
-                        text:[opt.priority==="高"?"高优先级":"",opt.repeat||"",opt.checklist?opt.checklist.filter(c=>c.done).length+"/"+opt.checklist.length+" 项":""].filter(Boolean).join(" · ")
+                        visible:!!text; Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:view.compact?11:12; color:Theme.secondary
+                        text:[opt.priority==="高"?"高优先级":"",opt.repeat||"",opt.checklist && opt.checklist.length?opt.checklist.filter(c=>c.done).length+"/"+opt.checklist.length+" 项":""].filter(Boolean).join(" · ")
                     }
                     Label {
                         visible: !!modelData.due
                         Layout.fillWidth:true;elide:Text.ElideRight
                         property bool overdue:!modelData.completed && modelData.due<backend.dateOffset(0)
                         text:(overdue?"已过期 · ":"")+(modelData.due===backend.dateOffset(0)?"今天":modelData.due===backend.dateOffset(1)?"明天":modelData.due)+(modelData.clock?"  "+modelData.clock+(modelData.lead?" · 提前 "+modelData.lead+" 分钟":" · 准时提醒"):"")
-                        color:overdue?Theme.warning:Theme.secondary;font.pixelSize:11
+                        color:overdue?Theme.warning:Theme.secondary;font.pixelSize:view.compact?11:13
                     }
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
                 PinDrag{pinKind:"task";key:tile.modelData.id;Layout.preferredWidth:30;objectName:"taskDesktopPin"+tile.modelData.id}
-                GlassButton {text:"•••";onClicked:taskPanel.load(modelData)}
-                GlassButton { visible:!view.taskFormOpen; text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
+                GlassButton {quiet:!view.compact;Accessible.name:"待办详情";text:"•••";onClicked:taskPanel.load(modelData)}
+                GlassButton {quiet:!view.compact; visible:!view.taskFormOpen; text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
             }
         }
         Label { anchors.centerIn: parent; visible: parent.count===0; text: findField.text || mode.currentIndex ? "没有符合条件的待办" : "没有待办，给今天安排一件事吧"; color: Theme.hint; font.pixelSize: 13 }

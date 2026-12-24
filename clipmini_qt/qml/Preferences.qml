@@ -49,7 +49,7 @@ ScrollView {
             Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary
             text:!backend.desktop.supported?"需要 Windows 10 2004 或更新版本。":!root.prefs.glass?"请先打开下方的玻璃效果。":"仅在悬浮窗展开时读取背后区域，不保存、不上传。截图、录屏和屏幕共享时，悬浮窗可能不可见，背后内容可能露出。"
         }
-        Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;text:"关闭主窗会立即展开悬浮窗。要结束程序，请点「退出轻延」。"}
+        Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;text:"关闭主窗后只显示贴边浮标。要结束程序，请点「退出轻延」。"}
         ShortcutRecorder{visible:root.service.windows;Layout.fillWidth:true}
         RowLayout{
             visible:root.service.windows
@@ -244,6 +244,11 @@ ScrollView {
         FileDialog{
             id:chooser;title:"选择本机背景";nameFilters:["背景图片 (*.jpg *.jpeg *.png *.webp)"]
             onAccepted:if(!backend.tools.chooseWallpaper(selectedFile))backend.tools.message("无法读取图片，请选用 4800 万像素以内的本地图片")
+        }
+        RowLayout{
+            visible:root.prefs.background==="默认"
+            Label{text:"静态壁纸";color:Theme.ink}
+            GlassChoice{Layout.fillWidth:true;model:["随主题 · 青花 / 敦煌","青花缠枝","敦煌莲华","松山云海","潮汐月影","海棠春色"];currentIndex:root.prefs.static_art;onActivated:i=>backend.tools.configure({static_art:i})}
         }
         RowLayout{
             visible:root.prefs.background==="图片"

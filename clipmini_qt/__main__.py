@@ -68,6 +68,7 @@ def main():
         app.setWindowIcon(icon)
         engine=QQmlApplicationEngine()
         backend.desktop.install(engine)
+        backend.desktopPins.install(engine)
         app.aboutToQuit.connect(backend.desktop.stop)
         app.aboutToQuit.connect(backend.desktopPins.beginShutdown)
         app.aboutToQuit.connect(backend.assistant.cancel)

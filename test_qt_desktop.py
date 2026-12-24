@@ -80,7 +80,7 @@ class Compositor(unittest.TestCase):
                 background.show()
                 background.raise_()
                 QTest.qWait(300)
-                main.close()
+                main.openPanel()
                 QTest.qWait(1650)
                 self.assertTrue(panel.property("liveRequested"))
                 self.assertTrue(b.desktop.source,b.desktop.state)

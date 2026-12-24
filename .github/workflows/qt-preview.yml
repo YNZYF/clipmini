@@ -1,7 +1,7 @@
 name: Qt desktop regression
 on:
   push:
-    branches: [main]
+    branches: [preview/reading-322]
   pull_request:
     branches: [main]
   workflow_call:

@@ -246,11 +246,6 @@ ScrollView {
             onAccepted:if(!backend.tools.chooseWallpaper(selectedFile))backend.tools.message("无法读取图片，请选用 4800 万像素以内的本地图片")
         }
         RowLayout{
-            visible:root.prefs.background==="默认"
-            Label{text:"静态壁纸";color:Theme.ink}
-            GlassChoice{Layout.fillWidth:true;model:["随主题 · 青花 / 敦煌","青花缠枝","敦煌莲华","松山云海","潮汐月影","海棠春色"];currentIndex:root.prefs.static_art;onActivated:i=>backend.tools.configure({static_art:i})}
-        }
-        RowLayout{
             visible:root.prefs.background==="图片"
             Label{text:backend.tools.wallpaperUrl.toString()?"图片遮罩":"背景丢失，请重新选图";Layout.fillWidth:true}
             Slider{id:veil;from:20;to:90;stepSize:1;value:root.prefs.veil;onPressedChanged:if(!pressed)backend.tools.configure({veil:Math.round(value)})}

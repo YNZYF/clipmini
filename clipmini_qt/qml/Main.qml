@@ -89,8 +89,7 @@ ApplicationWindow {
         radius:Theme.mainCorner
         property var prefs:backend.tools.prefs
         color:Theme.ground
-        StaticArt{anchors.fill:parent;anchors.margins:12;z:3;visible:parent.prefs.background==="默认"}
-        EdgeMotif{anchors.fill:parent;anchors.margins:wallMask.layer.enabled?0:10;z:2;visible:parent.prefs.background==="液态" && (parent.prefs.background!=="液态" || Theme.effectIndex<5)}
+        EdgeMotif{anchors.fill:parent;anchors.margins:wallMask.layer.enabled?0:10;z:2;visible:parent.prefs.background!=="图片" && (parent.prefs.background!=="液态" || Theme.effectIndex<5)}
         Loader{id:waterLayer;anchors.fill:parent;z:1;active:parent.prefs.background!=="图片";sourceComponent:Component{LiquidBackground{}}}
         Image{
             id:photo;onStatusChanged:if(status===Image.Ready && !wallMask.layer.enabled)softwarePhoto.requestPaint();visible:wallMask.layer.enabled;objectName:"wallpaper";z:1;anchors.fill:parent;clip:true;fillMode:Image.PreserveAspectCrop

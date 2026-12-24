@@ -1,7 +1,7 @@
 name: Qt desktop regression
 on:
   push:
-    branches: [main]
+    branches: [preview/frost-grid-323]
   pull_request:
     branches: [main]
   workflow_call:

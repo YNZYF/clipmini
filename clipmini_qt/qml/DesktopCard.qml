@@ -27,7 +27,7 @@ Window {
     transientParent:null
     flags:Qt.Tool|Qt.FramelessWindowHint|(alwaysTop?Qt.WindowStaysOnTopHint:0)
     color:"transparent";title:"轻延 · 桌面贴签"
-    minimumWidth:zone?290:note?230:180;minimumHeight:folded?50:110
+    minimumWidth:zone?320:note?256:180;minimumHeight:folded?56:110
     
     function initialize(){
         let a=backend.desktopPins.fit(row.x||0,row.y||0,row.w||300,row.h||160)
@@ -48,15 +48,30 @@ Window {
     onYChanged:if(ready)persist.restart()
     onWidthChanged:if(ready)persist.restart()
     onHeightChanged:if(ready)persist.restart()
-    onClosing:e=>{card.save();if(!backend.desktopPins.quitting){e.accepted=false;if(card.note || card.zone)erase.open();else backend.desktopPins.remove(card.row.id)}}
+    readonly property bool night:Theme.dark
+    function refreshGlass(){if(zone && visible)backend.desktopPins.frost(card,night)}
+    onVisibleChanged:if(visible)Qt.callLater(refreshGlass)
+    onNightChanged:Qt.callLater(refreshGlass)
+    function requestDelete(){
+        if(folded){folded=false;height=fullHeight}
+        erase.open()
+    }
+    onClosing:e=>{
+        if(!backend.desktopPins.quitting){
+            e.accepted=false
+            if(card.flushNote()){card.save();if(backend.desktopPins.visibility(card.row.id,false))card.hide()}
+        }
+    }
     Shortcut{sequence:"Escape";enabled:!card.note && !card.zone;onActivated:card.close()}
     Rectangle{
-        anchors.fill:parent;radius:18;antialiasing:true
-        border.color:Theme.dark?"#507b93":"#ffdce8f6"
+        id:parentGlass;anchors.fill:parent;radius:18;antialiasing:true
+        border.color:card.zone?"#62ffffff":Theme.dark?"#507b93":"#ffdce8f6"
+        readonly property real alpha:card.row.shade===0 ? 0.39 : card.row.shade===2 ? 0.88 : 0.64
+        readonly property color glass:Theme.dark?Qt.rgba(.085,.12,.17,alpha):Qt.rgba(.95,.97,.99,alpha)
         gradient:Gradient{
-            GradientStop{position:0;color:Theme.dark?(card.taskCard?"#253e40":card.imageCard?"#32364c":"#29435a"):(card.taskCard?"#edf8f4":card.imageCard?"#f2effc":"#eef6ff")}
-            GradientStop{position:0.55;color:Theme.dark?"#203344":"#fbfdff"}
-            GradientStop{position:1;color:Theme.dark?"#192b3a":"#e8eff7"}
+            GradientStop{position:0;color:card.zone?parentGlass.glass:Theme.dark?(card.taskCard?"#253e40":card.imageCard?"#32364c":"#29435a"):(card.taskCard?"#edf8f4":card.imageCard?"#f2effc":"#eef6ff")}
+            GradientStop{position:0.55;color:card.zone?parentGlass.glass:Theme.dark?"#203344":"#fbfdff"}
+            GradientStop{position:1;color:card.zone?parentGlass.glass:Theme.dark?"#192b3a":"#e8eff7"}
         }
         ColumnLayout{
             anchors.fill:parent;anchors.margins:10;spacing:5
@@ -71,34 +86,47 @@ Window {
                     }
                     Label{
                         anchors.left:parent.left;anchors.leftMargin:35;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
-                        text:card.zone?card.row.text:card.taskCard?"待办贴签":card.imageCard?"图片贴签":"文字贴签"
-                        color:card.tint;font.pixelSize:12;font.weight:Font.DemiBold;elide:Text.ElideRight
+                        textFormat:Text.PlainText;text:card.zone?card.row.text+"  ·  "+(card.row.links||[]).length:card.taskCard?"待办贴签":card.imageCard?"图片贴签":"文字贴签"
+                        color:card.zone?Theme.ink:card.tint;font.pixelSize:card.zone?14:12;font.weight:Font.DemiBold;elide:Text.ElideRight
                     }
                     MouseArea{anchors.fill:parent;cursorShape:Qt.SizeAllCursor;onPressed:card.startSystemMove()}
                 }
                 GlassButton{visible:card.zone;quiet:true;text:card.folded?"展开":"收起";onClicked:{
                     if(card.folded){card.folded=false;card.height=card.fullHeight}
-                    else{card.fullHeight=card.height;card.folded=true;card.height=50}
+                    else{card.fullHeight=card.height;card.folded=true;card.height=56}
                 }}
-                GlassButton{visible:card.note || card.zone;quiet:true;text:"•••";Accessible.name:"更多操作";onClicked:actions.open()
-                    Menu{id:actions
-                        MenuItem{text:"收藏到记忆窗格";enabled:card.note;onTriggered:if(card.flushNote())feedback.text=backend.desktopPins.favoriteText(card.row.id)?"已收藏":"未能收藏"}
-                        MenuItem{text:"转为待办";enabled:card.note;onTriggered:if(card.flushNote())backend.tools.transfer("tasks",editor.text)}
-                        MenuItem{text:"加入今日记录";enabled:card.note;onTriggered:if(card.flushNote())backend.tools.transfer("notes",editor.text)}
-                        MenuItem{text:"分区改名";enabled:card.zone;onTriggered:{zoneName.text=card.row.text;rename.open()}}
-                        MenuItem{text:"删除";onTriggered:erase.open()}
+                GlassButton{visible:card.note;quiet:true;text:"•••";Accessible.name:"文字操作";onClicked:actions.open()
+                    GlassMenu{id:actions
+                        GlassMenuItem{text:"收藏到记忆窗格";onTriggered:if(card.flushNote())feedback.text=backend.desktopPins.favoriteText(card.row.id)?"已收藏":"未能收藏"}
+                        GlassMenuItem{text:"转为待办";onTriggered:if(card.flushNote())backend.tools.transfer("tasks",editor.text)}
+                        GlassMenuItem{text:"加入今日记录";onTriggered:if(card.flushNote())backend.tools.transfer("notes",editor.text)}
+                    }
+                }
+                GlassButton{visible:card.zone;quiet:true;text:"•••";Accessible.name:"分区设置";onClicked:{
+                    if(card.folded){card.folded=false;card.height=card.fullHeight}
+                    zoneMenu.open()
+                }
+                    GlassMenu{id:zoneMenu
+                        GlassMenuItem{text:"修改分区名称";onTriggered:{zoneName.text=card.row.text;rename.open()}}
+                        Repeater{
+                            model:["轻透","柔雾","浓雾"]
+                            GlassMenuItem{required property int index;required property string modelData
+                                text:((card.row.shade===undefined?1:card.row.shade)===index?"✓  ":"")+modelData
+                                onTriggered:backend.desktopPins.zoneStyle(card.row.id,index)}
+                        }
                     }
                 }
                 PinAction{objectName:"pinTop";glyph:"pin";text:card.alwaysTop?"取消置顶":"置顶";selected:card.alwaysTop;accent:card.tint
                     onClicked:{card.alwaysTop=!card.alwaysTop;card.show();card.save()}}
                 PinAction{id:copy;visible:!card.zone;objectName:"pinCopy";glyph:"copy";text:card.imageCard?"复制原图":"复制内容"
                     onClicked:if(card.flushNote() && backend.desktopPins.copy(card.row.id))confirm()}
-                PinAction{objectName:"pinClose";glyph:"close";text:"移除贴签";danger:true;onClicked:card.close()}
+                PinAction{objectName:"pinDelete";glyph:"trash";text:card.zone?"删除分区":"删除贴签";danger:true;onClicked:card.requestDelete()}
+                PinAction{objectName:"pinClose";glyph:"close";text:"关闭并保留";onClicked:card.close()}
             }
             Rectangle{
                 visible:!card.folded;Layout.fillWidth:true;Layout.fillHeight:true;radius:12
-                color:Theme.dark?"#a9122332":"#c9ffffff"
-                border.color:Theme.dark?"#264e68":"#e2edf7";antialiasing:true
+                color:card.zone?"transparent":Theme.dark?"#a9122332":"#c9ffffff"
+                border.color:card.zone?"transparent":Theme.dark?"#264e68":"#e2edf7";antialiasing:true
                 Loader{anchors.fill:parent;anchors.margins:6;active:card.zone;sourceComponent:Component{ZoneBody{dataRow:card.row}}}
                 Image{
                     visible:card.imageCard;anchors.fill:parent;anchors.margins:5
@@ -151,12 +179,30 @@ Window {
             MouseArea{anchors.fill:parent;cursorShape:Qt.SizeFDiagCursor;onPressed:card.startSystemResize(Qt.RightEdge|Qt.BottomEdge)}
         }
     }
-    Dialog{id:erase;objectName:"confirmDelete";anchors.centerIn:parent;modal:true;standardButtons:Dialog.Yes|Dialog.No
-        Label{text:card.zone?"移除分区？原文件会保留":"删除这张文字贴签？"}
-        onAccepted:backend.desktopPins.remove(card.row.id)}
-    Dialog{id:rename;anchors.centerIn:parent;modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
-        TextField{id:zoneName;maximumLength:36;width:180}
-        onAccepted:backend.desktopPins.renameZone(card.row.id,zoneName.text)}
+    Dialog{
+        id:erase;objectName:"confirmDelete";anchors.centerIn:parent;modal:true;width:Math.min(300,card.width-12);padding:12
+        background:SheetSurface{}
+        contentItem:ColumnLayout{
+            spacing:7
+            Label{Layout.fillWidth:true;font.pixelSize:14;font.bold:true;color:Theme.ink;text:card.zone?"删除分区？原文件会保留":"确定删除这张贴签？"}
+            RowLayout{
+                Layout.fillWidth:true
+                Item{Layout.fillWidth:true}
+                GlassButton{quiet:true;text:"取消";onClicked:erase.reject()}
+                GlassButton{destructive:true;text:"删除";onClicked:erase.accept()}
+            }
+        }
+        onAccepted:backend.desktopPins.remove(card.row.id)
+    }
+    Dialog{
+        id:rename;anchors.centerIn:parent;modal:true;width:Math.min(300,card.width-12);padding:12
+        background:SheetSurface{}
+        contentItem:RowLayout{
+            GlassField{id:zoneName;maximumLength:36;Layout.fillWidth:true;onAccepted:if(text.trim())rename.accept()}
+            GlassButton{text:"保存";accent:true;enabled:!!zoneName.text.trim();onClicked:rename.accept()}
+        }
+        onAccepted:backend.desktopPins.renameZone(card.row.id,zoneName.text)
+    }
     Connections{target:Qt.application;ignoreUnknownSignals:true;function onAboutToQuit(){card.flushNote();card.save()}}
     Connections{
         target:backend.tools

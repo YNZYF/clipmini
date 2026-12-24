@@ -71,7 +71,7 @@ class DesktopPins(QObject):
 
     @Slot(str,str,result=bool)
     def editText(self,key,value):
-        return bool(value.strip() and len(value)<=200000 and self._update(key,"text",text=value))
+        return bool(len(value)<=200000 and self._update(key,"text",text=value))
 
     @Slot(str,result=bool)
     def favoriteText(self,key):
@@ -86,6 +86,58 @@ class DesktopPins(QObject):
     @Slot(str,str,result=bool)
     def renameZone(self,key,title):
         return bool(title.strip() and self._update(key,"zone",text=title.strip()[:36]))
+
+    @Slot(str,bool,result=bool)
+    def visibility(self,key,shown):
+        row=next((r for r in self._rows if r["id"]==key),None)
+        if not row:return False
+        if bool(row.get("hidden"))== (not shown):return True
+        return self._save([dict(r,hidden=not shown) if r is row else r for r in self._rows],False)
+
+    @Slot(str,int,int,result=bool)
+    def reorder(self,key,src,dst):
+        links=list(self._links(key))
+        if not (0<=src<len(links) and 0<=dst<len(links)):return False
+        links.insert(dst,links.pop(src))
+        return self._update(key,"zone",links=links)
+
+    @Slot(str,int,result=bool)
+    def zoneStyle(self,key,level):
+        return level in (0,1,2) and self._update(key,"zone",shade=level)
+
+    @Slot(QObject,bool)
+    def frost(self,window,dark):
+        if os.name!="nt" or QGuiApplication.platformName()!="windows":return
+        import ctypes,sys
+        if sys.getwindowsversion().build<22621:return
+        try:
+            hwnd=ctypes.c_void_p(int(window.winId()))
+            for attr,value in ((20,int(dark)),(33,2),(38,3)):
+                v=ctypes.c_int(value)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd,attr,ctypes.byref(v),ctypes.sizeof(v))
+        except (OSError,AttributeError):pass
+
+    @Slot(str,str,result=str)
+    def fileIcon(self,key,path):
+        from PySide6.QtWidgets import QFileIconProvider
+        from PySide6.QtCore import QFileInfo,QBuffer,QIODevice
+        if not any(r["path"]==path for r in self._links(key)):return ""
+        if not hasattr(self,"_icons"):self._icons={}
+        if path not in self._icons:
+            icon=QFileIconProvider().icon(QFileInfo(path))
+            buf=QBuffer()
+            buf.open(QIODevice.WriteOnly)
+            if not icon.pixmap(64,64).save(buf,"PNG"):return ""
+            if len(self._icons)>=256:self._icons.pop(next(iter(self._icons)))
+            self._icons[path]="data:image/png;base64,"+bytes(buf.data().toBase64()).decode("ascii")
+        return self._icons[path]
+
+    @Slot(str,int,result=bool)
+    def openLink(self,key,index):
+        links=self._links(key)
+        if not 0<=index<len(links):return False
+        path=links[index]["path"]
+        return os.path.exists(path) and QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     def _links(self,key):
         return next((r.get("links",[]) for r in self._rows if r["id"]==key and r["kind"]=="zone"),[])
@@ -178,7 +230,7 @@ class DesktopPins(QObject):
 
     def _room(self):
         if len(self._rows) >= LIMIT:
-            self.message.emit("桌面贴签已满 20 个，请先关闭一个")
+            self.message.emit("桌面贴签已满 20 个，请先删除不需要的贴签（关闭仍占名额）")
             return False
         return True
 

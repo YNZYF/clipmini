@@ -24,6 +24,7 @@ Item {
             case "image":rect(2,3,14,12,2.5);c.moveTo(7.4,6.8);c.arc(6.1,6.8,1.3,0,Math.PI*2);line(3.8,13,8.2,9.3);c.lineTo(11,11.7);c.lineTo(13.5,9);c.lineTo(16,11.8);break
             case "pin":c.moveTo(6,2.6);c.lineTo(12,2.6);c.lineTo(11.3,7.2);c.lineTo(14,10);c.lineTo(14,11.2);c.lineTo(4,11.2);c.lineTo(4,10);c.lineTo(6.7,7.2);c.closePath();line(9,11.2,9,16);break
             case "copy":rect(6,6,10,10,2);c.moveTo(3,12);c.lineTo(2,12);c.lineTo(2,4);c.quadraticCurveTo(2,2,4,2);c.lineTo(12,2);c.lineTo(12,3);break
+            case "trash":line(2,5,16,5);line(7,2,11,2);line(4,5,5,16);c.lineTo(13,16);c.lineTo(14,5);line(8,8,8,13);line(10,8,10,13);break
             case "close":line(5,5,13,13);line(13,5,5,13);break
             case "check":line(3.4,9.1,7.2,12.9);c.lineTo(14.5,5.3);break
             case "view":c.moveTo(1.7,9);c.quadraticCurveTo(9,.2,16.3,9);c.quadraticCurveTo(9,17.8,1.7,9);c.closePath();c.moveTo(11.3,9);c.arc(9,9,2.3,0,Math.PI*2);break

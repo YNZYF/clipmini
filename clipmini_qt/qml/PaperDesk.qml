@@ -85,7 +85,7 @@ ColumnLayout {
     }
     RowLayout{
         visible:!desk.memo
-        Label{Layout.fillWidth:true;text:"选中后按 Ctrl+Alt+I 收集 · 会更新剪贴板";elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
+        Label{Layout.fillWidth:true;text:"选中后按 "+backend.services.sparkHotkey+" 收集 · 会更新剪贴板";elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
         GlassButton{quiet:true;text:"收集剪贴板";onClicked:if(!desk.db.collect())desk.status="没有可收集的内容"}
     }
     RowLayout{
@@ -113,7 +113,7 @@ ColumnLayout {
         }
         Rectangle{
             Layout.fillWidth:true;Layout.fillHeight:true;color:Theme.card;radius:19
-            Label{anchors.centerIn:parent;visible:!desk.current.uid;text:desk.memo?"新建备忘录，开始书写":"选中内容，按 Ctrl+Alt+I";color:Theme.secondary}
+            Label{anchors.centerIn:parent;visible:!desk.current.uid;text:desk.memo?"新建备忘录，开始书写":"选中内容，按 "+backend.services.sparkHotkey+"";color:Theme.secondary}
             ColumnLayout{
                 visible:!!desk.current.uid;anchors.fill:parent;anchors.margins:14;spacing:8
                 RowLayout{

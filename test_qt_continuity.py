@@ -1884,6 +1884,18 @@ class Continuity(unittest.TestCase):
 
     def test_spark_and_book(self):
         from clipmini_qt.notebook import Notebook
+        import ctypes
+        import clipmini_qt.platform_services as platform
+        svc=self.b.services
+        self.assertEqual(svc.sparkHotkey,"Ctrl+Alt+I")
+        with patch.object(platform,"WIN",True), patch.object(ctypes,"windll",create=True) as native:
+            native.user32.RegisterHotKey.return_value=True
+            self.assertTrue(svc.sparkShortcut("Ctrl+Shift+Y"))
+            self.assertFalse(svc.sparkShortcut("Ctrl+Alt+S"))
+            native.user32.RegisterHotKey.return_value=False
+            self.assertFalse(svc.sparkShortcut("Ctrl+Shift+U"))
+            self.assertEqual(svc.sparkHotkey,"Ctrl+Shift+Y")
+            svc.keys.stop()
         db=self.b.notebook
         self.b.clipboard.setText("https://example.com/a")
         self.assertTrue(db.collect())

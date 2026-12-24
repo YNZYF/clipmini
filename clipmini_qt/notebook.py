@@ -102,12 +102,20 @@ class Notebook(QObject):
         from .selection import foreground
         target=foreground()
         user=ctypes.windll.user32
+        from ctypes import wintypes
+        from .platform_services import Keys
+        cls=ctypes.create_unicode_buffer(256)
+        user.GetClassNameW(wintypes.HWND(target[0]),cls,256)
+        if not target[0] or cls.value in ("ConsoleWindowClass","CASCADIA_HOSTING_WINDOW_CLASS","mintty"):
+            self.prompt.emit()
+            return
+        trigger=Keys.parse(self.host.services.sparkHotkey)[2]
         self.busy=True
         def wait(n):
             if foreground()!=target:
                 self.busy=False
                 return
-            if any(user.GetAsyncKeyState(k)&0x8000 for k in (17,18,16,73,91,92)):
+            if any(user.GetAsyncKeyState(k)&0x8000 for k in (17,18,16,trigger,91,92)):
                 if n:QTimer.singleShot(35,lambda:wait(n-1))
                 else:self.busy=False
                 return
@@ -125,7 +133,11 @@ class Notebook(QObject):
                         self.prompt.emit()
                     return
                 try:
-                    if not self.collect():self.prompt.emit()
+                    user.GetClipboardOwner.restype=wintypes.HWND
+                    owner=user.GetClipboardOwner()
+                    pid=wintypes.DWORD()
+                    if owner:user.GetWindowThreadProcessId(wintypes.HWND(owner),ctypes.byref(pid))
+                    if (owner and pid.value!=target[1]) or not self.collect():self.prompt.emit()
                 finally:self.busy=False
             QTimer.singleShot(90,lambda:check(20))
         wait(65)

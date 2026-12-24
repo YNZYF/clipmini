@@ -1,8 +1,8 @@
 name: Windows installer check
 on:
   push:
-    branches: [main, feat/installer]
-    paths: ['installer/**', 'clipmini_qt/qml/DockFace.qml', 'clipmini_qt/desktop_pins.py', 'clipmini_qt/qml/Screenshot.qml', '.github/workflows/installer-check.yml', 'icon.ico']
+    branches: [preview/sparks-324]
+
 permissions:
   contents: read
   actions: read

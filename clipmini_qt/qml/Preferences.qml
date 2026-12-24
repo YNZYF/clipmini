@@ -191,12 +191,12 @@ ScrollView {
             Layout.fillWidth:true
             Label{text:"主题";Layout.fillWidth:true}
             Repeater{
-                model:["青花","敦煌","跟随系统"]
+                model:["青花","敦煌","松烟","杏茶","暮紫","跟随系统"]
                 GlassButton{
                     required property int index
                     required property string modelData
-                    text:modelData
-                    property string keyName:["浅色","深色","跟随系统"][index]
+                    text:modelData;leftPadding:7;rightPadding:7
+                    property string keyName:["浅色","深色","松烟","杏茶","暮紫","跟随系统"][index]
                     accent:root.prefs.appearance===keyName || (index===0 && root.prefs.appearance==="暖色")
                     onClicked:if(!accent)backend.tools.configure({appearance:keyName})
                 }

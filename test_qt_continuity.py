@@ -1882,6 +1882,31 @@ class Continuity(unittest.TestCase):
         finally:
             reopened.close()
 
+    def test_spark_and_book(self):
+        from clipmini_qt.notebook import Notebook
+        db=self.b.notebook
+        self.b.clipboard.setText("https://example.com/a")
+        self.assertTrue(db.collect())
+        self.assertEqual(db.rows[0]["kind"],"链接")
+        self.assertTrue(db.files([QUrl.fromLocalFile(str(self.folder))]))
+        self.b.clipboard.setImage(QImage(24,24,QImage.Format_RGB32))
+        self.assertTrue(db.collect())
+        self.assertTrue(any(r["kind"]=="图片" for r in db.rows))
+        self.assertTrue(db.put(dict(book=True,body="初稿")))
+        self.load()
+        self.main.setProperty("section","灵机一动")
+        QTest.qWait(90)
+        self.main.setProperty("section","备忘录")
+        QTest.qWait(100)
+        editor=self.visual(self.main,"paperBody")
+        self.assertEqual(editor.property("text"),"初稿")
+        editor.setProperty("text","已编辑")
+        QTest.qWait(600)
+        self.assertTrue(any(r["body"]=="已编辑" for r in Notebook(self.b).rows))
+        for theme in ("松烟","杏茶","暮紫"):
+            self.b.tools.configure(dict(appearance=theme))
+            self.assertEqual(self.b.tools.prefs["appearance"],theme)
+
     def test_zone_and_text_edit(self):
         p=self.b.desktopPins
         self.assertTrue(p.zone("资料"))

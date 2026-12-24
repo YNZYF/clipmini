@@ -143,6 +143,8 @@ class Controller(QObject):
         self._desktop_pins = DesktopPins(self)
         self._focus=Focus(self)
         self._assistant = Assistant(self, account_api=account_api)
+        from .notebook import Notebook
+        self._book=Notebook(self)
         self._services = Services(self)
         self._desktop = DesktopGlass(self)
         self._backup_at = 0
@@ -464,7 +466,11 @@ class Controller(QObject):
         p = self.image_path(text)
         return QUrl.fromLocalFile(str(p)).toString() if p else ""
 
+    @Property(QObject,constant=True)
+    def notebook(self):return self._book
+
     def capture(self):
+        if getattr(self,"_book",None) and self._book.busy:return
         if self.paused or self._ignore_clip or self.assistant.configuring: return
         try:
             mime = self.clipboard.mimeData()

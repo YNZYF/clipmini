@@ -44,11 +44,14 @@ class Keys(QAbstractNativeEventFilter):
             if self.ident and msg.wParam==self.ident:
                 self.services.recorded.emit(self.services.hotkey)
                 return True,0
-            if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14):
+            if msg.wParam in (0x4C11,0x4C12,0x4C13,0x4C14,0x4C21):
                 self.services.recorded.emit("")
                 return True,0
         if msg.message==0x312 and self.miniIdent and msg.wParam==self.miniIdent:
             self.services.miniRequested.emit()
+            return True,0
+        if msg.message==0x312 and msg.wParam==0x4C21 and self.services.sparkKey:
+            QTimer.singleShot(0,self.services.host.notebook.start)
             return True,0
         if msg.message==0x312 and msg.wParam==0x4C14 and self.services.regionKey:
             self.services.regionRequested.emit()
@@ -145,6 +148,7 @@ class Services(QObject):
         self.timer=QTimer(self,singleShot=True)
         self.timer.timeout.connect(self.checkAutomatically)
         self.flushSheets=None
+        self.sparkKey=False
         self.regionKey=False
         self.commandKey=False
         self.started=False
@@ -240,6 +244,8 @@ class Services(QObject):
         if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
         self.commandKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C13,0x4003,ord("K")))
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
+        self.sparkKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C21,0x4003,ord("I")))
+        if not self.sparkKey:self.host.set_error("Ctrl+Alt+I 已占用，请使用灵机一动页的收集剪贴板")
         self.regionKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C14,0x4003,ord("X")))
         if not self.regionKey:self.host.set_error("Ctrl+Alt+X 已被占用，可从剪贴板页框选提字")
         if (Keys.parse(self.screenshotHotkey) in map(Keys.parse,(self.hotkey,self.miniHotkey,self.clipHotkey))
@@ -577,6 +583,8 @@ class Services(QObject):
     def stop(self):
         self.clipTimer.stop()
         self.clipPending=None
+        if self.sparkKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C21)
+        self.sparkKey=False
         if self.regionKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C14)
         self.regionKey=False
         if self.commandKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C13)

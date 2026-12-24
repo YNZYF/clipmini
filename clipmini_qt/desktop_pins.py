@@ -10,6 +10,20 @@ from PySide6.QtCore import QObject, Property, Slot, Signal, QUrl, QPoint, QPoint
 from PySide6.QtGui import QGuiApplication, QCursor, QImage, QPainter, QPen, QColor, QFont, QPolygonF
 
 
+from PySide6.QtQuick import QQuickImageProvider
+from PySide6.QtGui import QDesktopServices
+
+class FrameProvider(QQuickImageProvider):
+    def __init__(self, pins):
+        super().__init__(QQuickImageProvider.Image)
+        self.pins=pins
+
+    def requestImage(self, name, size, requestedSize):
+        image=QImage(self.pins._frame)
+        size.setWidth(image.width())
+        size.setHeight(image.height())
+        return image
+
 LIMIT = 20
 
 
@@ -38,10 +52,64 @@ class DesktopPins(QObject):
                                   and isinstance(r.get("id"), str)
                                   and len(r["id"]) == 32
                                   and all(c in "0123456789abcdef" for c in r["id"])
-                                  and r.get("kind") in ("text", "image", "task")][:LIMIT]
+                                  and r.get("kind") in ("text", "image", "task", "zone")][:LIMIT]
         except (OSError, ValueError):
             self.host.log.warning("Desktop card index unavailable")
         host.changed.connect(self.changed)
+
+    def install(self,engine):
+        engine.addImageProvider("freeze",FrameProvider(self))
+        self._provider=True
+
+    def _update(self,key,kind,**changes):
+        rows=list(self._rows)
+        for i,row in enumerate(rows):
+            if row["id"]==key and row["kind"]==kind:
+                rows[i]=dict(row,**changes)
+                return self._save(rows)
+        return False
+
+    @Slot(str,str,result=bool)
+    def editText(self,key,value):
+        return bool(value.strip() and len(value)<=200000 and self._update(key,"text",text=value))
+
+    @Slot(str,result=bool)
+    def favoriteText(self,key):
+        row=next((r for r in self._rows if r["id"]==key and r["kind"]=="text"),None)
+        return bool(row and not row["text"].startswith("[图片] ") and self.host.memory.save(row["text"]))
+
+    @Slot(str,result=bool)
+    def zone(self,title):
+        pos=QCursor.pos()
+        return bool(title.strip() and self._add("zone",title.strip()[:36],pos.x(),pos.y()))
+
+    @Slot(str,str,result=bool)
+    def renameZone(self,key,title):
+        return bool(title.strip() and self._update(key,"zone",text=title.strip()[:36]))
+
+    def _links(self,key):
+        return next((r.get("links",[]) for r in self._rows if r["id"]==key and r["kind"]=="zone"),[])
+
+    @Slot(str,"QVariantList",result=bool)
+    def addLinks(self,key,urls):
+        links=list(self._links(key))
+        before=len(links)
+        for raw in urls:
+            u=QUrl(raw)
+            path=u.toLocalFile()
+            if not u.isLocalFile() or u.host() or not path or not os.path.isabs(path) or len(links)>=100:continue
+            if any(os.path.normcase(r["path"])==os.path.normcase(path) for r in links):continue
+            links.append(dict(name=Path(path).name or path,path=path))
+        return len(links)>before and self._update(key,"zone",links=links)
+
+    @Slot(str,int,bool,result=bool)
+    def linkAction(self,key,index,remove):
+        links=list(self._links(key))
+        if not 0<=index<len(links):return False
+        path=Path(links.pop(index)["path"])
+        if remove:return self._update(key,"zone",links=links)
+        if not path.exists():return False
+        return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path if path.is_dir() else path.parent)))
 
     @Property(bool, notify=dragChanged)
     def quitting(self):
@@ -132,9 +200,9 @@ class DesktopPins(QObject):
             w = min(440, max(240, image.width()))
             h = min(460, max(145, round((w-16)*image.height()/image.width())+48))
         else:
-            w, h = (300, 180) if kind=="text" else (300, 154)
+            w, h = (340, 300) if kind=="zone" else (300, 180) if kind=="text" else (300, 154)
         pos = self.fit(x-w//2, y-22, w, h)
-        row = dict(id=ident, kind=kind, text=text, task=task, top=True, **pos)
+        row = dict(id=ident, kind=kind, text=text, task=task, top=kind!="zone", **pos)
         if not self._save(self._rows+[row]):
             if image is not None:
                 self._image_path(ident).unlink(missing_ok=True)
@@ -210,12 +278,13 @@ class DesktopPins(QObject):
         self._frame.setDevicePixelRatio(1)
         self._logical = (area.width(), area.height())
         source = Path(self._temp.name)/"screen.png"
-        if self._frame.isNull() or not self._frame.save(str(source), "PNG"):
+        memory=getattr(self,"_provider",False)
+        if self._frame.isNull() or (not memory and not self._frame.save(str(source), "PNG")):
             self.message.emit("无法截图，请检查屏幕权限")
             return {}
         return dict(x=area.x(), y=area.y(), w=area.width(), h=area.height(),
                     pw=self._frame.width(), ph=self._frame.height(),
-                    source=QUrl.fromLocalFile(str(source)).toString())
+                    source="image://freeze/frame" if memory else QUrl.fromLocalFile(str(source)).toString())
 
     @Slot()
     def endCapture(self):
@@ -273,10 +342,11 @@ class DesktopPins(QObject):
                 p.drawPolyline(QPolygonF([QPointF(v[0]*sx,v[1]*sy) for v in points]))
             elif mode=="text":
                 font=QFont()
-                font.setPixelSize(round(18*sx))
+                font.setPixelSize(round(max(12,min(48,m.get("size",18)))*sy))
                 font.setBold(True)
                 p.setFont(font)
-                p.drawText(QPointF(a.x(),a.y()+20*sy),str(m.get("text",""))[:500])
+                for i,line in enumerate(str(m.get("text",""))[:500].split("\n")):
+                    p.drawText(QPointF(a.x(),a.y()+p.fontMetrics().ascent()+i*p.fontMetrics().height()),line)
             p.end()
         return image
 
@@ -295,6 +365,12 @@ class DesktopPins(QObject):
         if image.isNull():
             self.message.emit("请先框选有效截图区域")
             return False
+        if action in ("ocr","ai"):
+            if self.host.offline or self.host.assistant.busy or self.host.assistant.panelOpen:
+                self.message.emit("请检查联网模式并关闭已有 AI 面板")
+                return False
+            self.host.assistant.vision.load(image)
+            return True
         if action=="copy":
             # Same local clipboard history/privacy rules as any other captured image.
             self.host.clipboard.setImage(image)

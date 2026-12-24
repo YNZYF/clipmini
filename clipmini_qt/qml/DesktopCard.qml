@@ -9,14 +9,26 @@ Window {
     required property var row
     property bool alwaysTop:true
     property bool ready:false
+    readonly property bool zone:row.kind==="zone"
+    readonly property bool note:row.kind==="text"
+    property bool folded:false
+    property int fullHeight:300
+    function flushNote(){
+        if(!note || !ready || editor.text===row.text)return true
+        if(!backend.desktopPins.editText(row.id,editor.text)){feedback.text="保存失败，请检查内容";return false}
+        feedback.text=""
+        return true
+    }
+    Timer{id:writeDelay;interval:600;onTriggered:card.flushNote()}
+    
     readonly property bool taskCard:row.kind==="task"
     readonly property bool imageCard:row.kind==="image"
     readonly property color tint:taskCard?(Theme.dark?"#83d8c0":"#287f70"):imageCard?(Theme.dark?"#c6b8f7":"#7861ab"):(Theme.dark?"#9fc8ff":"#386da8")
     transientParent:null
     flags:Qt.Tool|Qt.FramelessWindowHint|(alwaysTop?Qt.WindowStaysOnTopHint:0)
     color:"transparent";title:"轻延 · 桌面贴签"
-    minimumWidth:180;minimumHeight:110
-    WindowCorners{host:card;radius:18}
+    minimumWidth:zone?290:note?230:180;minimumHeight:folded?50:110
+    
     function initialize(){
         let a=backend.desktopPins.fit(row.x||0,row.y||0,row.w||300,row.h||160)
         x=a.x;y=a.y;width=a.w;height=a.h
@@ -24,7 +36,7 @@ Window {
         ready=true
     }
     function save(){
-        if(ready)backend.desktopPins.geometry(row.id,x,y,width,height,alwaysTop)
+        if(ready)backend.desktopPins.geometry(row.id,x,y,width,folded?fullHeight:height,alwaysTop)
     }
     function zoom(factor){
         let a=backend.desktopPins.fit(x,y,Math.round(width*factor),Math.round(height*factor))
@@ -36,8 +48,8 @@ Window {
     onYChanged:if(ready)persist.restart()
     onWidthChanged:if(ready)persist.restart()
     onHeightChanged:if(ready)persist.restart()
-    onClosing:e=>{card.save();if(!backend.desktopPins.quitting){e.accepted=false;backend.desktopPins.remove(card.row.id)}}
-    Shortcut{sequence:"Escape";onActivated:card.close()}
+    onClosing:e=>{card.save();if(!backend.desktopPins.quitting){e.accepted=false;if(card.note || card.zone)erase.open();else backend.desktopPins.remove(card.row.id)}}
+    Shortcut{sequence:"Escape";enabled:!card.note && !card.zone;onActivated:card.close()}
     Rectangle{
         anchors.fill:parent;radius:18;antialiasing:true
         border.color:Theme.dark?"#507b93":"#ffdce8f6"
@@ -55,25 +67,39 @@ Window {
                     Rectangle{
                         width:28;height:28;radius:9;anchors.verticalCenter:parent.verticalCenter
                         color:Qt.tint(Theme.field,Qt.rgba(card.tint.r,card.tint.g,card.tint.b,0.13))
-                        PinGlyph{anchors.centerIn:parent;shape:card.row.kind;ink:card.tint}
+                        PinGlyph{anchors.centerIn:parent;shape:card.zone?"text":card.row.kind;ink:card.tint}
                     }
                     Label{
                         anchors.left:parent.left;anchors.leftMargin:35;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
-                        text:card.taskCard?"待办贴签":card.imageCard?"图片贴签":"文字贴签"
+                        text:card.zone?card.row.text:card.taskCard?"待办贴签":card.imageCard?"图片贴签":"文字贴签"
                         color:card.tint;font.pixelSize:12;font.weight:Font.DemiBold;elide:Text.ElideRight
                     }
                     MouseArea{anchors.fill:parent;cursorShape:Qt.SizeAllCursor;onPressed:card.startSystemMove()}
                 }
+                GlassButton{visible:card.zone;quiet:true;text:card.folded?"展开":"收起";onClicked:{
+                    if(card.folded){card.folded=false;card.height=card.fullHeight}
+                    else{card.fullHeight=card.height;card.folded=true;card.height=50}
+                }}
+                GlassButton{visible:card.note || card.zone;quiet:true;text:"•••";Accessible.name:"更多操作";onClicked:actions.open()
+                    Menu{id:actions
+                        MenuItem{text:"收藏到记忆窗格";enabled:card.note;onTriggered:if(card.flushNote())feedback.text=backend.desktopPins.favoriteText(card.row.id)?"已收藏":"未能收藏"}
+                        MenuItem{text:"转为待办";enabled:card.note;onTriggered:if(card.flushNote())backend.tools.transfer("tasks",editor.text)}
+                        MenuItem{text:"加入今日记录";enabled:card.note;onTriggered:if(card.flushNote())backend.tools.transfer("notes",editor.text)}
+                        MenuItem{text:"分区改名";enabled:card.zone;onTriggered:{zoneName.text=card.row.text;rename.open()}}
+                        MenuItem{text:"删除";onTriggered:erase.open()}
+                    }
+                }
                 PinAction{objectName:"pinTop";glyph:"pin";text:card.alwaysTop?"取消置顶":"置顶";selected:card.alwaysTop;accent:card.tint
                     onClicked:{card.alwaysTop=!card.alwaysTop;card.show();card.save()}}
-                PinAction{id:copy;objectName:"pinCopy";glyph:"copy";text:card.imageCard?"复制原图":"复制内容"
-                    onClicked:if(backend.desktopPins.copy(card.row.id))confirm()}
+                PinAction{id:copy;visible:!card.zone;objectName:"pinCopy";glyph:"copy";text:card.imageCard?"复制原图":"复制内容"
+                    onClicked:if(card.flushNote() && backend.desktopPins.copy(card.row.id))confirm()}
                 PinAction{objectName:"pinClose";glyph:"close";text:"移除贴签";danger:true;onClicked:card.close()}
             }
             Rectangle{
-                Layout.fillWidth:true;Layout.fillHeight:true;radius:12
+                visible:!card.folded;Layout.fillWidth:true;Layout.fillHeight:true;radius:12
                 color:Theme.dark?"#a9122332":"#c9ffffff"
                 border.color:Theme.dark?"#264e68":"#e2edf7";antialiasing:true
+                Loader{anchors.fill:parent;anchors.margins:6;active:card.zone;sourceComponent:Component{ZoneBody{dataRow:card.row}}}
                 Image{
                     visible:card.imageCard;anchors.fill:parent;anchors.margins:5
                     source:card.row.image||"";fillMode:Image.PreserveAspectFit;cache:false;asynchronous:true
@@ -85,7 +111,7 @@ Window {
                     }
                 }
                 ColumnLayout{
-                    visible:!card.imageCard;anchors.fill:parent;anchors.margins:6;spacing:1
+                    visible:!card.imageCard && !card.zone;anchors.fill:parent;anchors.margins:6;spacing:1
                     RowLayout{
                         visible:card.taskCard;Layout.fillWidth:true;spacing:3
                         GlassCheck{
@@ -103,11 +129,15 @@ Window {
                             color:card.tint;font.pixelSize:11;elide:Text.ElideRight
                         }
                     }
+                    Label{id:feedback;visible:card.note && !!text;color:Theme.secondary;font.pixelSize:11}
                     ScrollView{
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                         TextArea{
-                            text:card.row.text||"";textFormat:TextEdit.PlainText
-                            readOnly:true;selectByMouse:true;wrapMode:TextEdit.Wrap
+                            id:editor;objectName:"pinEditor"
+                            text:card.row.text||"";onTextChanged:if(card.ready && card.note && text!==card.row.text)writeDelay.restart()
+                            onActiveFocusChanged:if(!activeFocus && card.ready && card.note)card.flushNote()
+                            textFormat:TextEdit.PlainText
+                            readOnly:!card.note;selectByMouse:true;wrapMode:TextEdit.Wrap
                             font.pixelSize:card.taskCard?14:15;font.strikeout:!!card.row.completed
                             color:card.row.completed?Theme.secondary:Theme.ink;background:null;padding:5
                         }
@@ -121,6 +151,13 @@ Window {
             MouseArea{anchors.fill:parent;cursorShape:Qt.SizeFDiagCursor;onPressed:card.startSystemResize(Qt.RightEdge|Qt.BottomEdge)}
         }
     }
+    Dialog{id:erase;objectName:"confirmDelete";anchors.centerIn:parent;modal:true;standardButtons:Dialog.Yes|Dialog.No
+        Label{text:card.zone?"移除分区？原文件会保留":"删除这张文字贴签？"}
+        onAccepted:backend.desktopPins.remove(card.row.id)}
+    Dialog{id:rename;anchors.centerIn:parent;modal:true;standardButtons:Dialog.Ok|Dialog.Cancel
+        TextField{id:zoneName;maximumLength:36;width:180}
+        onAccepted:backend.desktopPins.renameZone(card.row.id,zoneName.text)}
+    Connections{target:Qt.application;ignoreUnknownSignals:true;function onAboutToQuit(){card.flushNote();card.save()}}
     Connections{
         target:backend.tools
         function onTopologyChanged(){

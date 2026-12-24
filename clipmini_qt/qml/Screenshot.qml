@@ -10,7 +10,23 @@ Window {
     title:"轻延 · 截图"
     transientParent:null
     flags:Qt.Tool|Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint
-    color:"black"
+    color:"transparent"
+    signal analyze(int mode)
+    property int fontSize:18
+    property bool typing:false
+    property bool warming:false
+    property bool moved:false
+    function commit(){
+        if(!typing)return
+        typing=false
+        if(textMark.text.trim() && marks.length<100){
+            marks=marks.concat([{tool:"text",x1:textMark.x-sx,y1:textMark.y-sy,x2:0,y2:0,color:ink,size:fontSize,text:textMark.text.slice(0,500)}])
+            refresh()
+        }
+        textMark.clear()
+    }
+    onFrameSwapped:if(warming && frozen.status===Image.Ready){warming=false;opacity=1;requestActivate()}
+    
     property string source:""
     property real pixelX:1
     property real pixelY:1
@@ -35,14 +51,15 @@ Window {
         if(!a.source)return
         source=a.source;x=a.x;y=a.y;width=a.w;height=a.h;pixelX=a.pw/a.w;pixelY=a.ph/a.h
         reset()
-        show();raise();requestActivate()
+        opacity=0;warming=true;show();raise();fallback.restart()
     }
+    Timer{id:fallback;interval:160;onTriggered:if(shot.warming){shot.warming=false;shot.opacity=1;shot.requestActivate()}}
     function reset(){
-        first=last=Qt.point(0,0);selected=false
+        typing=false;textMark.clear();moved=false;first=last=Qt.point(0,0);selected=false
         marks=[];draft=null;rendered="";tool="select";status=""
     }
     function cancel(){
-        hide();reset();source=""
+        warming=false;hide();reset();source=""
         backend.desktopPins.endCapture()
     }
     function refresh(){
@@ -52,12 +69,16 @@ Window {
     function finish(action,path=""){
         if(!selected)return
         status=""
-        if(backend.desktopPins.finish(box,marks,action,path))cancel()
+        commit()
+        if(backend.desktopPins.finish(box,marks,action,path)){
+            cancel()
+            if(action==="ocr"||action==="ai")shot.analyze(action==="ocr"?11:10)
+        }
         else if(!status)status="操作未完成，请重试"
     }
-    Shortcut{sequence:"Escape";onActivated:shot.cancel()}
+    Shortcut{sequence:"Escape";enabled:!shot.typing;onActivated:shot.cancel()}
     Shortcut{sequence:"Return";enabled:shot.tool!=="text";onActivated:shot.finish("copy")}
-    Shortcut{sequence:"Ctrl+Z";onActivated:if(shot.marks.length){shot.marks=shot.marks.slice(0,-1);shot.refresh()}}
+    Shortcut{sequence:"Ctrl+Z";enabled:!shot.typing;onActivated:if(shot.marks.length){shot.marks=shot.marks.slice(0,-1);shot.refresh()}}
     onClosing:e=>{e.accepted=false;cancel()}
     Connections{target:backend.desktopPins;function onMessage(value){if(shot.visible)shot.status=value}}
     Dialogs.FileDialog{
@@ -65,7 +86,7 @@ Window {
         fileMode:Dialogs.FileDialog.SaveFile;defaultSuffix:"png";nameFilters:["PNG 图片 (*.png)"]
         onAccepted:shot.finish("save",selectedFile)
     }
-    Image{anchors.fill:parent;source:shot.source;cache:false;fillMode:Image.Stretch}
+    Image{id:frozen;anchors.fill:parent;source:shot.source;cache:false;fillMode:Image.Stretch}
     Rectangle{width:parent.width;height:shot.sy;color:"#77081729"}
     Rectangle{x:0;y:shot.sy;width:shot.sx;height:shot.sh;color:"#77081729"}
     Rectangle{x:shot.sx+shot.sw;y:shot.sy;width:Math.max(0,parent.width-x);height:shot.sh;color:"#77081729"}
@@ -137,15 +158,14 @@ Window {
         function inside(x,y){return x>=shot.sx && y>=shot.sy && x<=shot.sx+shot.sw && y<=shot.sy+shot.sh}
         onPressed:e=>{
             if(e.button===Qt.RightButton){shot.cancel();return}
-            gesture="";origin=Qt.point(e.x,e.y);oldBox=shot.box
+            shot.commit();gesture="";origin=Qt.point(e.x,e.y);oldBox=shot.box
             if(shot.selected && shot.tool!=="select"){
                 if(!inside(e.x,e.y) || shot.marks.length>=100)return
                 let x=e.x-shot.sx,y=e.y-shot.sy
                 if(shot.tool==="text"){
-                    if(textMark.text.trim()){
-                        shot.marks=shot.marks.concat([{tool:"text",x1:x,y1:y,x2:x,y2:y,color:shot.ink,text:textMark.text}])
-                        shot.refresh()
-                    }
+                    textMark.x=Math.min(e.x,Math.max(shot.sx,shot.sx+shot.sw-32))
+                    textMark.y=Math.min(e.y,Math.max(shot.sy,shot.sy+shot.sh-shot.fontSize-6))
+                    shot.typing=true;textMark.forceActiveFocus()
                     return
                 }
                 gesture="mark"
@@ -191,54 +211,76 @@ Window {
         }
         onCanceled:{shot.draft=null;gesture="";shot.selected=shot.sw>=5 && shot.sh>=5}
     }
+    TextArea{
+        id:textMark;objectName:"inlineCaption";visible:shot.typing
+        width:Math.max(20,Math.min(shot.sx+shot.sw-x,Math.max(90,contentWidth+12)))
+        height:Math.min(shot.sy+shot.sh-y,contentHeight+6);clip:true
+        padding:0;font.pixelSize:shot.fontSize;font.bold:true;color:shot.ink;selectByMouse:true
+        textFormat:TextEdit.PlainText;wrapMode:TextEdit.NoWrap
+        background:Rectangle{color:"#24374b62";border.color:"#81c6ff";radius:3}
+        Keys.priority:Keys.BeforeItem
+        Keys.onPressed:e=>{
+            if(inputMethodComposing)return
+            if(e.key===Qt.Key_Escape){shot.typing=false;clear();e.accepted=true}
+            else if((e.key===Qt.Key_Return||e.key===Qt.Key_Enter)&&!(e.modifiers&Qt.ShiftModifier)){shot.commit();e.accepted=true}
+        }
+        onTextChanged:if(length>500)remove(500,length)
+    }
+    component ToolKey:GlassButton{
+        quiet:!accent;implicitHeight:32;leftPadding:8;rightPadding:8;font.pixelSize:13
+    }
     Rectangle{
-        id:toolbar
-        visible:shot.selected
-        width:Math.min(610,shot.width-12)
-        height:layout.implicitHeight+16
-        x:Math.max(6,Math.min(shot.width-width-6,shot.sx+shot.sw-width))
-        y:Math.max(6,Math.min(shot.height-height-6,shot.sy+shot.sh+height+6<=shot.height?shot.sy+shot.sh+6:shot.sy-height-6))
-        radius:13;antialiasing:true;color:Theme.sheet;border.color:Theme.stroke
+        id:toolbar;objectName:"captureTools";visible:shot.selected
+        property real mx:0
+        property real my:0
+        width:Math.min(612,shot.width-12);height:layout.implicitHeight+14
+        x:Math.max(6,Math.min(shot.width-width-6,shot.moved?mx:shot.sx+shot.sw-width))
+        y:Math.max(6,Math.min(shot.height-height-6,shot.moved?my:shot.sy+shot.sh+height+8<=shot.height?shot.sy+shot.sh+8:shot.sy-height-8))
+        radius:16;color:Theme.sheet;border.color:Theme.outline
         MouseArea{anchors.fill:parent}
         ColumnLayout{
-            id:layout
-            anchors.fill:parent;anchors.margins:8;spacing:4
+            id:layout;anchors.fill:parent;anchors.margins:7;spacing:3
             Flow{
-                Layout.fillWidth:true;spacing:4
+                Layout.fillWidth:true;spacing:3
+                Rectangle{
+                    width:34;height:32;radius:9;color:Theme.field
+                    Label{anchors.centerIn:parent;text:"⠿";font.pixelSize:19;color:Theme.secondary}
+                    MouseArea{
+                        anchors.fill:parent;cursorShape:Qt.SizeAllCursor
+                        property point grab
+                        onPressed:e=>{grab=Qt.point(e.x,e.y);toolbar.mx=toolbar.x;toolbar.my=toolbar.y;shot.moved=true}
+                        onPositionChanged:e=>{if(pressed){toolbar.mx=toolbar.x+e.x-grab.x;toolbar.my=toolbar.y+e.y-grab.y}}
+                    }
+                }
                 Repeater{
                     model:[["select","选区"],["rect","矩形"],["ellipse","圆形"],["arrow","箭头"],["pen","画笔"],["mosaic","马赛克"],["text","文字"]]
-                    GlassButton{
-                        required property var modelData
-                        text:modelData[1];accent:shot.tool===modelData[0]
-                        onClicked:shot.tool=modelData[0]
-                    }
+                    ToolKey{required property var modelData;text:modelData[1];accent:shot.tool===modelData[0];onClicked:{shot.commit();shot.tool=modelData[0]}}
                 }
-                GlassButton{text:"撤回";enabled:shot.marks.length>0;onClicked:{shot.marks=shot.marks.slice(0,-1);shot.refresh()}}
+                ToolKey{text:"撤回";enabled:shot.typing||shot.marks.length>0;onClicked:{shot.commit();shot.marks=shot.marks.slice(0,-1);shot.refresh()}}
+                ToolKey{text:"重选";onClicked:shot.reset()}
             }
             RowLayout{
-                Layout.fillWidth:true
+                visible:["rect","ellipse","arrow","pen","text"].includes(shot.tool);spacing:8
                 Repeater{
                     model:["#ff453a","#ffcc00","#0a84ff","#34c759","#ffffff","#222222"]
-                    Rectangle{
-                        required property string modelData
-                        width:19;height:19;radius:9.5;color:modelData
-                        border.width:shot.ink===modelData?3:1;border.color:Theme.stroke
-                        TapHandler{onTapped:shot.ink=modelData}
-                    }
+                    Rectangle{required property string modelData;implicitWidth:20;implicitHeight:20;radius:10;color:modelData
+                        border.width:shot.ink===modelData?3:1;border.color:shot.ink===modelData?Theme.ring:Theme.outline
+                        TapHandler{onTapped:shot.ink=modelData}}
                 }
-                GlassField{id:textMark;Layout.fillWidth:true;visible:shot.tool==="text";placeholderText:"输入文字，再点击选区";maximumLength:500}
-                Item{Layout.fillWidth:true;visible:shot.tool!=="text"}
-                Label{text:shot.marks.length+"/100";color:Theme.secondary;font.pixelSize:11}
+                GlassChoice{visible:shot.tool==="text";model:["14","18","24","32","42"];currentIndex:1;Layout.preferredWidth:72;onActivated:shot.fontSize=Number(currentText)}
+                Label{visible:shot.tool==="text";text:"点击选区输入 · 回车确认 · Shift+回车换行";color:Theme.secondary;font.pixelSize:12;Layout.fillWidth:true;elide:Text.ElideRight}
+            }
+            Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}
+            Flow{
+                Layout.fillWidth:true;spacing:5
+                ToolKey{text:"提取文字";onClicked:shot.finish("ocr")}
+                ToolKey{text:"AI 识图";onClicked:shot.finish("ai")}
+                ToolKey{objectName:"screenshotPin";text:"钉到桌面";onClicked:shot.finish("pin")}
+                ToolKey{text:"保存";onClicked:{shot.commit();save.open()}}
+                ToolKey{text:"取消";onClicked:shot.cancel()}
+                ToolKey{objectName:"screenshotCopy";text:"完成 · 复制";accent:true;onClicked:shot.finish("copy")}
             }
             Label{visible:!!shot.status;text:shot.status;color:Theme.warning;wrapMode:Text.Wrap;Layout.fillWidth:true}
-            Flow{
-                Layout.fillWidth:true;spacing:4
-                GlassButton{text:"重新框选";onClicked:shot.reset()}
-                GlassButton{objectName:"screenshotPin";text:"钉到桌面";onClicked:shot.finish("pin")}
-                GlassButton{text:"保存";onClicked:save.open()}
-                GlassButton{text:"取消";onClicked:shot.cancel()}
-                GlassButton{objectName:"screenshotCopy";text:"完成 · 复制";accent:true;onClicked:shot.finish("copy")}
-            }
         }
     }
 }

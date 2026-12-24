@@ -277,7 +277,7 @@ class Continuity(unittest.TestCase):
         self.b.tools.configure(dict(reduce_motion=True, display_mode=1, pinned=True,
                                     mini_width=330, mini_height=245))
         self.load()
-        self.main.close()
+        self.main.openPanel()
         w = self.panel
 
         def click(item):
@@ -465,7 +465,7 @@ class Continuity(unittest.TestCase):
         note=b.pageId
         b.editNote("今日数据")
         self.load()
-        self.main.close()
+        self.main.openPanel()
         QMetaObject.invokeMethod(self.panel.findChild(QObject,"miniMode"),"triggered")
         def click(name):
             QTest.qWait(100)
@@ -639,15 +639,15 @@ class Continuity(unittest.TestCase):
             self.assertFalse(svc.shortcut(svc.miniHotkey))
         finally:svc.keys.stop()
 
-    def test_close_always_opens_panel(self):
+    def test_close_returns_to_dock(self):
         self.b.tools.configure(dict(enabled=False,start_docked=False))
         self.load()
         for _ in range(3):
             self.main.close()
             self.assertFalse(self.main.isVisible())
             self.assertTrue(self.panel.isVisible())
-            self.assertTrue(self.panel.property("expanded"))
-            self.assertEqual(self.panel.property("progress"),1)
+            self.assertFalse(self.panel.property("expanded"))
+            self.assertEqual(self.panel.property("progress"),0)
             self.assertIsNone(self.panel.transientParent())
             self.panel.foldNow()
             self.main.restoreMain()
@@ -984,7 +984,7 @@ class Continuity(unittest.TestCase):
         self.b.tools.configure(dict(appearance="深色"))
         self.assertGreater(main_text.property("color").lightness(),light+100)
         self.assertEqual(main_text.property("color"),self.panel.findChild(QObject,"floatingEditor").property("color"))
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(60)
         p=self.panel
         values=[]
@@ -1015,7 +1015,7 @@ class Continuity(unittest.TestCase):
     def test_grab_and_release(self):
         self.b.tools.configure(dict(pinned=True,edge="right",offset=80,reduce_motion=True))
         self.load()
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(90)
         panel=self.panel
         handle=panel.findChild(QObject,"dockHandle")
@@ -1118,7 +1118,7 @@ class Continuity(unittest.TestCase):
         self.assertTrue(all(x[0] for x in responses))
         self.assertIsNone(ai.network)
         self.load()
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(270)
         find=lambda name:self.panel.findChild(QObject,name)
         QMetaObject.invokeMethod(find("aiEntry"),"clicked")
@@ -1199,7 +1199,7 @@ class Continuity(unittest.TestCase):
         self.assertFalse(ai.vision.preview)
         self.b.tools.configure(dict(reduce_motion=True,activation="仅点击",pinned=True))
         self.load()
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(150)
         QMetaObject.invokeMethod(self.panel,"foldNow")
         QTest.qWait(80)
@@ -1581,7 +1581,7 @@ class Continuity(unittest.TestCase):
     def test_free_drag_then_fold(self):
         self.b.tools.configure(dict(pinned=True,reduce_motion=True,edge="right",width=380,height=510))
         self.load()
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(120)
         w=self.panel
         dest=w.screen().availableGeometry().center()-QPoint(w.width()//2,w.height()//2)
@@ -1687,6 +1687,8 @@ class Continuity(unittest.TestCase):
         QTest.qWait(130)
         w=self.panel
         self.assertTrue(w.isVisible())
+        self.assertFalse(w.property("expanded"))
+        w.showPanel()
         for mode in ("miniMode","focusMode","normalMode"):
             QMetaObject.invokeMethod(w.findChild(QObject,mode),"triggered")
             QTest.qWait(50)
@@ -1702,7 +1704,7 @@ class Continuity(unittest.TestCase):
         self.b.flush()
         self.b.tools.configure(dict(reduce_motion=True,display_mode=1,pinned=True))
         self.load()
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(100)
         editor=self.panel.findChild(QObject,"floatingEditor")
         marks=editor.property("marks").toVariant()
@@ -1880,6 +1882,27 @@ class Continuity(unittest.TestCase):
         finally:
             reopened.close()
 
+    def test_zone_and_text_edit(self):
+        p=self.b.desktopPins
+        self.assertTrue(p.zone("资料"))
+        key=p.cards[0]["id"]
+        url=QUrl.fromLocalFile(str(self.folder))
+        self.assertTrue(p.addLinks(key,[url]))
+        self.assertFalse(p.addLinks(key,[url]))
+        self.assertTrue(p.renameZone(key,"工作"))
+        self.assertTrue(p.pinClip("原文","",200,200))
+        self.load()
+        QTest.qWait(120)
+        self.assertTrue(p.editText(p.cards[1]["id"],"新版"))
+        self.b.tools.configure(dict(appearance="深色"))
+        QTest.qWait(100)
+        self.assertEqual(p.cards[1]["text"],"新版")
+        self.assertTrue(p.favoriteText(p.cards[1]["id"]))
+        self.assertTrue(p.linkAction(key,0,True))
+        self.assertTrue(self.folder.exists())
+        self.assertTrue(p.remove(key))
+        self.assertTrue(p.remove(p.cards[0]["id"]))
+
     def test_pin_manager_filter_and_visibility(self):
         pins=self.b.desktopPins
         self.assertTrue(pins.pinClip("客户报价","",200,200))
@@ -1931,6 +1954,7 @@ class Continuity(unittest.TestCase):
             QTest.qWait(80)
             card.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/"pin-text-dark.png"))
         QMetaObject.invokeMethod(card.findChild(QObject,"pinClose"),"clicked")
+        QMetaObject.invokeMethod(card.findChild(QObject,"confirmDelete"),"accept")
         QTest.qWait(80)
         self.assertEqual(len(pins.cards),2)
 
@@ -2132,7 +2156,7 @@ class Continuity(unittest.TestCase):
         b.newPage("notes","页面一")
         b.newPage("tasks","页面二")
         b.tools.configure(dict(width=530,reduce_motion=True))
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(170)
         drag(self.panel,"pageGrip3",QPoint(-113,0))
         self.assertEqual(b.pages[2]["title"],"页面二")
@@ -2167,7 +2191,7 @@ class Continuity(unittest.TestCase):
         QTest.qWait(80)
         self.assertEqual(self.main.findChild(QObject,"mainAiSource").property("text"),"Buenos días")
         self.assertEqual(self.main.findChild(QObject,"mainAiMode").property("currentIndex"),8)
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(100)
         QMetaObject.invokeMethod(self.panel,"foldNow")
         image=QImage(240,140,QImage.Format_RGB32)
@@ -2317,7 +2341,7 @@ class Continuity(unittest.TestCase):
     def test_assistant_sheet_and_agenda(self):
         self.b.assistant.configure("https://example.invalid/v1","unit-model","dummy")
         self.load()
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(300)
         find=lambda name:self.panel.findChild(QObject,name)
         QMetaObject.invokeMethod(find("aiEntry"),"clicked")
@@ -2488,7 +2512,7 @@ class Continuity(unittest.TestCase):
         self.b.selectPage("@tasks")
         self.main.findChild(QObject,"mainQuick").setProperty("text","核对报价")
         QMetaObject.invokeMethod(self.main.findChild(QObject,"mainNewTask"),"clicked")
-        self.main.close()
+        self.main.openPanel()
         QTest.qWait(280)
         field=self.main.findChild(QObject,"floatingTaskTitle")
         self.assertEqual(field.property("text"),"核对报价")

@@ -17,7 +17,7 @@ Item{
         let q=search.text.trim().toLowerCase()
         let kind=["","text","image","task","zone"][filter.currentIndex]||""
         return backend.desktopPins.cards.filter(r=>
-            (!kind||r.kind===kind)&&(!q||[r.text,r.due,r.clock,r.kind==="image"?"图片":r.kind==="task"?"待办":"文字"].join(" ").toLowerCase().includes(q)))
+            (!kind||r.kind===kind)&&(!q||[r.text,(r.links||[]).map(l=>l.name).join(" "),r.due,r.clock,r.kind==="image"?"图片":r.kind==="task"?"待办":"文字"].join(" ").toLowerCase().includes(q)))
     }
     function sync(){
         let rows=backend.desktopPins.cards
@@ -28,13 +28,13 @@ Item{
             }
         }
         for(let row of rows){
-            if(active[row.id]){if(row.kind==="task"||row.kind==="zone"||active[row.id].row.text!==row.text)active[row.id].row=row}
+            if(active[row.id]){if(row.kind==="task"||(row.kind==="zone" && JSON.stringify(active[row.id].row)!==JSON.stringify(row))||active[row.id].row.text!==row.text)active[row.id].row=row}
             else{
                 let win=component.createObject(manager,{row:row})
                 if(!win)continue
                 win.initialize()
                 active[row.id]=win
-                win.show()
+                if(!row.hidden)win.show()
             }
         }
         windows=active
@@ -45,18 +45,18 @@ Item{
     }
     function showOne(key){
         let win=windows[key]
-        if(win){win.show();win.raise();visibilityRevision++}
+        if(win && backend.desktopPins.visibility(key,true)){win.show();win.raise();visibilityRevision++}
     }
     function hideOne(key){
         let win=windows[key]
-        if(win){win.save();win.hide();visibilityRevision++}
+        if(win && win.flushNote() && backend.desktopPins.visibility(key,false)){win.save();win.hide();visibilityRevision++}
     }
     function toggle(){
         let show=shownCount===0
         for(let key of Object.keys(windows)){
             let win=windows[key]
-            if(show)win.show()
-            else{win.save();win.hide()}
+            if(show)showOne(key)
+            else hideOne(key)
         }
         visibilityRevision++
     }
@@ -124,13 +124,13 @@ Item{
                             glyph:manager.isShown(entry.modelData.id)?"hide":"view";text:manager.isShown(entry.modelData.id)?"隐藏贴签":"显示贴签"
                             onClicked:if(manager.isShown(entry.modelData.id))manager.hideOne(entry.modelData.id);else manager.showOne(entry.modelData.id)
                         }
-                        PinAction{glyph:"close";text:"移除贴签";danger:true;onClicked:{let k=entry.modelData.id;panel.close();manager.showOne(k);manager.windows[k].close()}}
+                        PinAction{glyph:"trash";text:"删除";danger:true;onClicked:{let k=entry.modelData.id;panel.close();manager.showOne(k);manager.windows[k].requestDelete()}}
                     }
                 }
                 Label{anchors.centerIn:parent;visible:listing.count===0;color:Theme.secondary;text:manager.count===0?"拖出剪贴板或待办即可创建贴签":"没有匹配的贴签"}
                 ScrollBar.vertical:ScrollBar{}
             }
-            Label{Layout.fillWidth:true;text:"贴签及其位置仅保存在本机。隐藏不会删除内容。";color:Theme.secondary;font.pixelSize:12;wrapMode:Text.Wrap}
+            Label{Layout.fillWidth:true;text:"贴签及其位置仅保存在本机。关闭后可点眼睛图标恢复。";color:Theme.secondary;font.pixelSize:12;wrapMode:Text.Wrap}
         }
     }
 }

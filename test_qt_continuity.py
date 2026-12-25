@@ -1882,6 +1882,31 @@ class Continuity(unittest.TestCase):
         finally:
             reopened.close()
 
+    def test_auto_collect_selection(self):
+        import ctypes
+        db=self.b.notebook
+        self.b.clipboard.setText("old clipboard")
+        with patch("clipmini_qt.selection.foreground",return_value=(100,100)), patch.object(ctypes,"windll",create=True) as native:
+            user=native.user32
+            user.GetAsyncKeyState.return_value=0
+            user.GetClipboardOwner.return_value=0
+            user.GetClipboardSequenceNumber.side_effect=[1,2]
+            def copy(key,scan,flag,extra):
+                if key==67 and not flag:self.b.clipboard.setText("new selection")
+            user.keybd_event.side_effect=copy
+            db.start()
+            QTest.qWait(250)
+            self.assertEqual([r["body"] for r in db.rows],["new selection"])
+            user.GetClipboardSequenceNumber.side_effect=None
+            user.GetClipboardSequenceNumber.return_value=3
+            user.keybd_event.side_effect=None
+            with patch("clipmini_qt.selection.read_selection",return_value="fallback selection"):
+                db.start()
+                for _ in range(80):
+                    if not db.busy:break
+                    QTest.qWait(50)
+                self.assertEqual([r["body"] for r in db.rows],["fallback selection","new selection"])
+
     def test_spark_and_book(self):
         from clipmini_qt.notebook import Notebook
         import ctypes
@@ -1906,15 +1931,67 @@ class Continuity(unittest.TestCase):
         self.assertTrue(any(r["kind"]=="图片" for r in db.rows))
         self.assertTrue(db.put(dict(book=True,body="初稿")))
         self.load()
+        self.main.show()
+        self.main.requestActivate()
         self.main.setProperty("section","灵机一动")
-        QTest.qWait(90)
+        QTest.qWait(220)
+        def click(name):
+            item=self.visual(self.main,name)
+            pt=item.mapToScene(QPoint(int(item.width()/2),int(item.height()/2))).toPoint()
+            node=item
+            geometry=[]
+            while node is not None:
+                geometry.append((node.metaObject().className(),int(node.x()),int(node.y()),int(node.width()),int(node.height())))
+                node=node.parentItem()
+            print("paper geometry",name,geometry)
+            self.assertTrue(self.main.contentItem().contains(pt), (name,pt,self.main.size()))
+            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,pt)
+            QTest.qWait(150)
+        hit=self.visual(self.main,"sparkHit")
+        with patch("clipmini_qt.notebook.QDesktopServices.openUrl",return_value=True) as op:
+            QTest.mouseDClick(self.main,Qt.LeftButton,Qt.NoModifier,hit.mapToScene(QPoint(60,80)).toPoint())
+            QTest.qWait(100)
+            op.assert_called_once()
+        click("editSpark")
+        click("paperBody")
+        QTest.keyClick(self.main,Qt.Key_K)
+        QTest.qWait(600)
+        self.assertTrue(any("k" in r["body"].lower() for r in Notebook(self.b).rows if not r["book"]))
+        click("closePaper")
+        self.visual(self.main,"sparkWall")
+        click("newPaper")
+        QTest.keyClick(self.main,Qt.Key_Z)
+        QTest.qWait(600)
+        self.assertTrue(any(r["body"].lower()=="z" for r in Notebook(self.b).rows if not r["book"]))
         self.main.setProperty("section","备忘录")
         QTest.qWait(100)
         editor=self.visual(self.main,"paperBody")
-        self.assertEqual(editor.property("text"),"初稿")
+        self.assertIn("初稿",editor.property("text"))
+        click("paperBody")
+        QTest.keyClick(self.main,Qt.Key_A,Qt.ControlModifier)
+        QTest.keyClick(self.main,Qt.Key_Q)
+        QTest.qWait(600)
+        self.assertTrue(any(r["body"].lower()=="q" for r in Notebook(self.b).rows if r["book"]))
         editor.setProperty("text","已编辑")
         QTest.qWait(600)
         self.assertTrue(any(r["body"]=="已编辑" for r in Notebook(self.b).rows))
+        QMetaObject.invokeMethod(self.visual(self.main,"format粗体"),"clicked")
+        QTest.qWait(600)
+        row=next(r for r in Notebook(self.b).rows if r["book"])
+        self.assertIn("font-weight:700",row["rich"].replace(" ",""))
+        self.main.setProperty("section","灵机一动")
+        QTest.qWait(120)
+        self.assertGreaterEqual(self.visual(self.main,"sparkWall").property("count"),2)
+        self.assertTrue(db.iconFor(QUrl.fromLocalFile(str(self.folder)).toString()).startswith("data:image/png"))
+        self.main.setProperty("section","备忘录")
+        QTest.qWait(120)
+        self.assertIn("font-weight:700",editor.property("text").replace(" ",""))
+        QMetaObject.invokeMethod(self.visual(self.main,"format表格"),"clicked")
+        QTest.qWait(600)
+        self.assertIn("<table",next(r for r in Notebook(self.b).rows if r["book"])["rich"])
+        click("finishPaper")
+        self.assertFalse(editor.isVisible())
+        self.assertIn("旧笔记",db.legacy("## 旧笔记"))
         for theme in ("松烟","杏茶","暮紫"):
             self.b.tools.configure(dict(appearance=theme))
             self.assertEqual(self.b.tools.prefs["appearance"],theme)

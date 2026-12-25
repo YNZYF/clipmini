@@ -7,11 +7,13 @@ from .clip_rules import sensitive
 
 class Notebook(QObject):
     changed=Signal()
-    prompt=Signal()
+    selected=Signal(int,str)
     notice=Signal(str)
     def __init__(self,host):
         super().__init__(host)
         self.host=host
+        self.serial=0
+        self.selected.connect(self.finishSelection)
         self.base=host.folder/"qingyan-notebook"
         self.busy=False
         self.items={}
@@ -30,7 +32,7 @@ class Notebook(QObject):
     def put(self,data):
         uid=data.get("uid") or uuid.uuid4().hex
         if data.get("uid") and uid not in self.items:return ""
-        row=dict(uid=uid,book=False,star=False,trash=False,title="",body="",group="",tags="",kind="文字",links=[],stamp=0)
+        row=dict(uid=uid,rich="",book=False,star=False,trash=False,title="",body="",group="",tags="",kind="文字",links=[],stamp=0)
         row.update({k:v for k,v in data.items() if k in row and k!="uid"})
         row["stamp"]=int(time.time()*1000)
         try:
@@ -66,8 +68,10 @@ class Notebook(QObject):
 
     @Slot(result=bool)
     def collect(self):
+        return self.ingest(self.host.clipboard.mimeData())
+
+    def ingest(self,mime):
         cb=self.host.clipboard
-        mime=cb.mimeData()
         if not mime:return False
         links=self.files(mime.urls()) if mime.hasUrls() else []
         body=mime.text() if mime.hasText() else ""
@@ -97,47 +101,151 @@ class Notebook(QObject):
         if key:self.notice.emit("已收集到灵机一动 · "+kind)
         return bool(key)
 
+    @Slot(str,result=str)
+    def iconFor(self,url):
+        from PySide6.QtCore import QFileInfo,QBuffer
+        from PySide6.QtWidgets import QFileIconProvider
+        u=QUrl(url)
+        if not u.isLocalFile() or u.host():return ""
+        if not hasattr(self,"icons"):self.icons={}
+        if url not in self.icons:
+            icon=QFileIconProvider().icon(QFileInfo(u.toLocalFile()))
+            buf=QBuffer()
+            buf.open(QIODevice.WriteOnly)
+            if not icon.pixmap(64,64).save(buf,"PNG"):return ""
+            if len(self.icons)>=200:self.icons.pop(next(iter(self.icons)))
+            self.icons[url]="data:image/png;base64,"+bytes(buf.data().toBase64()).decode()
+        return self.icons[url]
+
+    @Slot(str,result=str)
+    def legacy(self,value):
+        import re
+        from PySide6.QtGui import QTextDocument
+        doc=QTextDocument()
+        if re.search(r"(?m)^(?:#{1,6} |[-*] |\|.*\|)|\*\*[^\n]+\*\*",value):
+            doc.setMarkdown(value.replace("<","&lt;").replace("![","["))
+        else:doc.setPlainText(value)
+        return doc.toHtml()
+
+    @Slot(QObject,result=str)
+    def plain(self,quick):
+        return quick.textDocument().toPlainText()
+
+    @Slot(QObject,int,int,str,result=int)
+    def style(self,quick,a,b,action):
+        from PySide6.QtGui import QTextCursor,QTextCharFormat,QTextListFormat,QTextTableFormat,QFont,QTextLength
+        doc=quick.textDocument()
+        c=QTextCursor(doc)
+        c.setPosition(a)
+        c.setPosition(b,QTextCursor.KeepAnchor)
+        c.beginEditBlock()
+        if action in ("列表","编号"):
+            if c.currentList():
+                fmt=c.blockFormat()
+                fmt.setObjectIndex(-1)
+                fmt.setIndent(0)
+                c.setBlockFormat(fmt)
+            else:c.createList(QTextListFormat.ListDecimal if action=="编号" else QTextListFormat.ListDisc)
+        elif action=="清单":
+            c.movePosition(QTextCursor.StartOfBlock)
+            c.movePosition(QTextCursor.Right,QTextCursor.KeepAnchor,min(2,c.block().length()-1))
+            if c.selectedText() in ("☐ ","☑ "):c.insertText("☐ " if c.selectedText()=="☑ " else "☑ ")
+            else:
+                c.movePosition(QTextCursor.StartOfBlock)
+                c.insertText("☐ ")
+        elif action=="表格":
+            fmt=QTextTableFormat()
+            fmt.setCellPadding(6)
+            fmt.setCellSpacing(0)
+            fmt.setBorder(0.6)
+            fmt.setWidth(QTextLength(QTextLength.PercentageLength,95))
+            table=c.insertTable(3,2,fmt)
+            c=table.cellAt(0,0).firstCursorPosition()
+        else:
+            if not c.hasSelection():c.select(QTextCursor.BlockUnderCursor)
+            old=c.charFormat()
+            fmt=QTextCharFormat()
+            if action=="粗体":fmt.setFontWeight(QFont.Normal if old.fontWeight()>=600 else QFont.Bold)
+            elif action=="斜体":fmt.setFontItalic(not old.fontItalic())
+            elif action=="下划线":fmt.setFontUnderline(not old.fontUnderline())
+            elif action=="划线":fmt.setFontStrikeOut(not old.fontStrikeOut())
+            else:
+                fmt.setFontPointSize(19 if action=="标题" else 12)
+                fmt.setFontWeight(QFont.Bold if action=="标题" else QFont.Normal)
+            c.mergeCharFormat(fmt)
+        c.endEditBlock()
+        return c.position()
+
+    @Slot(int,str)
+    def finishSelection(self,serial,value):
+        from .selection import foreground
+        from PySide6.QtCore import QMimeData
+        if serial!=self.serial or not self.busy:return
+        self.serial+=1
+        self.busy=False
+        if foreground()!=self.target:return
+        if value.strip():
+            mime=QMimeData()
+            mime.setText(value)
+            self.ingest(mime)
+        else:self.notice.emit("未收集到选区，请确认应用允许复制")
+
     def start(self):
         if self.busy or self.host.assistant.configuring:return
-        from .selection import foreground
-        target=foreground()
-        user=ctypes.windll.user32
+        from .selection import foreground,read_selection
         from ctypes import wintypes
         from .platform_services import Keys
+        import threading
+        target=self.target=foreground()
+        if not target[0]:return
+        user=ctypes.windll.user32
         cls=ctypes.create_unicode_buffer(256)
         user.GetClassNameW(wintypes.HWND(target[0]),cls,256)
-        if not target[0] or cls.value in ("ConsoleWindowClass","CASCADIA_HOSTING_WINDOW_CLASS","mintty"):
-            self.prompt.emit()
-            return
         trigger=Keys.parse(self.host.services.sparkHotkey)[2]
         self.busy=True
+        self.serial+=1
+        serial=self.serial
+        def fallback():
+            def read():
+                try:value=read_selection(target)
+                except Exception:value=""
+                try:self.selected.emit(serial,value or "")
+                except RuntimeError:pass
+            threading.Thread(target=read,daemon=True).start()
+            QTimer.singleShot(1600,lambda:self.finishSelection(serial,""))
+        if cls.value in ("ConsoleWindowClass","CASCADIA_HOSTING_WINDOW_CLASS","mintty"):
+            fallback()
+            return
         def wait(n):
             if foreground()!=target:
                 self.busy=False
                 return
             if any(user.GetAsyncKeyState(k)&0x8000 for k in (17,18,16,trigger,91,92)):
-                if n:QTimer.singleShot(35,lambda:wait(n-1))
-                else:self.busy=False
+                if n:QTimer.singleShot(30,lambda:wait(n-1))
+                else:fallback()
                 return
             seq=user.GetClipboardSequenceNumber()
-            for key,flag in ((17,0),(67,0),(67,2),(17,2)):
-                user.keybd_event(key,0,flag,0)
+            for key,scan,flag in ((17,29,0),(67,46,0),(67,46,2),(17,29,2)):
+                user.keybd_event(key,scan,flag,0)
             def check(left):
                 if foreground()!=target:
                     self.busy=False
                     return
-                if user.GetClipboardSequenceNumber()==seq:
-                    if left:QTimer.singleShot(50,lambda:check(left-1))
-                    else:
-                        self.busy=False
-                        self.prompt.emit()
-                    return
-                try:
+                if user.GetClipboardSequenceNumber()!=seq:
                     user.GetClipboardOwner.restype=wintypes.HWND
                     owner=user.GetClipboardOwner()
                     pid=wintypes.DWORD()
                     if owner:user.GetWindowThreadProcessId(wintypes.HWND(owner),ctypes.byref(pid))
-                    if (owner and pid.value!=target[1]) or not self.collect():self.prompt.emit()
-                finally:self.busy=False
-            QTimer.singleShot(90,lambda:check(20))
-        wait(65)
+                    if owner and pid.value!=target[1]:
+                        fallback()
+                        return
+                    mime=self.host.clipboard.mimeData()
+                    if mime and (mime.hasUrls() or mime.hasImage() or mime.hasText()):
+                        try:
+                            if not self.ingest(mime):self.notice.emit("未保存，请检查内容或磁盘空间")
+                        finally:self.busy=False
+                        return
+                if left:QTimer.singleShot(55,lambda:check(left-1))
+                else:fallback()
+            QTimer.singleShot(75,lambda:check(14))
+        wait(75)

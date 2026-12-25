@@ -165,7 +165,7 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
 ActionShelf{id:noteTools;label:"记录工具"
         GlassButton { text:"Aa";onClicked:markdown.open();ToolTip.visible:hovered;ToolTip.text:"Markdown 预览与格式" }
-        GlassButton { visible:!view.finding && (!view.compact || view.width>385);text:"查找";onClicked:view.find() }
+        GlassButton { visible:!view.finding;text:"查找";onClicked:view.find() }
         GlassButton { text:"行操作";onClicked:{
             let row=backend.tools.line(editor.text.slice(0,editor.cursorPosition).split("\n").length)
             if(row.id)noteMenu.begin(row);else backend.tools.message("请先输入一条记录")

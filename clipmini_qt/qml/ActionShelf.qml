@@ -21,6 +21,7 @@ GlassButton {
     ToolTip.visible:hovered&&!opened
     ToolTip.text:label
     onClicked:if(opened)tray.close();else tray.open()
+    onEnabledChanged:if(!enabled&&tray)tray.close()
     onVisibleChanged:if(!visible&&tray)tray.close()
     property Popup shelf:Popup{
         id:tray
@@ -53,7 +54,7 @@ GlassButton {
             clip:true;contentHeight:group.implicitHeight
             boundsBehavior:Flickable.StopAtBounds
             GridLayout{
-                id:group;width:parent.width;columns:trigger.columns
+                id:group;enabled:trigger.enabled;width:parent.width;columns:trigger.columns
                 columnSpacing:5;rowSpacing:5;
                 onChildrenChanged:{for(let action of children)if(action.clicked)action.Layout.fillWidth=true}
             }

@@ -137,7 +137,7 @@ Window {
                     panel.feedback=""
                 }
             }
-            GlassButton{quiet:true;objectName:"clipCombine";Layout.preferredWidth:44;text:panel.joining?"取消":"拼接";accent:panel.joining
+            GlassButton{quiet:true;objectName:"clipCombine";enabled:!panel.leaving;Layout.preferredWidth:44;text:panel.joining?"取消":"拼接";accent:panel.joining
                 onClicked:{panel.chosen=[];panel.feedback="";panel.joining=!panel.joining}}
             GlassButton{quiet:true;objectName:"clipStay";Layout.preferredWidth:64;text:panel.pinned?"已固定":"固定窗口";accent:panel.pinned
                 onClicked:backend.tools.configure({clip_pinned:!panel.pinned})}

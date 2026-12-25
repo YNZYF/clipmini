@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.33](https://github.com/YNZYF/clipmini/releases/tag/v3.0.33)
+
+- 今日记录和迷你速记可独立调整记录间距与记录内行距，分别显示或隐藏序号、分隔线，支持实时预览。
+
 ## [v3.0.32](https://github.com/YNZYF/clipmini/releases/tag/v3.0.32)
 
 - 设置改为折叠分类，优化窄窗和迷你速记的记录间距、序号与导航，保留独立字号和行距预览。

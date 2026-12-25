@@ -1938,6 +1938,12 @@ class Continuity(unittest.TestCase):
         def click(name):
             item=self.visual(self.main,name)
             pt=item.mapToScene(QPoint(int(item.width()/2),int(item.height()/2))).toPoint()
+            node=item
+            geometry=[]
+            while node is not None:
+                geometry.append((node.metaObject().className(),int(node.x()),int(node.y()),int(node.width()),int(node.height())))
+                node=node.parentItem()
+            print("paper geometry",name,geometry)
             self.assertTrue(self.main.contentItem().contains(pt), (name,pt,self.main.size()))
             QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,pt)
             QTest.qWait(150)

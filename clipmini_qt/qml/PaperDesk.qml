@@ -95,9 +95,11 @@ ColumnLayout {
         Label{Layout.fillWidth:true;text:"选中内容按 "+backend.services.sparkHotkey+" 自动收集";elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
         GlassButton{quiet:true;text:"收集剪贴板";onClicked:if(!desk.db.collect())desk.status="没有可收集的内容"}
     }
-    RowLayout{
-        Layout.fillWidth:true;Layout.fillHeight:true;spacing:12
+    Item{
+        id:stage
+        Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.preferredWidth:420
         GridView{
+            anchors.fill:parent
             id:wall;objectName:"sparkWall";visible:!desk.memo&&!desk.detail
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             model:visible?list.model:[]
@@ -147,8 +149,8 @@ ColumnLayout {
             }
         }
         ColumnLayout{
-            visible:desk.memo
-            Layout.preferredWidth:Math.min(225,desk.width*.31);Layout.fillHeight:true
+            id:rail;visible:desk.memo
+            width:Math.min(210,stage.width*.29);height:stage.height
             GlassChoice{id:groups;visible:model.length>1;Layout.fillWidth:true
                 model:["分类筛选 · 全部"].concat([...new Set(desk.db.rows.filter(r=>r.book===desk.memo&&r.group).map(r=>r.group))].sort())}
             ListView{
@@ -169,7 +171,7 @@ ColumnLayout {
             }
         }
         Rectangle{
-            visible:desk.memo||desk.detail;Layout.fillWidth:true;Layout.fillHeight:true;color:Theme.card;radius:19
+            visible:desk.memo||desk.detail;x:desk.memo?rail.width+10:0;width:stage.width-x;height:stage.height;color:Theme.card;radius:19
             GlassButton{anchors.centerIn:parent;visible:!desk.current.uid;text:"点击开始书写";onClicked:desk.create()}
             ColumnLayout{
                 visible:!!desk.current.uid;anchors.fill:parent;anchors.margins:14;spacing:8
@@ -186,7 +188,7 @@ ColumnLayout {
                 }
                 Flow{
                     visible:desk.memo
-                    Layout.fillWidth:true;Layout.preferredWidth:240;Layout.preferredHeight:childrenRect.height
+                    Layout.fillWidth:true;Layout.preferredWidth:240;Layout.preferredHeight:implicitHeight
                     Repeater{
                         model:["撤销","重做","标题","正文","粗体","斜体","下划线","划线","列表","编号","清单","表格","附件"]
                         GlassButton{
@@ -211,8 +213,8 @@ ColumnLayout {
                         }
                     }
                 }
-                ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;Layout.preferredHeight:160;Layout.preferredWidth:220;clip:true
-                    TextArea{id:body;implicitHeight:Math.max(paperScroll.availableHeight,contentHeight+24);padding:12;activeFocusOnPress:true;readOnly:false;objectName:"paperBody";wrapMode:TextEdit.Wrap;selectByMouse:true;persistentSelection:true;color:Theme.ink;font.pixelSize:16
+                ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;Layout.preferredHeight:160;Layout.preferredWidth:220;contentWidth:availableWidth;clip:true
+                    TextArea{id:body;width:paperScroll.availableWidth;implicitHeight:Math.max(paperScroll.availableHeight,contentHeight+24);padding:12;activeFocusOnPress:true;readOnly:false;objectName:"paperBody";wrapMode:TextEdit.Wrap;selectByMouse:true;persistentSelection:true;color:Theme.ink;font.pixelSize:16
                         textFormat:desk.editingMemo?TextEdit.RichText:TextEdit.PlainText
                         placeholderText:desk.memo?"开始书写…":"记下这一刻的想法…"
                         onTextChanged:desk.touch();background:Rectangle{radius:12;color:Theme.sheet;border.color:body.activeFocus?Theme.ring:Theme.outline}
@@ -233,7 +235,7 @@ ColumnLayout {
                 }
                 RowLayout{
                     Label{Layout.fillWidth:true;elide:Text.ElideRight;text:desk.dirty?"保存中…":desk.status||"仅保存在本机";color:Theme.secondary;font.pixelSize:11}
-                    GlassButton{text:desk.current.trash?"恢复":"移至废纸篓";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty)desk.finish()}}
+                    GlassButton{text:desk.current.trash?"恢复":"删除";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty)desk.finish()}}
                     GlassButton{quiet:true;text:"复制";onClicked:backend.copyClip(desk.plainText()||desk.current.links.map(r=>r.url).join("\n"))}
                     GlassButton{quiet:true;text:desk.memo?"加入今日记录":"转为备忘录";onClicked:{
                         if(!desk.save())return

@@ -24,9 +24,9 @@ ScrollView {
         Layout.fillWidth:true;Layout.preferredWidth:280;Layout.minimumWidth:0
         implicitHeight:stack.implicitHeight+24
         color:Theme.card;radius:16;border.color:Theme.stroke
-        function commit(key,n){
+        function commit(key:string,n:int){
             if(root.prefs[key]===Math.round(n))return
-            let d={};d[key]=Math.round(n);backend.tools.configure(d)
+            let d={};d[key]=n;backend.tools.configure(d)
         }
         ColumnLayout{
             id:stack;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12;spacing:6
@@ -112,13 +112,7 @@ ScrollView {
             }
         }
         Label {visible:!!backend.errorText;text:backend.errorText;color:Theme.warning;wrapMode:Text.Wrap;Layout.fillWidth:true}
-        SectionTitle{number:"01";text:"记录排版"}
-        GridLayout{
-            Layout.fillWidth:true;columns:root.availableWidth>=612?2:1;columnSpacing:12;rowSpacing:10
-            TypeCard{mini:false}
-            TypeCard{mini:true}
-        }
-        SectionTitle{number:"02";text:"悬浮窗与玻璃"}
+        SectionTitle{number:"01";text:"悬浮窗与玻璃"}
         RowLayout {
             Label {text:"真实桌面折射";Layout.fillWidth:true}
             GlassSwitch {
@@ -142,6 +136,12 @@ ScrollView {
         ShortcutRecorder{clip:true;visible:root.service.windows;Layout.fillWidth:true}
         ShortcutRecorder{spark:true;visible:root.service.windows;Layout.fillWidth:true}
         ShortcutRecorder{screenshot:true;visible:root.service.windows;Layout.fillWidth:true}
+        SectionTitle{number:"02";text:"记录排版"}
+        GridLayout{
+            Layout.fillWidth:true;columns:root.availableWidth>=612?2:1;columnSpacing:12;rowSpacing:10
+            TypeCard{mini:false}
+            TypeCard{mini:true}
+        }
         Label{text:"区域提字 Ctrl+Alt+X";color:Theme.secondary;font.pixelSize:12;Layout.fillWidth:true}
         Label{text:"剪贴板、待办和截图可钉在桌面，最多 20 个，贴签数据仅本机保存。";color:Theme.secondary;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true}
         RowLayout {

@@ -158,6 +158,8 @@ class Features(QObject):
 
     @Slot("QVariantMap")
     def configure(self,values):
+        for key in ("journal_size","mini_size","journal_gap","mini_gap"):
+            if type(values.get(key)) in (float,int):values[key]=round(values[key])
         if "dock_size" in values:
             size=values["dock_size"]
             values={**values,"dock_size":max(75,min(200,int(size))) if type(size) in (int,float) and 75<=size<=200 else self.prefs["dock_size"]}

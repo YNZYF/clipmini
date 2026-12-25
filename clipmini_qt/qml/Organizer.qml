@@ -82,8 +82,10 @@ ColumnLayout {
         visible:root.reporting
         GlassChoice {id:period;model:["日报","周报","月报"];onActivated:root.refresh()}
         Item {Layout.fillWidth:true}
+ActionShelf{label:"报表操作"
         GlassButton {text:"复制";onClicked:backend.copyClip(report.text)}
         GlassButton {text:"导出";accent:true;onClicked:save.open()}
+}
     }
     ScrollView {id:entryScroll;visible:root.reporting;Layout.fillWidth:true;Layout.fillHeight:true
         RecordArea{viewport:entryScroll.contentItem;id:report;wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:Theme.card}}

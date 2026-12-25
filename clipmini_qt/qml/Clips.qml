@@ -14,10 +14,12 @@ ColumnLayout {
     RowLayout{
         GlassButton{text:"历史记录";accent:!root.album;onClicked:root.album=false}
         GlassButton{objectName:"albumToggle";text:"记忆窗格";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
+ActionShelf{label:"剪贴板工具"
         GlassButton{text:"悬浮板";onClicked:backend.services.clipRequested()}
         GlassButton{text:"规则";onClicked:rules.open()}
         GlassButton{text:"截图";onClicked:backend.services.screenshotRequested()}
         GlassButton{text:"区域提字";visible:!root.album;onClicked:backend.services.regionRequested()}
+}
     }
     MemoryPane{visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row);onAnnotate:row=>picture.begin(row)}
     property var chosen:[]
@@ -71,8 +73,10 @@ ColumnLayout {
                 GlassMenuItem{text:"暂停至手动恢复";onTriggered:backend.pauseCapture()}
             }
         }
+ActionShelf{label:"选择与撤回"
         GlassButton{text:"全选文字";enabled:root.selectable.length>0;onClicked:root.chosen=root.selectable.slice()}
         GlassButton{text:"撤回";onClicked:backend.undoAction("clips")}
+}
     }
     RowLayout{
         visible:!root.album && backend.services.queueSize>0
@@ -89,11 +93,13 @@ ColumnLayout {
         visible:root.chosen.length>0
         Label{text:"已选 "+root.chosen.length;height:36;verticalAlignment:Text.AlignVCenter;color:Theme.secondary}
         GlassChoice{id:sep;width:96;model:["换行","空格","逗号","无分隔"]}
+ActionShelf{label:"处理选中内容"
         GlassButton{text:"AI";enabled:!backend.assistant.busy;onClicked:clipAssistant.begin(root.chosen.join("\n"))}
         GlassButton{text:"拼接复制";accent:true;onClicked:{backend.tools.join(root.chosen,["\n"," ","，",""][sep.currentIndex]);root.chosen=[]}}
         GlassButton{text:"连续粘贴";visible:backend.services.windows && !backend.services.queueSize;onClicked:if(backend.services.startQueue(root.chosen))root.chosen=[]}
         GlassButton{text:"转待办";onClicked:toTasks.open()}
         GlassButton{text:"删除";destructive:true;onClicked:remove.open()}
+}
         GlassButton{text:"取消";onClicked:root.chosen=[]}
     }
     RowLayout{
@@ -188,6 +194,7 @@ ColumnLayout {
             }
             Flow{
                 Layout.fillWidth:true;spacing:6
+ActionShelf{label:"内容操作"
                 GlassButton{text:"钉到桌面";tone:GlassButton.Post;onClicked:{let row=root.current;preview.close();root.post(row)}}
                 GlassButton{text:"AI 处理";visible:!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin(root.current.text)}}
                 GlassButton{text:"提取文字";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",11,root.current.text)}}
@@ -199,6 +206,7 @@ ColumnLayout {
                 GlassButton{text:"加入常用语";visible:!root.current.image;onClicked:{backend.tools.snippet("","","",root.current.text);preview.close()}}
                 GlassButton{text:"粘贴";visible:backend.services.windows;onClicked:{preview.close();backend.services.paste(root.current.text)}}
                 GlassButton{text:"删除";destructive:true;onClicked:{root.chosen=root.chosen.filter(t=>t!==root.current.text);backend.deleteClip(root.current.text);preview.close()}}
+}
                 GlassButton{text:"关闭";onClicked:preview.close()}
             }
         }

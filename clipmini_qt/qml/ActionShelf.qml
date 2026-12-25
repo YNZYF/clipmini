@@ -38,8 +38,8 @@ GlassButton {
             y=p.y+height+10<=parent.height?p.y+5:Math.max(6,p.y-trigger.height-height-5)
             for(let action of group.children){
                 if(action.clicked){
-                    action.clicked.disconnect(dismiss)
-                    action.clicked.connect(dismiss)
+                    action.clicked.disconnect(tray.dismiss)
+                    action.clicked.connect(tray.dismiss)
                 }
             }
         }
@@ -55,7 +55,7 @@ GlassButton {
             GridLayout{
                 id:group;width:parent.width;columns:trigger.columns
                 columnSpacing:5;rowSpacing:5;
-                onChildrenChanged:for(let action of children)if(action.clicked)action.Layout.fillWidth=true
+                onChildrenChanged:{for(let action of children)if(action.clicked)action.Layout.fillWidth=true}
             }
             ScrollBar.vertical:ScrollBar{}
         }

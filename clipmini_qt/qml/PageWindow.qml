@@ -122,8 +122,10 @@ Window{
                 text:"⠿  "+sheet.title;elide:Text.ElideRight;font.bold:true
                 MouseArea{anchors.fill:parent;cursorShape:Qt.OpenHandCursor;onPressed:sheet.startSystemMove()}
             }
+ActionShelf{label:"窗口操作"
             GlassButton{text:"折叠";onClicked:sheet.fold()}
             GlassButton{text:"主窗";onClicked:if(sheet.save()){sheet.host.restoreMain();backend.selectPage(sheet.pageKey);if(!sheet.tasks)backend.tools.goDay(sheet.day);sheet.host.section="workspace"}}
+}
             GlassButton{text:"关闭";onClicked:sheet.close()}
         }
         Label{visible:!sheet.tasks;text:sheet.day+(sheet.dirty?" · 待保存":" · 已保存");color:Theme.secondary}

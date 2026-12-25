@@ -87,7 +87,7 @@ ColumnLayout {
     onMinimalChanged:if(minimal){finishSelection();mode.currentIndex=0}
     property bool compact: false
     MarkdownPanel{id:markdown;field:editor}
-    property bool popupOpen: timePicker.visible || taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool popupOpen: noteTools.opened || taskTools.opened || timePicker.visible || taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: findField.inputMethodComposing || editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
@@ -163,13 +163,15 @@ ColumnLayout {
         GlassButton { text: backend.day; onClicked: calendar.open() }
         GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
         Item { Layout.fillWidth: true }
+ActionShelf{id:noteTools;label:"记录工具"
         GlassButton { text:"Aa";onClicked:markdown.open();ToolTip.visible:hovered;ToolTip.text:"Markdown 预览与格式" }
         GlassButton { visible:!view.finding && (!view.compact || view.width>385);text:"查找";onClicked:view.find() }
-        GlassButton { text:"•••";onClicked:{
+        GlassButton { text:"行操作";onClicked:{
             let row=backend.tools.line(editor.text.slice(0,editor.cursorPosition).split("\n").length)
             if(row.id)noteMenu.begin(row);else backend.tools.message("请先输入一条记录")
         }}
         GlassButton { text: "撤回"; onClicked: backend.undoNote() }
+}
     }
     Rectangle {
         id:paper
@@ -266,13 +268,16 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible:!view.minimal && backend.kind==="tasks" && !view.taskFormOpen
-        GlassButton{quiet:!view.compact;visible:!view.finding && !view.selecting;text:"查找";onClicked:view.find()}
-        GlassButton{quiet:!view.compact;visible:!view.selecting;text:"看板";onClicked:plan.open()}
+        visible:backend.kind==="tasks" && !view.taskFormOpen
         Label{visible:!view.compact && view.width>540;text:taskList.sourceRows.length+" 项";font.pixelSize:13;color:Theme.secondary}
         GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
-        GlassButton{text:view.selecting?"取消":"多选";onClicked:if(view.selecting)view.finishSelection();else view.selecting=true}
-        GlassButton{quiet:!view.compact;visible:!view.selecting;text:"撤回";onClicked:backend.undoAction()}
+        GlassButton{visible:view.selecting;text:"取消";onClicked:view.finishSelection()}
+        ActionShelf{id:taskTools;visible:!view.selecting;label:"待办工具"
+            GlassButton{visible:!view.finding;text:"查找";onClicked:view.find()}
+            GlassButton{text:"看板";onClicked:plan.open()}
+            GlassButton{text:"多选";onClicked:view.selecting=true}
+            GlassButton{text:"撤回";onClicked:backend.undoAction()}
+        }
         GlassButton{
             visible:view.selecting;text:"操作 "+view.selectedIds.length;enabled:view.selectedIds.length>0
             onClicked:batchMenu.open()
@@ -356,18 +361,18 @@ ColumnLayout {
             border.color: view.flashKey===modelData.id?Theme.ring:"transparent"
             border.width: 2
             radius: 15
-            color:view.compact?"transparent":view.selecting && view.selectedIds.includes(modelData.id)?Theme.highlight:taskHover.hovered?Theme.hover:Theme.card
+            color:view.selecting && view.selectedIds.includes(modelData.id)?Theme.highlight:taskHover.hovered?Theme.hover:Theme.card
             HoverHandler{id:taskHover}
-            EntryRule{visible:view.compact}
+            
             Rectangle{
-                visible:!view.compact && !tile.modelData.completed && (late || tile.modelData.options.priority==="高")
+                visible:!tile.modelData.completed && (late || tile.modelData.options.priority==="高")
                 readonly property bool late:!!tile.modelData.due && tile.modelData.due<backend.dateOffset(0)
                 x:3;anchors.verticalCenter:parent.verticalCenter;width:3;height:26;radius:1.5
                 color:late?Theme.warning:Theme.accent
             }
             RowLayout {
                 id: taskRow
-                x:view.compact?8:14;anchors.verticalCenter:parent.verticalCenter;width:parent.width-2*x;spacing:view.compact?5:9
+                x:view.compact?11:14;anchors.verticalCenter:parent.verticalCenter;width:parent.width-2*x;spacing:view.compact?5:9
                 height:Math.max(42,implicitHeight)
                 CheckBox {
                     id: check;objectName:"completeTask"+tile.modelData.id
@@ -405,8 +410,10 @@ ColumnLayout {
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
                 PinDrag{pinKind:"task";key:tile.modelData.id;Layout.preferredWidth:30;objectName:"taskDesktopPin"+tile.modelData.id}
-                GlassButton {quiet:!view.compact;Accessible.name:"待办详情";text:"•••";onClicked:taskPanel.load(modelData)}
+ActionShelf{label:"待办操作";quiet:true
+                GlassButton {quiet:!view.compact;Accessible.name:"待办详情";text:"详情";onClicked:taskPanel.load(modelData)}
                 GlassButton {quiet:!view.compact; visible:!view.taskFormOpen; text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
+}
             }
         }
         Label { anchors.centerIn: parent; visible: parent.count===0; text: findField.text || mode.currentIndex ? "没有符合条件的待办" : "没有待办，给今天安排一件事吧"; color: Theme.hint; font.pixelSize: 13 }

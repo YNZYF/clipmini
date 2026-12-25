@@ -170,7 +170,9 @@ Window {
     visible:false
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color:"transparent"
-    opacity: Math.max(.55,Math.min(1,(prefs.tab_opacity*(1-progress)+prefs.opacity*progress)/100))
+    property real tabPreview:-1
+    property real panelPreview:-1
+    opacity: ((tabPreview>=0?tabPreview:prefs.tab_opacity)*(1-progress)+(panelPreview>=0?panelPreview:prefs.opacity)*progress)/100
     width: Math.min(area.w,Math.round(dockWidth+(panelWidth-dockWidth)*progress))
     height: Math.min(area.h,Math.round(dockHeight+(panelHeight-dockHeight)*progress))
     readonly property real dockX:area.x+(vertical ? (edge==="right"?area.w-width:0) : Math.max(0,Math.min(area.w-width,area.offset)))
@@ -284,7 +286,7 @@ Window {
             Label{text:"只填入预览，点击发送才调用接口";font.pixelSize:12;color:Theme.secondary}
         }
     }
-    RevealMotion{id:arrival;elastic:floating.quickMode;enterTime:floating.quickMode?Theme.miniFade:Theme.bounce}
+    RevealMotion{id:arrival;elastic:floating.quickMode;enterTime:floating.quickMode?Theme.slide:Theme.bounce}
     function finishArrival(){
         arrival.stop()
         arrival.amount=1
@@ -387,8 +389,8 @@ Window {
             origin.y:floating.free?floating.height/2:!floating.vertical
                 ? (floating.edge==="bottom"?floating.height:0)
                 : Math.min(floating.height,Math.max(0,floating.area.y+floating.area.offset+18-floating.y))
-            xScale:.60+.40*floating.miniPhase
-            yScale:.52+.48*floating.miniPhase
+            xScale:.91+.09*floating.miniPhase
+            yScale:.91+.09*floating.miniPhase
         }
         scale:floating.quickMode ? 1 : Theme.panelScale+(1-Theme.panelScale)*arrival.amount
         transformOrigin:floating.free ? Item.Center : floating.vertical
@@ -408,6 +410,23 @@ Window {
                 xScale:1-.035*(1-lens.swell);yScale:1-.055*(1-lens.swell)
             }
             radius:Math.min(parent.height/2,floating.dockHeight/2+(Theme.miniCorner-floating.dockHeight/2)*floating.progress*swell)
+        }
+        Loader{
+            id:miniWater
+            active:floating.displayMode===1 && floating.expanded && floating.visible && floating.prefs.background==="液态" && Theme.motion
+            anchors.fill:parent;anchors.margins:12
+            opacity:Theme.dark?.24:.31
+            sourceComponent:Component{LiquidBackground{}}
+            onLoaded:item.swell()
+        }
+        Rectangle{
+            visible:miniWater.active;anchors.fill:miniWater;radius:16
+            color:Theme.sheet;opacity:.36
+        }
+        HoverHandler{
+            enabled:miniWater.active&&floating.active&&Theme.flowStrength===2
+            onPointChanged:if(hovered)Theme.flowPointer=Qt.point(point.position.x/floating.width,point.position.y/floating.height)
+            onHoveredChanged:if(!hovered)Theme.flowPointer=Qt.point(-2,-2)
         }
         HoverHandler {
             id:hover
@@ -520,19 +539,20 @@ Window {
                 }
                 GlassButton{
                     implicitHeight:29;padding:6;font.pixelSize:12;objectName:"switchMode"
-                    text:["模式","迷你","专注"][floating.displayMode];onClicked:modes.open()
+                    text:"•••";Accessible.name:"窗口工具";onClicked:modes.open()
                     GlassMenu{
                         id:modes
-                        x:(parent.width-width)/2
-                        GlassMenuItem{objectName:"timerMode";text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
-                        GlassMenuItem{objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
-                        GlassMenuItem{objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
-                        GlassMenuItem{objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
+                        x:Math.min((parent.width-width)/2,floating.width-parent.mapToItem(null,0,0).x-width-9)
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));text:"主窗";onTriggered:floating.showMain()}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));text:"日程";onTriggered:bell.clicked()}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));text:floating.pinned?"取消固定":"固定窗口";onTriggered:backend.tools.configure({pinned:!floating.pinned})}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"timerMode";text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
                     }
                 }
-                ReminderBell {id:bell;compact:true;visible:!floating.displayMode || pending>0}
-                GlassButton {visible:!floating.displayMode;text:floating.pinned?"取消固定":"固定"; accent:floating.pinned; onClicked:backend.tools.configure({pinned:!floating.pinned}) }
-                GlassButton {implicitHeight:29;padding:6;font.pixelSize:12;text:"主窗";onClicked:floating.showMain()}
+                ReminderBell {id:bell;compact:true;visible:pending>0}
                 GlassButton {implicitHeight:29;padding:6;font.pixelSize:12;text:"收起";onClicked:floating.foldNow()}
             }
             RowLayout{
@@ -548,7 +568,7 @@ Window {
             PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
             PaperDesk{id:miniDesk;host:floating.mainWindow;small:true;visible:floating.writing;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
-            Editor {id:editor;visible:!floating.writing;onQuickEdited:{if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
+            Editor {id:editor;visible:!floating.writing;onQuickEdited:{if(miniWater.item)miniWater.item.react();if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 visible:!floating.displayMode
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

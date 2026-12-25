@@ -24,11 +24,13 @@ ColumnLayout{
         GlassButton{text:"›";onClicked:review.day=backend.tools.offsetDay(review.day,1)}
         GlassButton{text:"今天";onClicked:review.day=backend.dateOffset(0)}
         Item{Layout.fillWidth:true}
+ActionShelf{label:"回顾操作"
         GlassButton{quiet:true;text:"AI 日报";enabled:review.entries.length>0 && !backend.assistant.panelOpen;onClicked:review.summary(review.material())}
         GlassButton{text:"复制回顾";enabled:review.entries.length>0;onClicked:{
             backend.copyClip(review.material())
             backend.tools.message("已复制当天回顾")
         }}
+}
     }
     RowLayout{
         spacing:8

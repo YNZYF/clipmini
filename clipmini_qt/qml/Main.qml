@@ -177,12 +177,16 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Label { transform:Translate{y:Theme.pageTravel*(1-pageMotion.amount)} text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
-                GlassButton{visible:main.width>=785;text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
+                Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
+                ActionShelf{id:mainTools;objectName:"mainTools";label:"快捷指令、知识库、AI、专注与日程";cell:125
+                GlassButton{text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
                 GlassButton{text:"知识库";onClicked:if(backend.flush())knowledge.open()}
                 GlassButton{text:"AI 对话";onClicked:main.openDesk()}
                 GlassButton{objectName:"focusEntry";text:backend.focusClock.state.display;accent:backend.focusClock.state.active;onClicked:clockPanel.begin("")}
                 ReminderBell {}
-                Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
+                GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"工作报表";onClicked:if(backend.flush())main.section="工作报表"}
+                GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"复制日报";onClicked:if(backend.flush()){backend.copyClip(backend.tools.report("日报"));backend.tools.message("已复制日报")}}
+                }
             }
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
@@ -198,8 +202,6 @@ ApplicationWindow {
             Organizer { section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             RowLayout {
                 Layout.fillWidth:true
-                GlassButton{visible:main.section==="workspace" && backend.kind==="notes";text:"工作报表";onClicked:if(backend.flush())main.section="工作报表"}
-                GlassButton{visible:main.section==="workspace" && backend.kind==="notes";text:"复制日报";quiet:true;onClicked:{if(backend.flush()){backend.copyClip(backend.tools.report("日报"));backend.tools.message("已复制日报")}}}
                 GlassButton{visible:main.section==="工作报表";text:"返回今日记录";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
                 GlassButton{visible:main.section==="常用语";text:"返回灵机一动";onClicked:main.section="灵机一动"}
                 Label { Layout.maximumWidth:240;elide:Text.ElideRight;text:backend.status; color:Theme.secondary; font.pixelSize:12 }
@@ -292,5 +294,5 @@ ApplicationWindow {
         }
     }
     AlarmWindow {}
-    FloatingWindow { id:floating; mainWindow:main; dockScalePreview: main.visible && preferences.visible && preferences.dockSizeAdjusting ? preferences.dockSizeValue/100 : 0 }
+    FloatingWindow { id:floating; mainWindow:main; tabPreview:preferences.tabPreview; panelPreview:preferences.panelPreview; dockScalePreview: main.visible && preferences.visible && preferences.dockSizeAdjusting ? preferences.dockSizeValue/100 : 0 }
 }

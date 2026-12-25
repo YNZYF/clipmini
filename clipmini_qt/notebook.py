@@ -129,7 +129,8 @@ class Notebook(QObject):
 
     @Slot(QObject,result=str)
     def plain(self,quick):
-        return quick.textDocument().toPlainText()
+        doc=quick.textDocument()
+        return self._strip(doc.clone()).toPlainText() if self._runs(doc) else doc.toPlainText()
 
     @Slot(QObject,int,int,str,result=int)
     def style(self,quick,a,b,action):
@@ -218,54 +219,143 @@ class Notebook(QObject):
         c.insertImage(fmt)
         return c.position()
 
-    # Only the editor carries exclusion margins. Never persist them in the note.
-    _flow=0x100000+261
-    def _margins(self,doc,boxes,span):
-        from PySide6.QtGui import QTextCursor
-        editor=QTextCursor(doc)
+    # Reserve horizontal runs only in the live editor. The clean document has
+    # no layout tokens, hard breaks, paragraph indents or changes to rich spans.
+    _gap="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
+
+    def _runs(self,doc):
+        result=[]
         block=doc.begin()
-        changed=False
         while block.isValid():
-            fmt=block.blockFormat()
-            old=(fmt.leftMargin(),fmt.rightMargin(),fmt.topMargin())
-            base=fmt.property(self._flow)
-            left,right,top=base or old
-            if boxes and not QTextCursor(block).currentTable():
-                rect=doc.documentLayout().blockBoundingRect(block)
-                y=rect.top()+top-old[2]
-                end=y+max(20,rect.height())
-                for box in boxes:
-                    if box['y']+box['h']+7<=y or box['y']-7>=end:continue
-                    gapL=box['x']-left-11
-                    gapR=span-box['x']-box['w']-right-11
-                    if max(gapL,gapR)<65:
-                        top+=max(0,box['y']+box['h']+9-y)
-                        break
-                    if gapL>gapR:right=span-box['x']+11
-                    else:left=box['x']+box['w']+11
-            if (left,right,top)!=old:
-                if not changed:
-                    editor.joinPreviousEditBlock()
-                    changed=True
-                if not base:fmt.setProperty(self._flow,list(old))
-                elif [left,right,top]==list(base):fmt.clearProperty(self._flow)
-                fmt.setLeftMargin(left)
-                fmt.setRightMargin(right)
-                fmt.setTopMargin(top)
-                editor.setPosition(block.position())
-                editor.setBlockFormat(fmt)
+            it=block.begin()
+            while not it.atEnd():
+                frag=it.fragment()
+                if frag.isValid() and frag.charFormat().isImageFormat():
+                    fmt=frag.charFormat().toImageFormat()
+                    if fmt.name()==self._gap:
+                        result.extend((pos,fmt.width(),fmt.height()) for pos in range(frag.position(),frag.position()+frag.length()))
+                it+=1
             block=block.next()
-        if changed:editor.endEditBlock()
+        return result
+
+    def _strip(self,doc):
+        from PySide6.QtGui import QTextCursor
+        cur=QTextCursor(doc)
+        for pos,_,_ in reversed(self._runs(doc)):
+            cur.setPosition(pos)
+            cur.deleteChar()
+        return doc
+
+    def _insert(self,cur,pos,w,h):
+        from PySide6.QtGui import QTextImageFormat
+        f=QTextImageFormat()
+        f.setName(self._gap)
+        f.setWidth(w)
+        f.setHeight(h)
+        cur.setPosition(pos)
+        cur.insertImage(f)
+
+    def _fit(self,doc,boxes,span):
+        from PySide6.QtGui import QTextCursor
+        if not boxes:return []
+        doc.setUndoRedoEnabled(False)
+        doc.setTextWidth(span)
+        cur=QTextCursor(doc)
+        layout=doc.documentLayout()
+        bottom=max(b["y"]+b["h"]+6 for b in boxes)
+        block=doc.begin()
+        plan=[]
+        while block.isValid():
+            if layout.blockBoundingRect(block).top()>=bottom:break
+            if block.length()<2 or QTextCursor(block).currentTable():
+                block=block.next()
+                continue
+            i=0
+            while len(plan)<1024:
+                rect=layout.blockBoundingRect(block)
+                lines=block.layout()
+                if i>=lines.lineCount():break
+                line=lines.lineAt(i)
+                y=rect.y()+line.y()
+                if y>=bottom:return plan
+                limit=rect.x()+line.x()+line.width()
+                left=rect.x()+line.x()
+                bands=[]
+                for b in boxes:
+                    if b["y"]-5>=y+line.height() or b["y"]+b["h"]+5<=y:continue
+                    lo=max(left,b["x"]-10)
+                    hi=min(limit,b["x"]+b["w"]+10)
+                    if hi>lo:bands.append((lo,hi))
+                merged=[]
+                for lo,hi in sorted(bands):
+                    if merged and lo-merged[-1][1]<28:
+                        merged[-1][1]=max(hi,merged[-1][1])
+                    else:merged.append([lo,hi])
+                for lo,hi in merged:
+                    rect=layout.blockBoundingRect(block)
+                    if i>=block.layout().lineCount():break
+                    line=block.layout().lineAt(i)
+                    start=line.textStart()
+                    end=start+line.textLength()
+                    if lo-left<26:lo=left
+                    if limit-hi<26:hi=limit
+                    if lo>=rect.x()+line.naturalTextRect().right() and lo>left:break
+                    at=max(start,line.xToCursor(lo-rect.x()))
+                    if at>=end and end>=block.length()-1:break
+                    x=rect.x()+line.cursorToX(at)[0]
+                    if x>lo and at>start:
+                        at=block.layout().previousCursorPosition(at)
+                        x=rect.x()+line.cursorToX(at)[0]
+                    width=int(min(hi,limit)-x)
+                    if width<1:continue
+                    h=max(1,round(line.ascent())) if at==start and hi>=limit-1 else 1
+                    pos=block.position()+at
+                    self._insert(cur,pos,width,h)
+                    plan.append((pos,width,h))
+                i+=1
+            block=block.next()
+        return plan
 
     @Slot(QObject,"QVariantList",int)
     def flow(self,quick,boxes,span):
+        from PySide6.QtGui import QTextCursor
         if span<80:return
-        self._margins(quick.textDocument(),[b for b in boxes if b.get("wrap",True)],span)
+        doc=quick.textDocument()
+        old=self._runs(doc)
+        active=[b for b in boxes if b.get("wrap",True)]
+        if not old and not active:return
+        tmp=self._strip(doc.clone())
+        plan=self._fit(tmp,active,span)
+        if old==plan:return
+        c=QTextCursor(doc)
+        c.joinPreviousEditBlock()
+        try:
+            for pos,_,_ in reversed(old):
+                c.setPosition(pos)
+                c.deleteChar()
+            for pos,w,h in plan:self._insert(c,pos,w,h)
+        finally:c.endEditBlock()
+
+    @Slot(QObject,int,int,result=bool)
+    def copyRange(self,quick,a,b):
+        from PySide6.QtGui import QTextDocument,QTextCursor,QTextDocumentFragment
+        from PySide6.QtCore import QMimeData
+        if a>=b:return False
+        c=QTextCursor(quick.textDocument())
+        c.setPosition(a)
+        c.setPosition(b,QTextCursor.KeepAnchor)
+        doc=QTextDocument()
+        QTextCursor(doc).insertFragment(QTextDocumentFragment(c))
+        self._strip(doc)
+        mime=QMimeData()
+        mime.setText(doc.toPlainText())
+        mime.setHtml(doc.toHtml())
+        self.host.clipboard.setMimeData(mime)
+        return True
 
     @Slot(QObject,result=str)
     def cleanHtml(self,quick):
-        doc=quick.textDocument().clone()
-        self._margins(doc,[],0)
+        doc=self._strip(quick.textDocument().clone())
         return doc.toHtml()
 
     @Slot(result=bool)
@@ -284,7 +374,7 @@ class Notebook(QObject):
                 f=it.fragment()
                 if f.isValid() and f.charFormat().isImageFormat():
                     fmt=f.charFormat().toImageFormat()
-                    if fmt.width()>0 and fmt.height()>0:
+                    if fmt.name()!=self._gap and fmt.width()>0 and fmt.height()>0:
                         for pos in range(f.position(),f.position()+f.length()):
                             result.append(dict(pos=pos,w=fmt.width(),h=fmt.height(),url=fmt.name()))
                 it+=1

@@ -293,9 +293,11 @@ Popup {
             ColumnLayout{
                 visible:sheet.visual;Layout.fillHeight:true;Layout.fillWidth:true
                 RowLayout{
+ActionShelf{label:"图片操作"
                     GlassButton{text:"选图片";onClicked:picker.open()}
                     GlassButton{text:"粘贴截图";onClicked:sheet.vision.clipboard()}
                     GlassButton{text:"移除";enabled:!!sheet.vision.preview || sheet.vision.busy;onClicked:sheet.vision.clear()}
+}
                 }
                 Image{Layout.fillHeight:true;Layout.fillWidth:true;Layout.minimumHeight:20;Layout.minimumWidth:20
                     fillMode:Image.PreserveAspectFit;cache:false;source:sheet.visual?sheet.vision.preview:""}
@@ -411,6 +413,7 @@ Popup {
         }
         RowLayout{
             visible:sheet.preview && sheet.reporting && !sheet.waiting
+ActionShelf{label:"处理结果"
             GlassButton{text:"复制";enabled:!!result.text.trim();onClicked:backend.copyClip(result.text)}
             GlassButton{text:"拆待办";enabled:!!result.text.trim();onClicked:sheet.reuse(0)}
             GlassButton{text:"再加工";enabled:!!result.text.trim();onClicked:sheet.reuse(9)}
@@ -418,6 +421,7 @@ Popup {
                 if(sheet.service.appendReport(result.text,sheet.sourcePage,sheet.sourceDay))sheet.close()
                 else sheet.error="页面已变化或保存失败，请复制保留结果"
             }}
+}
         }
         Label{visible:!!sheet.error;text:sheet.error;color:Theme.warning;Layout.fillWidth:true;wrapMode:Text.Wrap}
     }

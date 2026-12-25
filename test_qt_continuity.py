@@ -2860,6 +2860,34 @@ class Continuity(unittest.TestCase):
                 face.setProperty("motion",False)
         if previews:self.assertEqual(len(previews),10)
 
+    def test_type_cards(self):
+        self.load()
+        self.main.show()
+        self.main.setProperty("section","settings")
+        QTest.qWait(180)
+        find=lambda key:self.main.findChild(QObject,key)
+        for name,value in (("journal_size",21),("journal_gap",190),("mini_size",14),("mini_gap",126)):
+            bar=find(name)
+            before=self.b.tools.prefs[name]
+            bar.setProperty("pressed",True)
+            bar.setProperty("value",value)
+            QTest.qWait(100)
+            sample=find(name.split("_")[0]+"Preview")
+            self.assertEqual(sample.property("gapPercent") if name.endswith("gap") else sample.property("font").pixelSize(),value)
+            self.assertEqual(self.b.tools.prefs[name],before)
+            bar.setProperty("pressed",False)
+            QTest.qWait(100)
+            self.assertEqual(self.b.tools.prefs[name],value)
+        db=Store(self.store.path,self.folder/"none")
+        try:
+            self.assertEqual([db.data["floating"][k] for k in ("journal_size","journal_gap","mini_size","mini_gap")],[21,190,14,126])
+        finally:db.close()
+        self.assertEqual(find("mainEditor").property("font").pixelSize(),21)
+        self.assertEqual(self.panel.findChild(QObject,"floatingEditor").property("gapPercent"),126)
+        QMetaObject.invokeMethod(find("journalReset"),"clicked")
+        self.assertEqual(self.b.tools.prefs["journal_gap"],158)
+        self.assertEqual(self.b.tools.prefs["mini_gap"],126)
+
     def test_dock_size_live_preview_and_geometry(self):
         self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击",
                                     display_mode=1,pinned=True,edge="right"))

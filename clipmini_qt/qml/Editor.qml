@@ -196,7 +196,8 @@ ActionShelf{id:noteTools;label:"记录工具"
                 placeholderText: view.compact?"随手记一笔…":"写下今天的第一条记录…"
                 placeholderTextColor: Theme.hint
                 color: Theme.ink
-                font.pixelSize: view.compact ? 15 : 17
+                font.pixelSize: view.compact ? backend.tools.prefs.mini_size : backend.tools.prefs.journal_size
+                gapPercent:view.compact ? backend.tools.prefs.mini_gap : backend.tools.prefs.journal_gap
                 padding: 13
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true

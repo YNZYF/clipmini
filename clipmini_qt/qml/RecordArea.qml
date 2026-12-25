@@ -8,11 +8,14 @@ TextArea{
     property bool snippets:false
     textFormat:TextEdit.PlainText
     property bool compactPage:false
+    property int gapPercent:compactPage?138:158
+    onGapPercentChanged:spaceDelay.restart()
+    onLengthChanged:if(length===1)spaceDelay.restart()
     property bool spacingBusy:false
     function spaceEntries(){
         if(!snippets||spacingBusy||inputMethodComposing||!visible)return
         spacingBusy=true
-        try{backend.notebook.spaceEntries(textDocument,compactPage?138:158)}finally{spacingBusy=false}
+        try{backend.notebook.spaceEntries(textDocument,gapPercent)}finally{spacingBusy=false}
     }
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
     onVisibleChanged:if(visible)spaceDelay.restart()

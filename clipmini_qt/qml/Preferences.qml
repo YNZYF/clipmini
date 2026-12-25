@@ -15,6 +15,57 @@ ScrollView {
     readonly property real dockSizeValue: dockSizeSlider.value
     readonly property real tabPreview:tabLevel.pressed?tabLevel.level:-1
     readonly property real panelPreview:panelLevel.pressed?panelLevel.level:-1
+    component TypeCard:Rectangle{
+        id:card
+        required property bool mini
+        readonly property string prefix:mini?"mini":"journal"
+        readonly property int defaultSize:mini?15:17
+        readonly property int defaultGap:mini?138:158
+        Layout.fillWidth:true;Layout.preferredWidth:280;Layout.minimumWidth:0
+        implicitHeight:stack.implicitHeight+24
+        color:Theme.card;radius:16;border.color:Theme.stroke
+        function commit(key,n){
+            if(root.prefs[key]===Math.round(n))return
+            let d={};d[key]=Math.round(n);backend.tools.configure(d)
+        }
+        ColumnLayout{
+            id:stack;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12;spacing:6
+            RowLayout{
+                Label{text:card.mini?"迷你速记":"今日记录";font.bold:true;font.pixelSize:15;color:Theme.ink;Layout.fillWidth:true}
+                GlassButton{quiet:true;text:"恢复默认";objectName:card.prefix+"Reset"
+                    onClicked:{let d={};d[card.prefix+"_size"]=card.defaultSize;d[card.prefix+"_gap"]=card.defaultGap;backend.tools.configure(d)}}
+            }
+            Rectangle{
+                Layout.fillWidth:true;implicitHeight:Math.max(124,Math.ceil(sizeBar.value*gapBar.value*.029)+38);color:Theme.paper;radius:12;clip:true
+                RecordArea{
+                    objectName:card.prefix+"Preview";anchors.fill:parent;viewport:null;readOnly:true;activeFocusOnPress:false
+                    snippets:true;compactPage:card.mini;background:null;wrapMode:TextEdit.Wrap
+                    font.pixelSize:Math.round(sizeBar.value);gapPercent:Math.round(gapBar.value)
+                    text:"整理今日计划\n确认样品进度"
+                }
+            }
+            RowLayout{
+                Label{text:"字号";color:Theme.secondary}
+                Slider{
+                    id:sizeBar;objectName:card.prefix+"_size";Layout.fillWidth:true;Layout.minimumWidth:40
+                    from:12;to:28;stepSize:1;snapMode:Slider.SnapAlways;value:root.prefs[objectName]
+                    onPressedChanged:if(!pressed)card.commit(objectName,value)
+                    onMoved:if(!pressed)card.commit(objectName,value)
+                }
+                Label{text:Math.round(sizeBar.value)+" px";Layout.preferredWidth:54;horizontalAlignment:Text.AlignRight;color:Theme.accent}
+            }
+            RowLayout{
+                Label{text:"行距";color:Theme.secondary}
+                Slider{
+                    id:gapBar;objectName:card.prefix+"_gap";Layout.fillWidth:true;Layout.minimumWidth:40
+                    from:100;to:220;stepSize:1;snapMode:Slider.SnapAlways;value:root.prefs[objectName]
+                    onPressedChanged:if(!pressed)card.commit(objectName,value)
+                    onMoved:if(!pressed)card.commit(objectName,value)
+                }
+                Label{text:(gapBar.value/100).toFixed(2)+" 倍";Layout.preferredWidth:54;horizontalAlignment:Text.AlignRight;color:Theme.accent}
+            }
+        }
+    }
     component OpacityLine:RowLayout{
         required property string pref
         required property string title
@@ -61,7 +112,13 @@ ScrollView {
             }
         }
         Label {visible:!!backend.errorText;text:backend.errorText;color:Theme.warning;wrapMode:Text.Wrap;Layout.fillWidth:true}
-        SectionTitle{number:"01";text:"悬浮窗与玻璃"}
+        SectionTitle{number:"01";text:"记录排版"}
+        GridLayout{
+            Layout.fillWidth:true;columns:root.availableWidth>=612?2:1;columnSpacing:12;rowSpacing:10
+            TypeCard{mini:false}
+            TypeCard{mini:true}
+        }
+        SectionTitle{number:"02";text:"悬浮窗与玻璃"}
         RowLayout {
             Label {text:"真实桌面折射";Layout.fillWidth:true}
             GlassSwitch {
@@ -212,7 +269,7 @@ ScrollView {
                 }
             }
         }
-        SectionTitle{number:"02";text:"主窗背景"}
+        SectionTitle{number:"03";text:"主窗背景"}
         RowLayout{
             Layout.fillWidth:true
             Label{text:"主题";Layout.fillWidth:true}
@@ -332,7 +389,7 @@ ScrollView {
             Label{text:"跳过疑似验证码、密钥和密码";Layout.fillWidth:true}
             GlassSwitch{checked:root.prefs.sensitive_filter;onClicked:backend.tools.configure({sensitive_filter:checked})}
         }
-        SectionTitle{number:"03";text:"AI 与快捷操作"}
+        SectionTitle{number:"04";text:"AI 与快捷操作"}
         Repeater{
             model:[["图片进入剪贴板后显示 AI 工具栏","image_bar"],["复制文字后显示翻译工具栏","text_bar"],
                    ["AI 流式输出","ai_stream"],["保存本机 AI 文字对话","ai_history"]]
@@ -355,7 +412,7 @@ ScrollView {
         }
         Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;text:backend.assistant.chat.storage}
         SyncPanel{id:syncPanel}
-        SectionTitle{number:"04";text:"备份与更新"}
+        SectionTitle{number:"05";text:"备份与更新"}
         RowLayout{
             Label{text:"数据备份与日志";color:Theme.ink;Layout.fillWidth:true}
             ActionShelf{label:"备份与日志"

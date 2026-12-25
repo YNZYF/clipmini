@@ -190,6 +190,80 @@ class Notebook(QObject):
             self.ingest(mime)
         else:self.notice.emit("未收集到选区，请确认应用允许复制")
 
+    @Slot(QObject,int,int,int,str,result=int)
+    def insertPhoto(self,quick,a,b,limit,src):
+        from PySide6.QtGui import QImageReader,QTextCursor,QTextImageFormat
+        if src:
+            url=QUrl(src)
+            if not url.isLocalFile() or url.host():return -1
+            reader=QImageReader(url.toLocalFile())
+            reader.setAutoTransform(True)
+            size=reader.size()
+            if not size.isValid() or size.width()*size.height()>32000000:return -1
+            img=reader.read()
+        else:img=self.host.clipboard.image()
+        if img.isNull() or img.sizeInBytes()>128*1024*1024:return -1
+        try:self.base.mkdir(parents=True,exist_ok=True)
+        except OSError:return -1
+        path=self.base/(uuid.uuid4().hex+".png")
+        if not img.save(str(path),"PNG"):return -1
+        fmt=QTextImageFormat()
+        fmt.setName(QUrl.fromLocalFile(str(path)).toString())
+        w=min(max(40,limit),img.width(),440)
+        fmt.setWidth(w)
+        fmt.setHeight(max(1,round(w*img.height()/img.width())))
+        c=QTextCursor(quick.textDocument())
+        c.setPosition(a)
+        c.setPosition(b,QTextCursor.KeepAnchor)
+        c.insertImage(fmt)
+        return c.position()
+
+    @Slot(result=bool)
+    def clipboardPhoto(self):
+        m=self.host.clipboard.mimeData()
+        return bool(m and m.hasImage())
+
+    @Slot(QObject,result="QVariantList")
+    def pictures(self,quick):
+        doc=quick.textDocument()
+        block=doc.begin()
+        result=[]
+        while block.isValid():
+            it=block.begin()
+            while not it.atEnd():
+                f=it.fragment()
+                if f.isValid() and f.charFormat().isImageFormat():
+                    fmt=f.charFormat().toImageFormat()
+                    if fmt.width()>0 and fmt.height()>0:
+                        for pos in range(f.position(),f.position()+f.length()):
+                            result.append(dict(pos=pos,w=fmt.width(),h=fmt.height(),url=fmt.name()))
+                it+=1
+            block=block.next()
+        return result
+
+    @Slot(QObject,int,int,int,result=int)
+    def adjustPhoto(self,quick,pos,dest,width):
+        from PySide6.QtGui import QTextCursor
+        doc=quick.textDocument()
+        if not 0<=pos<doc.characterCount()-1:return -1
+        c=QTextCursor(doc)
+        c.setPosition(pos)
+        c.setPosition(pos+1,QTextCursor.KeepAnchor)
+        if not c.charFormat().isImageFormat():return -1
+        fmt=c.charFormat().toImageFormat()
+        c.beginEditBlock()
+        if width>0:
+            fmt.setHeight(max(1,round(fmt.height()*width/max(1,fmt.width()))))
+            fmt.setWidth(width)
+            c.setCharFormat(fmt)
+        elif dest<0:c.removeSelectedText()
+        elif dest not in (pos,pos+1):
+            c.removeSelectedText()
+            c.setPosition(min(doc.characterCount()-1,dest-int(dest>pos)))
+            c.insertImage(fmt)
+        c.endEditBlock()
+        return c.position()
+
     def start(self):
         if self.busy or self.host.assistant.configuring:return
         from .selection import foreground,read_selection

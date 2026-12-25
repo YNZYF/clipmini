@@ -2066,9 +2066,14 @@ class Continuity(unittest.TestCase):
         self.assertAlmostEqual(self.visual(self.main,"inlineFrame").width(),140,delta=4)
         editor.setProperty("text","<p>图文排版测试</p>"*18)
         QTest.qWait(700)
-        doc=editor.property("textDocument").textDocument()
-        self.assertTrue(any(doc.findBlockByNumber(i).blockFormat().leftMargin()>100 for i in range(doc.blockCount())))
-        self.assertNotIn("margin-left:219px",Notebook(self.b).rows[0]["rich"])
+        margin=f'margin-left:{int(photo["x"]+photo["w"]+11)}px'
+        self.assertIn(margin,editor.property("text").replace(" ",""))
+        self.assertNotIn(margin,Notebook(self.b).rows[0]["rich"].replace(" ",""))
+        click("movePhoto")
+        click("wrapPhoto")
+        QTest.qWait(600)
+        self.assertFalse(Notebook(self.b).rows[0]["floats"][0]["wrap"])
+        self.assertNotIn(margin,editor.property("text").replace(" ",""))
         for theme in ("松烟","杏茶","暮紫"):
             self.b.tools.configure(dict(appearance=theme))
             self.assertEqual(self.b.tools.prefs["appearance"],theme)

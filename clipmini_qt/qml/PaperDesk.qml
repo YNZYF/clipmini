@@ -331,7 +331,7 @@ ColumnLayout {
                     }
                     Row{
                         anchors.top:parent.top;anchors.right:parent.right;anchors.margins:4
-                        GlassButton{objectName:"setHue";text:"●";font.pixelSize:15;quiet:true;height:26;width:25;padding:1;ToolTip.visible:hovered;ToolTip.text:"选择卡片颜色";onClicked:{swatches.row=tileCard.modelData;swatches.open()}}
+                        GlassButton{objectName:"setHue";text:"";Rectangle{radius:12;color:tileCard.tone;border.width:2;border.color:"#adffffff";anchors.centerIn:parent;width:13;height:13} font.pixelSize:15;quiet:true;height:26;width:25;padding:1;ToolTip.visible:hovered;ToolTip.text:"选择卡片颜色";onClicked:{swatches.row=tileCard.modelData;swatches.open()}}
                         GlassButton{objectName:"editSpark";text:desk.collecting?"插入":"编辑";font.pixelSize:11;height:26;quiet:true;leftPadding:5;rightPadding:5;onClicked:desk.collecting?desk.include(tileCard.modelData,0):desk.inspect(tileCard.modelData)}
                         GlassButton{objectName:"trashSpark";text:tileCard.modelData.trash?"恢复":"删除";font.pixelSize:11;height:26;quiet:true;leftPadding:5;rightPadding:5;onClicked:desk.trash(tileCard.modelData)}
                     }

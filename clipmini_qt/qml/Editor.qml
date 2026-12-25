@@ -184,7 +184,7 @@ ActionShelf{id:noteTools;label:"记录工具"
         ScrollView {
             id:paperScroll
             anchors.fill: parent
-            anchors.margins:view.compact?5:12
+            anchors.margins:view.compact?4:view.width<610?6:12
             clip: true
             RecordArea{viewport:paperScroll.contentItem;
                 id: editor

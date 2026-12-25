@@ -11,20 +11,22 @@ TextArea{
     property int gapPercent:compactPage?138:158
     onGapPercentChanged:spaceDelay.restart()
     onLengthChanged:if(length===1)spaceDelay.restart()
+    readonly property bool slim:compactPage||width<595
+    onSlimChanged:spaceDelay.restart()
     property bool spacingBusy:false
     function spaceEntries(){
         if(!snippets||spacingBusy||inputMethodComposing||!visible)return
         spacingBusy=true
-        try{backend.notebook.spaceEntries(textDocument,gapPercent)}finally{spacingBusy=false}
+        try{backend.notebook.spaceEntries(textDocument,gapPercent,compactPage?7:slim?11:6)}finally{spacingBusy=false}
     }
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
     onVisibleChanged:if(visible)spaceDelay.restart()
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
     Component.onCompleted:spaceDelay.restart()
     onLineCountChanged:spaceDelay.restart()
-    leftPadding:compactPage?32:46
-    rightPadding:compactPage?10:22
-    topPadding:compactPage?9:17
+    leftPadding:compactPage?25:slim?32:46
+    rightPadding:compactPage?8:slim?12:22
+    topPadding:compactPage?8:slim?11:17
     bottomPadding:12
     color:Theme.ink
     selectionColor:Theme.selected
@@ -78,12 +80,17 @@ TextArea{
             Text{
                 anchors.left:parent.left;anchors.leftMargin:0;width:parent.width-7;height:modelData.h
                 horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
-                text:String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
-                font.bold:parent.current;color:parent.current?Theme.accent:Theme.secondary
+                text:field.slim?String(modelData.num):String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
+                opacity:parent.current?1:.7;font.bold:parent.current;color:parent.current?Theme.accent:Theme.secondary
             }
             Rectangle{
                 x:parent.width-4;y:4;width:3;height:Math.max(5,modelData.h-8);radius:1.5
                 color:Theme.accent;visible:parent.current
+            }
+            Rectangle{
+                visible:field.slim && modelData.end<=field.length
+                x:field.leftPadding;y:parent.height+3;height:1;width:Math.max(1,field.width-field.leftPadding-field.rightPadding)
+                color:Theme.outline;opacity:.46
             }
             TapHandler{onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }

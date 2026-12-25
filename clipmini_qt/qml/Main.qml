@@ -71,6 +71,7 @@ ApplicationWindow {
         main.requestActivate()
     }
     property var memoTarget:null
+    readonly property bool narrow:width<825
     property string section: "workspace"
     onClosing: function(close) {
         close.accepted=false
@@ -136,30 +137,30 @@ ApplicationWindow {
         transform:Translate{y:10*(1-returnMotion.amount)}
         anchors.fill: parent
         anchors.margins: 15;anchors.topMargin:42
-        spacing: 16
+        spacing: main.narrow?9:16
         Lens {
             objectName:"navigationLens"
-            Layout.preferredWidth: main.width<800?158:190
+            Layout.preferredWidth: main.narrow?112:190
             Layout.fillHeight: true
             radius: 24
 
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 12; spacing: main.height<640?4:8
-                Label { text: "轻延"; color: Theme.ink; font.pixelSize: 22; font.bold:true;visible:main.height>=640 }
+                anchors.fill: parent; anchors.margins: main.narrow?7:12; spacing: main.height<640?4:8
+                Label { text: "轻延"; color: Theme.ink; font.pixelSize: main.narrow?17:22; font.bold:true;visible:main.height>=640 }
 
 
-                GlassButton { Layout.fillWidth:true; glyph:"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"notes")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; glyph:"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"tasks")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:if(backend.flush())main.section="clips" }
+                GlassButton { Layout.fillWidth:true; glyph:main.narrow?"":"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"notes")) main.section="workspace" } }
+                GlassButton { Layout.fillWidth:true; glyph:main.narrow?"":"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"tasks")) main.section="workspace" } }
+                GlassButton { Layout.fillWidth:true; glyph:main.narrow?"":"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:if(backend.flush())main.section="clips" }
                 Repeater {
                     model:["每日回顾","全局搜索","灵机一动","备忘录","恢复中心"]
-                    GlassButton {required property string modelData;required property int index;glyph:["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;Component.onCompleted:if(modelData==="备忘录")main.memoTarget=this;accent:main.section===modelData || (modelData==="备忘录" && papers.dragRow!==null);onClicked:if(backend.flush())main.section=modelData}
+                    GlassButton {required property string modelData;required property int index;glyph:main.narrow?"":["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;Component.onCompleted:if(modelData==="备忘录")main.memoTarget=this;accent:main.section===modelData || (modelData==="备忘录" && papers.dragRow!==null);onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
                 Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}
                 RowLayout{
                     Layout.fillWidth:true;spacing:4
-                    GlassButton{Layout.fillWidth:true;glyph:"settings";text:"设置";quiet:main.section!=="settings";accent:main.section==="settings";onClicked:if(backend.flush())main.section="settings"}
+                    GlassButton{Layout.fillWidth:true;glyph:main.narrow?"":"settings";text:"设置";quiet:main.section!=="settings";accent:main.section==="settings";onClicked:if(backend.flush())main.section="settings"}
                     ActionShelf{label:"截图、桌面与窗口";cell:130
                         GlassButton{text:"截图";onClicked:screenshot.begin()}
                         GlassButton{text:"贴签与分区 "+pinManager.count+"/20";onClicked:pinManager.open()}

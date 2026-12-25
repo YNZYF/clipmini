@@ -247,5 +247,5 @@ class Notebook(QObject):
                         return
                 if left:QTimer.singleShot(55,lambda:check(left-1))
                 else:fallback()
-            QTimer.singleShot(75,lambda:check(30))
+            QTimer.singleShot(75,lambda:check(14))
         wait(75)

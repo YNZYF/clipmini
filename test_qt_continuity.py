@@ -1902,7 +1902,9 @@ class Continuity(unittest.TestCase):
             user.keybd_event.side_effect=None
             with patch("clipmini_qt.selection.read_selection",return_value="fallback selection"):
                 db.start()
-                QTest.qWait(2200)
+                for _ in range(80):
+                    if not db.busy:break
+                    QTest.qWait(50)
                 self.assertEqual([r["body"] for r in db.rows],["fallback selection","new selection"])
 
     def test_spark_and_book(self):
@@ -1936,6 +1938,7 @@ class Continuity(unittest.TestCase):
         def click(name):
             item=self.visual(self.main,name)
             pt=item.mapToScene(QPoint(int(item.width()/2),int(item.height()/2))).toPoint()
+            self.assertTrue(self.main.contentItem().contains(pt), (name,pt,self.main.size()))
             QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,pt)
             QTest.qWait(150)
         hit=self.visual(self.main,"sparkHit")

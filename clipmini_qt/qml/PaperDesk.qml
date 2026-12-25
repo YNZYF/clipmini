@@ -174,18 +174,19 @@ ColumnLayout {
             ColumnLayout{
                 visible:!!desk.current.uid;anchors.fill:parent;anchors.margins:14;spacing:8
                 RowLayout{
-                    GlassField{id:titleEdit;objectName:"paperTitle";Layout.fillWidth:true;placeholderText:"标题";font.pixelSize:18;font.bold:true;onTextEdited:desk.touch()}
+                    GlassField{id:titleEdit;Layout.minimumWidth:35;Layout.preferredWidth:100;objectName:"paperTitle";Layout.fillWidth:true;placeholderText:"标题";font.pixelSize:18;font.bold:true;onTextEdited:desk.touch()}
                     GlassButton{text:desk.current.star?"取消置顶":"置顶";quiet:true;onClicked:desk.change({star:!desk.current.star})}
-                    GlassButton{text:desk.current.trash?"恢复":"移入废纸篓";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty){desk.choose({});desk.detail=false}}}
+                    
+                    GlassButton{objectName:"finishPaper";accent:true;text:"完成";onClicked:desk.finish()}
                     GlassButton{objectName:"closePaper";text:"×";font.pixelSize:20;Accessible.name:"保存并关闭";ToolTip.visible:hovered;ToolTip.text:"保存并关闭 · Esc";quiet:true;onClicked:desk.finish()}
                 }
                 RowLayout{
-                    GlassField{id:folder;Layout.fillWidth:true;placeholderText:"分类（可选）";onTextEdited:desk.touch()}
-                    GlassField{id:tags;Layout.fillWidth:true;placeholderText:"#标签";onTextEdited:desk.touch()}
+                    GlassField{id:folder;Layout.preferredWidth:100;Layout.fillWidth:true;placeholderText:"分类（可选）";onTextEdited:desk.touch()}
+                    GlassField{id:tags;Layout.preferredWidth:100;Layout.fillWidth:true;placeholderText:"#标签";onTextEdited:desk.touch()}
                 }
                 Flow{
                     visible:desk.memo
-                    Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height
+                    Layout.fillWidth:true;Layout.preferredWidth:240;Layout.preferredHeight:childrenRect.height
                     Repeater{
                         model:["撤销","重做","标题","正文","粗体","斜体","下划线","划线","列表","编号","清单","表格","附件"]
                         GlassButton{
@@ -210,7 +211,7 @@ ColumnLayout {
                         }
                     }
                 }
-                ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;clip:true
+                ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;Layout.preferredHeight:160;Layout.preferredWidth:220;clip:true
                     TextArea{id:body;implicitHeight:Math.max(paperScroll.availableHeight,contentHeight+24);padding:12;activeFocusOnPress:true;readOnly:false;objectName:"paperBody";wrapMode:TextEdit.Wrap;selectByMouse:true;persistentSelection:true;color:Theme.ink;font.pixelSize:16
                         textFormat:desk.editingMemo?TextEdit.RichText:TextEdit.PlainText
                         placeholderText:desk.memo?"开始书写…":"记下这一刻的想法…"
@@ -232,14 +233,13 @@ ColumnLayout {
                 }
                 RowLayout{
                     Label{Layout.fillWidth:true;elide:Text.ElideRight;text:desk.dirty?"保存中…":desk.status||"仅保存在本机";color:Theme.secondary;font.pixelSize:11}
-                    GlassButton{quiet:true;text:"编辑";onClicked:desk.beginEdit()}
+                    GlassButton{text:desk.current.trash?"恢复":"移至废纸篓";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty)desk.finish()}}
                     GlassButton{quiet:true;text:"复制";onClicked:backend.copyClip(desk.plainText()||desk.current.links.map(r=>r.url).join("\n"))}
                     GlassButton{quiet:true;text:desk.memo?"加入今日记录":"转为备忘录";onClicked:{
                         if(!desk.save())return
                         if(desk.memo)backend.tools.transfer("notes",[titleEdit.text,desk.plainText()].join("\n"))
                         else{desk.change({book:true});if(!desk.dirty)desk.host.section="备忘录"}
                     }}
-                    GlassButton{objectName:"finishPaper";accent:true;text:"完成";onClicked:desk.finish()}
                 }
             }
             DropArea{anchors.fill:parent;enabled:!!desk.current.uid;onDropped:e=>{

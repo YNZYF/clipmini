@@ -23,8 +23,7 @@ ColumnLayout {
             return Object.assign({},f,{x:x,w:w,h:h,pos:-2-i,free:true})
         })
         flowing=true
-        if(a.length||fitted.length)db.flow(body.textDocument,a,span)
-        flowing=false
+        try{if(a.length||fitted.length)db.flow(body.textDocument,a,span)}finally{flowing=false}
         bottomEdge=bottom;fitted=a
         updateImages()
     }
@@ -431,8 +430,16 @@ ColumnLayout {
                         onPressed:desk.picked=-1
                         background:Item{}
                         Keys.priority:Keys.BeforeItem
-                        Keys.onShortcutOverride:e=>{if(desk.editingMemo && e.key===Qt.Key_V && (e.modifiers & Qt.ControlModifier))e.accepted=true}
+                        Keys.onShortcutOverride:e=>{if(desk.editingMemo && [Qt.Key_V,Qt.Key_C,Qt.Key_X].includes(e.key) && (e.modifiers & Qt.ControlModifier))e.accepted=true}
                         Keys.onPressed:e=>{
+                            if(desk.editingMemo && desk.floats.length && (e.matches(StandardKey.Copy)||e.matches(StandardKey.Cut))){
+                                let a=body.selectionStart,b=body.selectionEnd
+                                if(desk.db.copyRange(body.textDocument,a,b)){
+                                    e.accepted=true
+                                    if(e.matches(StandardKey.Cut))body.remove(a,b)
+                                }
+                                return
+                            }
                             if(desk.editingMemo && ((e.key===Qt.Key_V && (e.modifiers & Qt.ControlModifier))||e.matches(StandardKey.Paste)) && desk.db.clipboardPhoto()){
                                 e.accepted=true;desk.photo("")
                             }

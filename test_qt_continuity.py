@@ -2895,6 +2895,19 @@ class Continuity(unittest.TestCase):
         QMetaObject.invokeMethod(find("journalReset"),"clicked")
         self.assertEqual(self.b.tools.prefs["journal_gap"],158)
         self.assertEqual(self.b.tools.prefs["mini_gap"],126)
+        QMetaObject.invokeMethod(find("group键盘快捷键"),"clicked")
+        QTest.qWait(100)
+        self.assertFalse(find("journal_size").isVisible())
+        self.main.resize(650,640)
+        self.main.setProperty("section","workspace")
+        find("mainEditor").setProperty("text","整理链接并跟进供应商进度"*8+"\n完成今日记录")
+        QTest.qWait(240)
+        editor=find("mainEditor")
+        self.assertTrue(editor.property("slim"))
+        self.assertGreater(editor.width(),450)
+        marks=editor.property("marks").toVariant()
+        self.assertGreater(marks[0]["span"],marks[0]["h"])
+        self.assertGreater(marks[1]["top"]-marks[0]["top"],marks[0]["span"])
 
     def test_dock_size_live_preview_and_geometry(self):
         self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击",

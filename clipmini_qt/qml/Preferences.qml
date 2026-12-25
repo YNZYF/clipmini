@@ -114,14 +114,14 @@ ScrollView {
             }
         }
         property Item stripes:Item{
-            parent:sectionCard;anchors.fill:sectionCard;visible:sectionCard.unfolded;z:0
+            parent:sectionCard;width:sectionCard.width;height:sectionCard.height;visible:sectionCard.unfolded;z:0
             Repeater{
                 model:rows.children
                 Rectangle{
                     required property var modelData
                     visible:modelData.visible&&modelData.height>0
                     x:8;width:sectionCard.width-16;y:rows.y+modelData.y-5;height:modelData.height+10;radius:9
-                    color:over.hovered?Theme.hoverTint:"transparent"
+                    color:over.hovered?Theme.hoverTint:Qt.rgba(Theme.ink.r,Theme.ink.g,Theme.ink.b,.025)
                     HoverHandler{id:over}
                     Rectangle{anchors.bottom:parent.bottom;width:parent.width;height:1;color:Theme.outline;opacity:.5}
                 }
@@ -136,7 +136,7 @@ ScrollView {
         width:root.availableWidth-14; spacing:10
         Fold{title:"记录排版";hint:"今日记录 · 迷你速记 · 实时预览"
         GridLayout{
-            Layout.fillWidth:true;columns:root.availableWidth>=612?2:1;columnSpacing:12;rowSpacing:10
+            Layout.fillWidth:true;columns:root.availableWidth>=650?2:1;columnSpacing:12;rowSpacing:10
             TypeCard{mini:false}
             TypeCard{mini:true}
         }

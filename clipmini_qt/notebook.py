@@ -32,7 +32,7 @@ class Notebook(QObject):
     def put(self,data):
         uid=data.get("uid") or uuid.uuid4().hex
         if data.get("uid") and uid not in self.items:return ""
-        row=dict(uid=uid,rich="",book=False,star=False,trash=False,title="",body="",group="",tags="",kind="文字",links=[],stamp=0)
+        row=dict(uid=uid,hue=-1,floats=[],rich="",book=False,star=False,trash=False,title="",body="",group="",tags="",kind="文字",links=[],stamp=0)
         row.update({k:v for k,v in data.items() if k in row and k!="uid"})
         row["stamp"]=int(time.time()*1000)
         try:
@@ -217,6 +217,56 @@ class Notebook(QObject):
         c.setPosition(b,QTextCursor.KeepAnchor)
         c.insertImage(fmt)
         return c.position()
+
+    # Only the editor carries exclusion margins. Never persist them in the note.
+    _flow=0x100000+261
+    def _margins(self,doc,boxes,span):
+        from PySide6.QtGui import QTextCursor
+        editor=QTextCursor(doc)
+        block=doc.begin()
+        changed=False
+        while block.isValid():
+            fmt=block.blockFormat()
+            old=(fmt.leftMargin(),fmt.rightMargin(),fmt.topMargin())
+            base=fmt.property(self._flow)
+            left,right,top=base or old
+            if boxes and not QTextCursor(block).currentTable():
+                rect=doc.documentLayout().blockBoundingRect(block)
+                y=rect.top()+top-old[2]
+                end=y+max(20,rect.height())
+                for box in boxes:
+                    if box['y']+box['h']+7<=y or box['y']-7>=end:continue
+                    gapL=box['x']-left-11
+                    gapR=span-box['x']-box['w']-right-11
+                    if max(gapL,gapR)<65:
+                        top+=max(0,box['y']+box['h']+9-y)
+                        break
+                    if gapL>gapR:right=span-box['x']+11
+                    else:left=box['x']+box['w']+11
+            if (left,right,top)!=old:
+                if not changed:
+                    editor.joinPreviousEditBlock()
+                    changed=True
+                if not base:fmt.setProperty(self._flow,list(old))
+                elif [left,right,top]==list(base):fmt.clearProperty(self._flow)
+                fmt.setLeftMargin(left)
+                fmt.setRightMargin(right)
+                fmt.setTopMargin(top)
+                editor.setPosition(block.position())
+                editor.setBlockFormat(fmt)
+            block=block.next()
+        if changed:editor.endEditBlock()
+
+    @Slot(QObject,"QVariantList",int)
+    def flow(self,quick,boxes,span):
+        if span<80:return
+        self._margins(quick.textDocument(),[b for b in boxes if b.get("wrap",True)],span)
+
+    @Slot(QObject,result=str)
+    def cleanHtml(self,quick):
+        doc=quick.textDocument().clone()
+        self._margins(doc,[],0)
+        return doc.toHtml()
 
     @Slot(result=bool)
     def clipboardPhoto(self):

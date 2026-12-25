@@ -1,0 +1,99 @@
+name: Publish Qingyan v3.0.28
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stable-3028.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: clipmini-stable
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.event.head_commit.message == 'Ship Qingyan v3.0.28 with floating images, card colors, mini notes and timeline' && github.ref == 'refs/heads/main' && github.repository == 'YNZYF/clipmini'
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: 3.0.28
+      notes: 备忘录支持图片自由拖动、文字环绕与叠放，新增彩色卡片首页和独立编辑页。灵机一动可选卡片颜色，迷你速记加入备忘录，日程改为竖向时间线，优化按钮样式。
+
+  release:
+    needs: candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      previous: ${{ steps.prepare.outputs.previous }}
+    env:
+      VERSION: 3.0.28
+      NOTES: 备忘录支持图片自由拖动、文字环绕与叠放，新增彩色卡片首页和独立编辑页。灵机一动可选卡片颜色，迷你速记加入备忘录，日程改为竖向时间线，优化按钮样式。
+      SCANNED_SHA: ${{ needs.candidate.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(cat VERSION)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = "v$previous"
+          git merge-base --is-ancestor origin/v3-qml HEAD
+          python3 scripts/release.py prepare
+          gh run download "$GITHUB_RUN_ID" -n Windows-candidate -D "$RUNNER_TEMP/candidate"
+          cp "$RUNNER_TEMP/candidate/clipmini.exe" .
+          cp "$RUNNER_TEMP/candidate/Qingyan-v$VERSION-Setup.exe" .
+          python3 scripts/release.py manifest
+          cp cloud/current.json update.json
+          git diff --check
+          git diff --stat
+      - name: Publish the scanned executable and synchronize refs
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          tag="v$VERSION"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test -z "$(git ls-remote origin "refs/tags/$tag")"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm .github/workflows/stable-3028.yml
+          git add VERSION README.md CHANGELOG.md cloud/current.json clipmini_qt/platform_services.py clipmini_qt/qml/Main.qml
+          git commit -m "Release $tag"
+          git tag "$tag"
+          manual="Qingyan-$tag-Windows-x64.exe"
+          cp clipmini.exe "$manual"
+          cmp clipmini.exe "$manual"
+          setup="Qingyan-$tag-Setup.exe"
+          test -f "$setup"
+          gh release create "$tag" "$manual" "$setup" clipmini.exe update.json --draft --target "$GITHUB_SHA" --title "轻延 $tag" --notes-file release-notes.txt
+          git push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v3-qml "refs/tags/$tag"
+          gh release edit "$tag" --target "$(git rev-parse HEAD)" --draft=false --latest
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false
+
+  verify:
+    needs: [candidate, release]
+    if: success()
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/tags/v3.0.28
+          persist-credentials: false
+      - env:
+          VERSION: 3.0.28
+          PREVIOUS: ${{ needs.release.outputs.previous }}
+          DIGEST: ${{ needs.candidate.outputs.digest }}
+        run: python cloud/verify_release.py "v$env:VERSION" "$env:DIGEST" "$env:PREVIOUS"
+      - name: Compare Cloudflare installers with the published GitHub asset
+        shell: bash
+        run: bash cloud/check_setup.sh

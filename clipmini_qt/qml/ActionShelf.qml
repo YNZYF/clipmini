@@ -54,7 +54,7 @@ GlassButton {
             boundsBehavior:Flickable.StopAtBounds
             GridLayout{
                 id:group;width:parent.width;columns:trigger.columns
-                columnSpacing:5;rowSpacing:5;uniformCellWidths:true
+                columnSpacing:5;rowSpacing:5;
                 onChildrenChanged:for(let action of children)if(action.clicked)action.Layout.fillWidth=true
             }
             ScrollBar.vertical:ScrollBar{}

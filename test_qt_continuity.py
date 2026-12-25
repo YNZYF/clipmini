@@ -53,6 +53,7 @@ class Continuity(unittest.TestCase):
 
     def load(self):
         self.engine=QQmlApplicationEngine()
+        self.engine.warnings.connect(lambda errors:print(*[e.toString() for e in errors],flush=True))
         self.engine.rootContext().setContextProperty("backend",self.b)
         self.engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))
         self.main=self.engine.rootObjects()[0]
@@ -1976,6 +1977,10 @@ class Continuity(unittest.TestCase):
         self.main.setProperty("section","备忘录")
         QTest.qWait(100)
         self.assertTrue(self.visual(self.main,"homeNotes").isVisible())
+        click("mainTools")
+        self.assertTrue(self.visual(self.main,"focusEntry").isVisible())
+        QTest.keyClick(self.main,Qt.Key_Escape)
+        QTest.qWait(180)
         click("editSpark")
         editor=self.visual(self.main,"paperBody")
         self.assertIn("初稿",editor.property("text"))

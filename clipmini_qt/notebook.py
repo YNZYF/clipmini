@@ -30,7 +30,7 @@ class Notebook(QObject):
     def put(self,data):
         uid=data.get("uid") or uuid.uuid4().hex
         if data.get("uid") and uid not in self.items:return ""
-        row=dict(uid=uid,book=False,star=False,trash=False,title="",body="",group="",tags="",kind="文字",links=[],stamp=0)
+        row=dict(uid=uid,rich="",book=False,star=False,trash=False,title="",body="",group="",tags="",kind="文字",links=[],stamp=0)
         row.update({k:v for k,v in data.items() if k in row and k!="uid"})
         row["stamp"]=int(time.time()*1000)
         try:
@@ -96,6 +96,81 @@ class Notebook(QObject):
         key=self.put(dict(body=body,title=links[0]["name"] if links else "",links=links,kind=kind))
         if key:self.notice.emit("已收集到灵机一动 · "+kind)
         return bool(key)
+
+    @Slot(str,result=str)
+    def iconFor(self,url):
+        from PySide6.QtCore import QFileInfo,QBuffer
+        from PySide6.QtWidgets import QFileIconProvider
+        u=QUrl(url)
+        if not u.isLocalFile() or u.host():return ""
+        if not hasattr(self,"icons"):self.icons={}
+        if url not in self.icons:
+            icon=QFileIconProvider().icon(QFileInfo(u.toLocalFile()))
+            buf=QBuffer()
+            buf.open(QIODevice.WriteOnly)
+            if not icon.pixmap(64,64).save(buf,"PNG"):return ""
+            if len(self.icons)>=200:self.icons.pop(next(iter(self.icons)))
+            self.icons[url]="data:image/png;base64,"+bytes(buf.data().toBase64()).decode()
+        return self.icons[url]
+
+    @Slot(str,result=str)
+    def legacy(self,value):
+        import re
+        from PySide6.QtGui import QTextDocument
+        doc=QTextDocument()
+        if re.search(r"(?m)^(?:#{1,6} |[-*] |\|.*\|)|\*\*[^\n]+\*\*",value):
+            doc.setMarkdown(value.replace("<","&lt;").replace("![","["))
+        else:doc.setPlainText(value)
+        return doc.toHtml()
+
+    @Slot(QObject,result=str)
+    def plain(self,quick):
+        return quick.textDocument().toPlainText()
+
+    @Slot(QObject,int,int,str,result=int)
+    def style(self,quick,a,b,action):
+        from PySide6.QtGui import QTextCursor,QTextCharFormat,QTextListFormat,QTextTableFormat,QFont,QTextLength
+        doc=quick.textDocument()
+        c=QTextCursor(doc)
+        c.setPosition(a)
+        c.setPosition(b,QTextCursor.KeepAnchor)
+        c.beginEditBlock()
+        if action in ("列表","编号"):
+            if c.currentList():
+                fmt=c.blockFormat()
+                fmt.setObjectIndex(-1)
+                fmt.setIndent(0)
+                c.setBlockFormat(fmt)
+            else:c.createList(QTextListFormat.ListDecimal if action=="编号" else QTextListFormat.ListDisc)
+        elif action=="清单":
+            c.movePosition(QTextCursor.StartOfBlock)
+            c.movePosition(QTextCursor.Right,QTextCursor.KeepAnchor,min(2,c.block().length()-1))
+            if c.selectedText() in ("☐ ","☑ "):c.insertText("☐ " if c.selectedText()=="☑ " else "☑ ")
+            else:
+                c.movePosition(QTextCursor.StartOfBlock)
+                c.insertText("☐ ")
+        elif action=="表格":
+            fmt=QTextTableFormat()
+            fmt.setCellPadding(6)
+            fmt.setCellSpacing(0)
+            fmt.setBorder(0.6)
+            fmt.setWidth(QTextLength(QTextLength.PercentageLength,95))
+            table=c.insertTable(3,2,fmt)
+            c=table.cellAt(0,0).firstCursorPosition()
+        else:
+            if not c.hasSelection():c.select(QTextCursor.BlockUnderCursor)
+            old=c.charFormat()
+            fmt=QTextCharFormat()
+            if action=="粗体":fmt.setFontWeight(QFont.Normal if old.fontWeight()>=600 else QFont.Bold)
+            elif action=="斜体":fmt.setFontItalic(not old.fontItalic())
+            elif action=="下划线":fmt.setFontUnderline(not old.fontUnderline())
+            elif action=="划线":fmt.setFontStrikeOut(not old.fontStrikeOut())
+            else:
+                fmt.setFontPointSize(19 if action=="标题" else 12)
+                fmt.setFontWeight(QFont.Bold if action=="标题" else QFont.Normal)
+            c.mergeCharFormat(fmt)
+        c.endEditBlock()
+        return c.position()
 
     def start(self):
         if self.busy or self.host.assistant.configuring:return

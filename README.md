@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.29/Qingyan-v3.0.29-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.30/Qingyan-v3.0.30-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.29](https://github.com/YNZYF/clipmini/releases/tag/v3.0.29)** · 备忘录支持逐行双侧绕图，统一主窗和迷你待办卡片，新增两条不透明度滑杆，精简常用工具栏并同步迷你速记背景动效。
+**[v3.0.30](https://github.com/YNZYF/clipmini/releases/tag/v3.0.30)** · 备忘录拖图时实时重排正文，支持多图环绕。今日记录增加行距，迷你速记改用分段导航，精简侧栏底部工具。
 <!-- /stable -->
 
 </div>

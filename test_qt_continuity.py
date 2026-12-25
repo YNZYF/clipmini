@@ -1711,6 +1711,42 @@ class Continuity(unittest.TestCase):
             if mode=="miniMode":self.assertEqual(w.height(),302)
         self.assertFalse(self.b.tools.prefs["pinned"])
 
+    def test_full_record_swipe_and_lift(self):
+        body="整条记录支持从正文左滑打开操作"*3+"\n第二条\n第三条"
+        self.b.editNote(body)
+        self.b.flush()
+        self.b.tools.configure(dict(display_mode=1,pinned=True,mini_numbers=False))
+        self.load()
+        self.main.openPanel()
+        QTest.qWait(300)
+        w=self.panel
+        editor=w.findChild(QObject,"floatingEditor")
+        marks=editor.property("marks").toVariant()
+        a,b=marks[:2]
+        self.assertGreater(a["span"],a["h"])
+        start=editor.mapToScene(QPoint(156,int(a["top"]+a["span"]-7))).toPoint()
+        QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,start)
+        for dx in (10,28,54,87):
+            QTest.mouseMove(w,start-QPoint(dx,0),delay=18)
+        QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,start-QPoint(87,0))
+        QTest.qWait(300)
+        self.assertTrue(self.visual(w,"note1Remove").isVisible())
+        self.assertEqual(self.b.noteText,body)
+        grip=self.visual(w,"note2Grip")
+        p=grip.mapToScene(QPoint(9,8)).toPoint()
+        dest=p-QPoint(0,int(b["top"]-a["top"]))
+        QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,p)
+        QTest.mouseMove(w,p-QPoint(0,12),delay=20)
+        QTest.mouseMove(w,dest,delay=30)
+        QTest.qWait(180)
+        self.assertTrue(editor.property("arranging"))
+        self.assertEqual(editor.property("sortTo"),0)
+        self.assertGreater(self.visual(w,"dragRow0").y(),a["top"])
+        self.assertEqual(self.b.noteText,body)
+        QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,dest)
+        QTest.qWait(300)
+        self.assertEqual(self.b.noteText,"第二条\n"+body.split("\n")[0]+"\n第三条")
+
     def test_record_rail_copy_and_wrap(self):
         body="店铺更新 📝 "+("多行折返文字"*11)+"\n第二条\n\n第四行"
         self.b.editNote(body)

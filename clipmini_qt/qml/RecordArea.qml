@@ -24,7 +24,7 @@ TextArea{
         try{backend.notebook.spaceEntries(textDocument,gapPercent,entrySpace)}finally{spacingBusy=false}
     }
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
-    onVisibleChanged:if(visible)spaceDelay.restart()
+    onVisibleChanged:{if(visible)spaceDelay.restart();else cancelDrag()}
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
     Component.onCompleted:spaceDelay.restart()
     onLineCountChanged:spaceDelay.restart()
@@ -74,7 +74,112 @@ TextArea{
         }
         return result
     }
+    // Observe the original editor press without replacing its native IME or click handling.
+    property var slidingRail:null
+    property int sortFrom:-1
+    property int sortTo:-1
+    property real liftY:0
+    property real travel:0
+    property bool landing:false
+    property var dragRows:[]
+    property string dragText:""
+    property string dragKey:""
+    readonly property bool arranging:sortFrom>=0
+    function cancelDrag(){
+        land.stop()
+        sortFrom=-1;sortTo=-1;landing=false;dragRows=[];dragKey=""
+    }
+    function resolveLine(pos){
+        return backend.tools.lineKey(text.slice(0,pos).split("\n").length)
+    }
+    function follow(row,dy){
+        if(landing||inputMethodComposing)return
+        if(!arranging){
+            let i=marks.findIndex(r=>r.pos===row.pos)
+            if(i<0)return
+            let key=resolveLine(row.pos)
+            if(!key)return
+            dragKey=key;dragText=text;dragRows=marks.slice()
+            travel=row.span+entrySpace
+            sortFrom=i;sortTo=i
+        }
+        liftY=dy
+        let target=sortFrom
+        let source=dragRows[sortFrom]
+        if(dy>0){
+            while(target+1<dragRows.length){
+                let next=dragRows[target+1]
+                if(source.top+source.span+dy<next.top+next.span/2)break
+                target++
+            }
+        }else{
+            while(target>0){
+                let prev=dragRows[target-1]
+                if(source.top+dy>prev.top+prev.span/2)break
+                target--
+            }
+        }
+        sortTo=target
+    }
+    function dropRow(){
+        if(!arranging||landing)return
+        let a=dragRows[sortFrom],b=dragRows[sortTo]
+        landing=true
+        liftY=b.top-a.top+(sortTo>sortFrom?b.span-a.span:0)
+        land.restart()
+    }
+    Timer{
+        id:land;interval:Theme.motion?155:1
+        onTriggered:{
+            let from=field.dragKey,to=""
+            if(field.visible&&field.dragText===field.text&&field.sortFrom!==field.sortTo)
+                to=field.resolveLine(field.dragRows[field.sortTo].pos)
+            field.cancelDrag()
+            if(from&&to)backend.tools.arrangeRow(from,to,"move")
+        }
+    }
+    PointHandler{
+        id:observe
+        enabled:field.snippets&&!field.inputMethodComposing&&!field.arranging
+        acceptedButtons:Qt.LeftButton
+        acceptedModifiers:Qt.NoModifier
+        property bool tracking:false
+        property real initial:0
+        onActiveChanged:{
+            if(active){
+                tracking=false
+                let p=point.pressPosition
+                if(p.x>=field.width-25)return
+                let i=field.marks.findIndex(r=>p.y>=r.top&&p.y<r.top+r.span+field.entrySpace)
+                let item=i>=0?rows.itemAt(i):null
+                if(!item)return
+                let rail=item.actions
+                if(rail.reveal>0&&p.x>rail.width-rail.reveal)return
+                field.slidingRail=rail
+                initial=rail.reveal
+            }else{
+                if(tracking&&field.slidingRail){
+                    field.slidingRail.settle()
+                    field.deselect()
+                }
+                field.slidingRail=null;tracking=false
+            }
+        }
+        onPointChanged:{
+            if(!active||!field.slidingRail)return
+            let dx=point.position.x-point.pressPosition.x,dy=point.position.y-point.pressPosition.y
+            if(!tracking){
+                if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)||dx>10&&!initial){field.slidingRail=null;return}
+                if(Math.abs(dx)<16||Math.abs(dx)<1.6*Math.abs(dy))return
+                tracking=true
+                field.slidingRail.start=initial
+            }
+            field.slidingRail.slide(dx)
+            field.deselect()
+        }
+    }
     Repeater{
+        id:rows
         model:field.marks
         delegate:Item{
             required property var modelData
@@ -102,8 +207,9 @@ TextArea{
                 id:toolsRail
                 visible:field.snippets
                 tag:"note"+mark.modelData.num
+                bodySwipe:false
                 surface:mark
-                width:field.width-3;height:Math.min(38,mark.height+field.entrySpace)
+                width:field.width-3;height:mark.height+field.entrySpace
                 property string key:""
                 function resolve(pos){
                     return backend.tools.lineKey(field.text.slice(0,pos).split("\n").length)
@@ -115,14 +221,67 @@ TextArea{
                 }
                 onPin:if(key)backend.tools.arrangeRow(key,"","pin")
                 onRemove:if(key)backend.tools.arrangeRow(key,"","remove")
-                onDropped:(x,y)=>{
-                    let other=field.marks.find(r=>mark.y+y>=r.top&&mark.y+y<r.top+r.span+field.entrySpace)
-                    if(!other||other.num===mark.modelData.num)return
-                    let a=resolve(mark.modelData.pos),b=resolve(other.pos)
-                    if(a&&b)backend.tools.arrangeRow(a,b,"move")
+                onSorting:distance=>field.follow(mark.modelData,distance)
+                onSortCanceled:field.cancelDrag()
+                onDropped:field.dropRow()
+            }
+            readonly property alias actions:toolsRail
+            TapHandler{enabled:field.showNumbers;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
+        }
+    }
+
+    Rectangle{
+        z:100
+        visible:field.arranging
+        width:field.width;height:field.height
+        color:Theme.paper
+        Repeater{
+            model:field.dragRows
+            delegate:Item{
+                id:copyRow
+                required property var modelData
+                required property int index
+                objectName:"dragRow"+index
+                readonly property bool lifted:index===field.sortFrom
+                readonly property real shift:index>field.sortFrom&&index<=field.sortTo?-field.travel:
+                    index<field.sortFrom&&index>=field.sortTo?field.travel:0
+                property real offset:lifted?field.liftY:shift
+                Behavior on offset{
+                    enabled:Theme.motion&&(!copyRow.lifted||field.landing)
+                    NumberAnimation{duration:145;easing.type:Easing.OutCubic}
+                }
+                width:field.width;height:modelData.span
+                y:modelData.top+offset
+                z:lifted?2:1
+                Rectangle{
+                    visible:copyRow.lifted
+                    anchors.fill:parent;anchors.margins:-Math.min(3,field.entrySpace/2)
+                    anchors.leftMargin:1;anchors.rightMargin:2
+                    radius:Math.min(11,height/3);color:Theme.sheet
+                    border.color:Theme.accent
+                }
+                Text{
+                    visible:field.showNumbers
+                    width:field.leftPadding-10;height:copyRow.modelData.h
+                    horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
+                    text:field.slim?String(copyRow.modelData.num):String(copyRow.modelData.num).padStart(2,"0")
+                    font.family:"Consolas";font.pixelSize:11;color:copyRow.lifted?Theme.accent:Theme.secondary
+                }
+                Text{
+                    x:field.leftPadding;width:field.width-x-field.rightPadding
+                    text:field.dragText.slice(copyRow.modelData.pos,copyRow.modelData.end-1)
+                    textFormat:Text.PlainText;font:field.font;color:field.color;wrapMode:Text.Wrap
+                    lineHeightMode:Text.FixedHeight
+                    lineHeight:lineCount>1?(copyRow.modelData.span-copyRow.modelData.h)/(lineCount-1):copyRow.modelData.h
+                }
+                Text{anchors.right:parent.right;anchors.rightMargin:7;anchors.verticalCenter:parent.verticalCenter
+                    text:copyRow.lifted?"↕":"⠿";font.pixelSize:14;color:Theme.secondary}
+                Rectangle{
+                    visible:field.showRules&&!copyRow.lifted
+                    x:field.leftPadding;y:parent.height+Math.floor(field.entrySpace/2)
+                    height:1;width:Math.max(1,field.width-x-field.rightPadding);color:Theme.outline;opacity:.46
                 }
             }
-            TapHandler{enabled:field.showNumbers;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }
     }
 }

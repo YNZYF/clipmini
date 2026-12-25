@@ -23,6 +23,8 @@ Item {
     signal remove()
     signal first()
     signal second()
+    signal sorting(real distance)
+    signal sortCanceled()
     signal dropped(real x,real y)
     readonly property real extent:Math.min(width,(restore?1:2+(extra?1:0)+(more?1:0))*57+6)
     z:20
@@ -67,9 +69,9 @@ Item {
                 rail.moving=!rail.horizontal
             }
             if(rail.horizontal)rail.slide(dx)
-            if(rail.moving)rail.delta=dy
+            if(rail.moving){rail.delta=dy;rail.sorting(dy)}
         }
-        onCanceled:{rail.moving=false;rail.horizontal=false;rail.close()}
+        onCanceled:{if(rail.moving)rail.sortCanceled();rail.moving=false;rail.horizontal=false;rail.close()}
         onReleased:e=>{
             let p=mapToItem(rail,e.x,e.y),sort=rail.moving
             rail.moving=false

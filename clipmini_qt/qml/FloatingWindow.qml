@@ -1,3 +1,4 @@
+import QtQuick.Effects
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -411,17 +412,19 @@ Window {
             }
             radius:Math.min(parent.height/2,floating.dockHeight/2+(Theme.miniCorner-floating.dockHeight/2)*floating.progress*swell)
         }
+        Rectangle{
+            id:miniMask;anchors.fill:parent;antialiasing:true
+            radius:lens.radius;visible:false;layer.enabled:miniWater.active
+        }
         Loader{
             id:miniWater
-            active:floating.displayMode===1 && floating.expanded && floating.visible && floating.prefs.background==="液态" && Theme.motion
-            anchors.fill:parent;anchors.margins:12
-            opacity:Theme.dark?.24:.31
+            active:GraphicsInfo.api!==GraphicsInfo.Software && floating.displayMode===1 && floating.expanded && floating.visible && floating.prefs.background==="液态" && Theme.motion
+            anchors.fill:parent
+            layer.enabled:active
+            layer.effect:MultiEffect{maskEnabled:true;maskSource:miniMask;maskThresholdMin:.5;maskSpreadAtMin:1;autoPaddingEnabled:false}
+            opacity:Theme.dark?.17:.22
             sourceComponent:Component{LiquidBackground{}}
             onLoaded:item.swell()
-        }
-        Rectangle{
-            visible:miniWater.active;anchors.fill:miniWater;radius:16
-            color:Theme.sheet;opacity:.36
         }
         HoverHandler{
             enabled:miniWater.active&&floating.active&&Theme.flowStrength===2

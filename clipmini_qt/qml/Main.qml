@@ -156,14 +156,17 @@ ApplicationWindow {
                     GlassButton {required property string modelData;required property int index;glyph:["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;Component.onCompleted:if(modelData==="备忘录")main.memoTarget=this;accent:main.section===modelData || (modelData==="备忘录" && papers.dragRow!==null);onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
-                GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:if(backend.flush())main.section="settings" }
+                Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}
                 RowLayout{
                     Layout.fillWidth:true;spacing:4
-                    GlassButton{Layout.fillWidth:true;text:"截图";ToolTip.visible:hovered;ToolTip.text:backend.services.screenshotHotkey.replace("Meta+","Win+");onClicked:screenshot.begin()}
-                    GlassButton{Layout.fillWidth:true;text:"贴签与分区 "+pinManager.count+"/20";onClicked:pinManager.open()}
+                    GlassButton{Layout.fillWidth:true;glyph:"settings";text:"设置";quiet:main.section!=="settings";accent:main.section==="settings";onClicked:if(backend.flush())main.section="settings"}
+                    ActionShelf{label:"截图、桌面与窗口";cell:130
+                        GlassButton{text:"截图";onClicked:screenshot.begin()}
+                        GlassButton{text:"贴签与分区 "+pinManager.count+"/20";onClicked:pinManager.open()}
+                        GlassButton{text:"收起到悬浮窗";onClicked:main.openPanel()}
+                        GlassButton{text:"退出轻延";destructive:true;onClicked:main.quitSafely()}
+                    }
                 }
-                GlassButton { Layout.fillWidth:true; text:"退出轻延"; onClicked: main.quitSafely() }
-                GlassButton { Layout.fillWidth:true; text:"收起到悬浮窗"; onClicked: main.openPanel() }
             }
         }
         ColumnLayout {

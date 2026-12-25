@@ -184,16 +184,16 @@ ActionShelf{id:noteTools;label:"记录工具"
         ScrollView {
             id:paperScroll
             anchors.fill: parent
-            anchors.margins: 8
+            anchors.margins:view.compact?5:12
             clip: true
             RecordArea{viewport:paperScroll.contentItem;
                 id: editor
-                snippets:true
+                snippets:true;compactPage:view.compact
                 onSelectedTextChanged:selectionDelay.restart()
                 textFormat: TextEdit.PlainText
                 objectName: view.compact ? "floatingEditor" : "mainEditor"
                 text: backend.noteText
-                placeholderText: "直接记录此刻的想法…"
+                placeholderText: view.compact?"随手记一笔…":"写下今天的第一条记录…"
                 placeholderTextColor: Theme.hint
                 color: Theme.ink
                 font.pixelSize: view.compact ? 15 : 17
@@ -202,7 +202,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                 selectByMouse: true
                 persistentSelection: true
                 background: null
-                onTextChanged: if (activeFocus && text !== backend.noteText) {view.quickEdited();backend.editNote(text)}
+                onTextChanged: if (!spacingBusy && activeFocus && text !== backend.noteText) {view.quickEdited();backend.editNote(text)}
             }
         }
         Timer{id:selectionDelay;interval:220;onTriggered:selectionBar.settled=!!editor.selectedText.trim()}

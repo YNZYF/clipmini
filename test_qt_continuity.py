@@ -2091,6 +2091,14 @@ class Continuity(unittest.TestCase):
         self.assertGreater(runs[1][0],line.textStart())
         self.assertLess(runs[1][0]+1,line.textStart()+line.textLength())
         self.assertGreater(block.layout().lineCount(),line.lineNumber()+3)
+        hit=self.visual(self.main,"movePhoto")
+        pt=hit.mapToScene(QPoint(70,35)).toPoint()
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,pt)
+        QTest.mouseMove(self.main,pt+QPoint(80,15),delay=40)
+        QTest.qWait(160)
+        self.assertNotEqual(runs,db._runs(doc))
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,pt+QPoint(80,15))
+        QTest.qWait(550)
         self.assertTrue(db.copyRange(quick,0,doc.characterCount()-1))
         self.assertEqual(self.b.clipboard.text(),paragraph)
         self.b.clipboard.clear()
@@ -2099,6 +2107,12 @@ class Continuity(unittest.TestCase):
         QTest.qWait(600)
         self.assertFalse(Notebook(self.b).rows[0]["floats"][0]["wrap"])
         self.assertNotIn("<img",editor.property("text"))
+        boxes=[dict(x=x,y=36,w=84,h=98,wrap=True) for x in (65,267)]
+        db.flow(quick,boxes,440)
+        positions=[block.layout().lineForTextPosition(pos).lineNumber() for pos,_,_ in db._runs(doc)]
+        self.assertTrue(any(positions.count(i)==2 for i in positions))
+        self.assertEqual(db.plain(quick),paragraph)
+        db.flow(quick,[],440)
         for theme in ("松烟","杏茶","暮紫"):
             self.b.tools.configure(dict(appearance=theme))
             self.assertEqual(self.b.tools.prefs["appearance"],theme)

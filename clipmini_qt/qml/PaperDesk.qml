@@ -13,6 +13,8 @@ ColumnLayout {
     property var floats:[]
     property var fitted:[]
     property real bottomEdge:0
+    property bool liveMove:false
+    Timer{id:reflow;interval:32;onTriggered:desk.fit()}
     function fit(){
         if(!editingMemo||!current.uid||!visible||body.width<110||body.inputMethodComposing)return
         let span=Math.floor(body.width-24),bottom=0
@@ -31,7 +33,9 @@ ColumnLayout {
         let a=floats.slice(), i=f.free?-2-f.pos:a.length
         if(!f.free && db.adjustPhoto(body.textDocument,f.pos,-1,0)<0)return
         a[i]={url:f.url,x:Math.round(Math.max(0,Math.min(body.width-w-24,x-12))),y:Math.round(Math.max(0,y-12)),w:w,h:Math.round(f.h*w/f.w),wrap:wrap}
-        floats=a;picked=-2-i;touch();fit()
+        floats=a;picked=-2-i
+        if(liveMove){if(!reflow.running)reflow.start()}
+        else{touch();fit()}
     }
     Timer{id:layoutDelay;interval:70;onTriggered:desk.fit()}
     property var current:({})
@@ -79,6 +83,7 @@ ColumnLayout {
         }
     }
     function updateImages(){
+        if(liveMove)return
         photos=editingMemo && current.uid?db.pictures(body.textDocument).concat(fitted):[]
     }
     Timer{id:images;interval:30;onTriggered:desk.updateImages()}
@@ -170,6 +175,7 @@ ColumnLayout {
         body.cursorPosition=body.length
     }
     function save(){
+        if(liveMove)return false
         if(!dirty)return true
         let data=Object.assign({},current,{title:titleEdit.text,body:plainText(),rich:editingMemo?db.cleanHtml(body.textDocument):"",floats:floats,group:folder.text.trim(),tags:tags.text.trim()})
         let key=db.put(data)
@@ -450,38 +456,46 @@ ColumnLayout {
                             model:desk.photos
                             delegate:Item{
                                 id:frame;required property var modelData
-                                objectName:"inlineFrame";z:9
-                                readonly property rect caret:{let w=body.width,h=body.contentHeight;return modelData.free?Qt.rect(modelData.x+12,modelData.y+12,0,0):body.positionToRectangle(modelData.pos)}
+                                objectName:"inlineFrame";z:marker.visible?100:9
+                                readonly property rect caret:{let w=body.width,h=body.contentHeight;return marker.visible?Qt.rect(move.initial.x,move.initial.y,0,0):modelData.free?Qt.rect(modelData.x+12,modelData.y+12,0,0):body.positionToRectangle(modelData.pos)}
                                 x:caret.x;y:caret.y+Math.max(0,caret.height-modelData.h)
 
                                 width:modelData.w;height:modelData.h
                                 property real scaled:width
-                                Image{anchors.fill:parent;visible:!!frame.modelData.free;source:visible?frame.modelData.url:"";smooth:true;mipmap:true;sourceSize.width:Math.min(1600,width*2)}
+                                Image{anchors.fill:parent;visible:!!frame.modelData.free&&!marker.visible;source:visible?frame.modelData.url:"";smooth:true;mipmap:true;sourceSize.width:Math.min(1600,width*2)}
                                 Rectangle{
                                     anchors.fill:parent;color:"transparent";border.width:2;border.color:Theme.accent
-                                    visible:move.containsMouse||grip.containsMouse||desk.picked===frame.modelData.pos
+                                    visible:!marker.visible&&(move.containsMouse||grip.containsMouse||desk.picked===frame.modelData.pos)
                                 }
                                 MouseArea{
                                     id:move;objectName:"movePhoto";anchors.fill:parent;hoverEnabled:true;preventStealing:true
                                     property point from
-                                    property int dest:-1
+                                    property var sourcePhoto
+                                    property point initial
+                                    function endMove(cancel){
+                                        if(!marker.visible)return
+                                        reflow.stop()
+                                        if(cancel)desk.place(sourcePhoto,initial.x,initial.y,frame.width,sourcePhoto.wrap!==false)
+                                        marker.visible=false;desk.liveMove=false
+                                        desk.touch();desk.fit()
+                                    }
                                     cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
-                                    onPressed:e=>{desk.picked=frame.modelData.pos;from=Qt.point(e.x,e.y);dest=-1;body.forceActiveFocus()}
+                                    onPressed:e=>{desk.picked=frame.modelData.pos;from=Qt.point(e.x,e.y);initial=Qt.point(frame.x,frame.y);sourcePhoto=frame.modelData;body.forceActiveFocus()}
                                     onPositionChanged:e=>{
                                         if(!pressed)return
                                         let p=mapToItem(body,e.x,e.y)
                                         if(Math.hypot(e.x-from.x,e.y-from.y)<4&&!marker.visible)return
-                                        marker.x=Math.max(12,Math.min(body.width-frame.width-12,p.x-from.x))-frame.x
-                                        marker.y=Math.max(12,p.y-from.y)-frame.y
+                                        let x=Math.max(12,Math.min(body.width-frame.width-12,p.x-from.x)),y=Math.max(12,p.y-from.y)
+                                        desk.liveMove=true
                                         marker.visible=true
+                                        desk.place(sourcePhoto,x,y,frame.width,sourcePhoto.wrap!==false)
+                                        sourcePhoto=Object.assign({},sourcePhoto,{free:true,pos:desk.picked})
+                                        marker.x=x-frame.x;marker.y=y-frame.y
                                     }
-                                    onCanceled:marker.visible=false
-                                    onReleased:{
-                                        if(marker.visible)desk.place(frame.modelData,frame.x+marker.x,frame.y+marker.y,frame.width,frame.modelData.wrap!==false)
-                                        marker.visible=false
-                                    }
+                                    onCanceled:endMove(true)
+                                    onReleased:endMove(false)
                                 }
-                                Image{id:marker;visible:false;width:frame.width;height:frame.height;opacity:.76;source:visible?frame.modelData.url:"";sourceSize.width:800}
+                                Image{id:marker;visible:false;width:frame.width;height:frame.height;opacity:.95;source:frame.modelData.url;sourceSize.width:Math.min(1600,width*2);smooth:true}
                                 GlassButton{
                                     objectName:"wrapPhoto";visible:desk.picked===frame.modelData.pos
                                     anchors.left:parent.left;anchors.top:parent.top;height:24;padding:4;font.pixelSize:11

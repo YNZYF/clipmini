@@ -7,9 +7,21 @@ TextArea{
     id:field
     property bool snippets:false
     textFormat:TextEdit.PlainText
-    leftPadding:44
-    rightPadding:10
-    topPadding:12
+    property bool compactPage:false
+    property bool spacingBusy:false
+    function spaceEntries(){
+        if(!snippets||spacingBusy||inputMethodComposing||!visible)return
+        spacingBusy=true
+        try{backend.notebook.spaceEntries(textDocument,compactPage?138:158)}finally{spacingBusy=false}
+    }
+    Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
+    onVisibleChanged:if(visible)spaceDelay.restart()
+    onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
+    Component.onCompleted:spaceDelay.restart()
+    onLineCountChanged:spaceDelay.restart()
+    leftPadding:compactPage?32:46
+    rightPadding:compactPage?10:22
+    topPadding:compactPage?9:17
     bottomPadding:12
     color:Theme.ink
     selectionColor:Theme.selected
@@ -58,19 +70,18 @@ TextArea{
         delegate:Item{
             required property var modelData
             objectName:"entryMark"+modelData.num
-            y:modelData.top;width:40;height:modelData.span
+            y:modelData.top;width:field.leftPadding-3;height:modelData.span
             readonly property bool current:field.activeFocus && field.cursorPosition>=modelData.pos && field.cursorPosition<modelData.end
             Text{
-                anchors.left:parent.left;anchors.leftMargin:3;width:25;height:modelData.h
+                anchors.left:parent.left;anchors.leftMargin:0;width:parent.width-7;height:modelData.h
                 horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
                 text:String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
                 font.bold:parent.current;color:parent.current?Theme.accent:Theme.secondary
             }
             Rectangle{
-                x:33;y:3;width:parent.current?3:2;height:Math.max(5,parent.height-6);radius:1
-                color:parent.current?Theme.selected:Theme.divider
+                x:parent.width-4;y:4;width:3;height:Math.max(5,modelData.h-8);radius:1.5
+                color:Theme.accent;visible:parent.current
             }
-            Rectangle{x:33;y:3;width:6;height:2;radius:1;color:Theme.accent}
             TapHandler{onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }
     }

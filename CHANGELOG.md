@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.35](https://github.com/YNZYF/clipmini/releases/tag/v3.0.35)
+
+- 今日记录和迷你速记支持整行左滑，拖动排序时整条记录跟随鼠标，相邻记录平滑让位。
+
 ## [v3.0.34](https://github.com/YNZYF/clipmini/releases/tag/v3.0.34)
 
 - 今日记录、待办、剪贴板和笔记卡片支持左滑操作与拖动排序，主窗与迷你速记共用操作方式。

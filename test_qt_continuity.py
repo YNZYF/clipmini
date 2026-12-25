@@ -1882,6 +1882,29 @@ class Continuity(unittest.TestCase):
         finally:
             reopened.close()
 
+    def test_auto_collect_selection(self):
+        import ctypes
+        db=self.b.notebook
+        self.b.clipboard.setText("old clipboard")
+        with patch("clipmini_qt.selection.foreground",return_value=(100,100)), patch.object(ctypes,"windll",create=True) as native:
+            user=native.user32
+            user.GetAsyncKeyState.return_value=0
+            user.GetClipboardOwner.return_value=0
+            user.GetClipboardSequenceNumber.side_effect=[1,2]
+            def copy(key,scan,flag,extra):
+                if key==67 and not flag:self.b.clipboard.setText("new selection")
+            user.keybd_event.side_effect=copy
+            db.start()
+            QTest.qWait(250)
+            self.assertEqual([r["body"] for r in db.rows],["new selection"])
+            user.GetClipboardSequenceNumber.side_effect=None
+            user.GetClipboardSequenceNumber.return_value=3
+            user.keybd_event.side_effect=None
+            with patch("clipmini_qt.selection.read_selection",return_value="fallback selection"):
+                db.start()
+                QTest.qWait(2200)
+                self.assertEqual([r["body"] for r in db.rows],["fallback selection","new selection"])
+
     def test_spark_and_book(self):
         from clipmini_qt.notebook import Notebook
         import ctypes
@@ -1925,6 +1948,8 @@ class Continuity(unittest.TestCase):
         QTest.keyClick(self.main,Qt.Key_K)
         QTest.qWait(600)
         self.assertTrue(any("k" in r["body"].lower() for r in Notebook(self.b).rows if not r["book"]))
+        click("closePaper")
+        self.visual(self.main,"sparkWall")
         click("newPaper")
         QTest.keyClick(self.main,Qt.Key_Z)
         QTest.qWait(600)
@@ -1955,6 +1980,8 @@ class Continuity(unittest.TestCase):
         QMetaObject.invokeMethod(self.visual(self.main,"format表格"),"clicked")
         QTest.qWait(600)
         self.assertIn("<table",next(r for r in Notebook(self.b).rows if r["book"])["rich"])
+        click("finishPaper")
+        self.assertFalse(editor.isVisible())
         self.assertIn("旧笔记",db.legacy("## 旧笔记"))
         for theme in ("松烟","杏茶","暮紫"):
             self.b.tools.configure(dict(appearance=theme))

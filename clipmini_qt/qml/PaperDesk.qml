@@ -18,6 +18,13 @@ ColumnLayout {
         if(!save())return
         choose(row);detail=true;Qt.callLater(beginEdit)
     }
+    function finish(){
+        if(!save())return
+        choose({})
+        detail=false
+        search.forceActiveFocus()
+    }
+    Shortcut{sequence:"Escape";enabled:desk.visible && !!desk.current.uid && (desk.detail||desk.memo) && !picker.visible;onActivated:desk.finish()}
     function beginEdit(){
         body.forceActiveFocus()
         body.cursorPosition=body.length
@@ -66,7 +73,6 @@ ColumnLayout {
             tipText.text=value;tip.show();dismiss.restart()
             if(desk.visible&&!desk.memo&&!desk.current.uid)desk.refresh()
         }
-        function onPrompt(){quick.show();quick.raise();quick.requestActivate();draft.forceActiveFocus()}
     }
     Window{
         id:tip;flags:Qt.ToolTip|Qt.FramelessWindowHint|Qt.WindowDoesNotAcceptFocus|Qt.WindowStaysOnTopHint
@@ -74,18 +80,6 @@ ColumnLayout {
         Rectangle{anchors.fill:parent;radius:18;color:Theme.sheet;border.color:Theme.stroke
             Label{id:tipText;anchors.centerIn:parent;color:Theme.ink}}
         Timer{id:dismiss;interval:1800;onTriggered:tip.hide()}
-    }
-    Window{
-        id:quick;flags:Qt.Tool|Qt.WindowStaysOnTopHint;title:"灵机一动";width:420;height:205;color:Theme.sheet
-        ColumnLayout{anchors.fill:parent;anchors.margins:14
-            TextArea{id:draft;Layout.fillWidth:true;Layout.fillHeight:true;placeholderText:"记下刚刚的想法…";color:Theme.ink;wrapMode:TextEdit.Wrap;Keys.onEscapePressed:quick.hide()
-                background:Rectangle{color:Theme.field;radius:12}}
-            RowLayout{Label{text:"Ctrl + Enter 保存";color:Theme.secondary}
-                Item{Layout.fillWidth:true}
-                GlassButton{accent:true;text:"收集";onClicked:quick.commit()}}
-        }
-        function commit(){if(draft.text.trim() && desk.db.put({body:draft.text})){draft.clear();hide();desk.db.notice("已保存灵感")}}
-        Shortcut{sequence:"Ctrl+Return";enabled:quick.active;onActivated:quick.commit()}
     }
     RowLayout{
         GlassField{id:search;Layout.fillWidth:true;placeholderText:"搜索标题、正文、标签或附件"}
@@ -95,10 +89,10 @@ ColumnLayout {
     }
     RowLayout{
         visible:!desk.memo
-        GlassButton{visible:desk.detail;text:"‹ 全部卡片";onClicked:if(desk.save())desk.detail=false}
+        GlassButton{visible:desk.detail;text:"‹ 全部卡片";onClicked:desk.finish()}
         GlassButton{visible:desk.detail;text:"添加附件";onClicked:picker.open()}
         GlassChoice{visible:!desk.detail&&groups.model.length>1;model:groups.model;currentIndex:groups.currentIndex;onActivated:i=>groups.currentIndex=i}
-        Label{Layout.fillWidth:true;text:"选中后按 "+backend.services.sparkHotkey+" 收集 · 会更新剪贴板";elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
+        Label{Layout.fillWidth:true;text:"选中内容按 "+backend.services.sparkHotkey+" 自动收集";elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
         GlassButton{quiet:true;text:"收集剪贴板";onClicked:if(!desk.db.collect())desk.status="没有可收集的内容"}
     }
     RowLayout{
@@ -180,19 +174,20 @@ ColumnLayout {
             ColumnLayout{
                 visible:!!desk.current.uid;anchors.fill:parent;anchors.margins:14;spacing:8
                 RowLayout{
-                    GlassField{id:titleEdit;Layout.fillWidth:true;placeholderText:"标题";font.pixelSize:18;font.bold:true;onTextEdited:desk.touch()}
+                    GlassField{id:titleEdit;objectName:"paperTitle";Layout.fillWidth:true;placeholderText:"标题";font.pixelSize:18;font.bold:true;onTextEdited:desk.touch()}
                     GlassButton{text:desk.current.star?"取消置顶":"置顶";quiet:true;onClicked:desk.change({star:!desk.current.star})}
                     GlassButton{text:desk.current.trash?"恢复":"移入废纸篓";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty){desk.choose({});desk.detail=false}}}
+                    GlassButton{objectName:"closePaper";text:"×";font.pixelSize:20;Accessible.name:"保存并关闭";ToolTip.visible:hovered;ToolTip.text:"保存并关闭 · Esc";quiet:true;onClicked:desk.finish()}
                 }
                 RowLayout{
-                    GlassField{id:folder;Layout.fillWidth:true;placeholderText:"输入分类名（可选）";onTextEdited:desk.touch()}
+                    GlassField{id:folder;Layout.fillWidth:true;placeholderText:"分类（可选）";onTextEdited:desk.touch()}
                     GlassField{id:tags;Layout.fillWidth:true;placeholderText:"#标签";onTextEdited:desk.touch()}
                 }
                 Flow{
                     visible:desk.memo
                     Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height
                     Repeater{
-                        model:["标题","正文","粗体","斜体","下划线","划线","列表","编号","清单","表格","附件"]
+                        model:["撤销","重做","标题","正文","粗体","斜体","下划线","划线","列表","编号","清单","表格","附件"]
                         GlassButton{
                             required property string modelData
                             objectName:"format"+modelData
@@ -203,6 +198,8 @@ ColumnLayout {
                             ToolTip.visible:hovered;ToolTip.text:modelData==="清单"?"切换当前行的勾选状态":modelData
                             onClicked:{
                                 if(modelData==="附件"){picker.open();return}
+                                if(modelData==="撤销"){body.undo();body.forceActiveFocus();return}
+                                if(modelData==="重做"){body.redo();body.forceActiveFocus();return}
                                 let a=body.selectionStart,b=body.selectionEnd
                                 let pos=desk.db.style(body.textDocument,a,b,modelData)
                                 body.forceActiveFocus()
@@ -224,12 +221,13 @@ ColumnLayout {
                     Layout.fillWidth:true;Layout.preferredHeight:count?72:0;orientation:ListView.Horizontal;clip:true;spacing:6
                     model:desk.current.links||[]
                     delegate:Rectangle{
-                        id:att;required property var modelData;width:160;height:68;radius:9;color:Theme.field
+                        id:att;required property int index;required property var modelData;width:160;height:68;radius:9;color:Theme.field
                         RowLayout{anchors.fill:parent;anchors.margins:5
                             Image{source:att.modelData.image?att.modelData.url:desk.db.iconFor(att.modelData.url);visible:!!source.toString();sourceSize.width:96;Layout.preferredWidth:44;Layout.preferredHeight:48;fillMode:Image.PreserveAspectFit;asynchronous:true}
-                            Label{text:att.modelData.name;textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideMiddle;color:Theme.accent}
+                            Label{Layout.rightMargin:25;text:att.modelData.name;textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideMiddle;color:Theme.accent}
                         }
                         MouseArea{anchors.fill:parent;onDoubleClicked:if(!desk.db.reveal(att.modelData.url))desk.status="无法打开原路径"}
+                        GlassButton{anchors.right:parent.right;anchors.top:parent.top;text:"×";quiet:true;width:28;leftPadding:2;rightPadding:2;ToolTip.visible:hovered;ToolTip.text:"移除附件，保留原文件";onClicked:{let a=desk.current.links.slice();a.splice(att.index,1);desk.change({links:a})}}
                     }
                 }
                 RowLayout{
@@ -241,6 +239,7 @@ ColumnLayout {
                         if(desk.memo)backend.tools.transfer("notes",[titleEdit.text,desk.plainText()].join("\n"))
                         else{desk.change({book:true});if(!desk.dirty)desk.host.section="备忘录"}
                     }}
+                    GlassButton{objectName:"finishPaper";accent:true;text:"完成";onClicked:desk.finish()}
                 }
             }
             DropArea{anchors.fill:parent;enabled:!!desk.current.uid;onDropped:e=>{

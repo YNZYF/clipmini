@@ -213,8 +213,8 @@ ColumnLayout {
                         }
                     }
                 }
-                ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;Layout.preferredHeight:160;Layout.preferredWidth:220;contentWidth:availableWidth;clip:true
-                    TextArea{id:body;width:paperScroll.availableWidth;implicitHeight:Math.max(paperScroll.availableHeight,contentHeight+24);padding:12;activeFocusOnPress:true;readOnly:false;objectName:"paperBody";wrapMode:TextEdit.Wrap;selectByMouse:true;persistentSelection:true;color:Theme.ink;font.pixelSize:16
+                ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;Layout.preferredHeight:160;Layout.preferredWidth:220;contentWidth:availableWidth;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
+                    TextArea{id:body;width:paperScroll.availableWidth;height:Math.max(paperScroll.availableHeight,contentHeight+24);padding:12;activeFocusOnPress:true;readOnly:false;objectName:"paperBody";wrapMode:TextEdit.Wrap;selectByMouse:true;persistentSelection:true;color:Theme.ink;font.pixelSize:16
                         textFormat:desk.editingMemo?TextEdit.RichText:TextEdit.PlainText
                         placeholderText:desk.memo?"开始书写…":"记下这一刻的想法…"
                         onTextChanged:desk.touch();background:Rectangle{radius:12;color:Theme.sheet;border.color:body.activeFocus?Theme.ring:Theme.outline}

@@ -16,7 +16,11 @@ ColumnLayout {
     function plainText(){return editingMemo?db.plain(body.textDocument):body.text}
     function inspect(row){
         if(!save())return
-        choose(row);detail=true
+        choose(row);detail=true;Qt.callLater(beginEdit)
+    }
+    function beginEdit(){
+        body.forceActiveFocus()
+        body.cursorPosition=body.length
     }
     function save(){
         if(!dirty)return true
@@ -44,7 +48,7 @@ ColumnLayout {
         if(!save())return
         search.clear();scope.currentIndex=0;groups.currentIndex=0
         let key=db.put({book:memo,kind:memo?"笔记":"文字"})
-        if(key){detail=true;choose(db.rows.find(r=>r.uid===key));body.forceActiveFocus()}
+        if(key){detail=true;choose(db.rows.find(r=>r.uid===key));Qt.callLater(beginEdit)}
     }
     function refresh(){
         if(!visible || !save())return
@@ -87,13 +91,13 @@ ColumnLayout {
         GlassField{id:search;Layout.fillWidth:true;placeholderText:"搜索标题、正文、标签或附件"}
         GlassChoice{id:scope;model:desk.memo?["全部","置顶","有附件","最近删除"]:["全部","置顶","有附件","最近删除","文字","图片","文件","链接"]}
         GlassButton{visible:!desk.memo;text:"常用语";quiet:true;onClicked:if(desk.save())desk.host.section="常用语"}
-        GlassButton{accent:true;text:desk.memo?"＋ 新建备忘录":"＋ 记灵感";onClicked:desk.create()}
+        GlassButton{objectName:"newPaper";accent:true;text:desk.memo?"＋ 新建备忘录":"＋ 记灵感";onClicked:desk.create()}
     }
     RowLayout{
         visible:!desk.memo
         GlassButton{visible:desk.detail;text:"‹ 全部卡片";onClicked:if(desk.save())desk.detail=false}
         GlassButton{visible:desk.detail;text:"添加附件";onClicked:picker.open()}
-        GlassChoice{visible:!desk.detail;model:groups.model;currentIndex:groups.currentIndex;onActivated:i=>groups.currentIndex=i}
+        GlassChoice{visible:!desk.detail&&groups.model.length>1;model:groups.model;currentIndex:groups.currentIndex;onActivated:i=>groups.currentIndex=i}
         Label{Layout.fillWidth:true;text:"选中后按 "+backend.services.sparkHotkey+" 收集 · 会更新剪贴板";elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
         GlassButton{quiet:true;text:"收集剪贴板";onClicked:if(!desk.db.collect())desk.status="没有可收集的内容"}
     }
@@ -119,8 +123,7 @@ ColumnLayout {
                         anchors.fill:parent;anchors.margins:13;spacing:6
                         RowLayout{
                             Label{color:Theme.accent;font.pixelSize:12;font.bold:true;text:(tileCard.modelData.star?"★  ":"")+(tileCard.photo?"图片":tileCard.modelData.kind)+(tileCard.modelData.links.length>1?"  ·  "+tileCard.modelData.links.length+" 项":"")}
-                            Item{Layout.fillWidth:true}
-                            Label{text:Qt.formatDateTime(new Date(tileCard.modelData.stamp),"MM/dd hh:mm");color:Theme.secondary;font.pixelSize:11}
+                            Label{Layout.fillWidth:true;elide:Text.ElideRight;Layout.rightMargin:56;text:Qt.formatDateTime(new Date(tileCard.modelData.stamp),"MM/dd hh:mm");color:Theme.secondary;font.pixelSize:11}
                         }
                         Rectangle{
                             Layout.fillWidth:true;Layout.fillHeight:true;radius:10;color:tileCard.file?Theme.field:"transparent"
@@ -145,14 +148,15 @@ ColumnLayout {
                         onDoubleClicked:{single.stop();if(tileCard.first&&!desk.db.reveal(tileCard.first.url))desk.db.notice("无法打开，请检查原文件路径")}
                         Timer{id:single;interval:Qt.styleHints.mouseDoubleClickInterval;onTriggered:desk.inspect(tileCard.modelData)}
                     }
+                    GlassButton{objectName:"editSpark";anchors.top:parent.top;anchors.right:parent.right;anchors.margins:6;text:"编辑";quiet:true;onClicked:desk.inspect(tileCard.modelData)}
                 }
             }
         }
         ColumnLayout{
             visible:desk.memo
             Layout.preferredWidth:Math.min(225,desk.width*.31);Layout.fillHeight:true
-            GlassChoice{id:groups;Layout.fillWidth:true
-                model:["所有文件夹"].concat([...new Set(desk.db.rows.filter(r=>r.book===desk.memo&&r.group).map(r=>r.group))].sort())}
+            GlassChoice{id:groups;visible:model.length>1;Layout.fillWidth:true
+                model:["分类筛选 · 全部"].concat([...new Set(desk.db.rows.filter(r=>r.book===desk.memo&&r.group).map(r=>r.group))].sort())}
             ListView{
                 id:list;Layout.fillWidth:true;Layout.fillHeight:true;spacing:5;clip:true
                 model:desk.db.rows.filter(r=>r.book===desk.memo && r.trash===(scope.currentIndex===3) && (scope.currentIndex!==1||r.star) && (scope.currentIndex!==2||r.links.length>0) && (scope.currentIndex<4||r.kind===scope.currentText) && (groups.currentIndex<=0||r.group===groups.currentText) && [r.title,r.body,r.tags,r.group,r.links.map(a=>a.name).join(" ")].join(" ").toLowerCase().includes(search.text.toLowerCase().trim()))
@@ -166,13 +170,13 @@ ColumnLayout {
                         Label{Layout.fillWidth:true;color:Theme.secondary;textFormat:Text.PlainText;elide:Text.ElideRight;text:tile.modelData.body.replace(/\s+/g," ")||tile.modelData.tags||"空白"}
                         Label{Layout.fillWidth:true;color:Theme.accent;font.pixelSize:11;elide:Text.ElideRight;textFormat:Text.PlainText;text:Qt.formatDateTime(new Date(tile.modelData.stamp),"MM/dd hh:mm")+"   "+(tile.modelData.group||tile.modelData.kind)}
                     }
-                    MouseArea{anchors.fill:parent;onClicked:desk.choose(tile.modelData)}
+                    MouseArea{anchors.fill:parent;onClicked:{desk.choose(tile.modelData);Qt.callLater(desk.beginEdit)}}
                 }
             }
         }
         Rectangle{
             visible:desk.memo||desk.detail;Layout.fillWidth:true;Layout.fillHeight:true;color:Theme.card;radius:19
-            Label{anchors.centerIn:parent;visible:!desk.current.uid;text:desk.memo?"新建备忘录，开始书写":"选中内容，按 "+backend.services.sparkHotkey+"";color:Theme.secondary}
+            GlassButton{anchors.centerIn:parent;visible:!desk.current.uid;text:"点击开始书写";onClicked:desk.create()}
             ColumnLayout{
                 visible:!!desk.current.uid;anchors.fill:parent;anchors.margins:14;spacing:8
                 RowLayout{
@@ -181,7 +185,7 @@ ColumnLayout {
                     GlassButton{text:desk.current.trash?"恢复":"移入废纸篓";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty){desk.choose({});desk.detail=false}}}
                 }
                 RowLayout{
-                    GlassField{id:folder;Layout.fillWidth:true;placeholderText:"文件夹";onTextEdited:desk.touch()}
+                    GlassField{id:folder;Layout.fillWidth:true;placeholderText:"输入分类名（可选）";onTextEdited:desk.touch()}
                     GlassField{id:tags;Layout.fillWidth:true;placeholderText:"#标签";onTextEdited:desk.touch()}
                 }
                 Flow{
@@ -209,11 +213,11 @@ ColumnLayout {
                         }
                     }
                 }
-                ScrollView{Layout.fillWidth:true;Layout.fillHeight:true
-                    TextArea{id:body;objectName:"paperBody";wrapMode:TextEdit.Wrap;selectByMouse:true;persistentSelection:true;color:Theme.ink;font.pixelSize:16
+                ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:80;clip:true
+                    TextArea{id:body;implicitHeight:Math.max(paperScroll.availableHeight,contentHeight+24);padding:12;activeFocusOnPress:true;readOnly:false;objectName:"paperBody";wrapMode:TextEdit.Wrap;selectByMouse:true;persistentSelection:true;color:Theme.ink;font.pixelSize:16
                         textFormat:desk.editingMemo?TextEdit.RichText:TextEdit.PlainText
                         placeholderText:desk.memo?"开始书写…":"记下这一刻的想法…"
-                        onTextChanged:desk.touch();background:Item{}
+                        onTextChanged:desk.touch();background:Rectangle{radius:12;color:Theme.sheet;border.color:body.activeFocus?Theme.ring:Theme.outline}
                     }
                 }
                 ListView{
@@ -230,6 +234,7 @@ ColumnLayout {
                 }
                 RowLayout{
                     Label{Layout.fillWidth:true;elide:Text.ElideRight;text:desk.dirty?"保存中…":desk.status||"仅保存在本机";color:Theme.secondary;font.pixelSize:11}
+                    GlassButton{quiet:true;text:"编辑";onClicked:desk.beginEdit()}
                     GlassButton{quiet:true;text:"复制";onClicked:backend.copyClip(desk.plainText()||desk.current.links.map(r=>r.url).join("\n"))}
                     GlassButton{quiet:true;text:desk.memo?"加入今日记录":"转为备忘录";onClicked:{
                         if(!desk.save())return

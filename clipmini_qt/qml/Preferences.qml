@@ -13,6 +13,29 @@ ScrollView {
     property var service:backend.services
     readonly property bool dockSizeAdjusting: dockSizeSlider.pressed
     readonly property real dockSizeValue: dockSizeSlider.value
+    readonly property real tabPreview:tabLevel.pressed?tabLevel.level:-1
+    readonly property real panelPreview:panelLevel.pressed?panelLevel.level:-1
+    component OpacityLine:RowLayout{
+        required property string pref
+        required property string title
+        property alias pressed:slider.pressed
+        readonly property real level:slider.value
+        Layout.fillWidth:true
+        Label{text:parent.title;Layout.fillWidth:true;color:Theme.ink}
+        Slider{
+            id:slider;objectName:parent.pref+"Slider"
+            Layout.preferredWidth:Math.min(236,root.width*.38)
+            from:parent.pref==="opacity"?40:10;to:100;stepSize:0;snapMode:Slider.NoSnap
+            value:root.prefs[parent.pref]
+            function commit(){
+                let d={};d[parent.pref]=Math.round(value*10)/10
+                if(d[parent.pref]!==root.prefs[parent.pref])backend.tools.configure(d)
+            }
+            onPressedChanged:if(!pressed)commit()
+            onMoved:if(!pressed)commit()
+        }
+        Label{text:slider.value.toFixed(1)+"%";Layout.preferredWidth:57;horizontalAlignment:Text.AlignRight;color:Theme.accent}
+    }
     ColumnLayout {
         width:root.availableWidth-14; spacing:10
         RowLayout {
@@ -277,9 +300,7 @@ ScrollView {
                 ["悬停展开","hover_ms",["250 ms","350 ms","650 ms"],[250,350,650]],
                 ["迷你悬停后移开","mini_leave_ms",["立即","120 ms","250 ms","沿用隐藏时间"],[0,120,250,-1]],
                 ["离开后隐藏","hide_ms",["0.8 秒","1.25 秒","2.5 秒","5 秒"],[800,1250,2500,5000]],
-                ["贴边标签不透明度","tab_opacity",["100%","85%","70%","55%"],[100,85,70,55]],
                 ["未处理提醒重复间隔","nag_minutes",["不重复","5 分钟","15 分钟","30 分钟","60 分钟"],[0,5,15,30,60]],
-                ["悬浮窗不透明度","opacity",["100%","96%","92%"],[100,96,92]],
                 ["未置顶图片保留","retention",["1 天","3 天","7 天","15 天","30 天","60 天","90 天","不清理"],[1,3,7,15,30,60,90,0]]
             ]
             delegate:RowLayout {
@@ -297,6 +318,8 @@ ScrollView {
                 }
             }
         }
+        OpacityLine{id:tabLevel;pref:"tab_opacity";title:"贴边标签不透明度"}
+        OpacityLine{id:panelLevel;pref:"opacity";title:"悬浮窗不透明度"}
         RowLayout {
             Label{text:"玻璃效果 · 折射强度";Layout.fillWidth:true}
             Slider {from:1;to:28;stepSize:1;value:root.prefs.strength;enabled:root.prefs.glass;onPressedChanged:if(!pressed)backend.tools.configure({strength:Math.round(value)})}

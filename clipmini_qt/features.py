@@ -111,6 +111,9 @@ class Features(QObject):
         raw=self.data.get("floating",{})
         values={k:raw.get(k,v) if isinstance(raw,dict) and type(raw.get(k)) is type(v) else v
                 for k,v in DEFAULTS.items()}
+        for key,low in (("opacity",40),("tab_opacity",10)):
+            if isinstance(raw,dict) and type(raw.get(key)) in (float,int) and low<=raw[key]<=100:
+                values[key]=round(raw[key],1)
         values["dock_size"]=max(75,min(200,values["dock_size"]))
         return values
 

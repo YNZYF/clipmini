@@ -2083,6 +2083,7 @@ class Continuity(unittest.TestCase):
         self.assertGreater(block.layout().lineCount(),line.lineNumber()+3)
         self.assertTrue(db.copyRange(quick,0,doc.characterCount()-1))
         self.assertEqual(self.b.clipboard.text(),paragraph)
+        self.b.clipboard.clear()
         click("movePhoto")
         click("wrapPhoto")
         QTest.qWait(600)

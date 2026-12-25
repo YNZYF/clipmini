@@ -2874,20 +2874,30 @@ class Continuity(unittest.TestCase):
         QMetaObject.invokeMethod(find("group记录排版"),"clicked")
         QTest.qWait(100)
         self.assertTrue(find("journal_size").isVisible())
-        for name,value in (("journal_size",21),("journal_gap",190),("mini_size",14),("mini_gap",126)):
+        for name,value in (("journal_size",21),("journal_gap",190),("mini_size",14),("mini_gap",126),("journal_space",18),("mini_space",4)):
             bar=find(name)
             before=self.b.tools.prefs[name]
             bar.setProperty("pressed",True)
             bar.setProperty("value",value)
             QTest.qWait(100)
             sample=find(name.split("_")[0]+"Preview")
-            self.assertEqual(sample.property("gapPercent") if name.endswith("gap") else sample.property("font").pixelSize(),value)
+            self.assertEqual(sample.property("entrySpace") if name.endswith("space") else sample.property("gapPercent") if name.endswith("gap") else sample.property("font").pixelSize(),value)
             self.assertEqual(self.b.tools.prefs[name],before)
             bar.setProperty("pressed",False)
             QTest.qWait(100)
             self.assertEqual(self.b.tools.prefs[name],value)
+        for name in ("journal_numbers","mini_rules"):
+            switch=find(name)
+            switch.setProperty("checked",False)
+            QMetaObject.invokeMethod(switch,"clicked")
+            QTest.qWait(80)
+        self.assertFalse(find("journalPreview").property("showNumbers"))
+        self.assertTrue(find("journalPreview").property("showRules"))
+        self.assertTrue(find("miniPreview").property("showNumbers"))
+        self.assertFalse(find("miniPreview").property("showRules"))
         db=Store(self.store.path,self.folder/"none")
         try:
+            self.assertEqual([db.data["floating"][k] for k in ("journal_space","mini_space","journal_numbers","mini_rules")],[18,4,False,False])
             self.assertEqual([db.data["floating"][k] for k in ("journal_size","journal_gap","mini_size","mini_gap")],[21,190,14,126])
         finally:db.close()
         self.assertEqual(find("mainEditor").property("font").pixelSize(),21)

@@ -13,18 +13,22 @@ TextArea{
     onLengthChanged:if(length===1)spaceDelay.restart()
     readonly property bool slim:compactPage||width<595
     onSlimChanged:spaceDelay.restart()
+    property int entrySpace:compactPage?7:slim?11:6
+    property bool showNumbers:true
+    property bool showRules:slim
+    onEntrySpaceChanged:spaceDelay.restart()
     property bool spacingBusy:false
     function spaceEntries(){
         if(!snippets||spacingBusy||inputMethodComposing||!visible)return
         spacingBusy=true
-        try{backend.notebook.spaceEntries(textDocument,gapPercent,compactPage?7:slim?11:6)}finally{spacingBusy=false}
+        try{backend.notebook.spaceEntries(textDocument,gapPercent,entrySpace)}finally{spacingBusy=false}
     }
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
     onVisibleChanged:if(visible)spaceDelay.restart()
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
     Component.onCompleted:spaceDelay.restart()
     onLineCountChanged:spaceDelay.restart()
-    leftPadding:compactPage?25:slim?32:46
+    leftPadding:!showNumbers?rightPadding:compactPage?25:slim?32:46
     rightPadding:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
@@ -52,7 +56,7 @@ TextArea{
         let result=[]
         if(!visible || !Window.window || !Window.window.visible || !width || !offsets.length)return result
         let scroll=viewport?viewport.contentY:0, limit=scroll+(viewport?viewport.height:height)
-        let layout=contentHeight+width+font.pixelSize+preeditText.length
+        let layout=entrySpace+gapPercent+leftPadding+contentHeight+width+font.pixelSize+preeditText.length
         let start=Math.max(0,positionAt(leftPadding,scroll))
         let lo=0,hi=offsets.length
         while(lo<hi){
@@ -78,6 +82,7 @@ TextArea{
             y:modelData.top;width:field.leftPadding-3;height:modelData.span
             readonly property bool current:field.activeFocus && field.cursorPosition>=modelData.pos && field.cursorPosition<modelData.end
             Text{
+                visible:field.showNumbers
                 anchors.left:parent.left;anchors.leftMargin:0;width:parent.width-7;height:modelData.h
                 horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
                 text:field.slim?String(modelData.num):String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
@@ -85,14 +90,14 @@ TextArea{
             }
             Rectangle{
                 x:parent.width-4;y:4;width:3;height:Math.max(5,modelData.h-8);radius:1.5
-                color:Theme.accent;visible:parent.current
+                color:Theme.accent;visible:field.showNumbers&&parent.current
             }
             Rectangle{
-                visible:field.slim && modelData.end<=field.length
-                x:field.leftPadding;y:parent.height+3;height:1;width:Math.max(1,field.width-field.leftPadding-field.rightPadding)
+                visible:field.showRules && modelData.num<field.offsets.length
+                x:field.leftPadding;y:parent.height+Math.floor(field.entrySpace/2);height:1;width:Math.max(1,field.width-field.leftPadding-field.rightPadding)
                 color:Theme.outline;opacity:.46
             }
-            TapHandler{onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
+            TapHandler{enabled:field.showNumbers;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }
     }
 }

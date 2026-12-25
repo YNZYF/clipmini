@@ -33,16 +33,7 @@ ScrollView {
             RowLayout{
                 Label{text:card.mini?"迷你速记":"今日记录";font.bold:true;font.pixelSize:15;color:Theme.ink;Layout.fillWidth:true}
                 GlassButton{quiet:true;text:"恢复默认";objectName:card.prefix+"Reset"
-                    onClicked:{let d={};d[card.prefix+"_size"]=card.defaultSize;d[card.prefix+"_gap"]=card.defaultGap;backend.tools.configure(d)}}
-            }
-            Rectangle{
-                Layout.fillWidth:true;implicitHeight:Math.max(124,Math.ceil(sizeBar.value*gapBar.value*.029)+38);color:Theme.paper;radius:12;clip:true
-                RecordArea{
-                    objectName:card.prefix+"Preview";anchors.fill:parent;viewport:null;readOnly:true;activeFocusOnPress:false
-                    snippets:true;compactPage:card.mini;background:null;wrapMode:TextEdit.Wrap
-                    font.pixelSize:Math.round(sizeBar.value);gapPercent:Math.round(gapBar.value)
-                    text:"整理今日计划\n确认样品进度"
-                }
+                    onClicked:{let d={};d[card.prefix+"_size"]=card.defaultSize;d[card.prefix+"_gap"]=card.defaultGap;d[card.prefix+"_space"]=card.mini?7:8;d[card.prefix+"_numbers"]=true;d[card.prefix+"_rules"]=true;backend.tools.configure(d)}}
             }
             RowLayout{
                 Label{text:"字号";color:Theme.secondary}
@@ -55,7 +46,7 @@ ScrollView {
                 Label{text:Math.round(sizeBar.value)+" px";Layout.preferredWidth:54;horizontalAlignment:Text.AlignRight;color:Theme.accent}
             }
             RowLayout{
-                Label{text:"行距";color:Theme.secondary}
+                Label{text:"记录内行距";color:Theme.secondary}
                 Slider{
                     id:gapBar;objectName:card.prefix+"_gap";Layout.fillWidth:true;Layout.minimumWidth:40
                     from:100;to:220;stepSize:1;snapMode:Slider.SnapAlways;value:root.prefs[objectName]
@@ -63,6 +54,33 @@ ScrollView {
                     onMoved:if(!pressed)card.commit(objectName,value)
                 }
                 Label{text:(gapBar.value/100).toFixed(2)+" 倍";Layout.preferredWidth:54;horizontalAlignment:Text.AlignRight;color:Theme.accent}
+            }
+            RowLayout{
+                Label{text:"记录间距";color:Theme.secondary}
+                Slider{
+                    id:spaceBar;objectName:card.prefix+"_space";Layout.fillWidth:true;Layout.minimumWidth:40
+                    from:0;to:36;stepSize:1;snapMode:Slider.SnapAlways;value:root.prefs[objectName]
+                    onPressedChanged:if(!pressed)card.commit(objectName,value)
+                    onMoved:if(!pressed)card.commit(objectName,value)
+                }
+                Label{text:Math.round(spaceBar.value)+" px";Layout.preferredWidth:54;horizontalAlignment:Text.AlignRight;color:Theme.accent}
+            }
+            RowLayout{
+                Label{text:"序号";color:Theme.ink}
+                GlassSwitch{id:numbers;objectName:card.prefix+"_numbers";checked:root.prefs[objectName];onClicked:{let d={};d[objectName]=checked;backend.tools.configure(d)}}
+                Item{Layout.fillWidth:true}
+                Label{text:"分隔线";color:Theme.ink}
+                GlassSwitch{id:rules;objectName:card.prefix+"_rules";checked:root.prefs[objectName];onClicked:{let d={};d[objectName]=checked;backend.tools.configure(d)}}
+            }
+            Rectangle{
+                Layout.fillWidth:true;implicitHeight:Math.max(138,preview.contentHeight+36);color:Theme.paper;radius:12;clip:true
+                RecordArea{
+                    id:preview;objectName:card.prefix+"Preview";anchors.fill:parent;viewport:null;readOnly:true;activeFocusOnPress:false
+                    snippets:true;compactPage:card.mini;background:null;wrapMode:TextEdit.Wrap
+                    font.pixelSize:Math.round(sizeBar.value);gapPercent:Math.round(gapBar.value)
+                    entrySpace:Math.round(spaceBar.value);showNumbers:numbers.checked;showRules:rules.checked
+                    text:"整理今天的选品清单，确认供应商发货时间\n跟进样品进度"
+                }
             }
         }
     }

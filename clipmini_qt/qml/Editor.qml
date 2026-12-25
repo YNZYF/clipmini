@@ -197,6 +197,9 @@ ActionShelf{id:noteTools;label:"记录工具"
                 placeholderTextColor: Theme.hint
                 color: Theme.ink
                 font.pixelSize: view.compact ? backend.tools.prefs.mini_size : backend.tools.prefs.journal_size
+                entrySpace:view.compact?backend.tools.prefs.mini_space:backend.tools.prefs.journal_space
+                showNumbers:view.compact?backend.tools.prefs.mini_numbers:backend.tools.prefs.journal_numbers
+                showRules:view.compact?backend.tools.prefs.mini_rules:backend.tools.prefs.journal_rules
                 gapPercent:view.compact ? backend.tools.prefs.mini_gap : backend.tools.prefs.journal_gap
                 padding: 13
                 wrapMode: TextEdit.Wrap

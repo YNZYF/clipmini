@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.25/Qingyan-v3.0.25-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.26/Qingyan-v3.0.26-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.25](https://github.com/YNZYF/clipmini/releases/tag/v3.0.25)** · 新增灵机一动和备忘录，工作报表移入今日记录，主题增至五套。选中内容按 Ctrl+Alt+I 收集，可自定义快捷键。灵感和备忘录仅存本机，文件保留原路径。
+**[v3.0.26](https://github.com/YNZYF/clipmini/releases/tag/v3.0.26)** · 灵机一动改为卡片视图，快捷键直接收集选区，支持图片缩略图和双击打开文件。备忘录支持所见即所得编辑，修复输入和关闭问题。
 <!-- /stable -->
 
 </div>

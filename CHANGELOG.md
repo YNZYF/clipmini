@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.26](https://github.com/YNZYF/clipmini/releases/tag/v3.0.26)
+
+- 灵机一动改为卡片视图，快捷键直接收集选区，支持图片缩略图和双击打开文件。备忘录支持所见即所得编辑，修复输入和关闭问题。
+
 ## [v3.0.25](https://github.com/YNZYF/clipmini/releases/tag/v3.0.25)
 
 - 新增灵机一动和备忘录，工作报表移入今日记录，主题增至五套。选中内容按 Ctrl+Alt+I 收集，可自定义快捷键。灵感和备忘录仅存本机，文件保留原路径。

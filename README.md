@@ -4,12 +4,12 @@
 
 在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
 
-**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.24/Qingyan-v3.0.24-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[下载 Windows x64 正式安装版](https://clipmini-updates.amberlynnlester058.workers.dev/download)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.25/Qingyan-v3.0.25-Windows-x64.exe)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.24](https://github.com/YNZYF/clipmini/releases/tag/v3.0.24)** · 优化桌面分区、文字贴签并恢复柔和静态壁纸。桌面分区显示原生图标，双击打开，拖拽排序，三档透明度。贴签关闭保留内容，独立删除与二次确认。恢复 v3.0.22 壁纸表现。
+**[v3.0.25](https://github.com/YNZYF/clipmini/releases/tag/v3.0.25)** · 新增灵机一动和备忘录，工作报表移入今日记录，主题增至五套。选中内容按 Ctrl+Alt+I 收集，可自定义快捷键。灵感和备忘录仅存本机，文件保留原路径。
 <!-- /stable -->
 
 </div>

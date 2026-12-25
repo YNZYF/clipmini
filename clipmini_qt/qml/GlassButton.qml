@@ -73,8 +73,8 @@ Button {
         font.pixelSize:17;font.bold:true
         NumberAnimation{id:pop;target:tick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
     }
-    implicitHeight: quiet?30:36
-    padding: quiet?4:10
+    implicitHeight: quiet?28:33
+    padding: quiet?4:9
     font.weight: Font.Medium
     HoverHandler{cursorShape:Qt.PointingHandCursor}
     font.pixelSize: quiet?12:13
@@ -91,13 +91,21 @@ Button {
     }
     background: Rectangle {
         scale: control.artScale
-        radius: control.quiet?8:11
+        radius: Math.min(height/2,control.quiet?8:12)
         antialiasing:true
         color: control.confirmed ? Theme.confirmed : control.quiet && control.down ? Theme.highlight : control.down ? Qt.darker(control.fill, 1.14)
             : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.hoverTint)
-            : control.fill
+            : !control.quiet&&!control.accent&&control.enabled?Qt.tint(control.fill,Theme.dark?"#08ffffff":"#42ffffff"):control.fill
+        Rectangle{
+            anchors.fill:parent;anchors.margins:1;radius:Math.max(0,parent.radius-1)
+            visible:control.enabled&&!control.quiet&&!control.down
+            gradient:Gradient{
+                GradientStop{position:0;color:control.accent?"#1effffff":Theme.dark?"#0fffffff":"#55ffffff"}
+                GradientStop{position:1;color:"transparent"}
+            }
+        }
         border.color: control.quiet && !control.visualFocus ? "transparent" : control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
-            : control.accent && control.enabled ? control.fill : Theme.outline
+            : control.accent && control.enabled ? control.fill : Qt.rgba(Theme.outline.r,Theme.outline.g,Theme.outline.b,Theme.dark?.22:.13)
         border.width:control.visualFocus?2:1
         Behavior on color { enabled:control.animated && !control.down && !control.accent; ColorAnimation { duration: Theme.feedback } }
     }

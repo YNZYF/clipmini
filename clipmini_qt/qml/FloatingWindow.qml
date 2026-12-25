@@ -76,7 +76,11 @@ Window {
     property string previewEdge: ""
     property int pageIndex: Math.max(0,backend.tools.spacePages.findIndex(p=>p.id===backend.pageId))
     property var recentPages:({})
+    property bool miniBook:false
+    readonly property bool writing:miniBook&&displayMode===1
     function miniSwitch(kind){
+        if(writing&&!miniDesk.save())return
+        miniBook=false
         if(editor.composing || kind===backend.kind)return
         let space=backend.tools.space
         recentPages[space+"/"+backend.kind]=backend.pageId
@@ -84,7 +88,7 @@ Window {
         let found=backend.tools.spacePages.find(p=>p.id===previous && p.kind===kind)
         if(!(found?backend.selectPage(previous):backend.tools.switchSpace(space,kind)))return
         if(kind==="notes" && backend.day!==backend.dateOffset(0))backend.today()
-        Qt.callLater(()=>editor.focusInput())
+        Qt.callLater(()=>(writing?miniDesk.forceActiveFocus():editor.focusInput()))
     }
     function cycle(by) {
         let pages=backend.tools.spacePages
@@ -120,7 +124,7 @@ Window {
     property bool visited:false
     property bool engaged:false
     readonly property bool quickLeave:quickMode && (passive || (visited && !engaged))
-    readonly property bool protectedInput:floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
+    readonly property bool protectedInput:(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
     readonly property bool busy:protectedInput || editor.taskFormOpen || backend.desktopPins.dragging
     property bool animatingEnabled:true
     function startDocked(){
@@ -223,8 +227,8 @@ Window {
             if(miniClosing){
                 claimMini()
                 animateMini(true)
-                requestActivate()
-                editor.focusInput()
+                requestActivate();
+                (writing?miniDesk.forceActiveFocus():editor.focusInput())
             }else if(backend.flush()){
                 suppressReveal.restart()
                 animateMini(false)
@@ -302,7 +306,7 @@ Window {
         show()
         if(!quiet) {
             requestActivate()
-            if(quickMode && !protectedInput)editor.focusInput()
+            if(quickMode && !protectedInput)(writing?miniDesk.forceActiveFocus():editor.focusInput())
             else focusDelay.restart()
         }
     }
@@ -312,12 +316,13 @@ Window {
         onTriggered:{
             if(!floating.visible || !floating.expanded || !floating.active || floating.busy)return
             if(floating.progress<.5)restart()
-            else editor.focusInput()
+            else (writing?miniDesk.forceActiveFocus():editor.focusInput())
         }
     }
     function showMain() {
         if (!backend.flush()) return
-        mainWindow.section="workspace"
+        if(writing&&!miniDesk.save())return
+        mainWindow.section=writing?"备忘录":"workspace"
         mainWindow.restoreMain()
     }
     function collapse() {
@@ -456,11 +461,11 @@ Window {
                 y:floating.quickMode || floating.vertical ? 0 : (floating.edge==="bottom"?1:-1)*14*(1-body.opacity)
             }
             visible:opacity>0; enabled:floating.expanded
-            spacing:8
+            spacing:floating.displayMode===1?4:8
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:floating.displayMode?"⠿  "+backend.tools.spacePages[floating.pageIndex].title+(backend.kind==="notes" && backend.day!==backend.dateOffset(0)?" · "+backend.day.slice(5):""):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:Theme.ink; Layout.fillWidth:true; Layout.preferredHeight:36
+                    text:floating.writing?"⠿  备忘录":floating.displayMode?"⠿  "+backend.tools.spacePages[floating.pageIndex].title+(backend.kind==="notes" && backend.day!==backend.dateOffset(0)?" · "+backend.day.slice(5):""):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:16; color:Theme.ink; Layout.fillWidth:true; Layout.preferredHeight:floating.displayMode===1?28:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
                         id:dragTitle;objectName:"dockHandle"
@@ -514,7 +519,7 @@ Window {
                     }
                 }
                 GlassButton{
-                    objectName:"switchMode"
+                    implicitHeight:29;padding:6;font.pixelSize:12;objectName:"switchMode"
                     text:["模式","迷你","专注"][floating.displayMode];onClicked:modes.open()
                     GlassMenu{
                         id:modes
@@ -527,20 +532,23 @@ Window {
                 }
                 ReminderBell {id:bell;compact:true;visible:!floating.displayMode || pending>0}
                 GlassButton {visible:!floating.displayMode;text:floating.pinned?"取消固定":"固定"; accent:floating.pinned; onClicked:backend.tools.configure({pinned:!floating.pinned}) }
-                GlassButton {text:"主窗";onClicked:floating.showMain()}
-                GlassButton {text:"收起";onClicked:floating.foldNow()}
+                GlassButton {implicitHeight:29;padding:6;font.pixelSize:12;text:"主窗";onClicked:floating.showMain()}
+                GlassButton {implicitHeight:29;padding:6;font.pixelSize:12;text:"收起";onClicked:floating.foldNow()}
             }
             RowLayout{
                 visible:floating.displayMode===1 && !editor.taskFormOpen
                 Layout.fillWidth:true;spacing:5
-                GlassButton{objectName:"miniNotes";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:31
-                    text:"今日记录";accent:backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
-                GlassButton{objectName:"miniTasks";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:31
-                    text:"待办事项";accent:backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
+                GlassButton{objectName:"miniNotes";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:28;padding:4;font.pixelSize:12
+                    text:"今日记录";accent:!floating.writing&&backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
+                GlassButton{objectName:"miniTasks";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:28;padding:4;font.pixelSize:12
+                    text:"待办事项";accent:!floating.writing&&backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
+                GlassButton{objectName:"miniMemo";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:28;padding:4;font.pixelSize:12
+                    text:"备忘录";accent:floating.writing;onClicked:if(!editor.composing&&backend.flush()){floating.miniBook=true;floating.engaged=true}}
             }
             PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
-            Editor {id:editor;onQuickEdited:{if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
+            PaperDesk{id:miniDesk;host:floating.mainWindow;small:true;visible:floating.writing;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
+            Editor {id:editor;visible:!floating.writing;onQuickEdited:{if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 visible:!floating.displayMode
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

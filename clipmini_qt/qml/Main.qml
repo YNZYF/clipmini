@@ -272,6 +272,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+J";onActivated:main.openDesk()}
     Connections{target:backend.services;function onSelectionReady(text){desk.launch(text,true)}}
     CaptureBar{
+        suppress:main.active && main.section==="备忘录"
         onChosen:(mode,value)=>{
             if(main.visible && main.visibility!==Window.Minimized){
                 main.requestActivate()

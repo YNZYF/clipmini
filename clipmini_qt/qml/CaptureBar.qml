@@ -10,6 +10,7 @@ Window {
     flags:Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
     color:"transparent";width:318;height:54
     visible:false
+    property bool suppress:false
     property bool photo:false
     property string captured:""
     signal chosen(int mode,string value)
@@ -19,7 +20,7 @@ Window {
         captured=""
     }
     function present(image,value,area){
-        if(backend.assistant.busy || backend.assistant.panelOpen || backend.paused)return
+        if(suppress || backend.assistant.busy || backend.assistant.panelOpen || backend.paused)return
         photo=image
         captured=value
         x=Math.max(area.x,Math.min(area.x+area.w-width,area.cx-width/2))

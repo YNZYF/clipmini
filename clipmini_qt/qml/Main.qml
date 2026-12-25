@@ -70,6 +70,7 @@ ApplicationWindow {
         main.raise()
         main.requestActivate()
     }
+    property var memoTarget:null
     property string section: "workspace"
     onClosing: function(close) {
         close.accepted=false
@@ -152,7 +153,7 @@ ApplicationWindow {
                 GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:if(backend.flush())main.section="clips" }
                 Repeater {
                     model:["每日回顾","全局搜索","灵机一动","备忘录","恢复中心"]
-                    GlassButton {required property string modelData;required property int index;glyph:["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
+                    GlassButton {required property string modelData;required property int index;glyph:["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;Component.onCompleted:if(modelData==="备忘录")main.memoTarget=this;accent:main.section===modelData || (modelData==="备忘录" && papers.dragRow!==null);onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
                 GlassButton { Layout.fillWidth:true; glyph:"settings";text:"设置"; accent:main.section==="settings"; onClicked:if(backend.flush())main.section="settings" }
@@ -271,6 +272,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+J";onActivated:main.openDesk()}
     Connections{target:backend.services;function onSelectionReady(text){desk.launch(text,true)}}
     CaptureBar{
+        suppress:main.active && main.section==="备忘录"
         onChosen:(mode,value)=>{
             if(main.visible && main.visibility!==Window.Minimized){
                 main.requestActivate()

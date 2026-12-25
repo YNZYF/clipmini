@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.27](https://github.com/YNZYF/clipmini/releases/tag/v3.0.27)
+
+- 备忘录可直接粘贴图片、拖动调整大小和位置。灵机一动新增多彩小卡片，可直接删除或拖入备忘录。
+
 ## [v3.0.26](https://github.com/YNZYF/clipmini/releases/tag/v3.0.26)
 
 - 灵机一动改为卡片视图，快捷键直接收集选区，支持图片缩略图和双击打开文件。备忘录支持所见即所得编辑，修复输入和关闭问题。

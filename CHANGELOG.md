@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.28](https://github.com/YNZYF/clipmini/releases/tag/v3.0.28)
+
+- 备忘录支持图片自由拖动、文字环绕与叠放，新增彩色卡片首页和独立编辑页。灵机一动可选卡片颜色，迷你速记加入备忘录，日程改为竖向时间线，优化按钮样式。
+
 ## [v3.0.27](https://github.com/YNZYF/clipmini/releases/tag/v3.0.27)
 
 - 备忘录可直接粘贴图片、拖动调整大小和位置。灵机一动新增多彩小卡片，可直接删除或拖入备忘录。

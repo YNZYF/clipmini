@@ -53,7 +53,6 @@ class Continuity(unittest.TestCase):
 
     def load(self):
         self.engine=QQmlApplicationEngine()
-        self.engine.warnings.connect(lambda errors:print(*[e.toString() for e in errors],flush=True))
         self.engine.rootContext().setContextProperty("backend",self.b)
         self.engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))
         self.main=self.engine.rootObjects()[0]
@@ -808,7 +807,7 @@ class Continuity(unittest.TestCase):
         b.selectPage("@tasks")
         b.saveTask("","复核",b.dateOffset(0),"16:30",15)
         self.load()
-        for name in ("看板","日历","月"):
+        for name in ("mainTaskTools","看板","日历","月"):
             QMetaObject.invokeMethod(find(name),"clicked")
             QTest.qWait(110)
         day=b.dateOffset(-1 if b.day.endswith("-28") else 1)
@@ -2414,6 +2413,8 @@ class Continuity(unittest.TestCase):
         b.tools.details(c,"普通","不重复",[dict(id="one",text="校对",done=True)])
         self.load()
         self.main.resize(945,650)
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"mainTaskTools"),"clicked")
+        QTest.qWait(170)
         board=next(n for n in items(self.main.contentItem()) if n.property("text")=="看板" and n.isVisible() and n.inherits("QQuickAbstractButton"))
         QMetaObject.invokeMethod(board,"clicked")
         drag(self.main,"planGrip"+a,QPoint(0,117))

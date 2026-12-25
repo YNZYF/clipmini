@@ -272,7 +272,7 @@ ActionShelf{id:noteTools;label:"记录工具"
         Label{visible:!view.compact && view.width>540;text:taskList.sourceRows.length+" 项";font.pixelSize:13;color:Theme.secondary}
         GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
         GlassButton{visible:view.selecting;text:"取消";onClicked:view.finishSelection()}
-        ActionShelf{id:taskTools;visible:!view.selecting;label:"待办工具"
+        ActionShelf{id:taskTools;objectName:view.compact?"floatTaskTools":"mainTaskTools";visible:!view.selecting;label:"待办工具"
             GlassButton{visible:!view.finding;text:"查找";onClicked:view.find()}
             GlassButton{text:"看板";onClicked:plan.open()}
             GlassButton{text:"多选";onClicked:view.selecting=true}

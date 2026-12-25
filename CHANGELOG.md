@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.31](https://github.com/YNZYF/clipmini/releases/tag/v3.0.31)
+
+- 设置新增记录排版，今日记录与迷你速记可分别调整字号和行距，支持实时预览、自动保存和独立恢复默认值。
+
 ## [v3.0.30](https://github.com/YNZYF/clipmini/releases/tag/v3.0.30)
 
 - 备忘录拖图时实时重排正文，支持多图环绕。今日记录增加行距，迷你速记改用分段导航，精简侧栏底部工具。

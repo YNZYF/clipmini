@@ -20,4 +20,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
-      - run: python -m unittest -v test_qt_continuity.Continuity.test_spark_and_book test_qt_continuity.Continuity.test_mini_switch_drafts test_qt_continuity.Continuity.test_assistant_sheet_and_agenda
+      - run: python -m unittest -v test_qt_continuity.Continuity.test_spark_and_book test_qt_continuity.Continuity.test_mini_switch_drafts test_qt_continuity.Continuity.test_assistant_sheet_and_agenda test_qt_continuity.Continuity.test_dock_size_live_preview_and_geometry test_qt_continuity.Continuity.test_mode_menu_click_targets test_qt_continuity.Continuity.test_clip_reversal_and_press_feedback test_qt_continuity.Continuity.test_clip_window_join_resize_and_shortcut

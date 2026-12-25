@@ -127,6 +127,7 @@ Window {
                     onReleased:panel.area=backend.tools.clipArea()
                 }
             }
+            ActionShelf{objectName:"clipTools";label:"剪贴板工具";columns:3;cell:78
             GlassButton{quiet:true;
                 objectName:"clipGrid";text:"表格";accent:panel.prefs.clip_grid
                 Layout.preferredWidth:44;enabled:!panel.inserting
@@ -140,6 +141,7 @@ Window {
                 onClicked:{panel.chosen=[];panel.feedback="";panel.joining=!panel.joining}}
             GlassButton{quiet:true;objectName:"clipStay";Layout.preferredWidth:64;text:panel.pinned?"已固定":"固定窗口";accent:panel.pinned
                 onClicked:backend.tools.configure({clip_pinned:!panel.pinned})}
+            }
             GlassButton{quiet:true;Layout.preferredWidth:30;text:"×";font.pixelSize:18;Accessible.name:"关闭剪贴板";onClicked:panel.dismiss()}
         }
         ListView{

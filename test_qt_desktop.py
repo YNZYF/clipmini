@@ -384,6 +384,9 @@ class Compositor(unittest.TestCase):
                 self.assertTrue(title().startswith("GridOK1"),(title(),panel.property("feedback")))
                 # Now the page consumes Ctrl+V. Switch once, close and invoke the
                 # unpinned panel through the registered keyboard shortcut again.
+                menu=panel.findChild(QObject,"clipTools")
+                QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,menu.mapToScene(QPoint(10,14)).toPoint())
+                QTest.qWait(200)
                 toggle=panel.findChild(QObject,"clipGrid")
                 QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,toggle.mapToScene(QPoint(10,14)).toPoint())
                 self.assertTrue(sample.b.tools.prefs["clip_grid"])
@@ -480,11 +483,13 @@ class Compositor(unittest.TestCase):
                     item=panel.findChild(QObject,name)
                     QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,item.mapToScene(QPoint(10,15)).toPoint())
                     QTest.qWait(200)
+                click("clipTools")
                 click("clipCombine")
                 choose(130)
                 choose(82)
                 click("clipInsert")
                 self.assertEqual(target.toPlainText(),"BetaAlpha\nBeta",panel.property("feedback"))
+                click("clipTools")
                 click("clipStay")
                 choose(130)
                 self.assertEqual(target.toPlainText(),"BetaAlpha\nBetaAlpha",panel.property("feedback"))

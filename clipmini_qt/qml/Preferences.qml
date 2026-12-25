@@ -50,13 +50,15 @@ ScrollView {
                 backend.privacyMode==="local"?"不上传记录。可检查更新，使用在线 AI 时会发送所选内容。":
                 "配对后自动同步记录、页面和待办。剪贴板、API 密钥留在本机。"
         }
-        Flow {
+        RowLayout{
             visible:backend.privacyMode==="sync"
-            Layout.fillWidth:true;spacing:6
+            Label{text:"同步管理";color:Theme.ink;Layout.fillWidth:true}
+            ActionShelf{label:"同步管理"
             GlassButton{text:"导入配对";onClicked:pair.open()}
             GlassButton{text:"立即同步";onClicked:backend.syncNow()}
             GlassButton{text:"暂停同步";onClicked:backend.tools.disconnectSync()}
             GlassButton{text:"同步诊断";onClicked:syncPanel.open()}
+            }
         }
         Label {visible:!!backend.errorText;text:backend.errorText;color:Theme.warning;wrapMode:Text.Wrap;Layout.fillWidth:true}
         SectionTitle{number:"01";text:"悬浮窗与玻璃"}
@@ -354,11 +356,13 @@ ScrollView {
         Label{Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;text:backend.assistant.chat.storage}
         SyncPanel{id:syncPanel}
         SectionTitle{number:"04";text:"备份与更新"}
-        Flow {
-            Layout.fillWidth:true;spacing:6
+        RowLayout{
+            Label{text:"数据备份与日志";color:Theme.ink;Layout.fillWidth:true}
+            ActionShelf{label:"备份与日志"
             GlassButton{text:"立即备份";onClicked:backend.tools.backup()}
             GlassButton{text:"合并备份";onClicked:restore.open()}
             GlassButton{text:"打开日志";onClicked:backend.openLogs()}
+            }
         }
         RowLayout{Label{text:"自动记录剪贴板";Layout.fillWidth:true} GlassSwitch {checked:!backend.paused;onClicked:backend.pauseCapture()}}
         RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} GlassSwitch {checked:root.service.autostart;onClicked:root.service.startup(checked)}}

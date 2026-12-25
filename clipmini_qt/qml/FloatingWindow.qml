@@ -542,14 +542,14 @@ Window {
                     text:"•••";Accessible.name:"窗口工具";onClicked:modes.open()
                     GlassMenu{
                         id:modes
-                        x:(parent.width-width)/2
-                        GlassMenuItem{text:"主窗";onTriggered:floating.showMain()}
-                        GlassMenuItem{text:"日程";onTriggered:bell.clicked()}
-                        GlassMenuItem{text:floating.pinned?"取消固定":"固定窗口";onTriggered:backend.tools.configure({pinned:!floating.pinned})}
-                        GlassMenuItem{objectName:"timerMode";text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
-                        GlassMenuItem{objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
-                        GlassMenuItem{objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
-                        GlassMenuItem{objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
+                        x:Math.min((parent.width-width)/2,floating.width-parent.mapToItem(null,0,0).x-width-9)
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));text:"主窗";onTriggered:floating.showMain()}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));text:"日程";onTriggered:bell.clicked()}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));text:floating.pinned?"取消固定":"固定窗口";onTriggered:backend.tools.configure({pinned:!floating.pinned})}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"timerMode";text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/7));objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
                     }
                 }
                 ReminderBell {id:bell;compact:true;visible:pending>0}

@@ -7,7 +7,7 @@ ColumnLayout {
     required property var host
     readonly property var db:backend.notebook
     property bool small:false
-    readonly property bool interacting:body.inputMethodComposing||swatches.visible||picker.visible||!!dragRow
+    readonly property bool interacting:body.inputMethodComposing||formatShelf.opened||swatches.visible||picker.visible||!!dragRow
     readonly property bool memo:small || host.section==="备忘录"
     property bool flowing:false
     property var floats:[]
@@ -164,7 +164,7 @@ ColumnLayout {
         detail=false
         search.forceActiveFocus()
     }
-    Shortcut{sequence:"Escape";enabled:desk.visible && !!desk.current.uid && (desk.detail||desk.memo) && !picker.visible;onActivated:desk.finish()}
+    Shortcut{sequence:"Escape";enabled:desk.visible && !!desk.current.uid && (desk.detail||desk.memo) && !picker.visible && !formatShelf.opened;onActivated:desk.finish()}
     function beginEdit(){
         body.forceActiveFocus()
         body.cursorPosition=body.length
@@ -245,8 +245,12 @@ ColumnLayout {
 
         GlassChoice{id:scope;visible:!desk.small;model:desk.memo?["全部","置顶","有附件","最近删除"]:["全部","置顶","有附件","最近删除","文字","图片","文件","链接"]}
         GlassButton{visible:desk.memo&&desk.detail;text:desk.expanded?"显示列表":"专注";quiet:true;onClicked:desk.expanded=!desk.expanded}
+        ActionShelf{visible:!desk.memo;label:"灵感工具"
         GlassButton{visible:!desk.detail&&!desk.small;text:desk.density?"紧凑":"舒展";quiet:true;onClicked:desk.density=1-desk.density}
         GlassButton{visible:!desk.memo;text:"常用语";quiet:true;onClicked:if(desk.save())desk.host.section="常用语"}
+        GlassButton{text:"收集剪贴板";onClicked:if(!desk.db.collect())desk.status="没有可收集的内容"}
+        }
+        GlassButton{visible:desk.memo&&!desk.detail&&!desk.small;text:desk.density?"紧凑":"舒展";quiet:true;onClicked:desk.density=1-desk.density}
         GlassButton{objectName:"newPaper";accent:true;text:desk.small?"＋ 新建":desk.memo?"＋ 新建备忘录":"＋ 记灵感";onClicked:desk.create()}
     }
     RowLayout{
@@ -255,7 +259,7 @@ ColumnLayout {
         GlassButton{visible:desk.detail;text:"添加附件";onClicked:picker.open()}
         GlassChoice{visible:!desk.detail&&groups.model.length>1;model:groups.model;currentIndex:groups.currentIndex;onActivated:i=>groups.currentIndex=i}
         Label{Layout.fillWidth:true;text:desk.memo?(desk.collecting?"点按卡片，新建一篇备忘录":"按分类查看笔记"):"选中内容按 "+backend.services.sparkHotkey+" 自动收集";elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
-        GlassButton{quiet:true;text:"收集剪贴板";onClicked:if(!desk.db.collect())desk.status="没有可收集的内容"}
+
     }
     Item{
         id:stage
@@ -383,29 +387,16 @@ ColumnLayout {
                 RowLayout{
                     TextField{id:titleEdit;color:Theme.ink;placeholderTextColor:Theme.hint;background:Item{}
                         Layout.minimumWidth:35;Layout.preferredWidth:100;objectName:"paperTitle";Layout.fillWidth:true;placeholderText:"标题";font.pixelSize:desk.small?16:22;font.bold:true;onTextEdited:desk.touch()}
-                    GlassButton{text:desk.current.star?"★":"☆";font.pixelSize:19;ToolTip.visible:hovered;ToolTip.text:"置顶";quiet:true;onClicked:desk.change({star:!desk.current.star})}
-                    
-                    GlassButton{text:"#";quiet:true;ToolTip.visible:hovered;ToolTip.text:"分类与标签";onClicked:desk.meta=!desk.meta}
-                    GlassButton{objectName:"finishPaper";accent:true;text:"完成";onClicked:desk.finish()}
-                    GlassButton{objectName:"closePaper";text:"×";font.pixelSize:20;Accessible.name:"保存并关闭";ToolTip.visible:hovered;ToolTip.text:"保存并关闭 · Esc";quiet:true;onClicked:desk.finish()}
-                }
-                RowLayout{
-                    visible:desk.meta
-                    GlassField{id:folder;Layout.preferredWidth:100;Layout.fillWidth:true;placeholderText:"分类（可选）";onTextEdited:desk.touch()}
-                    GlassField{id:tags;Layout.preferredWidth:100;Layout.fillWidth:true;placeholderText:"#标签";onTextEdited:desk.touch()}
-                }
-                Flow{
-                    visible:desk.memo&&!desk.small
-                    Layout.fillWidth:true;Layout.preferredWidth:240;Layout.preferredHeight:implicitHeight
+                    ActionShelf{visible:desk.memo;id:formatShelf;objectName:"formatTools";label:"文字格式与附件";columns:4;cell:56
                     Repeater{
                         model:["标题","正文","粗体","斜体","下划线","划线","列表","编号","清单","表格","附件","撤销","重做"]
                         GlassButton{
                             required property string modelData
                             objectName:"format"+modelData
-                            text:({"标题":"H₁","正文":"Aa","列表":"•≡","编号":"1≡","清单":"☑","表格":"▦","附件":"＋","撤销":"↶","重做":"↷","粗体":"B","斜体":"I","下划线":"U","划线":"S"})[modelData]||modelData
+                            text:modelData
                             font.bold:modelData==="粗体";font.italic:modelData==="斜体"
                             font.underline:modelData==="下划线";font.strikeout:modelData==="划线"
-                            width:30;height:30;quiet:true;leftPadding:2;rightPadding:2;focusPolicy:Qt.NoFocus
+                            implicitHeight:31;quiet:false;leftPadding:2;rightPadding:2;focusPolicy:Qt.NoFocus
                             ToolTip.visible:hovered;ToolTip.text:modelData==="清单"?"切换当前行的勾选状态":modelData
                             onClicked:{
                                 if(modelData==="附件"){picker.open();return}
@@ -420,6 +411,17 @@ ColumnLayout {
                             }
                         }
                     }
+                }
+                    GlassButton{text:desk.current.star?"★":"☆";font.pixelSize:19;ToolTip.visible:hovered;ToolTip.text:"置顶";quiet:true;onClicked:desk.change({star:!desk.current.star})}
+                    
+                    GlassButton{text:"#";quiet:true;ToolTip.visible:hovered;ToolTip.text:"分类与标签";onClicked:desk.meta=!desk.meta}
+                    GlassButton{objectName:"finishPaper";accent:true;text:"完成";onClicked:desk.finish()}
+                    GlassButton{objectName:"closePaper";text:"×";font.pixelSize:20;Accessible.name:"保存并关闭";ToolTip.visible:hovered;ToolTip.text:"保存并关闭 · Esc";quiet:true;onClicked:desk.finish()}
+                }
+                RowLayout{
+                    visible:desk.meta
+                    GlassField{id:folder;Layout.preferredWidth:100;Layout.fillWidth:true;placeholderText:"分类（可选）";onTextEdited:desk.touch()}
+                    GlassField{id:tags;Layout.preferredWidth:100;Layout.fillWidth:true;placeholderText:"#标签";onTextEdited:desk.touch()}
                 }
                 Rectangle{visible:desk.memo;Layout.fillWidth:true;height:1;color:Theme.outline}
                 ScrollView{id:paperScroll;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:desk.small?30:80;Layout.preferredHeight:160;Layout.preferredWidth:220;contentWidth:availableWidth;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
@@ -536,6 +538,7 @@ ColumnLayout {
                 }
                 RowLayout{visible:!desk.small
                     Label{Layout.fillWidth:true;elide:Text.ElideRight;text:desk.dirty?"保存中…":desk.status||"仅保存在本机";color:Theme.secondary;font.pixelSize:11}
+                    ActionShelf{label:"笔记操作"
                     GlassButton{text:desk.current.trash?"恢复":"删除";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty)desk.finish()}}
                     GlassButton{quiet:true;text:"复制";onClicked:backend.copyClip(desk.plainText()||desk.current.links.map(r=>r.url).join("\n"))}
                     GlassButton{quiet:true;text:desk.memo?"加入今日记录":"转为备忘录";onClicked:{
@@ -543,6 +546,7 @@ ColumnLayout {
                         if(desk.memo)backend.tools.transfer("notes",[titleEdit.text,desk.plainText()].join("\n"))
                         else{desk.change({book:true});if(!desk.dirty)desk.host.section="备忘录"}
                     }}
+                    }
                 }
             }
             DropArea{anchors.fill:parent;enabled:!!desk.current.uid;onDropped:e=>{

@@ -87,7 +87,7 @@ ColumnLayout {
     onMinimalChanged:if(minimal){finishSelection();mode.currentIndex=0}
     property bool compact: false
     MarkdownPanel{id:markdown;field:editor}
-    property bool popupOpen: noteTools.opened || taskTools.opened || timePicker.visible || taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || confirmDelete.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    property bool popupOpen: noteTools.opened || taskTools.opened || timePicker.visible || taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
     property bool composing: findField.inputMethodComposing || editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
@@ -575,13 +575,6 @@ ActionShelf{id:noteTools;label:"记录工具"
         title:"删除选中的 "+view.selectedIds.length+" 条待办？"
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:if(backend.tools.batch(view.selectedIds,"删除"))view.finishSelection()
-    }
-    GlassDialog {
-        id: confirmDelete;parent:Overlay.overlay;anchors.centerIn:parent
-        title: "删除此待办？"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        modal: true
-        onAccepted: { backend.deleteTask(view.taskId); view.resetForm() }
     }
     Label {
         visible: !!backend.errorText

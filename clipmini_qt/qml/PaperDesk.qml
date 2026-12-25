@@ -333,7 +333,7 @@ ColumnLayout {
                         Label{Layout.fillWidth:true;color:Theme.dark?Theme.secondary:tileCard.tone;font.pixelSize:11;textFormat:Text.PlainText;elide:Text.ElideRight;text:Qt.formatDateTime(new Date(tileCard.modelData.stamp),"MM/dd  hh:mm")+"   "+(tileCard.modelData.group||tileCard.modelData.tags||"")}
                     }
                     SwipeRail{
-                        id:cardRail;tag:"paper"
+                        id:cardRail;tag:"paper";grid:true
                         width:parent.width;height:Math.min(parent.height,39);anchors.bottom:parent.bottom
                         surface:parent
                         bodySwipe:!desk.collecting

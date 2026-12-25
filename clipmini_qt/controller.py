@@ -220,7 +220,7 @@ class Controller(QObject):
         opts = self.work.data["task_options"]
         return [dict(t, options=opts.get(t["id"],{}), clock=opts.get(t["id"],{}).get("reminder",""),
                      lead=opts.get(t["id"],{}).get("lead_minutes",0))
-                for t in sorted(self.work.rows(), key=lambda t: (bool(t["completed"]),t["due"] or "9999"))] if self.kind=="tasks" else []
+                for t in sorted(self.work.rows(), key=lambda t: (t["id"] not in self.work.data.get("row_pins",[]),t.get("position",10**9),bool(t["completed"]),t["due"] or "9999"))] if self.kind=="tasks" else []
     @Property("QVariantList", notify=changed)
     def clips(self):
         data = self.work.data

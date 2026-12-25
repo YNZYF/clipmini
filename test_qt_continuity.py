@@ -2868,6 +2868,26 @@ class Continuity(unittest.TestCase):
                 face.setProperty("motion",False)
         if previews:self.assertEqual(len(previews),10)
 
+    def test_row_actions(self):
+        b=self.b
+        b.selectPage("")
+        b.editNote("甲\n乙\n丙")
+        a,c=b.tools.lineKey(1),b.tools.lineKey(3)
+        self.assertTrue(b.tools.arrangeRow(c,a,"move"))
+        self.assertEqual(b.noteText,"丙\n甲\n乙")
+        self.assertTrue(b.tools.arrangeRow(a,"","pin"))
+        self.assertTrue(b.tools.rowPinned(a))
+        self.assertEqual(b.noteText,"甲\n丙\n乙")
+        self.assertTrue(b.tools.arrangeRow(c,"","remove"))
+        self.assertEqual(b.noteText,"甲\n乙")
+        b.selectPage("@tasks")
+        for name in ("one","two","three"):b.saveTask("",name,"","",0)
+        first,last=b.tasks[0]["id"],b.tasks[-1]["id"]
+        self.assertTrue(b.tools.arrangeRow(last,first,"move"))
+        self.assertEqual(b.tasks[0]["id"],last)
+        self.assertTrue(b.tools.arrangeRow(first,"","pin"))
+        self.assertEqual(b.tasks[0]["id"],first)
+
     def test_type_cards(self):
         self.load()
         self.main.show()

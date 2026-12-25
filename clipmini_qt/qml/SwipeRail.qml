@@ -5,6 +5,7 @@ Item {
     id:rail
     property Item surface:parent
     property bool bodySwipe:true
+    property bool grid:false
     property bool pinned:false
     property bool restore:false
     property string extra:""
@@ -55,14 +56,14 @@ Item {
         hoverEnabled:true
         ToolTip.visible:containsMouse&&!pressed
         ToolTip.delay:550
-        ToolTip.text:"左滑或点击操作 · 上下拖动排序"
+        ToolTip.text:rail.grid?"点击操作 · 拖动排序":"左滑或点击操作 · 上下拖动排序"
         property point origin
         onPressed:e=>{origin=Qt.point(e.x,e.y);rail.start=rail.reveal;rail.moving=false;rail.horizontal=false;timeout.stop()}
         onPositionChanged:e=>{
             if(!pressed)return
             let dx=e.x-origin.x,dy=e.y-origin.y
             if(!rail.horizontal&&!rail.moving&&Math.hypot(dx,dy)>6){
-                rail.horizontal=Math.abs(dx)>Math.abs(dy)&&dx<0
+                rail.horizontal=!rail.grid&&Math.abs(dx)>Math.abs(dy)&&dx<0
                 rail.moving=!rail.horizontal
             }
             if(rail.horizontal)rail.slide(dx)

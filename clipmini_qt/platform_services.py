@@ -22,6 +22,7 @@ class Keys(QAbstractNativeEventFilter):
         self.ident=0
         self.miniIdent=0
         self.clipIdent=0
+        self.sparkIdent=0
         self.screenshotIdent=0
 
     def nativeEventFilter(self,event,message):
@@ -29,6 +30,10 @@ class Keys(QAbstractNativeEventFilter):
         msg=MSG.from_address(int(message))
         if msg.message==0x21 and msg.hWnd and msg.hWnd==self.services.clipHandle:
             return True,3  # WM_MOUSEACTIVATE / MA_NOACTIVATE: deliver click, keep the caret.
+        if msg.message==0x312 and self.sparkIdent and msg.wParam==self.sparkIdent:
+            if self.services.recording:self.services.recorded.emit(self.services.sparkHotkey)
+            else:QTimer.singleShot(0,self.services.host.notebook.start)
+            return True,0
         if msg.message==0x312 and self.clipIdent and msg.wParam==self.clipIdent:
             if self.services.recording:self.services.recorded.emit(self.services.clipHotkey)
             else:self.services.clipRequested.emit()
@@ -83,13 +88,13 @@ class Keys(QAbstractNativeEventFilter):
         if name in ("Alt+F4","Ctrl+Alt+K","Ctrl+Alt+T","Ctrl+Alt+X","Ctrl+Alt+N"):return None
         return name,mods,key
 
-    def register(self,value,save=None,mini=False,clip=False,screenshot=False):
+    def register(self,value,save=None,mini=False,clip=False,screenshot=False,spark=False):
         parsed=self.parse(value)
         if not parsed:return False
         name,mods,key=parsed
-        attr="screenshotIdent" if screenshot else "clipIdent" if clip else "miniIdent" if mini else "ident"
+        attr="sparkIdent" if spark else "screenshotIdent" if screenshot else "clipIdent" if clip else "miniIdent" if mini else "ident"
         old=getattr(self,attr)
-        first=0x4C19 if screenshot else 0x4C17 if clip else 0x4C15 if mini else 1
+        first=0x4C21 if spark else 0x4C19 if screenshot else 0x4C17 if clip else 0x4C15 if mini else 1
         ident=first+1 if old==first else first
         user=ctypes.windll.user32
         if not user.RegisterHotKey(None,ident,mods|0x4000,key):return False
@@ -103,6 +108,8 @@ class Keys(QAbstractNativeEventFilter):
             if getattr(self,attr)!=ident:user.UnregisterHotKey(None,ident)
 
     def stop(self):
+        if self.sparkIdent:ctypes.windll.user32.UnregisterHotKey(None,self.sparkIdent)
+        self.sparkIdent=0
         if self.ident: ctypes.windll.user32.UnregisterHotKey(None,self.ident)
         if self.miniIdent:ctypes.windll.user32.UnregisterHotKey(None,self.miniIdent)
         if self.clipIdent:ctypes.windll.user32.UnregisterHotKey(None,self.clipIdent)
@@ -240,6 +247,7 @@ class Services(QObject):
         if self.host.tools.prefs["translation_key"]:self.setTranslation(True)
         self.commandKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C13,0x4003,ord("K")))
         if not self.commandKey:self.host.set_error("Ctrl+Alt+K 已被占用，可在主窗按 Ctrl+K")
+        if not self.keys.register(self.sparkHotkey,spark=True):self.host.set_error("灵机一动快捷键已被占用，请在设置中更换")
         self.regionKey=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C14,0x4003,ord("X")))
         if not self.regionKey:self.host.set_error("Ctrl+Alt+X 已被占用，可从剪贴板页框选提字")
         if (Keys.parse(self.screenshotHotkey) in map(Keys.parse,(self.hotkey,self.miniHotkey,self.clipHotkey))
@@ -340,19 +348,30 @@ class Services(QObject):
     def screenshotShortcut(self,value):
         return self._shortcut(value,False,False,True)
 
-    def _shortcut(self,value,mini,clip=False,screenshot=False):
+    @Property(str,notify=changed)
+    def sparkHotkey(self):return self.host.tools.prefs["spark_hotkey"]
+
+    @Property(bool,notify=changed)
+    def sparkUnavailable(self):return self.started and not self.keys.sparkIdent
+
+    @Slot(str,result=bool)
+    def sparkShortcut(self,value):return self._shortcut(value,False,spark=True)
+
+    def _shortcut(self,value,mini,clip=False,screenshot=False,spark=False):
         parsed=Keys.parse(value)
-        bindings=[self.hotkey,self.miniHotkey,self.clipHotkey,self.screenshotHotkey]
-        index=3 if screenshot else 2 if clip else int(mini)
+        bindings=[self.hotkey,self.miniHotkey,self.clipHotkey,self.screenshotHotkey,self.sparkHotkey]
+        index=4 if spark else 3 if screenshot else 2 if clip else int(mini)
         current=bindings.pop(index)
-        if not parsed or not WIN or parsed in map(Keys.parse,bindings) or parsed[0]=="Ctrl+V":
+        if not parsed or not WIN or parsed in map(Keys.parse,bindings) or parsed[0]=="Ctrl+V" or (spark and parsed[0] in ("Ctrl+C","Ctrl+X","Ctrl+A","Ctrl+Z")):
             self.host.set_error("此组合无效或已由轻延使用")
             return False
         name=parsed[0]
-        if [self.keys.ident,self.keys.miniIdent,self.keys.clipIdent,self.keys.screenshotIdent][index] and parsed==Keys.parse(current):
+        if [self.keys.ident,self.keys.miniIdent,self.keys.clipIdent,self.keys.screenshotIdent,self.keys.sparkIdent][index] and parsed==Keys.parse(current):
             self.host.set_error("")
             return True
         def save(canonical):
+            if spark:
+                return self.host.tools.change("spark.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"spark_hotkey":canonical}))
             if screenshot:
                 return self.host.tools.change("screenshot.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"screenshot_hotkey":canonical}))
             if clip:
@@ -360,7 +379,7 @@ class Services(QObject):
             if mini:
                 return self.host.tools.change("mini.shortcut",lambda d:d.update(floating={**self.host.tools.prefs,"mini_hotkey":canonical}))
             return self.host.tools.change("shortcut",lambda d:d.update(hotkey=canonical))
-        if not self.keys.register(name,save,mini,clip,screenshot):
+        if not self.keys.register(name,save,mini,clip,screenshot,**({'spark':True} if spark else {})):
             self.host.set_error("无法注册或保存快捷键，请检查占用情况")
             return False
         self.changed.emit()

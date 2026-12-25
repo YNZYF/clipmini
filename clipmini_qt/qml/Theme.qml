@@ -2,16 +2,18 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    readonly property int tone:["松烟","杏茶","暮紫"].indexOf(backend.tools.prefs.appearance)
+    function paint(a,b,c,d){return [a,b,c][tone]||d}
     readonly property bool dark: backend.tools.prefs.appearance==="深色" || (backend.tools.prefs.appearance==="跟随系统" && Qt.styleHints.colorScheme===Qt.Dark)
-    readonly property color porcelain:"#f7f9fc"
-    readonly property color cobalt:"#164f9d"
+    readonly property color porcelain:paint("#f3faf5","#fff8ed","#f9f6ff","#f7f9fc")
+    readonly property color cobalt:paint("#236954","#955026","#684a94","#164f9d")
     readonly property color lapis:"#102535"
     readonly property color gold:"#ebbd73"
-    readonly property color jade:"#429a89"
-    readonly property color clay:"#bd644e"
+    readonly property color jade:paint("#528f63","#c99452","#8873ba","#429a89")
+    readonly property color clay:paint("#ac8159","#b65d38","#b56489","#bd644e")
     readonly property color ground:dark?lapis:porcelain
-    readonly property color ceramicEdge:dark?"#193f49":"#e2edf8"
-    readonly property color mist:dark?"#162f40":"#eff6fc"
+    readonly property color ceramicEdge:paint("#c2e3d8","#f1d6b3","#dbcef3",dark?"#193f49":"#e2edf8")
+    readonly property color mist:paint("#d8eee4","#f8e2c9","#eae1fa",dark?"#162f40":"#eff6fc")
     readonly property color fallback:dark?"#f3152d3d":"#f5f7f9fc"
     readonly property real motifAlpha:dark?.26:.17
     readonly property int flowStrength:Math.max(0,Math.min(2,backend.tools.prefs.flow_strength))
@@ -46,7 +48,7 @@ QtObject {
     readonly property real panelScale:motion?.965:1
     readonly property real checkPress:motion?.89:1
     readonly property color shade:dark?"#42071320":"#23153557"
-    readonly property color highlight:dark?"#534637":"#d8e8fc"
+    readonly property color highlight:paint("#bfded0","#f3ceac","#dccdf3",dark?"#534637":"#d8e8fc")
     readonly property color hoverTint:dark?"#20ebbd73":"#12164f9d"
     readonly property color switchOff:dark?"#59717c":"#879caf"
     readonly property color confirmed:"#167253"
@@ -64,21 +66,21 @@ QtObject {
     readonly property color foot:dark?"#20112e37":"#11164f9d"
     readonly property color frost:dark?"#ed102535":"#eaf7f9fc"
     readonly property bool motion: !backend.tools.prefs.reduce_motion
-    readonly property color ink: dark?"#f0f5fc":"#20364d"
-    readonly property color secondary: dark?"#bdcde3":"#465f77"
+    readonly property color ink:paint("#173a31","#482d20","#332548", dark?"#f0f5fc":"#20364d")
+    readonly property color secondary:paint("#42665a","#735641","#65557b", dark?"#bdcde3":"#465f77")
     readonly property color hint: dark?"#a5b8d0":"#637890"
     readonly property color accent: dark?gold:cobalt
     readonly property color warning: dark?"#ffab9b":"#a33b38"
     readonly property color success: dark?"#7ae4bf":"#186957"
     readonly property color sheet: dark?"#152f40":porcelain
-    readonly property color field: dark?"#102431":"#edf3fb"
+    readonly property color field:paint("#e9f5ee","#fdf1df","#f3edfc", dark?"#102431":"#edf3fb")
     readonly property color focused: dark?"#0c1829":"#fcffffff"
     readonly property color card: dark?"#d81e3949":"#ceffffff"
     readonly property color paper: dark?"#dc101b2c":"#b8ffffff"
     readonly property color divider:dark?"#556c91b5":"#494b688d"
     readonly property color outline:dark?"#7192adc9":"#474671a1"
     readonly property color stroke: dark?"#39c0ddff":"#e6ffffff"
-    readonly property color button: dark?"#2b4657":"#dce9f9"
+    readonly property color button:paint("#daeee5","#f6e4ce","#eae2f8", dark?"#2b4657":"#dce9f9")
     readonly property color disabledButton: dark?"#2c394b":"#e6e9ee"
     readonly property color dangerButton: dark?"#592f39":"#ffdfdb"
     readonly property color saveButton: dark?"#5b4423":"#ffe4a8"

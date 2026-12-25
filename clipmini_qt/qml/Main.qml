@@ -151,7 +151,7 @@ ApplicationWindow {
                 GlassButton { Layout.fillWidth:true; glyph:"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"tasks")) main.section="workspace" } }
                 GlassButton { Layout.fillWidth:true; glyph:"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:if(backend.flush())main.section="clips" }
                 Repeater {
-                    model:["每日回顾","全局搜索","常用语","工作报表","恢复中心"]
+                    model:["每日回顾","全局搜索","灵机一动","备忘录","恢复中心"]
                     GlassButton {required property string modelData;required property int index;glyph:["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;accent:main.section===modelData;onClicked:if(backend.flush())main.section=modelData}
                 }
                 Item { Layout.fillHeight: true }
@@ -193,10 +193,15 @@ ApplicationWindow {
                 onJump:(kind,key)=>{backend.tools.jump(kind,key);main.section="workspace";main.focusEditor(kind,key)}
             }
             Recovery { visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
+            PaperDesk{id:papers;host:main;visible:main.section==="灵机一动"||main.section==="备忘录";Layout.fillWidth:true;Layout.fillHeight:true}
             Organizer { section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             RowLayout {
                 Layout.fillWidth:true
-                Label { text:backend.status; color:Theme.secondary; font.pixelSize:12 }
+                GlassButton{visible:main.section==="workspace" && backend.kind==="notes";text:"工作报表";onClicked:if(backend.flush())main.section="工作报表"}
+                GlassButton{visible:main.section==="workspace" && backend.kind==="notes";text:"复制日报";quiet:true;onClicked:{if(backend.flush()){backend.copyClip(backend.tools.report("日报"));backend.tools.message("已复制日报")}}}
+                GlassButton{visible:main.section==="工作报表";text:"返回今日记录";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
+                GlassButton{visible:main.section==="常用语";text:"返回灵机一动";onClicked:main.section="灵机一动"}
+                Label { Layout.maximumWidth:240;elide:Text.ElideRight;text:backend.status; color:Theme.secondary; font.pixelSize:12 }
                 Item { Layout.fillWidth:true }
                 Label { visible:main.section==="workspace" && backend.kind==="notes"; text:backend.noteText.length+" 字"; color:Theme.secondary; font.pixelSize:12 }
             }
@@ -247,7 +252,7 @@ ApplicationWindow {
         return true
     }
     function quitSafely(){
-        if(flushSheets() && backend.flush()){pinManager.saveAll();backend.desktopPins.beginShutdown();Qt.quit()}
+        if(papers.save() && flushSheets() && backend.flush()){pinManager.saveAll();backend.desktopPins.beginShutdown();Qt.quit()}
     }
     Connections{target:backend;function onDailyReady(value){desk.launch(value,false,1)}}
     function detachPage(key){

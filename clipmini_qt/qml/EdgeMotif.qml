@@ -8,6 +8,8 @@ Item {
             required property int index
             width:Math.min(332,parent.width*.46);height:Math.min(180,parent.height*.33)
             x:index%2?parent.width-width:0;y:index>=2?parent.height-height:0
+            property int paletteIndex:Theme.tone
+            onPaletteIndexChanged:requestPaint()
             property bool night:Theme.dark
             opacity:Theme.motifAlpha
             onNightChanged:requestPaint()

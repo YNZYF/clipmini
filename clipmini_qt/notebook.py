@@ -1,0 +1,143 @@
+"""Device-only notebook. Capture only after an explicit hotkey."""
+import ctypes, json, uuid, time
+from pathlib import Path
+from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QTimer, QSaveFile, QIODevice
+from PySide6.QtGui import QDesktopServices
+from .clip_rules import sensitive
+
+class Notebook(QObject):
+    changed=Signal()
+    prompt=Signal()
+    notice=Signal(str)
+    def __init__(self,host):
+        super().__init__(host)
+        self.host=host
+        self.base=host.folder/"qingyan-notebook"
+        self.busy=False
+        self.items={}
+        for p in self.base.glob("*.json"):
+            try:
+                row=json.loads(p.read_text("utf-8"))
+                if row["uid"]==p.stem:self.items[p.stem]=row
+            except (OSError,ValueError,KeyError,TypeError):
+                host.log.warning("Unreadable notebook item")
+
+    @Property("QVariantList",notify=changed)
+    def rows(self):
+        return sorted(self.items.values(),key=lambda r:(r["star"],r["stamp"]),reverse=True)
+
+    @Slot("QVariantMap",result=str)
+    def put(self,data):
+        uid=data.get("uid") or uuid.uuid4().hex
+        if data.get("uid") and uid not in self.items:return ""
+        row=dict(uid=uid,book=False,star=False,trash=False,title="",body="",group="",tags="",kind="文字",links=[],stamp=0)
+        row.update({k:v for k,v in data.items() if k in row and k!="uid"})
+        row["stamp"]=int(time.time()*1000)
+        try:
+            self.base.mkdir(parents=True,exist_ok=True)
+            raw=json.dumps(row,ensure_ascii=False).encode()
+            out=QSaveFile(str(self.base/(uid+".json")))
+            if not out.open(QIODevice.WriteOnly) or out.write(raw)!=len(raw) or not out.commit():raise OSError()
+        except (OSError,ValueError,TypeError):
+            self.notice.emit("保存失败，请检查本机磁盘")
+            return ""
+        self.items[uid]=row
+        self.changed.emit()
+        return uid
+
+    @Slot(str,result=bool)
+    def reveal(self,url):
+        u=QUrl(url)
+        if u.scheme() in ("http","https") or (u.isLocalFile() and Path(u.toLocalFile()).exists()):
+            return QDesktopServices.openUrl(u)
+        return False
+
+    @Slot("QVariantList",result="QVariantList")
+    def files(self,urls):
+        result=[]
+        for raw in urls:
+            u=QUrl(raw)
+            if u.isLocalFile() and not u.host():
+                p=Path(u.toLocalFile())
+                result.append(dict(name=p.name or str(p),url=u.toString(),image=p.suffix.lower() in (".jpg",".png",".jpeg",".webp",".bmp")))
+            elif u.scheme() in ("https","http"):
+                result.append(dict(name=u.toString(),url=u.toString(),image=False))
+        return result
+
+    @Slot(result=bool)
+    def collect(self):
+        cb=self.host.clipboard
+        mime=cb.mimeData()
+        if not mime:return False
+        links=self.files(mime.urls()) if mime.hasUrls() else []
+        body=mime.text() if mime.hasText() else ""
+        if links and any(QUrl(a["url"]).isLocalFile() for a in links):
+            kind="文件"
+            body=""
+        elif mime.hasImage():
+            img=cb.image()
+            if img.isNull() or img.sizeInBytes()>128*1024*1024:return False
+            try:self.base.mkdir(parents=True,exist_ok=True)
+            except OSError:return False
+            p=self.base/(uuid.uuid4().hex+".png")
+            if not img.save(str(p),"PNG"):return False
+            links=[dict(name="收集的图片",url=QUrl.fromLocalFile(str(p)).toString(),image=True)]+links
+            kind="图片"
+            body=""
+        elif body.strip() or links:
+            if self.host.tools.prefs["sensitive_filter"] and sensitive(body):
+                self.notice.emit("敏感内容未收集")
+                return False
+            url=QUrl(body.strip())
+            if not links and url.scheme() in ("http","https") and url.host() and not any(c.isspace() for c in body.strip()):
+                links=self.files([url])
+            kind="链接" if links else "文字"
+        else:return False
+        key=self.put(dict(body=body,title=links[0]["name"] if links else "",links=links,kind=kind))
+        if key:self.notice.emit("已收集到灵机一动 · "+kind)
+        return bool(key)
+
+    def start(self):
+        if self.busy or self.host.assistant.configuring:return
+        from .selection import foreground
+        target=foreground()
+        user=ctypes.windll.user32
+        from ctypes import wintypes
+        from .platform_services import Keys
+        cls=ctypes.create_unicode_buffer(256)
+        user.GetClassNameW(wintypes.HWND(target[0]),cls,256)
+        if not target[0] or cls.value in ("ConsoleWindowClass","CASCADIA_HOSTING_WINDOW_CLASS","mintty"):
+            self.prompt.emit()
+            return
+        trigger=Keys.parse(self.host.services.sparkHotkey)[2]
+        self.busy=True
+        def wait(n):
+            if foreground()!=target:
+                self.busy=False
+                return
+            if any(user.GetAsyncKeyState(k)&0x8000 for k in (17,18,16,trigger,91,92)):
+                if n:QTimer.singleShot(35,lambda:wait(n-1))
+                else:self.busy=False
+                return
+            seq=user.GetClipboardSequenceNumber()
+            for key,flag in ((17,0),(67,0),(67,2),(17,2)):
+                user.keybd_event(key,0,flag,0)
+            def check(left):
+                if foreground()!=target:
+                    self.busy=False
+                    return
+                if user.GetClipboardSequenceNumber()==seq:
+                    if left:QTimer.singleShot(50,lambda:check(left-1))
+                    else:
+                        self.busy=False
+                        self.prompt.emit()
+                    return
+                try:
+                    user.GetClipboardOwner.restype=wintypes.HWND
+                    owner=user.GetClipboardOwner()
+                    pid=wintypes.DWORD()
+                    if owner:user.GetWindowThreadProcessId(wintypes.HWND(owner),ctypes.byref(pid))
+                    if (owner and pid.value!=target[1]) or not self.collect():self.prompt.emit()
+                finally:self.busy=False
+            QTimer.singleShot(90,lambda:check(20))
+        wait(65)

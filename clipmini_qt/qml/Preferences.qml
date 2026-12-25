@@ -58,6 +58,7 @@ ScrollView {
         }
         ShortcutRecorder{mini:true;visible:root.service.windows;Layout.fillWidth:true}
         ShortcutRecorder{clip:true;visible:root.service.windows;Layout.fillWidth:true}
+        ShortcutRecorder{spark:true;visible:root.service.windows;Layout.fillWidth:true}
         ShortcutRecorder{screenshot:true;visible:root.service.windows;Layout.fillWidth:true}
         Label{text:"区域提字 Ctrl+Alt+X";color:Theme.secondary;font.pixelSize:12;Layout.fillWidth:true}
         Label{text:"剪贴板、待办和截图可钉在桌面，最多 20 个，贴签数据仅本机保存。";color:Theme.secondary;font.pixelSize:12;wrapMode:Text.Wrap;Layout.fillWidth:true}
@@ -191,12 +192,12 @@ ScrollView {
             Layout.fillWidth:true
             Label{text:"主题";Layout.fillWidth:true}
             Repeater{
-                model:["青花","敦煌","跟随系统"]
+                model:["青花","敦煌","松烟","杏茶","暮紫","跟随系统"]
                 GlassButton{
                     required property int index
                     required property string modelData
-                    text:modelData
-                    property string keyName:["浅色","深色","跟随系统"][index]
+                    text:modelData;leftPadding:7;rightPadding:7
+                    property string keyName:["浅色","深色","松烟","杏茶","暮紫","跟随系统"][index]
                     accent:root.prefs.appearance===keyName || (index===0 && root.prefs.appearance==="暖色")
                     onClicked:if(!accent)backend.tools.configure({appearance:keyName})
                 }

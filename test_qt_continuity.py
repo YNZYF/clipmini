@@ -53,6 +53,7 @@ class Continuity(unittest.TestCase):
 
     def load(self):
         self.engine=QQmlApplicationEngine()
+        self.engine.warnings.connect(lambda errors:print(*[e.toString() for e in errors],flush=True))
         self.engine.rootContext().setContextProperty("backend",self.b)
         self.engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))
         self.main=self.engine.rootObjects()[0]
@@ -545,6 +546,7 @@ class Continuity(unittest.TestCase):
             user.RegisterHotKey.return_value=True
             self.load()
             self.main.setProperty("section","settings")
+            QMetaObject.invokeMethod(self.main.findChild(QObject,"group键盘快捷键"),"clicked")
             self.main.requestActivate()
             QTest.qWait(120)
             box=self.main.findChild(QObject,"miniShortcutRecorder")
@@ -605,6 +607,7 @@ class Continuity(unittest.TestCase):
             user.RegisterHotKey.return_value=True
             self.load()
             self.main.setProperty("section","settings")
+            QMetaObject.invokeMethod(self.main.findChild(QObject,"group键盘快捷键"),"clicked")
             self.main.requestActivate()
             QTest.qWait(100)
             box=self.main.findChild(QObject,"shortcutRecorder")
@@ -1839,6 +1842,7 @@ class Continuity(unittest.TestCase):
             user.RegisterHotKey.return_value=True
             self.load()
             self.main.setProperty("section","settings")
+            QMetaObject.invokeMethod(self.main.findChild(QObject,"group键盘快捷键"),"clicked")
             self.main.requestActivate()
             QTest.qWait(120)
             box=self.main.findChild(QObject,"screenshotShortcutRecorder")
@@ -2866,6 +2870,10 @@ class Continuity(unittest.TestCase):
         self.main.setProperty("section","settings")
         QTest.qWait(180)
         find=lambda key:self.main.findChild(QObject,key)
+        self.assertFalse(find("journal_size").isVisible())
+        QMetaObject.invokeMethod(find("group记录排版"),"clicked")
+        QTest.qWait(100)
+        self.assertTrue(find("journal_size").isVisible())
         for name,value in (("journal_size",21),("journal_gap",190),("mini_size",14),("mini_gap",126)):
             bar=find(name)
             before=self.b.tools.prefs[name]
@@ -2896,6 +2904,8 @@ class Continuity(unittest.TestCase):
         self.main.show()
         self.main.setProperty("section","settings")
         QTest.qWait(120)
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"group浮标与透明度"),"clicked")
+        QTest.qWait(100)
         for pref,value in (("tab_opacity",63.7),("opacity",81.3)):
             opacity=self.main.findChild(QObject,pref+"Slider")
             opacity.setProperty("pressed",True)

@@ -223,8 +223,8 @@ class Notebook(QObject):
     # no layout tokens, hard breaks, paragraph indents or changes to rich spans.
     _gap="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
 
-    @Slot(QObject,int)
-    def spaceEntries(self,quick,percent):
+    @Slot(QObject,int,int)
+    def spaceEntries(self,quick,percent,gap):
         from PySide6.QtGui import QTextCursor,QTextBlockFormat
         doc=quick.textDocument()
         if doc.isEmpty():return
@@ -233,11 +233,12 @@ class Notebook(QObject):
         started=False
         while block.isValid():
             fmt=block.blockFormat()
-            if fmt.lineHeight()!=percent:
+            if fmt.lineHeight()!=percent or fmt.bottomMargin()!=gap:
                 if not started:
                     cursor.joinPreviousEditBlock()
                     started=True
                 cursor.setPosition(block.position())
+                fmt.setBottomMargin(gap)
                 fmt.setLineHeight(percent,QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
                 cursor.setBlockFormat(fmt)
             block=block.next()

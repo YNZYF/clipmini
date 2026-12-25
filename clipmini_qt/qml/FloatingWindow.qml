@@ -475,7 +475,7 @@ Window {
         }
         ColumnLayout {
             id:body
-            x:13; y:13; width:floating.panelWidth-26; height:floating.panelHeight-26
+            x:floating.mini?9:13; y:13; width:floating.panelWidth-2*x; height:floating.panelHeight-26
             opacity: floating.quickMode ? (floating.expanded?.93+.07*Math.min(1,arrival.amount):0)
                 : Math.min(1,Math.max(0,(floating.progress-.36)/.64))
             transform:Translate{
@@ -487,7 +487,7 @@ Window {
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:floating.displayMode===1?"⠿   "+backend.dateOffset(0).slice(5).replace("-"," / "):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:13; color:Theme.secondary; Layout.fillWidth:true; Layout.preferredHeight:floating.displayMode===1?28:36
+                    text:floating.displayMode===1?"⠿   速记    "+backend.dateOffset(0).slice(5).replace("-"," / "):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:13; color:Theme.secondary; Layout.fillWidth:true; Layout.preferredHeight:floating.displayMode===1?28:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
                         id:dragTitle;objectName:"dockHandle"
@@ -561,13 +561,13 @@ Window {
             RowLayout{
                 visible:floating.displayMode===1 && !editor.taskFormOpen
                 Layout.fillWidth:true;spacing:2
-                Rectangle{Layout.fillWidth:true;implicitHeight:34;radius:14;color:Theme.field
+                Rectangle{Layout.fillWidth:true;implicitHeight:32;radius:15;color:Theme.hoverTint
                 RowLayout{anchors.fill:parent;anchors.margins:3;spacing:2
-                GlassButton{objectName:"miniNotes";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:28;padding:4;font.pixelSize:12;quiet:!accent
+                GlassButton{objectName:"miniNotes";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:26;padding:3;font.pixelSize:12;quiet:!accent
                     text:"今日记录";accent:!floating.writing&&backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
-                GlassButton{objectName:"miniTasks";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:28;padding:4;font.pixelSize:12;quiet:!accent
+                GlassButton{objectName:"miniTasks";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:26;padding:3;font.pixelSize:12;quiet:!accent
                     text:"待办事项";accent:!floating.writing&&backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
-                GlassButton{objectName:"miniMemo";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:28;padding:4;font.pixelSize:12;quiet:!accent
+                GlassButton{objectName:"miniMemo";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:26;padding:3;font.pixelSize:12;quiet:!accent
                     text:"备忘录";accent:floating.writing;onClicked:if(!editor.composing&&backend.flush()){floating.miniBook=true;floating.engaged=true}}
                 }}
             }

@@ -1711,6 +1711,27 @@ class Continuity(unittest.TestCase):
             if mode=="miniMode":self.assertEqual(w.height(),302)
         self.assertFalse(self.b.tools.prefs["pinned"])
 
+    def test_task_hold_sort(self):
+        self.b.selectPage("@tasks")
+        for name in ("甲","乙","丙"):self.b.saveTask("",name,"","",0)
+        self.load()
+        self.main.show()
+        QTest.qWait(350)
+        items=self.visual(self.main,"mainTasks")
+        first,second=[t["id"] for t in self.b.tasks[:2]]
+        def center(key):
+            return self.visual(self.main,"completeTask"+key).mapToScene(QPoint(110,14)).toPoint()
+        p,q=center(first),center(second)
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,p)
+        QTest.qWait(450)
+        QTest.mouseMove(self.main,q,delay=25)
+        QTest.qWait(190)
+        self.assertLess(center(second).y(),q.y()-10)
+        self.assertEqual(self.b.tasks[0]["id"],first)
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,q)
+        QTest.qWait(300)
+        self.assertEqual(self.b.tasks[0]["id"],second)
+
     def test_full_record_swipe_and_lift(self):
         body="整条记录支持从正文左滑打开操作"*3+"\n第二条\n第三条"
         self.b.editNote(body)
@@ -1732,10 +1753,11 @@ class Continuity(unittest.TestCase):
         QTest.qWait(300)
         self.assertTrue(self.visual(w,"note1Remove").isVisible())
         self.assertEqual(self.b.noteText,body)
-        grip=self.visual(w,"note2Grip")
-        p=grip.mapToScene(QPoint(9,8)).toPoint()
+        p=editor.mapToScene(QPoint(44,int(b["top"]+8))).toPoint()
         dest=p-QPoint(0,int(b["top"]-a["top"]))
         QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,p)
+        QTest.qWait(430)
+        self.assertTrue(editor.property('arranging'))
         QTest.mouseMove(w,p-QPoint(0,12),delay=20)
         QTest.mouseMove(w,dest,delay=30)
         QTest.qWait(180)
@@ -2108,7 +2130,12 @@ class Continuity(unittest.TestCase):
         click("hue3")
         self.assertEqual(Notebook(self.b).rows[0]["hue"],3)
         n=self.visual(self.main,"sparkWall").property("count")
-        click("paperGrip")
+        hit=self.visual(self.main,"sparkHit")
+        p=hit.mapToScene(QPoint(int(hit.width()*.75),int(hit.height()*.6))).toPoint()
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,p)
+        for dx in (18,42,68,94):
+            QTest.mouseMove(self.main,p-QPoint(dx,0),delay=25)
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,p-QPoint(94,0))
         QTest.qWait(300)
         click("paperRemove")
         self.assertEqual(self.visual(self.main,"sparkWall").property("count"),n)

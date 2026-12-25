@@ -29,7 +29,7 @@ TextArea{
     Component.onCompleted:spaceDelay.restart()
     onLineCountChanged:spaceDelay.restart()
     leftPadding:!showNumbers?rightPadding:compactPage?25:slim?32:46
-    rightPadding:snippets?25:compactPage?8:slim?12:22
+    rightPadding:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
     color:Theme.ink
@@ -140,16 +140,20 @@ TextArea{
     }
     PointHandler{
         id:observe
-        enabled:field.snippets&&!field.inputMethodComposing&&!field.arranging
+        enabled:field.snippets&&!field.inputMethodComposing&&!field.landing
         acceptedButtons:Qt.LeftButton
         acceptedModifiers:Qt.NoModifier
         property bool tracking:false
         property real initial:0
+        property var pressedRow:null
+        property bool holding:false
+        onCanceled:{holdDelay.stop();holding=false;field.cancelDrag();field.slidingRail=null}
+
         onActiveChanged:{
             if(active){
                 tracking=false
                 let p=point.pressPosition
-                if(p.x>=field.width-25)return
+
                 let i=field.marks.findIndex(r=>p.y>=r.top&&p.y<r.top+r.span+field.entrySpace)
                 let item=i>=0?rows.itemAt(i):null
                 if(!item)return
@@ -157,7 +161,15 @@ TextArea{
                 if(rail.reveal>0&&p.x>rail.width-rail.reveal)return
                 field.slidingRail=rail
                 initial=rail.reveal
+                pressedRow=item.modelData
+                if(!initial)holdDelay.restart()
             }else{
+                holdDelay.stop()
+                if(holding){
+                    holding=false
+                    field.deselect()
+                    field.dropRow()
+                }
                 if(tracking&&field.slidingRail){
                     field.slidingRail.settle()
                     field.deselect()
@@ -166,8 +178,14 @@ TextArea{
             }
         }
         onPointChanged:{
-            if(!active||!field.slidingRail)return
+            if(!active||(!holding&&!field.slidingRail))return
             let dx=point.position.x-point.pressPosition.x,dy=point.position.y-point.pressPosition.y
+            if(holding){
+                field.deselect()
+                field.follow(pressedRow,dy)
+                return
+            }
+            if(Math.hypot(dx,dy)>7)holdDelay.stop()
             if(!tracking){
                 if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)||dx>10&&!initial){field.slidingRail=null;return}
                 if(Math.abs(dx)<16||Math.abs(dx)<1.6*Math.abs(dy))return
@@ -176,6 +194,15 @@ TextArea{
             }
             field.slidingRail.slide(dx)
             field.deselect()
+        }
+    }
+    Timer{
+        id:holdDelay;interval:340
+        onTriggered:{
+            if(!observe.active||!field.slidingRail||observe.tracking||!field.visible)return
+            field.deselect()
+            field.follow(observe.pressedRow,0)
+            observe.holding=field.arranging
         }
     }
     Repeater{
@@ -221,12 +248,9 @@ TextArea{
                 }
                 onPin:if(key)backend.tools.arrangeRow(key,"","pin")
                 onRemove:if(key)backend.tools.arrangeRow(key,"","remove")
-                onSorting:distance=>field.follow(mark.modelData,distance)
-                onSortCanceled:field.cancelDrag()
-                onDropped:field.dropRow()
             }
             readonly property alias actions:toolsRail
-            TapHandler{enabled:field.showNumbers;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
+            TapHandler{enabled:field.showNumbers&&!field.arranging;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }
     }
 
@@ -274,8 +298,6 @@ TextArea{
                     lineHeightMode:Text.FixedHeight
                     lineHeight:lineCount>1?(copyRow.modelData.span-copyRow.modelData.h)/(lineCount-1):copyRow.modelData.h
                 }
-                Text{anchors.right:parent.right;anchors.rightMargin:7;anchors.verticalCenter:parent.verticalCenter
-                    text:copyRow.lifted?"↕":"⠿";font.pixelSize:14;color:Theme.secondary}
                 Rectangle{
                     visible:field.showRules&&!copyRow.lifted
                     x:field.leftPadding;y:parent.height+Math.floor(field.entrySpace/2)

@@ -14,8 +14,9 @@ Item {
     property real reveal:0
     property bool armed:false
     readonly property bool swiping:swipe.active
-    property bool moving:false
-    property bool horizontal:false
+    property var orderBoard:null
+    property int rowIndex:-1
+    readonly property bool moving:!!orderBoard&&orderBoard.owner===rail
     property real start:0
     property real delta:0
     signal prepare()
@@ -23,9 +24,7 @@ Item {
     signal remove()
     signal first()
     signal second()
-    signal sorting(real distance)
-    signal sortCanceled()
-    signal dropped(real x,real y)
+    signal dropped(int destination)
     readonly property real extent:Math.min(width,(restore?1:2+(extra?1:0)+(more?1:0))*57+6)
     z:20
     clip:true
@@ -38,7 +37,7 @@ Item {
     DragHandler{
         id:swipe
         parent:rail.surface
-        enabled:rail.bodySwipe && rail.visible && !grip.pressed
+        enabled:rail.bodySwipe && rail.visible && !rail.moving
         target:null
         yAxis.enabled:false
         dragThreshold:10
@@ -48,47 +47,37 @@ Item {
         }
         onActiveTranslationChanged:if(active)rail.slide(activeTranslation.x)
     }
-    MouseArea{
-        id:grip
-        objectName:rail.tag+"Grip"
-        anchors.right:parent.right
-        width:Math.min(22,parent.width);height:parent.height
-        preventStealing:true
-        cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
-        hoverEnabled:true
-        ToolTip.visible:containsMouse&&!pressed
-        ToolTip.delay:550
-        ToolTip.text:rail.grid?"点击操作 · 拖动排序":"左滑或点击操作 · 上下拖动排序"
-        property point origin
-        onPressed:e=>{origin=Qt.point(e.x,e.y);rail.start=rail.reveal;rail.moving=false;rail.horizontal=false;timeout.stop()}
-        onPositionChanged:e=>{
-            if(!pressed)return
-            let dx=e.x-origin.x,dy=e.y-origin.y
-            if(!rail.horizontal&&!rail.moving&&Math.hypot(dx,dy)>6){
-                rail.horizontal=!rail.grid&&Math.abs(dx)>Math.abs(dy)&&dx<0
-                rail.moving=!rail.horizontal
+    PointHandler{
+        id:hold
+        parent:rail.surface
+        enabled:!!rail.orderBoard&&rail.visible&&rail.bodySwipe
+        acceptedButtons:Qt.LeftButton
+        acceptedModifiers:Qt.NoModifier
+        onActiveChanged:{
+            if(active){
+                if(!rail.reveal&&!rail.orderBoard.owner)delay.restart()
+            }else{
+                delay.stop()
+                if(rail.moving)rail.orderBoard.finish()
             }
-            if(rail.horizontal)rail.slide(dx)
-            if(rail.moving){rail.delta=dy;rail.sorting(dy)}
         }
-        onCanceled:{if(rail.moving)rail.sortCanceled();rail.moving=false;rail.horizontal=false;rail.close()}
-        onReleased:e=>{
-            let p=mapToItem(rail,e.x,e.y),sort=rail.moving
-            rail.moving=false
-            if(sort){rail.close();rail.dropped(p.x,p.y)}
-            else if(rail.horizontal)rail.settle()
-            else rail.open()
-            rail.horizontal=false
+        onPointChanged:{
+            if(!active)return
+            let dx=point.scenePosition.x-point.scenePressPosition.x
+            let dy=point.scenePosition.y-point.scenePressPosition.y
+            if(Math.hypot(dx,dy)>7)delay.stop()
+            if(rail.moving)rail.orderBoard.update(dx,dy)
         }
-        Text{anchors.centerIn:parent;text:rail.moving?"↕":"⠿";font.pixelSize:14;color:grip.containsMouse?Theme.accent:Theme.secondary;opacity:grip.containsMouse?1:.55}
+        onCanceled:{delay.stop();if(rail.moving)rail.orderBoard.reset()}
     }
-    Rectangle{
-        visible:rail.moving;width:parent.width;height:2;color:Theme.accent;y:rail.delta<0?0:parent.height-2
+    Timer{
+        id:delay;interval:340
+        onTriggered:if(hold.active&&!rail.swiping&&rail.orderBoard)rail.orderBoard.begin(rail)
     }
     Rectangle{
         width:rail.extent;height:Math.min(parent.height,38);anchors.verticalCenter:parent.verticalCenter
         x:parent.width-rail.reveal
-        Behavior on x{enabled:!grip.pressed&&!swipe.active;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
+        Behavior on x{enabled:!swipe.active;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
         visible:x<parent.width
         radius:10;color:Theme.sheet
         Row{

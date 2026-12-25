@@ -298,7 +298,8 @@ ActionShelf{id:noteTools;label:"记录工具"
         }
     }
     ListView {
-        id:taskList; objectName:view.compact?"floatTasks":"mainTasks"
+        id:taskList; property var orderBoard:HoldOrder{host:taskList}
+         objectName:view.compact?"floatTasks":"mainTasks"
         visible: backend.kind === "tasks" && !view.taskFormOpen
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -347,6 +348,9 @@ ActionShelf{id:noteTools;label:"记录工具"
         }
         delegate: Rectangle {
             id:tile
+            required property int index
+            z:taskRail.moving?15:1
+            transform:OrderShift{rail:taskRail}
             required property var modelData
             property bool finishing:taskList.collapsing.includes(modelData.id)
             property real strike:0
@@ -362,13 +366,14 @@ ActionShelf{id:noteTools;label:"记录工具"
             height: Math.max(view.compact?58:66, taskRow.implicitHeight+(view.compact?16:24))*(1-shrink)
             clip:finishing;opacity:1-shrink
             enabled:!finishing
-            border.color: view.flashKey===modelData.id?Theme.ring:"transparent"
+            border.color: taskRail.moving||view.flashKey===modelData.id?Theme.ring:"transparent"
             border.width: 2
             radius: 15
             color:view.selecting && view.selectedIds.includes(modelData.id)?Theme.highlight:taskHover.hovered?Theme.hover:Theme.card
             HoverHandler{id:taskHover}
             SwipeRail{
                 id:taskRail
+                rowIndex:tile.index;orderBoard:taskList.orderBoard
                 anchors.fill:parent
                 visible:!view.selecting
                 tag:"task"+tile.modelData.id
@@ -378,8 +383,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                 onFirst:taskPanel.load(tile.modelData)
                 onSecond:{view.pageAtOpen=backend.pageId;view.editTask(tile.modelData)}
                 onRemove:backend.deleteTask(tile.modelData.id)
-                onDropped:(x,y)=>{
-                    let p=mapToItem(taskList.contentItem,x,y),i=taskList.indexAt(p.x,p.y)
+                onDropped:i=>{
                     if(i>=0)backend.tools.arrangeRow(tile.modelData.id,taskList.displayed[i].id,"move")
                 }
             }
@@ -430,7 +434,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
                 PinDrag{pinKind:"task";key:tile.modelData.id;Layout.preferredWidth:30;objectName:"taskDesktopPin"+tile.modelData.id}
-                Item{Layout.preferredWidth:19}
+
             }
         }
         Label { anchors.centerIn: parent; visible: parent.count===0; text: findField.text || mode.currentIndex ? "没有符合条件的待办" : "没有待办，给今天安排一件事吧"; color: Theme.hint; font.pixelSize: 13 }

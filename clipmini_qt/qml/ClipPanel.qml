@@ -145,7 +145,8 @@ Window {
             GlassButton{quiet:true;Layout.preferredWidth:30;text:"×";font.pixelSize:18;Accessible.name:"关闭剪贴板";onClicked:panel.dismiss()}
         }
         ListView{
-            id:list;objectName:"quickClips";Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+            id:list;property var orderBoard:HoldOrder{host:list}
+            objectName:"quickClips";Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             spacing:2;model:panel.rows;boundsBehavior:Flickable.StopAtBounds
             ScrollBar.vertical:ScrollBar{}
             Label{anchors.centerIn:parent;visible:list.count===0;text:backend.paused?"已暂停记录":"复制文字或图片后会出现在这里";color:Theme.secondary}
@@ -153,7 +154,7 @@ Window {
                 id:row
                 onRemoving:value=>panel.chosen=panel.chosen.filter(t=>t!==value)
                 fresh:panel.newest!=="" && modelData.text===panel.newest
-                required property int index
+
                 readonly property bool picture:modelData.category==="图片"
                 readonly property int order:panel.chosen.indexOf(modelData.text)
                 objectName:"quickClip"+index
@@ -200,13 +201,13 @@ Window {
                     PinDrag{id:desktopPin;pinKind:"clip";key:row.modelData.text;Layout.preferredWidth:30;objectName:"quickDesktopPin"+row.index}
                     KeepButton{id:keep;quiet:true;implicitHeight:30;Layout.preferredWidth:30;font.pixelSize:17;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}
-                    Item{Layout.preferredWidth:21}
+                    
                 }
                 MouseArea{
                     id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-desktopPin.x+2
                     enabled:!row.picture || (!panel.joining && !!row.modelData.image)
                     hoverEnabled:true;cursorShape:Qt.PointingHandCursor
-                    onClicked:panel.pick(row.modelData.text)
+                    onClicked:if(!row.sorting)panel.pick(row.modelData.text)
                 }
                 opacity:panel.joining && picture ? .48 : 1
             }

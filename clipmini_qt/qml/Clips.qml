@@ -115,6 +115,7 @@ ActionShelf{label:"处理选中内容"
         Label{text:"最近复制  "+(root.library.length-root.pinCount);font.pixelSize:12;color:Theme.secondary}
     }
     ListView {
+        id:historyList;property var orderBoard:HoldOrder{host:historyList}
         objectName:"historyRows"
         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:2
         visible:!root.album
@@ -138,7 +139,7 @@ ActionShelf{label:"处理选中内容"
                 anchors.bottom:parent.bottom;height:1;color:Theme.divider;opacity:.48
             }
             RowLayout {
-                anchors.fill:parent;anchors.leftMargin:5;anchors.rightMargin:24;spacing:7
+                anchors.fill:parent;anchors.leftMargin:5;anchors.rightMargin:5;spacing:7
                 GlassCheck{
                     visible:entry.modelData.category!=="图片";checked:entry.selected
                     indicator.implicitWidth:16;indicator.implicitHeight:16
@@ -164,7 +165,7 @@ ActionShelf{label:"处理选中内容"
                         }
                     }
                     HoverHandler{cursorShape:Qt.PointingHandCursor}
-                    TapHandler{onTapped:{root.current=entry.modelData;preview.open()}}
+                    TapHandler{onTapped:if(!entry.sorting){root.current=entry.modelData;preview.open()}}
                 }
                 RowLayout{
                     spacing:2

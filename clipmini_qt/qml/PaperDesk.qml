@@ -272,7 +272,8 @@ ColumnLayout {
         Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.preferredWidth:420
         GridView{
             anchors.fill:parent
-            id:wall;objectName:"sparkWall";visible:!desk.detail
+            id:wall;property var orderBoard:HoldOrder{host:wall}
+            objectName:"sparkWall";visible:!desk.detail
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             model:{
                 if(!visible)return []
@@ -288,6 +289,8 @@ ColumnLayout {
             delegate:Item{
                 id:tileCard;required property int index;required property var modelData
                 width:wall.cellWidth;height:wall.cellHeight
+                z:cardRail.moving?15:1
+                transform:OrderShift{rail:cardRail}
                 readonly property var first:modelData.links.length?modelData.links[0]:null
                 readonly property bool photo:!!first && !!first.image
                 readonly property bool file:!!first && first.url.startsWith("file:")
@@ -296,7 +299,7 @@ ColumnLayout {
                 Rectangle{
                     anchors.fill:parent;anchors.margins:5;radius:14
                     color:desk.paint(tileCard.hue)
-                    border.color:hit.containsMouse?tileCard.tone:"transparent"
+                    border.color:cardRail.moving||hit.containsMouse?tileCard.tone:"transparent"
                     ColumnLayout{
                         anchors.fill:parent;anchors.margins:11;spacing:4
                         RowLayout{
@@ -333,7 +336,7 @@ ColumnLayout {
                         Label{Layout.fillWidth:true;color:Theme.dark?Theme.secondary:tileCard.tone;font.pixelSize:11;textFormat:Text.PlainText;elide:Text.ElideRight;text:Qt.formatDateTime(new Date(tileCard.modelData.stamp),"MM/dd  hh:mm")+"   "+(tileCard.modelData.group||tileCard.modelData.tags||"")}
                     }
                     SwipeRail{
-                        id:cardRail;tag:"paper";grid:true
+                        id:cardRail;rowIndex:tileCard.index;orderBoard:wall.orderBoard;tag:"paper";grid:true
                         width:parent.width;height:Math.min(parent.height,39);anchors.bottom:parent.bottom
                         surface:parent
                         bodySwipe:!desk.collecting
@@ -344,8 +347,7 @@ ColumnLayout {
                             if(desk.save())desk.db.put(Object.assign({},row,{star:!row.star}))
                         }
                         onRemove:desk.trash(tileCard.modelData)
-                        onDropped:(x,y)=>{
-                            let p=mapToItem(wall.contentItem,x,y),i=wall.indexAt(p.x,p.y)
+                        onDropped:i=>{
                             if(i<0||i===tileCard.index||!!wall.model[i].star!==!!tileCard.modelData.star)return
                             let keys=wall.model.map(r=>r.uid)
                             keys.splice(i,0,keys.splice(tileCard.index,1)[0])
@@ -357,9 +359,9 @@ ColumnLayout {
                         property point origin
                         property bool moved:false
                         onPressed:e=>{origin=Qt.point(e.x,e.y);moved=false}
-                        onPositionChanged:e=>{if(!desk.memo&&pressed&&!cardRail.swiping && (moved||Math.hypot(e.x-origin.x,e.y-origin.y)>7)){moved=true;single.stop();desk.track(hit,e,tileCard.modelData)}}
+                        onPositionChanged:e=>{if(!desk.memo&&pressed&&!cardRail.moving&&!cardRail.swiping && (moved||Math.hypot(e.x-origin.x,e.y-origin.y)>7)){moved=true;single.stop();desk.track(hit,e,tileCard.modelData)}}
                         onReleased:e=>{if(moved)desk.release(hit,e)}
-                        onClicked:if(!moved){if(desk.memo&&desk.collecting)desk.include(tileCard.modelData,0);else if(tileCard.first)single.restart();else desk.inspect(tileCard.modelData)}
+                        onClicked:if(!moved&&!cardRail.moving){if(desk.memo&&desk.collecting)desk.include(tileCard.modelData,0);else if(tileCard.first)single.restart();else desk.inspect(tileCard.modelData)}
                         onCanceled:desk.dragRow=null
                         onDoubleClicked:{single.stop();if(tileCard.first&&!desk.db.reveal(tileCard.first.url))desk.db.notice("无法打开，请检查原文件路径")}
                         Timer{id:single;interval:Qt.styleHints.mouseDoubleClickInterval;onTriggered:desk.inspect(tileCard.modelData)}

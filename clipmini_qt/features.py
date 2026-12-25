@@ -23,6 +23,77 @@ DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appear
 
 class Features(QObject):
     changed = Signal()
+    orderChanged = Signal()
+
+    @Property("QVariantList",notify=orderChanged)
+    def cardOrder(self):
+        return self.data.get("card_order",[])
+
+    @Slot("QVariantList")
+    def sortCards(self,keys):
+        if not keys or len(set(keys))!=len(keys):return
+        def apply(d):
+            old=d.get("card_order",[])
+            d["card_order"]=keys+[i for i in old if i not in keys]
+        if self.change("card.order",apply):self.orderChanged.emit()
+
+    @Slot(str,str)
+    def sortClips(self,source,target):
+        if source==target:return
+        def apply(d):
+            pins=d["pinned"]
+            if (source in pins)!=(target in pins):return
+            items=pins if source in pins else d["history"]
+            if source in items and target in items:
+                items.insert(items.index(target),items.pop(items.index(source)))
+        self.change("clipboard.order",apply)
+
+    @Slot(str,result=bool)
+    def rowPinned(self,key):
+        return key in self.data.get("row_pins",[])
+
+    @Slot(int,result=str)
+    def lineKey(self,line):
+        if self.host.kind!="notes" or not self.host.flush():return ""
+        return next((r["id"] for i,r in journal.page_lines(self.host.work.rows()) if i==line and "\n" not in r["text"].strip("\n")),"")
+
+    @Slot(str,str,str,result=bool)
+    def arrangeRow(self,key,target,action):
+        if not key or not self.host.flush():return False
+        kind=self.host.kind
+        if kind not in ("tasks","notes"):return False
+        def apply(d):
+            rows=journal.page_rows(d[kind],dict(kind=kind,id=self.host.work.page),self.host.day)
+            if kind=="tasks":
+                rows.sort(key=lambda r:(r.get("position",10**9),bool(r["completed"]),r["due"] or "9999"))
+            ids=[r["id"] for r in rows]
+            if key not in ids:raise ValueError
+            pins=d.setdefault("row_pins",[])
+            row=rows[ids.index(key)]
+            if action=="remove" and kind=="notes":
+                rows.remove(row)
+                d[kind].remove(row)
+                if key in pins:pins.remove(key)
+            elif action=="pin":
+                rows.remove(row)
+                if key in pins:
+                    pins.remove(key)
+                    rows.append(row)
+                else:
+                    pins.append(key)
+                    rows.insert(0,row)
+            elif action=="move" and target in ids:
+                if (key in pins)!=(target in pins):
+                    self.message.emit("请在同一置顶分组内排序")
+                    return
+                rows.insert(ids.index(target),rows.pop(ids.index(key)))
+            else:raise ValueError
+            rows.sort(key=lambda r:r["id"] not in pins)
+            for i,r in enumerate(rows):r["position"]=i
+        ok=self.change("task.details" if kind=="tasks" else "note.order",apply,True)
+        if ok:self.orderChanged.emit()
+        return ok
+
     prefsChanged = Signal()
     message = Signal(str)
     topologyChanged = Signal()

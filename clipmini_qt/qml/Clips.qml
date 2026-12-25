@@ -125,6 +125,7 @@ ActionShelf{label:"处理选中内容"
         delegate:ClipEntry {
             fresh:root.newest!=="" && modelData.text===root.newest
             id:entry
+            onRemoving:value=>root.chosen=root.chosen.filter(t=>t!==value)
             readonly property bool selected:root.chosen.includes(modelData.text)
             readonly property var link:/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim())
             readonly property string pathText:link ? (link[2]||"").replace(/[?#].*$/,"") : ""
@@ -137,7 +138,7 @@ ActionShelf{label:"处理选中内容"
                 anchors.bottom:parent.bottom;height:1;color:Theme.divider;opacity:.48
             }
             RowLayout {
-                anchors.fill:parent;anchors.leftMargin:5;anchors.rightMargin:4;spacing:7
+                anchors.fill:parent;anchors.leftMargin:5;anchors.rightMargin:24;spacing:7
                 GlassCheck{
                     visible:entry.modelData.category!=="图片";checked:entry.selected
                     indicator.implicitWidth:16;indicator.implicitHeight:16
@@ -170,12 +171,7 @@ ActionShelf{label:"处理选中内容"
                     PinDrag{pinKind:"clip";key:entry.modelData.text;Layout.preferredWidth:30;objectName:"historyDesktopPin"}
                     KeepButton{quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
                     GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:true;Layout.preferredWidth:46;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
-                    GlassButton{
-                        quiet:true;accent:entry.modelData.pinned;text:accent?"已置顶":"置顶";Layout.preferredWidth:48
-                        Accessible.name:accent?"取消置顶":"置顶"
-                        ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:Accessible.name
-                        onClicked:backend.pinClip(entry.modelData.text)
-                    }
+                    
                     GlassButton{quiet:true;Layout.preferredWidth:30;text:"•••";Accessible.name:"更多操作";onClicked:{root.current=entry.modelData;preview.open()}}
                 }
             }
@@ -205,7 +201,6 @@ ActionShelf{label:"内容操作"
                 GlassButton{text:"转待办";visible:!root.current.image;onClicked:{backend.tools.transfer("tasks",root.current.text);preview.close()}}
                 GlassButton{text:"加入常用语";visible:!root.current.image;onClicked:{backend.tools.snippet("","","",root.current.text);preview.close()}}
                 GlassButton{text:"粘贴";visible:backend.services.windows;onClicked:{preview.close();backend.services.paste(root.current.text)}}
-                GlassButton{text:"删除";destructive:true;onClicked:{root.chosen=root.chosen.filter(t=>t!==root.current.text);backend.deleteClip(root.current.text);preview.close()}}
 }
                 GlassButton{text:"关闭";onClicked:preview.close()}
             }

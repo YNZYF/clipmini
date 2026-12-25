@@ -2,6 +2,19 @@ import QtQuick
 Rectangle{
     id:row
     required property var modelData
+    SwipeRail{
+        id:clipRail
+        anchors.fill:parent
+        tag:"clip"
+        pinned:row.modelData.pinned
+        onPin:backend.pinClip(row.modelData.text)
+        onRemove:{let value=row.modelData.text;row.removing(value);backend.deleteClip(value)}
+        onDropped:(x,y)=>{
+            let list=row.ListView.view,p=mapToItem(list.contentItem,x,y),i=list.indexAt(p.x,p.y)
+            if(i>=0)backend.tools.sortClips(row.modelData.text,list.model[i].text)
+        }
+    }
+    signal removing(string value)
     property bool fresh:false
     radius:14
     color:"transparent"

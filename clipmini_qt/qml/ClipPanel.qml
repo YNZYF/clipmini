@@ -151,6 +151,7 @@ Window {
             Label{anchors.centerIn:parent;visible:list.count===0;text:backend.paused?"已暂停记录":"复制文字或图片后会出现在这里";color:Theme.secondary}
             delegate:ClipEntry{
                 id:row
+                onRemoving:value=>panel.chosen=panel.chosen.filter(t=>t!==value)
                 fresh:panel.newest!=="" && modelData.text===panel.newest
                 required property int index
                 readonly property bool picture:modelData.category==="图片"
@@ -199,10 +200,7 @@ Window {
                     PinDrag{id:desktopPin;pinKind:"clip";key:row.modelData.text;Layout.preferredWidth:30;objectName:"quickDesktopPin"+row.index}
                     KeepButton{id:keep;quiet:true;implicitHeight:30;Layout.preferredWidth:30;font.pixelSize:17;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}
-                    GlassButton{quiet:true;objectName:"quickPin";Layout.preferredWidth:48;text:accent?"已置顶":"置顶";accent:row.modelData.pinned
-                        Accessible.name:accent?"取消置顶":"置顶"
-                        ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:Accessible.name
-                        onClicked:backend.pinClip(row.modelData.text)}
+                    Item{Layout.preferredWidth:21}
                 }
                 MouseArea{
                     id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-desktopPin.x+2

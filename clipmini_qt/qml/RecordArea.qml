@@ -29,7 +29,7 @@ TextArea{
     Component.onCompleted:spaceDelay.restart()
     onLineCountChanged:spaceDelay.restart()
     leftPadding:!showNumbers?rightPadding:compactPage?25:slim?32:46
-    rightPadding:compactPage?8:slim?12:22
+    rightPadding:snippets?25:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
     color:Theme.ink
@@ -78,6 +78,7 @@ TextArea{
         model:field.marks
         delegate:Item{
             required property var modelData
+            id:mark
             objectName:"entryMark"+modelData.num
             y:modelData.top;width:field.leftPadding-3;height:modelData.span
             readonly property bool current:field.activeFocus && field.cursorPosition>=modelData.pos && field.cursorPosition<modelData.end
@@ -96,6 +97,30 @@ TextArea{
                 visible:field.showRules && modelData.num<field.offsets.length
                 x:field.leftPadding;y:parent.height+Math.floor(field.entrySpace/2);height:1;width:Math.max(1,field.width-field.leftPadding-field.rightPadding)
                 color:Theme.outline;opacity:.46
+            }
+            SwipeRail{
+                id:toolsRail
+                visible:field.snippets
+                tag:"note"+mark.modelData.num
+                surface:mark
+                width:field.width-3;height:Math.min(38,mark.height+field.entrySpace)
+                property string key:""
+                function resolve(pos){
+                    return backend.tools.lineKey(field.text.slice(0,pos).split("\n").length)
+                }
+                onPrepare:{
+                    key=resolve(mark.modelData.pos)
+                    pinned=backend.tools.rowPinned(key)
+                    if(!key)backend.tools.message("多行旧记录请在正文中编辑")
+                }
+                onPin:if(key)backend.tools.arrangeRow(key,"","pin")
+                onRemove:if(key)backend.tools.arrangeRow(key,"","remove")
+                onDropped:(x,y)=>{
+                    let other=field.marks.find(r=>mark.y+y>=r.top&&mark.y+y<r.top+r.span+field.entrySpace)
+                    if(!other||other.num===mark.modelData.num)return
+                    let a=resolve(mark.modelData.pos),b=resolve(other.pos)
+                    if(a&&b)backend.tools.arrangeRow(a,b,"move")
+                }
             }
             TapHandler{enabled:field.showNumbers;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }

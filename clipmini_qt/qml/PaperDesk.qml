@@ -274,7 +274,13 @@ ColumnLayout {
             anchors.fill:parent
             id:wall;objectName:"sparkWall";visible:!desk.detail
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-            model:visible?list.model:[]
+            model:{
+                if(!visible)return []
+                let order=backend.tools.cardOrder
+                if(!order.length)return list.model
+                let ranks=new Map(order.map((k,i)=>[k,i]))
+                return list.model.slice().sort((a,b)=>Number(b.star)-Number(a.star)||(ranks.get(a.uid)??-1)-(ranks.get(b.uid)??-1))
+            }
             cellWidth:Math.max(1,(width-8)/Math.max(1,Math.floor((width-8)/(desk.small?142:desk.density?216:170))))
             cellHeight:desk.small?112:desk.density?174:138
             ScrollBar.vertical:ScrollBar{}
@@ -326,12 +332,32 @@ ColumnLayout {
                         }
                         Label{Layout.fillWidth:true;color:Theme.dark?Theme.secondary:tileCard.tone;font.pixelSize:11;textFormat:Text.PlainText;elide:Text.ElideRight;text:Qt.formatDateTime(new Date(tileCard.modelData.stamp),"MM/dd  hh:mm")+"   "+(tileCard.modelData.group||tileCard.modelData.tags||"")}
                     }
+                    SwipeRail{
+                        id:cardRail;tag:"paper"
+                        width:parent.width;height:Math.min(parent.height,39);anchors.bottom:parent.bottom
+                        surface:parent
+                        bodySwipe:!desk.collecting
+                        pinned:!!tileCard.modelData.star
+                        restore:!!tileCard.modelData.trash
+                        onPin:{
+                            let row=tileCard.modelData
+                            if(desk.save())desk.db.put(Object.assign({},row,{star:!row.star}))
+                        }
+                        onRemove:desk.trash(tileCard.modelData)
+                        onDropped:(x,y)=>{
+                            let p=mapToItem(wall.contentItem,x,y),i=wall.indexAt(p.x,p.y)
+                            if(i<0||i===tileCard.index||!!wall.model[i].star!==!!tileCard.modelData.star)return
+                            let keys=wall.model.map(r=>r.uid)
+                            keys.splice(i,0,keys.splice(tileCard.index,1)[0])
+                            backend.tools.sortCards(keys)
+                        }
+                    }
                     MouseArea{
-                        id:hit;objectName:"sparkHit";anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;preventStealing:true
+                        id:hit;objectName:"sparkHit";anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;preventStealing:desk.collecting
                         property point origin
                         property bool moved:false
                         onPressed:e=>{origin=Qt.point(e.x,e.y);moved=false}
-                        onPositionChanged:e=>{if(!desk.memo&&pressed && (moved||Math.hypot(e.x-origin.x,e.y-origin.y)>7)){moved=true;single.stop();desk.track(hit,e,tileCard.modelData)}}
+                        onPositionChanged:e=>{if(!desk.memo&&pressed&&!cardRail.swiping && (moved||Math.hypot(e.x-origin.x,e.y-origin.y)>7)){moved=true;single.stop();desk.track(hit,e,tileCard.modelData)}}
                         onReleased:e=>{if(moved)desk.release(hit,e)}
                         onClicked:if(!moved){if(desk.memo&&desk.collecting)desk.include(tileCard.modelData,0);else if(tileCard.first)single.restart();else desk.inspect(tileCard.modelData)}
                         onCanceled:desk.dragRow=null
@@ -342,7 +368,6 @@ ColumnLayout {
                         anchors.top:parent.top;anchors.right:parent.right;anchors.margins:4
                         GlassButton{objectName:"setHue";text:"";Rectangle{radius:12;color:tileCard.tone;border.width:2;border.color:"#adffffff";anchors.centerIn:parent;width:13;height:13} font.pixelSize:15;quiet:true;height:26;width:25;padding:1;ToolTip.visible:hovered;ToolTip.text:"选择卡片颜色";onClicked:{swatches.row=tileCard.modelData;swatches.open()}}
                         GlassButton{objectName:"editSpark";text:desk.collecting?"插入":"编辑";font.pixelSize:11;height:26;quiet:true;leftPadding:5;rightPadding:5;onClicked:desk.collecting?desk.include(tileCard.modelData,0):desk.inspect(tileCard.modelData)}
-                        GlassButton{objectName:"trashSpark";text:tileCard.modelData.trash?"恢复":"删除";font.pixelSize:11;height:26;quiet:true;leftPadding:5;rightPadding:5;onClicked:desk.trash(tileCard.modelData)}
                     }
                 }
             }
@@ -418,7 +443,6 @@ ColumnLayout {
                         }
                     }
                 }
-                    GlassButton{text:desk.current.star?"★":"☆";font.pixelSize:19;ToolTip.visible:hovered;ToolTip.text:"置顶";quiet:true;onClicked:desk.change({star:!desk.current.star})}
                     
                     GlassButton{text:"#";quiet:true;ToolTip.visible:hovered;ToolTip.text:"分类与标签";onClicked:desk.meta=!desk.meta}
                     GlassButton{objectName:"finishPaper";accent:true;text:"完成";onClicked:desk.finish()}
@@ -553,7 +577,6 @@ ColumnLayout {
                 RowLayout{visible:!desk.small
                     Label{Layout.fillWidth:true;elide:Text.ElideRight;text:desk.dirty?"保存中…":desk.status||"仅保存在本机";color:Theme.secondary;font.pixelSize:11}
                     ActionShelf{label:"笔记操作"
-                    GlassButton{text:desk.current.trash?"恢复":"删除";quiet:true;onClicked:{desk.change({trash:!desk.current.trash});if(!desk.dirty)desk.finish()}}
                     GlassButton{quiet:true;text:"复制";onClicked:backend.copyClip(desk.plainText()||desk.current.links.map(r=>r.url).join("\n"))}
                     GlassButton{quiet:true;text:desk.memo?"加入今日记录":"转为备忘录";onClicked:{
                         if(!desk.save())return

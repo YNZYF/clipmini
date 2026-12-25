@@ -367,6 +367,22 @@ ActionShelf{id:noteTools;label:"记录工具"
             radius: 15
             color:view.selecting && view.selectedIds.includes(modelData.id)?Theme.highlight:taskHover.hovered?Theme.hover:Theme.card
             HoverHandler{id:taskHover}
+            SwipeRail{
+                id:taskRail
+                anchors.fill:parent
+                visible:!view.selecting
+                tag:"task"+tile.modelData.id
+                extra:"详情";more:"编辑"
+                onPrepare:pinned=backend.tools.rowPinned(tile.modelData.id)
+                onPin:backend.tools.arrangeRow(tile.modelData.id,"","pin")
+                onFirst:taskPanel.load(tile.modelData)
+                onSecond:{view.pageAtOpen=backend.pageId;view.editTask(tile.modelData)}
+                onRemove:backend.deleteTask(tile.modelData.id)
+                onDropped:(x,y)=>{
+                    let p=mapToItem(taskList.contentItem,x,y),i=taskList.indexAt(p.x,p.y)
+                    if(i>=0)backend.tools.arrangeRow(tile.modelData.id,taskList.displayed[i].id,"move")
+                }
+            }
             
             Rectangle{
                 visible:!tile.modelData.completed && (late || tile.modelData.options.priority==="高")
@@ -414,10 +430,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
                 PinDrag{pinKind:"task";key:tile.modelData.id;Layout.preferredWidth:30;objectName:"taskDesktopPin"+tile.modelData.id}
-ActionShelf{label:"待办操作";quiet:true
-                GlassButton {quiet:!view.compact;Accessible.name:"待办详情";text:"详情";onClicked:taskPanel.load(modelData)}
-                GlassButton {quiet:!view.compact; visible:!view.taskFormOpen; text: "编辑"; onClicked: { view.pageAtOpen=backend.pageId; view.editTask(modelData) } }
-}
+                Item{Layout.preferredWidth:19}
             }
         }
         Label { anchors.centerIn: parent; visible: parent.count===0; text: findField.text || mode.currentIndex ? "没有符合条件的待办" : "没有待办，给今天安排一件事吧"; color: Theme.hint; font.pixelSize: 13 }
@@ -509,7 +522,6 @@ ActionShelf{label:"待办操作";quiet:true
                 GlassButton{text:view.advancedLead?"收起":"提前提醒";onClicked:view.advancedLead=!view.advancedLead}
             }
             RowLayout {
-                GlassButton { visible: !!view.taskId; text: "删除"; onClicked: confirmDelete.open() }
                 Item { Layout.fillWidth: true }
                 GlassButton { text: "取消"; onClicked: view.resetForm() }
                 GlassButton {

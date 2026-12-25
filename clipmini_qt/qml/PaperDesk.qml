@@ -345,8 +345,10 @@ ColumnLayout {
                         onTextChanged:{desk.touch();images.restart()}
                         onPressed:desk.picked=-1
                         background:Item{}
+                        Keys.priority:Keys.BeforeItem
+                        Keys.onShortcutOverride:e=>{if(desk.editingMemo && e.key===Qt.Key_V && (e.modifiers & Qt.ControlModifier))e.accepted=true}
                         Keys.onPressed:e=>{
-                            if(desk.editingMemo && e.matches(StandardKey.Paste) && desk.db.clipboardPhoto()){
+                            if(desk.editingMemo && ((e.key===Qt.Key_V && (e.modifiers & Qt.ControlModifier))||e.matches(StandardKey.Paste)) && desk.db.clipboardPhoto()){
                                 e.accepted=true;desk.photo("")
                             }
                         }

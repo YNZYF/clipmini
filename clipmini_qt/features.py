@@ -716,13 +716,7 @@ class Features(QObject):
     @Slot(str,str,result=bool)
     def reorderTask(self,source,target):
         if source==target or self.host.kind!="tasks":return False
-        def apply(d):
-            rows=journal.page_rows(d["tasks"],dict(kind="tasks",id=self.host.work.page),self.host.day)
-            rows.sort(key=lambda t:(t.get("position",10**9),bool(t["completed"]),t["due"] or "9999"))
-            ids=[t["id"] for t in rows]
-            rows.insert(ids.index(target),rows.pop(ids.index(source)))
-            for i,t in enumerate(rows):t["position"]=i
-        return self.change("task.details",apply,True)
+        return self.arrangeRow(source,target,"move")
 
     @Slot(str,int,result=bool)
     def reorderPage(self,key,position):

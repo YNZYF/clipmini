@@ -82,6 +82,22 @@ TextArea{
     property int sortFrom:-1
     property int sortTo:-1
     property real liftY:0
+    property real originY:0
+    property real mouseDelta:0
+    property real fingerY:0
+    Timer{
+        interval:22;repeat:true
+        running:observe.holding&&field.arranging&&!field.landing&&Math.abs(field.mouseDelta)>8
+        onTriggered:{
+            let v=field.viewport,p=field.fingerY+field.mouseDelta
+            let step=p<22?-Math.min(13,(22-p)*.45):p>v.height-22?Math.min(13,(p-v.height+22)*.45):0
+            if(!step||!v)return
+            let y=Math.max(0,Math.min(v.contentHeight-v.height,v.contentY+step))
+            if(Math.abs(y-v.contentY)<.5)return
+            v.contentY=y
+            field.follow(observe.pressedRow,field.mouseDelta)
+        }
+    }
     property real travel:0
     property bool landing:false
     property var dragRows:[]
@@ -96,15 +112,23 @@ TextArea{
         return backend.tools.lineKey(text.slice(0,pos).split("\n").length)
     }
     function follow(row,dy){
-        if(landing||inputMethodComposing)return
+        if(landing||inputMethodComposing||!viewport)return
         if(!arranging){
             let i=marks.findIndex(r=>r.pos===row.pos)
             if(i<0)return
             let key=resolveLine(row.pos)
             if(!key)return
+            originY=viewport.contentY
+            fingerY=observe.point.pressPosition.y-originY
             dragKey=key;dragText=text;dragRows=marks.slice()
             travel=row.span+entrySpace
             sortFrom=i;sortTo=i
+        }
+        mouseDelta=dy
+        dy+=viewport.contentY-originY
+        if(marks.length&&(marks[0].pos<dragRows[0].pos||marks[marks.length-1].pos>dragRows[dragRows.length-1].pos)){
+            let all=marks.filter(r=>r.pos<dragRows[0].pos).concat(dragRows,marks.filter(r=>r.pos>dragRows[dragRows.length-1].pos))
+            dragRows=all;sortFrom=all.findIndex(r=>r.pos===row.pos)
         }
         liftY=dy
         let target=sortFrom
@@ -186,7 +210,7 @@ TextArea{
             let dx=point.position.x-point.pressPosition.x,dy=point.position.y-point.pressPosition.y
             if(holding){
                 field.deselect()
-                field.follow(pressedRow,dy)
+                field.follow(pressedRow,point.scenePosition.y-point.scenePressPosition.y)
                 return
             }
             if(Math.hypot(dx,dy)>7)holdDelay.stop()
@@ -278,7 +302,7 @@ TextArea{
         z:100
         visible:field.arranging
         width:field.width;height:field.height
-        color:Theme.paper
+        color:Theme.dark?"#1d2b3d":"#f6f9fe"
         Repeater{
             model:field.dragRows
             delegate:Item{

@@ -902,7 +902,7 @@ class Continuity(unittest.TestCase):
         self.assertEqual(self.visual(self.panel,"historyRows").property("count"),3)
 
     def test_swipe_rows_are_exclusive_and_centered(self):
-        self.b.editNote("第一条\\n第二条\\n第三条")
+        self.b.editNote("第一条\n第二条\n第三条")
         self.b.flush()
         self.b.tools.configure(dict(journal_space=32,journal_gap=190,reduce_motion=True))
         self.load()
@@ -922,6 +922,11 @@ class Continuity(unittest.TestCase):
             if i:self.assertFalse(previous.isVisible())
             previous=tray
         self.assertEqual(len(marks),3)
+        copy=self.visual(self.main,"note3Action1")
+        QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,copy.mapToScene(QPoint(12,10)).toPoint())
+        QTest.qWait(100)
+        self.assertEqual(self.b.clipboard.text(),"第三条")
+        self.assertEqual(self.b.noteText,"第一条\n第二条\n第三条")
 
     def test_focus_resume_and_break(self):
         from clipmini_qt.focus import Focus

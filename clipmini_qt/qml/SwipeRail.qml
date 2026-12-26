@@ -49,7 +49,7 @@ Item {
     signal first()
     signal second()
     signal dropped(int destination)
-    readonly property real extent:Math.min(width,shown.length*56+6)
+    readonly property real extent:Math.min(width,shown.length*54+6)
     z:20
     clip:true
     function close(){reveal=0;armed=false;timeout.stop();if(group&&group.activeRail===rail)group.activeRail=null}
@@ -96,7 +96,7 @@ Item {
     }
     Timer{
         id:delay;interval:340
-        onTriggered:if(hold.active&&!rail.swiping&&rail.orderBoard)rail.orderBoard.begin(rail)
+        onTriggered:if(hold.active&&!rail.swiping&&rail.orderBoard)rail.orderBoard.begin(rail,rail.orderBoard.host.mapFromItem(rail.surface,hold.point.position.x,hold.point.position.y).y)
     }
     TapHandler{
         parent:rail.surface

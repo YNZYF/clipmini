@@ -11,22 +11,46 @@ Item {
     property real dx:0
     property real dy:0
     property bool settling:false
-    property var slotsData:[]
-    function begin(rail){
-        if(owner||!host.visible)return
-        let data=[],i=rail.rowIndex
-        if(i<0)return
+    property real baseY:0
+    property real rawY:0
+    property real fingerY:0
+    property int buffer:0
+    function readSlots(){
+        let data=[]
         for(let n=0;n<host.count;n++){
             let item=host.itemAtIndex(n)
             if(item)data[n]={x:item.x,y:item.y,w:item.width,h:item.height}
         }
-        if(!data[i])return
+        return data
+    }
+    Timer{
+        interval:22;repeat:true
+        running:!!board.owner&&!board.settling&&Math.abs(board.rawY)>8
+        onTriggered:{
+            let v=board.host,p=board.fingerY+board.rawY
+            let step=p<26?-Math.min(14,(26-p)*.45):p>v.height-26?Math.min(14,(p-v.height+26)*.45):0
+            if(!step)return
+            let y=Math.max(v.originY,Math.min(v.originY+v.contentHeight-v.height,v.contentY+step))
+            if(Math.abs(y-v.contentY)<.5)return
+            v.cacheBuffer=Math.max(board.buffer,Math.ceil(Math.abs(y-board.baseY))+120)
+            v.contentY=y
+            board.slotsData=board.readSlots()
+            board.update(board.dx,board.rawY)
+        }
+    }
+    property var slotsData:[]
+    function begin(rail,pointY){
+        if(owner||!host.visible)return
+        let data=readSlots(),i=rail.rowIndex
+        if(i<0||!data[i])return
+        host.cancelFlick()
+        buffer=host.cacheBuffer;rawY=0;baseY=host.contentY;fingerY=pointY
         dismiss()
         slotsData=data;dx=0;dy=0;source=i;targetIndex=i;owner=rail
     }
     function update(x,y){
         if(!owner||settling)return
-        dx=owner.grid?x:0;dy=y
+        rawY=y;dx=owner.grid?x:0;dy=y+host.contentY-baseY
         let from=slotsData[source],cx=from.x+from.w/2+dx,cy=from.y+from.h/2+dy
         let best=Infinity,goal=source
         for(let i=0;i<slotsData.length;i++){
@@ -56,7 +80,9 @@ Item {
     }
     function reset(){
         complete.stop()
+        let previous=owner
         owner=null;source=-1;targetIndex=-1;settling=false;slotsData=[]
+        if(previous&&host)host.cacheBuffer=buffer
     }
     Connections{
         target:board.host

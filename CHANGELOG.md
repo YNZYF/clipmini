@@ -1,6 +1,10 @@
 # Lenny 轻记更新日志
 
 <!-- releases -->
+## [v3.0.38](https://github.com/YNZYF/clipmini/releases/tag/v3.0.38)
+
+- 主窗和迷你速记支持自由排布与拖动排序，卡片位置分别保存在本机。拖动待办右侧六点即可调整顺序，左滑或右键可将待办贴到桌面。
+
 ## [v3.0.37](https://github.com/YNZYF/clipmini/releases/tag/v3.0.37)
 
 - 轻延 v3.0.37 支持拖动调整主窗和速记导航顺序，优化左滑操作与剪贴板布局，新增番茄专注循环、每日目标和七日统计。

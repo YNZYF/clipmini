@@ -12,7 +12,7 @@ import productivity as prod
 import search_center
 from .displays import Displays, nearest, resolve, dock_target
 
-DEFAULTS = dict(sidebar_order=[], quick_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
+DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", mini_leave_ms=120, opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, dock_face="cloud", dock_size=100, journal_size=17, journal_gap=158, mini_size=15, mini_gap=138,
                 journal_space=8, mini_space=7, journal_numbers=True, mini_numbers=True, journal_rules=True, mini_rules=True, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
@@ -42,11 +42,21 @@ class Features(QObject):
         if source==target:return
         def apply(d):
             pins=d["pinned"]
-            if (source in pins)!=(target in pins):return
-            items=pins if source in pins else d["history"]
-            if source in items and target in items:
-                items.insert(items.index(target),items.pop(items.index(source)))
+            # Store only positions. A manual move never changes clipboard retention.
+            items=[r["text"] for r in self.host.clips]
+            if source not in items or target not in items:return
+            items.insert(items.index(target),items.pop(items.index(source)))
+            fixed=set(pins)
+            d["clip_slots"]=[i for i,v in enumerate(items) if v in fixed]
+            d["pinned"]=[v for v in items if v in fixed]
+            d["history"]=[v for v in items if v not in fixed]
         self.change("clipboard.order",apply)
+
+    @Slot(str,str,result=str)
+    def resultText(self,kind,key):
+        if kind=="剪贴板":return key
+        rows=self.snippets if kind=="常用" else self.data["tasks" if kind=="待办" else "notes"]
+        return next((r["text"] for r in rows if r["id"]==key),"")
 
     @Slot(str,result=bool)
     def rowPinned(self,key):
@@ -83,9 +93,8 @@ class Features(QObject):
                     pins.append(key)
                     rows.insert(0,row)
             elif action=="move" and target in ids:
-                if (key in pins)!=(target in pins):
-                    self.message.emit("请在同一置顶分组内排序")
-                    return
+                if key in pins and target not in pins:pins.remove(key)
+                elif target in pins and key not in pins:pins.append(key)
                 rows.insert(ids.index(target),rows.pop(ids.index(key)))
             else:raise ValueError
             rows.sort(key=lambda r:r["id"] not in pins)

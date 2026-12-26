@@ -72,7 +72,7 @@ Item {
                 onReleased:e=>{
                     let a=zone.moving,b=zone.targetIndex
                     zone.moving=-1;zone.targetIndex=-1
-                    if(a>=0 && b>=0 && a!==b && backend.desktopPins.reorder(zone.dataRow.id,a,b))zone.chosen=b
+                    if(a>=0 && b>=0 && a!==b){let owner=zone;if(backend.desktopPins.reorder(owner.dataRow.id,a,b)&&owner)owner.chosen=b}
                 }
             }
         }

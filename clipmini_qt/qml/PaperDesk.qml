@@ -355,9 +355,11 @@ ColumnLayout {
                         }
                         onRemove:desk.trash(tileCard.modelData)
                         onDropped:i=>{
-                            if(i<0||i===tileCard.index||!!wall.model[i].star!==!!tileCard.modelData.star)return
+                            if(i<0||i===tileCard.index)return
                             let keys=wall.model.map(r=>r.uid)
                             keys.splice(i,0,keys.splice(tileCard.index,1)[0])
+                            let row=tileCard.modelData,star=!!wall.model[i].star
+                            if(star!==!!row.star&&!desk.db.put(Object.assign({},row,{star:star})))return
                             backend.tools.sortCards(keys)
                         }
                     }

@@ -224,8 +224,14 @@ class Controller(QObject):
     @Property("QVariantList", notify=changed)
     def clips(self):
         data = self.work.data
-        return [dict(text=t, pinned=pin, image=self.image_url(t),category=search_center.clip_kind(t),detail=classify(t),tags=data.get("clip_tags",{}).get(t,[]))
-                for pin,key in ((True,"pinned"),(False,"history")) for t in data[key]]
+        slots=data.get("clip_slots",[])
+        count=len(data["history"])+len(data["pinned"])
+        positions={i for i in slots if type(i) is int and 0<=i<count} if isinstance(slots,list) else set()
+        if len(positions)!=len(data["pinned"]):positions=set(range(len(data["pinned"])))
+        fixed,normal=iter(data["pinned"]),iter(data["history"])
+        return [dict(text=t,pinned=i in positions,image=self.image_url(t),category=search_center.clip_kind(t),
+                     detail=classify(t),tags=data.get("clip_tags",{}).get(t,[]))
+                for i in range(count) for t in (next(fixed if i in positions else normal),)]
     @Property(bool, notify=changed)
     def paused(self): return bool(self.work.data.get("capture_paused"))
 
@@ -256,8 +262,8 @@ class Controller(QObject):
         if not self.flush():
             return False
         try:
-            keys = ("tasks","task_options") if event in ("task.delete","task.toggle","task.save","task.date","task.details") else ("history","pinned","clip_tags") if event in ("clipboard.delete","clip.join") else ()
-            before = {k:self.work.data.get(k,{}) for k in keys}
+            keys = ("tasks","task_options","row_pins") if event in ("task.delete","task.toggle","task.save","task.date","task.details") else ("history","pinned","clip_tags","clip_slots") if event in ("clipboard.delete","clip.join","clipboard.order","clipboard.pin") else ()
+            before = {k:self.work.data.get(k,[] if k in ("row_pins","clip_slots") else {}) for k in keys}
             callback()
             if keys:
                 history=self._undo["tasks" if "tasks" in keys else "clips"]
@@ -538,6 +544,7 @@ class Controller(QObject):
     def pinClip(self,text):
         def change():
             d=deepcopy(self.work.data)
+            d.pop("clip_slots",None)
             src,dst=("pinned","history") if text in d["pinned"] else ("history","pinned")
             if text in d[src]:
                 d[src].remove(text); d[dst].insert(0,text)

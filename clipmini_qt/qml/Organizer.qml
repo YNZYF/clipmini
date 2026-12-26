@@ -46,6 +46,8 @@ ColumnLayout {
     property string scope:"全部"
     ListView {
         id:matches
+        property var activeRail:null
+        onContentYChanged:if(activeRail)activeRail.close()
         ScrollBar.vertical:ScrollBar{}
         Label{visible:root.section==="全局搜索" && !matches.count;anchors.centerIn:parent;color:Theme.secondary;text:query.text.trim()?"没有匹配结果，试试其他关键词或分类":"输入关键词查找内容"}
         onModelChanged:positionViewAtBeginning()
@@ -57,9 +59,23 @@ ColumnLayout {
             width:ListView.view.width-8;height:root.library?76:Math.max(76,summary.implicitHeight+26);radius:14
             color:root.library?"transparent":hit.hovered?Theme.hover:Theme.card
             HoverHandler{id:hit}
+            SwipeRail{
+                id:searchActions;anchors.fill:parent;group:matches
+                tag:"search";canPin:false;canDelete:false;visible:!root.library
+                caption:resultRow.modelData.title
+                tools:resultRow.modelData.kind==="剪贴板"?["复制","收藏","贴桌面"]:["打开","复制","转记录","转待办","贴桌面"].filter(t=>!(resultRow.modelData.kind==="待办"&&t==="转待办")&&!(resultRow.modelData.kind==="记录"&&t==="转记录")&&!(resultRow.modelData.kind==="常用"&&t==="打开"))
+                onAction:label=>{
+                    let r=resultRow.modelData,v=root.tools.resultText(r.kind,r.value)
+                    if(label==="打开"){root.tools.jump(r.kind,r.value);root.navigate()}
+                    else if(label==="复制")backend.copyClip(v)
+                    else if(label==="收藏")backend.memory.collect(v)
+                    else if(label==="贴桌面"){let a=root.tools.clipArea();backend.desktopPins.pinClip(v,"",a.cx,a.cy)}
+                    else root.tools.transfer(label==="转待办"?"tasks":"notes",v)
+                }
+            }
             EntryRule{visible:root.library}
             RowLayout {
-                anchors.fill:parent;anchors.margins:12;spacing:12
+                anchors.fill:parent;anchors.margins:12;spacing:12;opacity:searchActions.reveal?0:1
                 Rectangle{visible:!root.library;implicitWidth:56;implicitHeight:26;radius:8;color:modelData.kind==="待办"?Theme.pinButton:Theme.field
                     Label{anchors.centerIn:parent;text:resultRow.modelData.kind||"";font.pixelSize:12;color:resultRow.modelData.kind==="待办"?Theme.success:Theme.accent}}
                 ColumnLayout {

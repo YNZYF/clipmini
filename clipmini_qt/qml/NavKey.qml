@@ -1,3 +1,4 @@
+import QtQuick.Controls
 import QtQuick
 GlassButton {
     id:key

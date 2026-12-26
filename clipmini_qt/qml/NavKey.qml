@@ -1,0 +1,41 @@
+import QtQuick
+GlassButton {
+    id:key
+    readonly property var nav:parent
+    readonly property bool raised:nav.moving===text
+    readonly property real position:nav.positionOf(text)
+    x:nav.horizontal?position:0;y:nav.horizontal?0:position
+    width:nav.horizontal?nav.stride-nav.gap:nav.width
+    height:nav.cell
+    z:raised?8:1
+    scale:raised?1.025:1
+    Behavior on x{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:150;easing.type:Easing.OutCubic}}
+    Behavior on y{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:150;easing.type:Easing.OutCubic}}
+    ToolTip.visible:move.containsMouse&&!move.pressed
+    ToolTip.delay:700
+    ToolTip.text:"拖动可调整顺序"
+    MouseArea{
+        id:move;anchors.fill:parent;hoverEnabled:true;preventStealing:true
+        cursorShape:key.raised?Qt.ClosedHandCursor:Qt.PointingHandCursor
+        property real origin
+        function coord(x,y){
+            let p=mapToItem(key.nav,x,y)
+            return key.nav.horizontal?p.x:p.y
+        }
+        onPressed:e=>origin=coord(e.x,e.y)
+        onPositionChanged:e=>{
+            if(!pressed)return
+            let n=key.nav,d=coord(e.x,e.y)-origin
+            if(!key.raised&&Math.abs(d)<6)return
+            let i=n.order.indexOf(key.text)
+            n.moving=key.text
+            n.delta=Math.max(-i*n.stride,Math.min((n.keys.length-1-i)*n.stride,d))
+            n.dest=i+Math.round(n.delta/n.stride)
+        }
+        onCanceled:key.nav.moving=""
+        onReleased:e=>{
+            if(key.raised)key.nav.finish()
+            else if(containsMouse)key.clicked()
+        }
+    }
+}

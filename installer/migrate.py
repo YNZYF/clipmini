@@ -13,7 +13,7 @@ DB = "clipmini-v3.sqlite"
 LEGACY = "clipmini.json"
 FILES = (DB, DB+"-wal", LEGACY, LEGACY+".bak", "clipmini-ai.bin",
          "background-a.jpg", "background-b.jpg")
-DIRS = ("clipmini-images", "clipmini-v3-images", "clipmini-memory", "lenny-backups", "desktop-pins")
+DIRS = ("clipmini-images", "clipmini-v3-images", "clipmini-memory", "lenny-backups", "desktop-pins", "qingyan-notebook")
 
 
 def check_path(path):

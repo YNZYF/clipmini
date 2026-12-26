@@ -11,6 +11,12 @@ ColumnLayout {
             image:r.links.length&&r.links[0].image?r.links[0].url:""
         }))}
     }
+    function locate(uid){
+        reloadDesk.stop()
+        search.clear();scope.currentIndex=0;groups.currentIndex=0
+        collecting=false;expanded=false
+        openPlaced(uid)
+    }
     function openPlaced(uid){
         let row=db.rows.find(r=>r.uid===uid)
         if(row)inspect(row)
@@ -349,12 +355,14 @@ ColumnLayout {
                     SwipeRail{
                         id:cardRail;rowIndex:tileCard.index;orderBoard:wall.orderBoard;tag:"paper";grid:true
                         width:parent.width;height:Math.min(parent.height,39);anchors.bottom:parent.bottom
-                        tools:tileCard.modelData.body?["复制","转待办","转记录","贴桌面"]:["复制","转记录"]
+                        tools:["复制","转待办","转记录","查看关联","贴桌面"].concat(tileCard.modelData.book?[]:["转备忘录","移至备忘录"])
                         onAction:label=>{
                             let r=tileCard.modelData,v=[r.title,r.body].filter(Boolean).join("\n")||(tileCard.first?tileCard.first.url:"")
                             if(label==="复制")backend.copyPlain(v)
                             else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(v,"",a.cx,a.cy)}
-                            else backend.tools.transfer(label==="转待办"?"tasks":"notes",v)
+                            else if(label==="查看关联")backend.tools.requestLinks(r.book?"备忘录":"灵机一动",r.uid)
+                            else if(label==="移至备忘录")backend.tools.movePaper(r.uid,"备忘录")
+                            else backend.tools.sendTo(r.book?"备忘录":"灵机一动",r.uid,label.slice(1))
                         }
                         surface:parent
                         bodySwipe:!desk.collecting
@@ -369,8 +377,6 @@ ColumnLayout {
                             if(i<0||i===tileCard.index)return
                             let keys=wall.model.map(r=>r.uid)
                             keys.splice(i,0,keys.splice(tileCard.index,1)[0])
-                            let row=tileCard.modelData,star=!!wall.model[i].star
-                            if(star!==!!row.star&&!desk.db.put(Object.assign({},row,{star:star})))return
                             backend.tools.sortCards(keys)
                         }
                     }
@@ -603,7 +609,7 @@ ColumnLayout {
                     GlassButton{quiet:true;text:"复制";onClicked:backend.copyClip(desk.plainText()||desk.current.links.map(r=>r.url).join("\n"))}
                     GlassButton{quiet:true;text:desk.memo?"加入今日记录":"转为备忘录";onClicked:{
                         if(!desk.save())return
-                        if(desk.memo)backend.tools.transfer("notes",[titleEdit.text,desk.plainText()].join("\n"))
+                        if(desk.memo&&desk.save())backend.tools.sendTo("备忘录",desk.current.uid,"记录")
                         else{desk.change({book:true});if(!desk.dirty)desk.host.section="备忘录"}
                     }}
                     }

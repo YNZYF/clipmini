@@ -70,6 +70,25 @@ ApplicationWindow {
         main.raise()
         main.requestActivate()
     }
+    function prepareFind(){
+        return !editor.composing && papers.save() && flushSheets() && backend.flush()
+    }
+    function openResult(kind,key){
+        if(!prepareFind())return
+        if(kind==="灵机一动"||kind==="备忘录"){
+            section=kind
+            papers.locate(key)
+            return
+        }
+        backend.tools.jump(kind,key)
+        if(kind==="待办"||kind==="记录"){
+            section="workspace"
+            focusEditor(kind,key)
+        }else if(kind==="桌面贴签")pinManager.open()
+        else if(kind!=="记忆窗格")backend.tools.message("已复制")
+    }
+    Finder{id:finder;host:main}
+    Shortcut{sequence:"Ctrl+G";onActivated:finder.show()}
     property var memoTarget:null
     readonly property bool narrow:width<825
     property string section: "workspace"
@@ -151,15 +170,13 @@ ApplicationWindow {
 
                 SortNav{
                     id:sideNav;Layout.fillWidth:true;cell:main.height<640?31:35;gap:main.height<640?4:7
-                    keys:["今日记录","待办事项","剪贴板","每日回顾","全局搜索","灵机一动","备忘录","恢复中心"]
+                    keys:["今日记录","待办事项","剪贴板","灵机一动","备忘录","每日回顾"]
                     NavKey{objectName:"sideNav0";text:"今日记录";glyph:main.narrow?"":"note";accent:main.section==="workspace"&&backend.kind==="notes";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
                     NavKey{objectName:"sideNav1";text:"待办事项";glyph:main.narrow?"":"check";accent:main.section==="workspace"&&backend.kind==="tasks";onClicked:if(backend.tools.switchSpace(backend.tools.space,"tasks"))main.section="workspace"}
                     NavKey{objectName:"sideNav2";text:"剪贴板";glyph:main.narrow?"":"clip";accent:main.section==="clips";onClicked:if(backend.flush())main.section="clips"}
                     NavKey{objectName:"sideNav3";text:"每日回顾";glyph:main.narrow?"":"report";accent:main.section==="每日回顾";onClicked:if(backend.flush())main.section="每日回顾"}
-                    NavKey{objectName:"sideNav4";text:"全局搜索";glyph:main.narrow?"":"search";accent:main.section==="全局搜索";onClicked:if(backend.flush())main.section="全局搜索"}
                     NavKey{objectName:"sideNav5";text:"灵机一动";glyph:main.narrow?"":"chat";accent:main.section==="灵机一动";onClicked:if(backend.flush())main.section="灵机一动"}
-                    NavKey{objectName:"sideNav6";text:"备忘录";glyph:main.narrow?"":"report";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:if(backend.flush())main.section="备忘录"}
-                    NavKey{objectName:"sideNav7";text:"恢复中心";glyph:main.narrow?"":"history";accent:main.section==="恢复中心";onClicked:if(backend.flush())main.section="恢复中心"}
+                    NavKey{objectName:"sideNav6";text:"备忘录";glyph:main.narrow?"":"memo";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:if(backend.flush())main.section="备忘录"}
                 }
                 Item { Layout.fillHeight: true }
                 Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}
@@ -168,6 +185,8 @@ ApplicationWindow {
                     GlassButton{Layout.fillWidth:true;glyph:main.narrow?"":"settings";text:"设置";quiet:main.section!=="settings";accent:main.section==="settings";onClicked:if(backend.flush())main.section="settings"}
                     ActionShelf{label:"截图、桌面与窗口";cell:130
                         GlassButton{text:"截图";onClicked:screenshot.begin()}
+                        GlassButton{text:"恢复中心";onClicked:if(main.prepareFind())main.section="恢复中心"}
+                        GlassButton{text:"备份与迁移";onClicked:archive.open()}
                         GlassButton{text:"贴签与分区 "+pinManager.count+"/20";onClicked:pinManager.open()}
                         GlassButton{text:"收起到悬浮窗";onClicked:main.openPanel()}
                         GlassButton{text:"退出轻延";destructive:true;onClicked:main.quitSafely()}
@@ -186,7 +205,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Label { transform:Translate{y:Theme.pageTravel*(1-pageMotion.amount)} text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
-                Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
+                Label { visible:main.width>870; text:backend.privacyMode==="sync"?"记录与待办 · "+backend.syncStatus:backend.syncStatus;Layout.maximumWidth:190;elide:Text.ElideRight; font.pixelSize: 11; color:Theme.secondary }
                 GlassButton{
                     visible:backend.focusClock.state.active
                     text:(backend.focusClock.state.paused?"暂停 ":backend.focusClock.state.rest?"休息 ":"专注 ")+backend.focusClock.state.display
@@ -194,8 +213,13 @@ ApplicationWindow {
                     onClicked:clockPanel.begin("")
                 }
                 GlassButton{
-                    objectName:"layoutMain"
-                    visible:["workspace","clips","每日回顾","全局搜索","灵机一动","备忘录","恢复中心"].includes(main.section)&&
+                    objectName:"findMain";glyph:"search";text:main.narrow?"搜索":"搜索    Ctrl+G"
+                    implicitHeight:31;font.pixelSize:12;rightPadding:12
+                    Accessible.name:"全局搜索";onClicked:finder.show()
+                }
+                GlassButton{
+                    objectName:"layoutMain";quiet:true
+                    visible:["workspace","clips","每日回顾","灵机一动","备忘录"].includes(main.section)&&
                             !(main.section==="workspace"&&editor.taskFormOpen)&&!(papers.visible&&papers.detail)&&!(recoveryPage.visible&&recoveryPage.item)
                     text:main.narrow?"排布":"自由排布";font.pixelSize:12;implicitHeight:30; padding:6
                     ToolTip.visible:hovered;ToolTip.text:"把当前页的内容拖到任意位置"
@@ -215,7 +239,7 @@ ApplicationWindow {
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
-            Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
+            Preferences { id:preferences;onManageArchive:archive.open();onShowRecovery:if(main.prepareFind())main.section="恢复中心"; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
             Daily {
                 id:dayPage
                 onSummary:value=>desk.launch(value,false,1)
@@ -224,7 +248,7 @@ ApplicationWindow {
             }
             Recovery { id:recoveryPage;visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
             PaperDesk{id:papers;host:main;visible:main.section==="灵机一动"||main.section==="备忘录";Layout.fillWidth:true;Layout.fillHeight:true}
-            Organizer { id:searchPage;section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
+            Organizer { id:searchPage;section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:(kind,key)=>main.openResult(kind,key) }
             RowLayout {
                 Layout.fillWidth:true
                 GlassButton{visible:main.section==="工作报表";text:"返回今日记录";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
@@ -234,6 +258,12 @@ ApplicationWindow {
                 Label { visible:main.section==="workspace" && backend.kind==="notes"; text:backend.noteText.length+" 字"; color:Theme.secondary; font.pixelSize:12 }
             }
         }
+    }
+    ArchivePanel{id:archive;host:main}
+    function saveData(){
+        if(!prepareFind()||!floating.saveData())return false
+        pinManager.saveAll()
+        return true
     }
     LayoutBoard{id:board}
     FocusPanel{id:clockPanel}
@@ -281,7 +311,7 @@ ApplicationWindow {
         return true
     }
     function quitSafely(){
-        if(papers.save() && flushSheets() && backend.flush()){pinManager.saveAll();backend.desktopPins.beginShutdown();Qt.quit()}
+        if(main.saveData()){pinManager.saveAll();backend.desktopPins.beginShutdown();Qt.quit()}
     }
     Connections{target:backend;function onDailyReady(value){desk.launch(value,false,1)}}
     function detachPage(key){

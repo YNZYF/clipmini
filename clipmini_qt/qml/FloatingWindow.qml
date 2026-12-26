@@ -77,6 +77,27 @@ Window {
     property string previewEdge: ""
     property int pageIndex: Math.max(0,backend.tools.spacePages.findIndex(p=>p.id===backend.pageId))
     property var recentPages:({})
+    Finder{id:miniFinder;host:floating}
+    Shortcut{sequence:"Ctrl+G";enabled:floating.expanded;onActivated:miniFinder.show()}
+    function saveData(){return miniDesk.save()}
+    function prepareFind(){
+        if(editor.composing||!saveData()||!backend.flush())return false
+        floating.claimMini()
+        return true
+    }
+    function openResult(kind,key){
+        if(kind==="备忘录"&&displayMode===1){
+            miniClipboard=false;miniBook=true
+            miniDesk.locate(key)
+        }else if(kind==="记录"||kind==="待办"){
+            miniClipboard=false;miniBook=false
+            backend.tools.jump(kind,key)
+            Qt.callLater(()=>kind==="记录"?editor.focusNote(key):editor.focusTask(key))
+        }else if(kind==="灵机一动"||kind==="备忘录"||kind==="桌面贴签"){
+            mainWindow.restoreMain()
+            mainWindow.openResult(kind,key)
+        }else backend.tools.jump(kind,key)
+    }
     property bool miniBook:false
     property bool miniClipboard:false
     readonly property bool showingClips:miniClipboard&&displayMode===1
@@ -127,7 +148,7 @@ Window {
     property bool visited:false
     property bool engaged:false
     readonly property bool quickLeave:quickMode && (passive || (visited && !engaged))
-    readonly property bool protectedInput:miniBoard.visible||(showingClips&&miniClips.item&&miniClips.item.interacting)||(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
+    readonly property bool protectedInput:miniFinder.visible||miniBoard.visible||(showingClips&&miniClips.item&&miniClips.item.interacting)||(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
     readonly property bool busy:protectedInput || editor.taskFormOpen || backend.desktopPins.dragging
     property bool animatingEnabled:true
     function startDocked(){
@@ -544,7 +565,11 @@ Window {
                     }
                 }
                 GlassButton{
-                    objectName:"layoutMini";implicitHeight:29;padding:5;font.pixelSize:12;text:"排布"
+                    objectName:"findMini";implicitHeight:29;padding:5;quiet:true;font.pixelSize:12;text:"搜索"
+                    Accessible.name:"全局搜索";ToolTip.visible:hovered;ToolTip.text:"全局搜索  Ctrl+G";onClicked:miniFinder.show()
+                }
+                GlassButton{
+                    objectName:"layoutMini";quiet:true;implicitHeight:29;padding:5;font.pixelSize:12;text:"排布"
                     visible:!editor.taskFormOpen&&!(floating.writing&&miniDesk.detail)
                     ToolTip.visible:hovered;ToolTip.text:"自由排布当前内容"
                     onClicked:miniBoard.present(floating.writing?miniDesk:floating.showingClips?miniClips.item:editor)

@@ -202,7 +202,8 @@ ActionShelf{id:noteTools;label:"记录工具"
                 id: editor
                 onNoteAction:(command,value,key)=>{
                     if(command==="复制")backend.copyPlain(value)
-                    else if(command==="转待办")backend.tools.transfer("tasks",value)
+                    else if(command==="转待办"||command==="转备忘录")backend.tools.sendTo("记录",key,command.slice(1))
+                    else if(command==="查看关联")backend.tools.requestLinks("记录",key)
                     else if(command==="AI")assistantSheet.begin(value)
                     else if(command==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(value,"",a.cx,a.cy)}
                     else if(command==="专注")taskClock.begin("")
@@ -402,7 +403,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                 tag:"task"+tile.modelData.id
                 extra:"详情";more:"编辑"
                 caption:tile.modelData.text
-                tools:["编辑","贴桌面","专注","明天","详情","复制","转记录",tile.modelData.completed?"重开":"完成"]
+                tools:["编辑","明天","专注","贴桌面","详情","复制","转记录","转备忘录","查看关联",tile.modelData.completed?"重开":"完成"]
                 onAction:label=>{
                     let t=tile.modelData
                     if(label==="贴桌面"){
@@ -412,7 +413,8 @@ ActionShelf{id:noteTools;label:"记录工具"
                     else if(label==="专注")taskClock.begin(t.id)
                     else if(label==="明天")backend.tools.moveDue(t.id,backend.dateOffset(1))
                     else if(label==="复制")backend.copyPlain(t.text)
-                    else if(label==="转记录")backend.tools.transfer("notes",t.text)
+                    else if(label==="查看关联")backend.tools.requestLinks("待办",t.id)
+                    else if(label==="转记录"||label==="转备忘录")backend.tools.sendTo("待办",t.id,label.slice(1))
                     else if(label==="完成"||label==="重开")taskList.complete(t)
                 }
                 onPrepare:pinned=backend.tools.rowPinned(tile.modelData.id)

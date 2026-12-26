@@ -38,6 +38,78 @@ class PhaseTwo(unittest.TestCase):
         self.store.close()
         self.tmp.cleanup()
 
+    def test_connected_search_and_linked_tasks(self):
+        b=self.b
+        self.assertTrue(self.f.createSpace("采购"))
+        b.editNote("轻延样品第一条\n轻延样品第二条")
+        self.assertTrue(b.flush())
+        a,c=[r["id"] for r in b.work.rows()]
+        self.assertTrue(self.f.arrangeRow(a,"","pin"))
+        self.assertTrue(self.f.arrangeRow(c,a,"move"))
+        self.assertFalse(self.f.rowPinned(c))
+        self.assertTrue(self.f.rowPinned(a))
+        idea=b.notebook.put(dict(title="轻延样品",body="交接清单",tags="图样",
+                         links=[dict(name="图纸.xls",url="file:///D:/01.xls",image=False)]))
+        self.assertTrue(self.f.sendTo("灵机一动",idea,"备忘录"))
+        self.assertTrue(self.f.sendTo("灵机一动",idea,"待办"))
+        self.assertTrue(self.f.sendTo("灵机一动",idea,"待办"))
+        self.assertEqual(len(b.work.data["tasks"]),1)
+        task=b.work.data["tasks"][0]
+        self.assertEqual(b.work.data["page_spaces"][task["page"]],"采购")
+        self.assertTrue(self.f.sendTo("待办",task["id"],"记录"))
+        self.assertIn("灵机一动",[r["kind"] for r in self.f.linked("待办",task["id"])])
+        self.assertEqual(len(self.f.findAll("图纸.xls","备忘录")),1)
+        b.notebook.put(dict(book=True,title="失效样本",trash=True))
+        self.assertFalse(self.f.findAll("失效样本","全部"))
+        self.assertTrue(b.memory.collect("轻延样品收藏"))
+        self.store.capture("轻延样品剪贴板")
+        self.assertEqual({r["kind"] for r in self.f.search("轻延样品")},
+                         {"备忘录","灵机一动","记录","待办","剪贴板","记忆窗格"})
+        self.assertNotIn("content_links",b.work.snapshot())
+        self.assertTrue(self.f.movePaper(idea,"备忘录"))
+        self.assertIn(["备忘录",idea],[ [r["kind"],r["value"]] for r in self.f.linked("待办",task["id"])])
+
+    def test_profile_roundtrip_and_tampering(self):
+        from clipmini_qt import archive
+        from clipmini_qt.notebook import Notebook
+        from zipfile import ZipFile
+        from types import SimpleNamespace
+        b=self.b
+        b.editNote("完整备份")
+        self.assertTrue(b.flush())
+        b.memory.collect("长期保存")
+        self.store.capture("短暂历史")
+        self.f.storePlacement("test",dict(order=["a","b"]))
+        folder=b.folder/"qingyan-notebook"
+        folder.mkdir(exist_ok=True)
+        photo=folder/("b"*32+".png")
+        photo.write_bytes(b"test png")
+        url=QUrl.fromLocalFile(str(photo)).toString()
+        uid=b.notebook.put(dict(book=True,body="图片说明",links=[dict(name="图",image=True,url=url)]))
+        (b.folder/"clipmini-ai.bin").write_bytes(b"SECRET")
+        path,summary=archive.export(self.store.path,b.folder,False)
+        self.assertEqual(summary["counts"]["备忘录"],1)
+        _,token=archive.inspect(path)
+        trusted=archive.schema(self.store.db)
+        dest,_=archive.restore(path,b.folder,token,trusted)
+        self.assertFalse((dest/"clipmini-ai.bin").exists())
+        store=Store(dest/archive.DB,dest/"missing")
+        try:
+            self.assertEqual(Workspace(store).note_text(),"完整备份")
+            self.assertEqual(store.data["privacy_mode"],"offline")
+            self.assertFalse(store.data["history"])
+            self.assertEqual(store.db.execute("SELECT count(*) FROM memory_entries").fetchone()[0],1)
+            self.assertEqual(store.db.execute("SELECT count(*) FROM local_placement").fetchone()[0],1)
+            new=Notebook(SimpleNamespace(folder=dest,log=b.log))
+            linked=Path(QUrl(new.items[uid]["links"][0]["url"]).toLocalFile())
+            self.assertEqual(linked.parent.parent,dest)
+            self.assertEqual(linked.read_bytes(),photo.read_bytes())
+        finally:store.close()
+        with ZipFile(path,"a") as z:z.writestr("../injected","bad")
+        with self.assertRaises(ValueError):archive.restore(path,b.folder,token,trusted)
+        self.assertFalse((b.folder/"injected").exists())
+        self.assertEqual(self.store.data["history"][0],"短暂历史")
+
     def test_calendar_search_reports(self):
         self.b.editNote("项目会议")
         row=self.f.line(1)

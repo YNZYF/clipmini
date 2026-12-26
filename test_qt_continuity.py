@@ -71,6 +71,27 @@ class Continuity(unittest.TestCase):
         self.assertIsNotNone(item,name)
         return item
 
+    def test_universal_finder_both_windows(self):
+        self.b.tools.configure(dict(display_mode=1,pinned=True,reduce_motion=True))
+        self.b.notebook.put(dict(title="共享搜索",body="一条笔记",book=True))
+        self.load()
+        self.main.show()
+        QTest.qWait(140)
+        for window,button in ((self.main,"findMain"),(self.panel,"findMini")):
+            if window==self.panel:
+                self.main.openPanel()
+                QTest.qWait(350)
+            QMetaObject.invokeMethod(self.visual(window,button),"clicked")
+            QTest.qWait(150)
+            field=self.visual(window,"globalQuery")
+            field.setProperty("text","共享搜索")
+            QTest.qWait(320)
+            self.assertEqual(self.visual(window,"globalResults").property("count"),1)
+            QMetaObject.invokeMethod(field,"accepted")
+            QTest.qWait(160)
+            if window==self.main:self.assertEqual(window.property("section"),"备忘录")
+            else:self.assertTrue(window.property("writing"))
+
     def test_scene_selection_survives_reopen(self):
         self.load()
         self.main.setProperty("section","settings")

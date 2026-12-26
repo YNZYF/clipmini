@@ -12,6 +12,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QCursor
 import journal
 import productivity as prod
 import search_center
+from . import catalog
 from .displays import Displays, nearest, resolve, dock_target
 
 DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
@@ -26,6 +27,11 @@ DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="
 class Features(QObject):
     changed = Signal()
     orderChanged = Signal()
+    relatedRequested = Signal(str,str)
+
+    @Slot(str,str)
+    def requestLinks(self,kind,key):
+        if self.host.flush():self.relatedRequested.emit(kind,key)
 
     @Slot(str,result=str)
     def layoutId(self,value):
@@ -91,6 +97,13 @@ class Features(QObject):
     @Slot(str,str,result=str)
     def resultText(self,kind,key):
         if kind=="剪贴板":return key
+        if kind in catalog.PAPERS:
+            row=self.host.notebook.items.get(key)
+            return catalog.paper_text(row) if row and not row["trash"] else ""
+        if kind=="记忆窗格":
+            return next((r["text"] for r in self.host.memory.entries if r["uid"]==key and not r["picture"]),"")
+        if kind=="桌面贴签":
+            return next((r.get("text","") for r in self.host.desktopPins.cards if r["id"]==key),"")
         rows=self.snippets if kind=="常用" else self.data["tasks" if kind=="待办" else "notes"]
         return next((r["text"] for r in rows if r["id"]==key),"")
 
@@ -129,8 +142,9 @@ class Features(QObject):
                     pins.append(key)
                     rows.insert(0,row)
             elif action=="move" and target in ids:
-                if key in pins and target not in pins:pins.remove(key)
-                elif target in pins and key not in pins:pins.append(key)
+                # Keep the original group. Stable partition below clamps cross-group drops.
+                rows.sort(key=lambda r:r["id"] not in pins)
+                ids=[r["id"] for r in rows]
                 rows.insert(ids.index(target),rows.pop(ids.index(key)))
             else:raise ValueError
             rows.sort(key=lambda r:r["id"] not in pins)
@@ -486,15 +500,85 @@ class Features(QObject):
 
     @Slot(str,result="QVariantList")
     def search(self,query):
-        d=self.data
-        clips=[(s,k=="pinned") for k in ("pinned","history") for s in d[k]]
-        result=search_center.search(query,d["notes"],d["tasks"],clips,
-            lambda t:d.get("clip_tags",{}).get(t,[]),pages=d["pages"],snippets=prod.snippets(d.get("snippets")))
-        return [dict(vars(row),sortKey=self.layoutId(row.kind+'|'+str(row.value))) for row in result]
+        return catalog.lookup(self,query)[:200]
+
+    @Slot(str,str,result="QVariantList")
+    def findAll(self,query,scope):
+        return catalog.lookup(self,query,scope) if query.strip() else []
+
+    @Slot(str,str,result="QVariantList")
+    def linked(self,kind,key):
+        return catalog.lookup(self,"",linked=catalog.ident(kind,key))
+
+    @Slot(str,str,str,result=bool)
+    def sendTo(self,kind,key,destination):
+        if not self.host.flush():return False
+        text=self.resultText(kind,key).strip()
+        if not text or destination not in ("记录","待办","备忘录"):return False
+        source=catalog.ident(kind,key)
+        for r in self.linked(kind,key):
+            if r["kind"]==destination:
+                self.message.emit("已有对应内容，可在「查看关联」中打开")
+                return True
+        if destination=="备忘录":
+            # Keep rich media when promoting a collected card.
+            item=self.host.notebook.items.get(key,{}) if kind=="灵机一动" else {}
+            uid=self.host.notebook.put(dict(book=True,kind="笔记",title=item.get("title",""),
+                body=item.get("body",text),tags=item.get("tags",""),group=item.get("group",""),
+                links=item.get("links",[]),floats=item.get("floats",[]),rich=item.get("rich","")))
+            if not uid:return False
+            ok=self.change("content.link",lambda d:catalog.connect(d,source,[destination,uid]))
+            self.message.emit("已创建关联备忘录" if ok else "备忘录已保存，关联未写入")
+            return ok
+        field=catalog.JOURNAL[destination]
+        try:page=catalog.destination(self,kind,key,field)
+        except (ValueError,StopIteration):
+            self.message.emit("请先在来源空间创建目标页面")
+            return False
+        # Journal rows are one line each. The original rich document stays accessible.
+        summary=" ".join(text.split())
+        if destination=="待办" and len(summary)>500:
+            summary=summary[:499]+"…"
+        def apply(d):
+            row=None
+            if field=="tasks":
+                row=next((r for r in d[field] if r.get("page","")==page and not r["completed"]
+                          and " ".join(r["text"].split()).casefold()==summary.casefold() and len(text)<=500),None)
+            if not row:
+                row=journal.new_task(summary) if field=="tasks" else dict(id=journal.identifier(),
+                    date=journal.today(),time=datetime.now().strftime("%H:%M"),text=summary,tags=[])
+                if page:row["page"]=page
+                d[field].append(row)
+            catalog.connect(d,source,[destination,row["id"]])
+        ok=self.change("task.save" if field=="tasks" else "content.note",apply,True)
+        if ok:self.message.emit("已关联"+destination+" · 来源保留在本机")
+        return ok
+
+    @Slot(str,str,result=bool)
+    def movePaper(self,key,destination):
+        row=self.host.notebook.items.get(key)
+        if not row or row["trash"] or destination not in catalog.PAPERS:return False
+        # A rich memo must keep its editor and inline images.
+        if destination=="灵机一动" and (row.get("rich") or row.get("floats")):return False
+        if not self.host.notebook.put(dict(row,book=destination=="备忘录")):return False
+        def apply(d):
+            for pair in d.get("content_links",[]):
+                for ref in pair:
+                    if ref[0] in catalog.PAPERS and ref[1]==key:ref[0]=destination
+        if not self.change("content.move",apply):
+            self.host.notebook.put(row)
+            return False
+        self.message.emit("已移至"+destination)
+        return True
 
     @Slot(str,str)
     def jump(self,kind,key):
         if kind=="剪贴板": self.host.copyClip(key); return
+        if kind=="记忆窗格": self.host.memory.copy(key); return
+        if kind=="桌面贴签":
+            if self.host.desktopPins.visibility(key,True):self.host.desktopPins.changed.emit()
+            return
+        if kind in catalog.PAPERS:return
         if kind=="常用":
             for r in self.snippets:
                 if r["id"]==key: self.host.copyClip(r["text"])
@@ -623,17 +707,25 @@ class Features(QObject):
         if not self.host.flush():return False
         available=set(self.data["history"])|set(self.data["pinned"])
         def key(text):return " ".join(text.split()).casefold()
-        seen={key(t["text"]) for t in self.data["tasks"] if not t["completed"] and not t.get("page")}
+        try:page=catalog.destination(self,"剪贴板","","tasks")
+        except StopIteration:return False
+        seen={key(t["text"]) for t in self.data["tasks"] if not t["completed"] and t.get("page","")==page}
         rows=[]
         for value in values:
             k=key(value)
             if not k or k in seen or value not in available or search_center.clip_kind(value)=="图片":continue
             rows.append(journal.new_task(value))
+            if page:rows[-1]['page']=page
             seen.add(k)
         if not rows:
             self.message.emit("没有可新增的待办，重复或失效内容已跳过")
             return False
-        if not self.change("task.save",lambda d:d["tasks"].extend(rows),True):return False
+        def save(d):
+            d["tasks"].extend(rows)
+            for r in rows:
+                src=next(v for v in values if key(v)==key(r["text"]))
+                catalog.connect(d,catalog.ident("剪贴板",src),["待办",r["id"]])
+        if not self.change("task.save",save,True):return False
         self.message.emit(f"已添加 {len(rows)} 条待办，跳过 {len(values)-len(rows)} 条，可在待办页撤回")
         return True
 

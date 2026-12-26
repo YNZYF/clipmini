@@ -20,13 +20,13 @@ Rectangle{
         anchors.fill:parent
         tag:"clip"
         caption:row.modelData.image?"图片":row.modelData.text
-        tools:(row.modelData.image?["复制","贴桌面"]:["复制","转待办","转记录","贴桌面"]).concat(row.stored?[]:["收藏"],row.quick?[]:row.modelData.image?["提字","标注"]:["AI","标签"])
+        tools:(row.modelData.image?["复制","贴桌面"]:["复制","转待办","转记录","转备忘录","贴桌面"]).concat(row.stored?[]:["收藏"],row.quick?[]:row.modelData.image?["提字","标注"]:["查看关联","AI","标签"])
         onAction:label=>{
             let t=row.modelData.text
             if(label==="复制")backend.copyClip(t)
             else if(label==="收藏")backend.memory.collect(t)
-            else if(label==="转待办")backend.tools.clipsToTasks([t])
-            else if(label==="转记录")backend.tools.transfer("notes",t)
+            else if(label==="查看关联")backend.tools.requestLinks("剪贴板",t)
+            else if(label.startsWith("转"))backend.tools.sendTo("剪贴板",t,label.slice(1))
             else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(t,"",a.cx,a.cy)}
             else row.inspect(label)
         }

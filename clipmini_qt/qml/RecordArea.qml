@@ -36,7 +36,10 @@ TextArea{
     selectionColor:Theme.selected
     selectedTextColor:"white"
     Keys.onPressed:event=>{
-        if(event.matches(StandardKey.Copy) && selectedText){
+        if(event.key===Qt.Key_Escape && (arranging||activeRail)){
+            holdDelay.stop();observe.holding=false;observe.tracking=false;slidingRail=null
+            cancelDrag();if(activeRail)activeRail.close();event.accepted=true
+        }else if(event.matches(StandardKey.Copy) && selectedText){
             backend.copyPlain(selectedText)
             event.accepted=true
         }else if(snippets)Snippets.expand(field,event,true)
@@ -180,6 +183,7 @@ TextArea{
             if(active){
                 tracking=false
                 let p=point.pressPosition
+                if((point.modifiers&Qt.ShiftModifier)||field.selectedText.length)return
 
                 let i=field.marks.findIndex(r=>p.y>=r.top-field.entrySpace/2&&p.y<r.top+r.span+field.entrySpace/2)
                 let item=i>=0?rows.itemAt(i):null
@@ -224,6 +228,7 @@ TextArea{
                 }
                 if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)||dx>10&&!initial){field.slidingRail=null;return}
                 if(Math.abs(dx)<16||Math.abs(dx)<1.6*Math.abs(dy))return
+                if(dx>0&&!initial){field.slidingRail=null;return}
                 tracking=true
                 field.slidingRail.start=initial
             }
@@ -278,7 +283,7 @@ TextArea{
                 height:mark.height+field.entrySpace
                 readonly property string value:field.text.slice(mark.modelData.pos,mark.modelData.end-1)
                 caption:reveal>0?value:""
-                tools:["复制","转待办","专注","AI","贴桌面","关联","选中"]
+                tools:["复制","转待办","专注","AI","贴桌面","转备忘录","查看关联","关联","选中"]
                 canPin:!!key;canDelete:!!key
                 onAction:label=>{
                     if(label==="选中"){field.forceActiveFocus();field.select(mark.modelData.pos,mark.modelData.end-1)}
@@ -302,7 +307,7 @@ TextArea{
             readonly property alias actions:toolsRail
             TapHandler{
                 parent:toolsRail;enabled:field.snippets;acceptedButtons:Qt.RightButton
-                onTapped:toolsRail.open()
+                onTapped:toolsRail.context()
             }
             TapHandler{enabled:field.showNumbers&&!field.arranging;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }

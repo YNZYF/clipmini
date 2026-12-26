@@ -4,6 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QTimer, QSaveFile, QIODevice
 from PySide6.QtGui import QDesktopServices
 from .clip_rules import sensitive
+from .archive import rebase
 
 class Notebook(QObject):
     changed=Signal()
@@ -20,7 +21,7 @@ class Notebook(QObject):
         for p in self.base.glob("*.json"):
             try:
                 row=json.loads(p.read_text("utf-8"))
-                if row["uid"]==p.stem:self.items[p.stem]=row
+                if row["uid"]==p.stem:self.items[p.stem]=rebase(row,self.base)
             except (OSError,ValueError,KeyError,TypeError):
                 host.log.warning("Unreadable notebook item")
 

@@ -4,6 +4,8 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ScrollView {
     id:root
+    signal manageArchive()
+    signal showRecovery()
     clip:true
     contentWidth:availableWidth
     property var prefs:{
@@ -544,10 +546,15 @@ ScrollView {
         }
         Fold{title:"备份与更新";hint:"数据备份 · 日志 · 版本更新"
         RowLayout{
-            Label{text:"数据备份与日志";color:Theme.ink;Layout.fillWidth:true}
+            Label{text:"本机数据";color:Theme.ink;Layout.fillWidth:true}
+            GlassButton{text:"完整备份与恢复";accent:true;onClicked:root.manageArchive()}
+            GlassButton{text:"恢复中心";onClicked:root.showRecovery()}
+        }
+        RowLayout{
+            Label{text:"旧版记录备份与日志";color:Theme.ink;Layout.fillWidth:true}
             ActionShelf{label:"备份与日志"
-            GlassButton{text:"立即备份";onClicked:backend.tools.backup()}
-            GlassButton{text:"合并备份";onClicked:restore.open()}
+            GlassButton{text:"导出记录 JSON";onClicked:backend.tools.backup()}
+            GlassButton{text:"合并记录 JSON";onClicked:restore.open()}
             GlassButton{text:"打开日志";onClicked:backend.openLogs()}
             }
         }

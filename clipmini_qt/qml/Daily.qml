@@ -88,14 +88,15 @@ ActionShelf{label:"回顾操作"
                 SwipeRail{
                     id:dayRail;anchors.fill:parent;tag:"review";orderBoard:timeline.orderBoard;rowIndex:eventRow.index
                     caption:eventRow.modelData.title;canPin:false;canDelete:false
-                    tools:["打开","复制",eventRow.modelData.kind==="记录"?"转待办":"转记录","贴桌面","AI"]
+                    tools:["打开","复制",eventRow.modelData.kind==="记录"?"转待办":"转记录","转备忘录","查看关联","贴桌面","AI"]
                     onAction:label=>{
                         let r=eventRow.modelData
                         if(label==="打开")review.jump(r.kind==="记录"?"记录":"待办",r.key)
                         else if(label==="复制")backend.copyPlain(r.title)
                         else if(label==="AI")review.summary(r.title)
                         else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(r.title,"",a.cx,a.cy)}
-                        else backend.tools.transfer(label==="转待办"?"tasks":"notes",r.title)
+                        else if(label==="查看关联")backend.tools.requestLinks(r.kind==="记录"?"记录":"待办",r.key)
+                        else backend.tools.sendTo(r.kind==="记录"?"记录":"待办",r.key,label.slice(1))
                     }
                     onDropped:i=>{
                         let keys=timeline.model.map(t=>t.key)

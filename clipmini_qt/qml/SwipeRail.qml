@@ -26,7 +26,7 @@ Item {
     property bool canDelete:true
     signal action(string label)
     readonly property var full:restore?["恢复"]:(canPin?[pinned?"取消置顶":"置顶"]:[]).concat(tools,canDelete?["删除"]:[])
-    readonly property int capacity:Math.max(3,Math.min(6,Math.floor((width-12)/54)))
+    readonly property int capacity:Math.max(3,Math.min(4,Math.floor((width-12)/54)))
     readonly property var shown:full.length<=capacity?full:full.slice(0,capacity-2).concat(["更多",full[full.length-1]])
     readonly property var overflow:full.slice(capacity-2,full.length-1)
     function claim(){
@@ -34,9 +34,17 @@ Item {
         if(group.activeRail&&group.activeRail!==rail)group.activeRail.close()
         group.activeRail=rail
     }
+    property bool fullMenu:false
+    function resetMenu(){if(!overflowMenu.visible)fullMenu=false}
+    function context(){
+        if(moving)return
+        claim();prepare()
+        fullMenu=true;timeout.stop()
+        overflowMenu.open()
+    }
     function invoke(label){
-        if(label==="更多"){timeout.stop();overflowMenu.open();return}
-        if(label==="删除"&&!armed){armed=true;timeout.restart();return}
+        if(label==="更多"){fullMenu=false;timeout.stop();overflowMenu.open();return}
+        if(label==="删除"&&!armed){if(!reveal)open();armed=true;timeout.restart();return}
         close()
         if(label==="删除"||label==="恢复")remove()
         else if(label==="置顶"||label==="取消置顶")pin()
@@ -54,10 +62,13 @@ Item {
     z:20
     clip:true
     function close(){reveal=0;armed=false;timeout.stop();if(group&&group.activeRail===rail)group.activeRail=null}
-    function open(){claim();prepare();reveal=extent;timeout.restart()}
+    function open(){resetMenu();claim();prepare();reveal=extent;timeout.restart()}
     function slide(dx){if(dx<0)claim();reveal=Math.max(0,Math.min(extent,start-dx))}
     function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
-    onVisibleChanged:if(!visible)close()
+    onVisibleChanged:if(!visible){overflowMenu.close();close()}
+    Shortcut{sequence:"Escape";enabled:rail.visible&&(rail.moving||rail.reveal>0)&&!overflowMenu.visible
+        onActivated:{if(rail.moving)rail.orderBoard.reset();rail.close()}
+    }
     Timer{id:timeout;interval:5500;onTriggered:rail.close()}
     DragHandler{
         id:swipe
@@ -103,17 +114,19 @@ Item {
         parent:rail.surface
         enabled:rail.bodySwipe&&rail.visible
         acceptedButtons:Qt.RightButton
-        onTapped:rail.open()
+        onTapped:rail.context()
     }
     GlassMenu{
         id:overflowMenu
         x:Math.max(0,rail.width-width);y:rail.height
-        onClosed:if(rail.reveal)timeout.restart()
+        height:Math.min(implicitHeight,rail.Window.window?rail.Window.window.height-24:360)
+        onClosed:{if(rail.reveal)timeout.restart();else if(rail.group&&rail.group.activeRail===rail)rail.group.activeRail=null}
         Repeater{
-            model:rail.reveal&&rail.full.length>rail.capacity?rail.overflow:[]
+            model:rail.fullMenu?rail.full:(rail.reveal&&rail.full.length>rail.capacity?rail.overflow:[])
             delegate:GlassMenuItem{
                 required property string modelData
                 text:modelData
+                implicitHeight:31
                 onTriggered:rail.invoke(modelData)
             }
         }

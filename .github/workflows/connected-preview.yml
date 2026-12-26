@@ -1,0 +1,16 @@
+name: Qingyan integrated desktop preview
+on:
+  push:
+    branches: ['preview/connected-3039']
+concurrency:
+  group: integrated-preview-3039
+  cancel-in-progress: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  preview:
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: '3.0.39'
+      notes: '轻延体验版，统一主窗与迷你速记交互，新增本机关联、全局搜索与完整备份恢复。'

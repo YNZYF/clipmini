@@ -145,6 +145,8 @@ class Controller(QObject):
         self._assistant = Assistant(self, account_api=account_api)
         from .notebook import Notebook
         self._book=Notebook(self)
+        from .profile_backup import Backup
+        self._archive=Backup(self)
         self._services = Services(self)
         self._desktop = DesktopGlass(self)
         self._backup_at = 0
@@ -475,6 +477,9 @@ class Controller(QObject):
     @Property(QObject,constant=True)
     def notebook(self):return self._book
 
+    @Property(QObject,constant=True)
+    def archive(self):return self._archive
+
     def capture(self):
         if getattr(self,"_book",None) and self._book.busy:return
         if self.paused or self._ignore_clip or self.assistant.configuring: return
@@ -607,7 +612,9 @@ class Controller(QObject):
                     self.sync_status("同步异常 · 30 秒后重试")
             if time.monotonic()>=self._backup_at:
                 self._backup_at=time.monotonic()+900
-                try: self.tools.automatic()
+                try:
+                    self.archive.automatic()
+                    self.tools.automatic()
                 except Exception as exc: failure(self.log,"backup",exc)
             now=datetime.now()
             report=self.tools.prefs["report_time"]

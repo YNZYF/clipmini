@@ -223,8 +223,8 @@ ActionShelf{label:"内容操作"
                 GlassButton{text:"图片识别";visible:!!root.current.image;enabled:!backend.assistant.busy;onClicked:{preview.close();clipAssistant.begin("",10,root.current.text)}}
                 GlassButton{text:"裁剪与标注";visible:!!root.current.image;onClicked:{preview.close();picture.begin(root.current)}}
                 GlassButton{text:"导出图片";visible:!!root.current.image;onClicked:save.open()}
-                GlassButton{text:"转记录";visible:!root.current.image;onClicked:{backend.tools.transfer("notes",root.current.text);preview.close()}}
-                GlassButton{text:"转待办";visible:!root.current.image;onClicked:{backend.tools.transfer("tasks",root.current.text);preview.close()}}
+                GlassButton{text:"转记录";visible:!root.current.image;onClicked:{backend.tools.sendTo("剪贴板",root.current.text,"记录");preview.close()}}
+                GlassButton{text:"转待办";visible:!root.current.image;onClicked:{backend.tools.sendTo("剪贴板",root.current.text,"待办");preview.close()}}
                 GlassButton{text:"加入常用语";visible:!root.current.image;onClicked:{backend.tools.snippet("","","",root.current.text);preview.close()}}
                 GlassButton{text:"粘贴";visible:backend.services.windows;onClicked:{preview.close();backend.services.paste(root.current.text)}}
 }

@@ -31,8 +31,7 @@ Popup {
             if(row.action==="notes")backend.today()
         }else if(row.action){host.section=row.action;return}
         else{
-            backend.tools.jump(row.kind,row.value)
-            if(row.kind==="剪贴板" || row.kind==="常用"){backend.tools.message("已复制");return}
+            host.openResult(row.kind,row.value);return
         }
         host.section="workspace"
         host.focusEditor(row.kind,row.value)
@@ -52,7 +51,7 @@ Popup {
             GlassField{
                 id:input;objectName:"commandInput";Layout.fillWidth:true;implicitHeight:46;font.pixelSize:17
                 scale:Theme.press+(1-Theme.press)*entry.amount;opacity:.45+.55*entry.amount
-                placeholderText:"搜索指令、记录、待办或剪贴板"
+                placeholderText:"搜索指令、记录、待办、笔记、灵感或剪贴板"
                 onTextEdited:delay.restart()
                 Keys.onDownPressed:if(results.count)results.currentIndex=(results.currentIndex+1)%results.count
                 Keys.onUpPressed:if(results.count)results.currentIndex=(results.currentIndex+results.count-1)%results.count

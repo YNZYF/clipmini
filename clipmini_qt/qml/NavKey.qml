@@ -2,6 +2,7 @@ import QtQuick.Controls
 import QtQuick
 GlassButton {
     id:key
+    quiet:!accent
     readonly property var nav:parent
     readonly property bool raised:nav.moving===text
     readonly property real position:nav.positionOf(text)

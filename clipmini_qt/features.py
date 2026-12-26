@@ -1,6 +1,8 @@
 """Qt bindings for the shared journal, portable backups and local-only tools."""
 import base64
 import json
+import hashlib
+import sqlite3
 from copy import deepcopy
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -24,6 +26,40 @@ DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="
 class Features(QObject):
     changed = Signal()
     orderChanged = Signal()
+
+    @Slot(str,result=str)
+    def layoutId(self,value):
+        # Never store clipboard text or search phrases as placement keys.
+        return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+    @Slot(str,result="QVariantMap")
+    def readPlacement(self,scope):
+        try:
+            row=self.host.work.store.db.execute("SELECT layout FROM local_placement WHERE scope=?",(self.layoutId(scope),)).fetchone()
+            data=json.loads(row[0]) if row else {}
+            return data if isinstance(data,dict) else {}
+        except (ValueError,TypeError,sqlite3.Error):
+            return {}
+
+    @Slot(str,"QVariantMap",result=bool)
+    def storePlacement(self,scope,layout):
+        if not scope:return False
+        try:
+            db=self.host.work.store.db
+            key=self.layoutId(scope)
+            packed=json.dumps(layout,allow_nan=False,separators=(",",":"))
+            with db:
+                if layout:db.execute("INSERT OR REPLACE INTO local_placement VALUES(?,?)",(key,packed))
+                else:db.execute("DELETE FROM local_placement WHERE scope=?",(key,))
+            return True
+        except (TypeError,ValueError,sqlite3.Error):
+            self.message.emit("排布未保存，请检查本机存储")
+            return False
+
+    @Slot(result="QVariantList")
+    def placementNotes(self):
+        if self.host.kind!="notes" or not self.host.flush():return []
+        return [dict(uid=r["id"],title=r["text"].strip(),kind=r["time"]) for r in self.host.work.rows()]
 
     @Property("QVariantList",notify=orderChanged)
     def cardOrder(self):
@@ -110,6 +146,7 @@ class Features(QObject):
         super().__init__(host)
         self.host = host
         host.work.store.db.execute("CREATE TABLE IF NOT EXISTS sheet_bounds(page TEXT PRIMARY KEY,x INTEGER,y INTEGER,w INTEGER,h INTEGER)")
+        host.work.store.db.execute("CREATE TABLE IF NOT EXISTS local_placement(scope TEXT PRIMARY KEY, layout TEXT NOT NULL)")
         self.displays = Displays(self)
         self.displays.changed.connect(self.topologyChanged)
         self.folder = host.folder/"lenny-backups"/"qt"
@@ -453,7 +490,7 @@ class Features(QObject):
         clips=[(s,k=="pinned") for k in ("pinned","history") for s in d[k]]
         result=search_center.search(query,d["notes"],d["tasks"],clips,
             lambda t:d.get("clip_tags",{}).get(t,[]),pages=d["pages"],snippets=prod.snippets(d.get("snippets")))
-        return [vars(row) for row in result]
+        return [dict(vars(row),sortKey=self.layoutId(row.kind+'|'+str(row.value))) for row in result]
 
     @Slot(str,str)
     def jump(self,kind,key):

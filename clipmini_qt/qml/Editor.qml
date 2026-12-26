@@ -390,10 +390,14 @@ ActionShelf{id:noteTools;label:"记录工具"
                 tag:"task"+tile.modelData.id
                 extra:"详情";more:"编辑"
                 caption:tile.modelData.text
-                tools:["编辑","专注","明天","详情","复制","转记录",tile.modelData.completed?"重开":"完成"]
+                tools:["编辑","贴桌面","专注","明天","详情","复制","转记录",tile.modelData.completed?"重开":"完成"]
                 onAction:label=>{
                     let t=tile.modelData
-                    if(label==="专注")taskClock.begin(t.id)
+                    if(label==="贴桌面"){
+                        let a=backend.tools.clipArea()
+                        backend.tools.message(backend.desktopPins.pinTask(t.id,a.cx,a.cy)?"已钉到桌面":backend.desktopPins.cards.length>=20?"已满 20 个，请先关闭一个":"无法创建贴签")
+                    }
+                    else if(label==="专注")taskClock.begin(t.id)
                     else if(label==="明天")backend.tools.moveDue(t.id,backend.dateOffset(1))
                     else if(label==="复制")backend.copyPlain(t.text)
                     else if(label==="转记录")backend.tools.transfer("notes",t.text)
@@ -455,7 +459,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                     }
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
-                PinDrag{pinKind:"task";key:tile.modelData.id;Layout.preferredWidth:30;objectName:"taskDesktopPin"+tile.modelData.id}
+                MoveGrip{rail:taskRail;objectName:(view.compact?"miniTaskGrip":"taskGrip")+tile.modelData.id;Layout.preferredWidth:30}
 
             }
         }

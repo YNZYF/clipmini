@@ -13,7 +13,12 @@ ColumnLayout {
     property bool reporting:section==="工作报表"
     property var results:[]
     function refresh(){
-        if(section==="全局搜索") results=tools.search(query.text)
+        if(section==="全局搜索"){
+            let rows=tools.search(query.text)
+            let rank=new Map((tools.readPlacement("search-order:"+query.text.trim()).order||[]).map((k,i)=>[k,i]))
+            if(rank.size)rows.sort((a,b)=>(rank.get(a.sortKey)??999999)-(rank.get(b.sortKey)??999999))
+            results=rows
+        }
         if(reporting) report.text=tools.report(period.currentText)
     }
     onSectionChanged:{
@@ -66,7 +71,7 @@ ColumnLayout {
                 onDropped:i=>{
                     let a=root.results.slice(),pos=r=>a.findIndex(t=>t.kind===r.kind&&t.value===r.value),target=pos(matches.model[i]),src=pos(resultRow.modelData)
                     if(src<0||target<0)return
-                    a.splice(target,0,a.splice(src,1)[0]);root.results=a
+                    a.splice(target,0,a.splice(src,1)[0]);if(root.tools.storePlacement("search-order:"+query.text.trim(),{order:a.map(row=>row.sortKey)}))root.results=a
                 }
                 tag:"search";canPin:false;canDelete:false;visible:!root.library
                 caption:resultRow.modelData.title
@@ -90,6 +95,7 @@ ColumnLayout {
                     Label {Layout.fillWidth:true;text:modelData.title;wrapMode:Text.Wrap;maximumLineCount:root.library?1:3;lineHeight:1.16;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
                     Label {Layout.fillWidth:true;text:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):(modelData.detail||"");textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:13;visible:!!text}
                 }
+                MoveGrip{rail:searchActions;objectName:"searchMove"+resultRow.index}
                 GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {
                     quiet:!root.library;accent:!root.library;text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"

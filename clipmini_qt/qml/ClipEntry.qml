@@ -3,6 +3,7 @@ Rectangle{
     id:row
     required property var modelData
     required property int index
+    readonly property alias sortingRail:clipRail
     readonly property bool sorting:clipRail.moving
     z:sorting?15:1
     readonly property bool opened:clipRail.reveal>0

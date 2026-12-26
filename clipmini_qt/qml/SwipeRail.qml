@@ -16,6 +16,7 @@ Item {
     readonly property bool swiping:swipe.active
     property var orderBoard:null
     property int rowIndex:-1
+    readonly property bool direct:!!orderBoard&&orderBoard.directRail===rail
     readonly property bool moving:!!orderBoard&&orderBoard.owner===rail
     property real start:0
     property var group:orderBoard
@@ -82,7 +83,7 @@ Item {
                 if(!rail.reveal&&!rail.orderBoard.owner){rail.orderBoard.dismiss();delay.restart()}
             }else{
                 delay.stop()
-                if(rail.moving)rail.orderBoard.finish()
+                if(rail.moving&&!rail.direct)rail.orderBoard.finish()
             }
         }
         onPointChanged:{
@@ -90,13 +91,13 @@ Item {
             let dx=point.scenePosition.x-point.scenePressPosition.x
             let dy=point.scenePosition.y-point.scenePressPosition.y
             if(Math.hypot(dx,dy)>7)delay.stop()
-            if(rail.moving)rail.orderBoard.update(dx,dy)
+            if(rail.moving&&!rail.direct)rail.orderBoard.update(dx,dy)
         }
-        onCanceled:{delay.stop();if(rail.moving)rail.orderBoard.reset()}
+        onCanceled:{delay.stop();if(rail.moving&&!rail.direct)rail.orderBoard.reset()}
     }
     Timer{
         id:delay;interval:340
-        onTriggered:if(hold.active&&!rail.swiping&&rail.orderBoard)rail.orderBoard.begin(rail,rail.orderBoard.host.mapFromItem(rail.surface,hold.point.position.x,hold.point.position.y).y)
+        onTriggered:if(hold.active&&!rail.swiping&&rail.orderBoard&&!rail.orderBoard.owner)rail.orderBoard.begin(rail,rail.orderBoard.host.mapFromItem(rail.surface,hold.point.position.x,hold.point.position.y).y)
     }
     TapHandler{
         parent:rail.surface

@@ -6,7 +6,17 @@ ColumnLayout {
     id:root
     property var item:null
     property string feedback:""
-    function refresh(){ list.model=backend.tools.versions(query.text.trim());item=null }
+    property var allVersions:[]
+    function refresh(){
+        let rank=new Map((backend.tools.readPlacement("recovery-order").order||[]).map((k,i)=>[k,i]))
+        allVersions=backend.tools.versions("").slice().sort((a,b)=>(rank.get(a.uid)??-1)-(rank.get(b.uid)??-1))
+        if(!query.text.trim())list.model=allVersions
+        else{
+            let hits=new Set(backend.tools.versions(query.text.trim()).map(r=>r.uid))
+            list.model=allVersions.filter(r=>hits.has(r.uid))
+        }
+        item=null
+    }
     onVisibleChanged:if(visible)refresh()
     RowLayout{
         GlassField{id:query;Layout.fillWidth:true;placeholderText:"搜索版本、已删除待办、日期或页面";onTextEdited:delay.restart()
@@ -40,14 +50,17 @@ ColumnLayout {
                 onDropped:i=>{
                     let a=list.model.slice()
                     a.splice(i,0,a.splice(versionRow.index,1)[0])
-                    list.model=a
+                    let ids=new Set(a.map(r=>r.uid)),n=0
+                    let keys=root.allVersions.map(r=>ids.has(r.uid)?a[n++].uid:r.uid)
+                    if(backend.tools.storePlacement("recovery-order",{order:keys}))root.refresh()
                 }
             }
             width:ListView.view.width;height:82;radius:16;color:"transparent"
             EntryRule{}
             HoverHandler{id:hover}
+            MoveGrip{rail:versionRail;objectName:"versionMove"+versionRow.index;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter}
             ColumnLayout{
-                anchors.fill:parent;anchors.margins:12
+                anchors.fill:parent;anchors.margins:12;anchors.rightMargin:38
                 RowLayout{
                     Label{text:modelData.kind;color:Theme.accent;font.bold:true}
                     Label{text:modelData.title+"  "+modelData.day;Layout.fillWidth:true;textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary}

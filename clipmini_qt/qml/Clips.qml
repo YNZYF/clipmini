@@ -183,6 +183,7 @@ ActionShelf{label:"处理选中内容"
                     spacing:2
                     PinDrag{visible:!root.slim;pinKind:"clip";key:entry.modelData.text;Layout.preferredWidth:30;objectName:"historyDesktopPin"}
                     KeepButton{visible:!root.slim;quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
+                    MoveGrip{rail:entry.sortingRail;objectName:"historyMove"+entry.index;Layout.preferredWidth:26}
                     GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:false;Layout.preferredWidth:42;font.pixelSize:12;implicitHeight:30;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
                     
                 }

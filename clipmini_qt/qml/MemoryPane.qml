@@ -63,6 +63,7 @@ ColumnLayout{
                             else pane.post(r)
                         }
                     }
+                    MoveGrip{rail:photoRail;objectName:"photoMove"+memoryPhoto.index;anchors.right:parent.right;anchors.top:parent.top}
                     Image{
                         id:image;anchors.fill:parent;source:modelData.image;sourceSize:Qt.size(600,360)
                         cache:false;asynchronous:true;fillMode:Image.PreserveAspectFit
@@ -115,6 +116,7 @@ ColumnLayout{
                     }
                     GlassButton{text:"复制";accent:true;onClicked:backend.memory.copy(modelData.uid)}
                     GlassButton{text:"删除";destructive:true;onClicked:pane.drop(modelData)}
+                    MoveGrip{rail:memoryRail;objectName:"memoryMove"+memoryRow.index}
                 }
             }
         }

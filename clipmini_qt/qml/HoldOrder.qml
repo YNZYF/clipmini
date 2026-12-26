@@ -4,6 +4,7 @@ Item {
     id:board
     required property var host
     property var owner:null
+    property var directRail:null
     property var activeRail:null
     function dismiss(){if(activeRail)activeRail.close()}
     property int source:-1
@@ -39,14 +40,14 @@ Item {
         }
     }
     property var slotsData:[]
-    function begin(rail,pointY){
+    function begin(rail,pointY,direct){
         if(owner||!host.visible)return
         let data=readSlots(),i=rail.rowIndex
         if(i<0||!data[i])return
         host.cancelFlick()
         buffer=host.cacheBuffer;rawY=0;baseY=host.contentY;fingerY=pointY
         dismiss()
-        slotsData=data;dx=0;dy=0;source=i;targetIndex=i;owner=rail
+        slotsData=data;dx=0;dy=0;source=i;targetIndex=i;directRail=direct?rail:null;owner=rail
     }
     function update(x,y){
         if(!owner||settling)return
@@ -81,7 +82,7 @@ Item {
     function reset(){
         complete.stop()
         let previous=owner
-        owner=null;source=-1;targetIndex=-1;settling=false;slotsData=[]
+        owner=null;directRail=null;source=-1;targetIndex=-1;settling=false;slotsData=[]
         if(previous&&host)host.cacheBuffer=buffer
     }
     Connections{

@@ -28,7 +28,7 @@ TextArea{
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
     Component.onCompleted:spaceDelay.restart()
     onLineCountChanged:spaceDelay.restart()
-    leftPadding:!showNumbers?rightPadding:compactPage?25:slim?32:46
+    leftPadding:!showNumbers?(snippets?Math.max(15,rightPadding):rightPadding):compactPage?25:slim?32:46
     rightPadding:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
@@ -215,6 +215,13 @@ TextArea{
             }
             if(Math.hypot(dx,dy)>7)holdDelay.stop()
             if(!tracking){
+                if(Math.abs(dy)>5&&Math.abs(dy)>Math.abs(dx)&&point.pressPosition.x<field.leftPadding){
+                    holdDelay.stop()
+                    field.deselect()
+                    field.follow(pressedRow,dy)
+                    holding=field.arranging
+                    return
+                }
                 if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)||dx>10&&!initial){field.slidingRail=null;return}
                 if(Math.abs(dx)<16||Math.abs(dx)<1.6*Math.abs(dy))return
                 tracking=true
@@ -244,10 +251,10 @@ TextArea{
             y:modelData.top;width:field.leftPadding-3;height:modelData.span
             readonly property bool current:field.activeFocus && field.cursorPosition>=modelData.pos && field.cursorPosition<modelData.end
             Text{
-                visible:field.showNumbers
+                visible:field.showNumbers||gutterHover.hovered
                 anchors.left:parent.left;anchors.leftMargin:0;width:parent.width-7;height:modelData.h
                 horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
-                text:field.slim?String(modelData.num):String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
+                text:gutterHover.hovered?"⠿":field.slim?String(modelData.num):String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
                 opacity:parent.current?1:.7;font.bold:parent.current;color:parent.current?Theme.accent:Theme.secondary
             }
             Rectangle{
@@ -289,6 +296,9 @@ TextArea{
                 onPin:if(key)backend.tools.arrangeRow(key,"","pin")
                 onRemove:if(key)backend.tools.arrangeRow(key,"","remove")
             }
+            HoverHandler{id:gutterHover;enabled:field.snippets;cursorShape:Qt.OpenHandCursor}
+            ToolTip.visible:gutterHover.hovered&&!field.arranging
+            ToolTip.delay:450;ToolTip.text:"上下拖动排序 · 点击选择整条"
             readonly property alias actions:toolsRail
             TapHandler{
                 parent:toolsRail;enabled:field.snippets;acceptedButtons:Qt.RightButton

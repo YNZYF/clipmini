@@ -5,6 +5,9 @@ import QtQuick.Layouts
 ColumnLayout{
     id:review;spacing:10
     property var localOrder:[]
+    function saveOrder(keys){
+        if(backend.tools.storePlacement("daily-order:"+day,keys.length?{order:keys}:{}))localOrder=keys
+    }
     property string category:""
     property string day:""
     property var entries:[]
@@ -12,7 +15,7 @@ ColumnLayout{
     function material(){return backend.tools.material(day)}
     signal jump(string kind,string key)
     function refresh(){if(visible && day)entries=backend.tools.timeline(day)}
-    onDayChanged:{localOrder=[];category="";refresh()}
+    onDayChanged:{localOrder=backend.tools.readPlacement("daily-order:"+day).order||[];category="";refresh()}
     onVisibleChanged:{
         if(visible){if(!day)day=backend.dateOffset(0);else refresh()}
         else entries=[]
@@ -26,7 +29,7 @@ ColumnLayout{
         GlassButton{text:"今天";onClicked:review.day=backend.dateOffset(0)}
         Item{Layout.fillWidth:true}
 ActionShelf{label:"回顾操作"
-        GlassButton{visible:review.localOrder.length>0;text:"恢复时间顺序";onClicked:review.localOrder=[]}
+        GlassButton{visible:review.localOrder.length>0;text:"恢复时间顺序";onClicked:review.saveOrder([])}
         GlassButton{quiet:true;text:"AI 日报";enabled:review.entries.length>0 && !backend.assistant.panelOpen;onClicked:review.summary(review.material())}
         GlassButton{text:"复制回顾";enabled:review.entries.length>0;onClicked:{
             backend.copyClip(review.material())
@@ -90,7 +93,10 @@ ActionShelf{label:"回顾操作"
                     onDropped:i=>{
                         let keys=timeline.model.map(t=>t.key)
                         keys.splice(i,0,keys.splice(eventRow.index,1)[0])
-                        review.localOrder=keys
+                        let seen=new Set(keys),n=0
+                        let rank=new Map(review.localOrder.map((k,j)=>[k,j]))
+                        let all=review.entries.map(v=>v.key).sort((a,b)=>(rank.get(a)??99999)-(rank.get(b)??99999))
+                        review.saveOrder(all.map(k=>seen.has(k)?keys[n++]:k))
                     }
                 }
                 required property var modelData
@@ -98,12 +104,13 @@ ActionShelf{label:"回顾操作"
                 width:ListView.view.width-8;height:Math.max(78,body.implicitHeight+26)
                 radius:12;color:hover.hovered?Theme.hoverTint:"transparent"
                 readonly property color tone:modelData.kind==="已完成"?Theme.success:modelData.kind==="待办"?Theme.warning:Theme.accent
+                MoveGrip{rail:dayRail;objectName:"dailyMove"+eventRow.index;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter}
                 HoverHandler{id:hover;cursorShape:Qt.PointingHandCursor}
                 Label{x:9;y:15;text:eventRow.modelData.clock||"—";font.pixelSize:13;color:Theme.secondary}
                 Rectangle{x:66;y:eventRow.index===0?23:0;width:1;height:(eventRow.index===timeline.count-1?23:parent.height)-y;color:Theme.divider}
                 Rectangle{x:62;y:19;width:9;height:9;radius:5;color:eventRow.tone}
                 ColumnLayout{
-                    id:body;x:86;y:12;width:parent.width-100;spacing:5
+                    id:body;x:86;y:12;width:parent.width-125;spacing:5
                     RowLayout{
                         Label{text:eventRow.modelData.kind;font.pixelSize:12;font.weight:Font.DemiBold;color:eventRow.tone}
                         Label{Layout.fillWidth:true;text:eventRow.modelData.page||"";elide:Text.ElideRight;textFormat:Text.PlainText;font.pixelSize:12;color:Theme.secondary}

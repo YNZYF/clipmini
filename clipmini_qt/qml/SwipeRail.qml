@@ -23,7 +23,6 @@ Item {
     property string caption:""
     property bool canPin:true
     property bool canDelete:true
-    property bool manual:false
     signal action(string label)
     readonly property var full:restore?["恢复"]:(canPin?[pinned?"取消置顶":"置顶"]:[]).concat(tools,canDelete?["删除"]:[])
     readonly property int capacity:Math.max(3,Math.min(6,Math.floor((width-12)/54)))
@@ -56,7 +55,7 @@ Item {
     function close(){reveal=0;armed=false;timeout.stop();if(group&&group.activeRail===rail)group.activeRail=null}
     function open(){claim();prepare();reveal=extent;timeout.restart()}
     function slide(dx){if(dx<0)claim();reveal=Math.max(0,Math.min(extent,start-dx))}
-    function settle(){if(reveal>extent*.32)open();else close()}
+    function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
     onVisibleChanged:if(!visible)close()
     Timer{id:timeout;interval:5500;onTriggered:rail.close()}
     DragHandler{

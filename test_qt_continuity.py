@@ -843,6 +843,86 @@ class Continuity(unittest.TestCase):
         finally:
             svc.pending=None
 
+    def test_focus_cycle_with_relaunch_and_idle_gap(self):
+        from clipmini_qt.focus import Focus
+        f=self.b.focusClock
+        start=datetime.now().replace(hour=10).timestamp()
+        with patch("clipmini_qt.focus.time.time",return_value=start) as timer:
+            self.assertFalse(f.configure(dict(work=0)))
+            self.assertTrue(f.configure(dict(work=2,short=1,long=3,cycle=2,goal=5,autoWork=True)))
+            self.assertTrue(f.beginPhase("","work"))
+            timer.return_value+=120
+            f.tick()
+            self.assertEqual(f.program["stage"],"short")
+            f=Focus(self.b)
+            self.assertTrue(f.state["rest"])
+            self.assertEqual(f.program["goal"],5)
+            timer.return_value+=60
+            f.tick()
+            self.assertEqual(f.program["stage"],"work")
+            timer.return_value+=120
+            f.tick()
+            self.assertEqual(f.program["stage"],"long")
+            self.assertEqual(f.state["display"],"03:00")
+            timer.return_value+=3600
+            f.tick()
+            self.assertFalse(f.state["active"])
+            self.assertEqual(f.stats(1)["minutes"],4)
+            self.assertEqual(f.stats(7)["rounds"],2)
+            self.assertEqual(len(f.stats(7)["trend"]),7)
+
+    def test_navigation_drag_and_clipboard_pins(self):
+        b=self.b
+        for label in ["A","B","C"]:self.store.capture(label,[])
+        b.pinClip("A")
+        b.tools.sortClips("A","B")
+        self.assertEqual([r["text"] for r in b.clips],["C","B","A"])
+        self.assertEqual(b.work.data["pinned"],["A"])
+        b.tools.configure(dict(pinned=True,display_mode=1))
+        self.load()
+        self.main.show()
+        QTest.qWait(260)
+        def move(w,source,target):
+            a=self.visual(w,source).mapToScene(QPoint(15,12)).toPoint()
+            dest=self.visual(w,target).mapToScene(QPoint(15,12)).toPoint()
+            QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,a)
+            QTest.mouseMove(w,dest,delay=40)
+            QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,dest)
+            QTest.qWait(220)
+        move(self.main,"sideNav2","sideNav0")
+        self.assertEqual(b.tools.prefs["sidebar_order"][0],"剪贴板")
+        self.main.openPanel()
+        QTest.qWait(350)
+        move(self.panel,"miniClips","miniNotes")
+        self.assertEqual(b.tools.prefs["quick_order"][0],"剪贴板")
+        tab=self.visual(self.panel,"miniClips")
+        QTest.mouseClick(self.panel,Qt.LeftButton,Qt.NoModifier,tab.mapToScene(QPoint(15,12)).toPoint())
+        QTest.qWait(140)
+        self.assertTrue(self.panel.property("showingClips"))
+        self.assertEqual(self.visual(self.panel,"historyRows").property("count"),3)
+
+    def test_swipe_rows_are_exclusive_and_centered(self):
+        self.b.editNote("第一条\\n第二条\\n第三条")
+        self.b.flush()
+        self.b.tools.configure(dict(journal_space=32,journal_gap=190,reduce_motion=True))
+        self.load()
+        self.main.show()
+        QTest.qWait(300)
+        editor=self.visual(self.main,"mainEditor")
+        marks=editor.property("marks").toVariant()
+        for i,row in enumerate(marks):
+            middle=int(row["top"]+row["span"]/2)
+            a=editor.mapToScene(QPoint(184,middle)).toPoint()
+            QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,a)
+            for dx in (12,35,60,78):QTest.mouseMove(self.main,a-QPoint(dx,0),delay=20)
+            QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,a-QPoint(78,0))
+            QTest.qWait(80)
+            tray=self.visual(self.main,"note%dTray"%(i+1))
+            self.assertAlmostEqual(tray.mapToScene(QPoint(2,int(tray.height()/2))).y(),a.y(),delta=2)
+            if i:self.assertFalse(previous.isVisible())
+            previous=tray
+        self.assertEqual(len(marks),3)
+
     def test_focus_resume_and_break(self):
         from clipmini_qt.focus import Focus
         f=self.b.focusClock

@@ -1796,6 +1796,25 @@ class Continuity(unittest.TestCase):
             if mode=="miniMode":self.assertEqual(w.height(),302)
         self.assertFalse(self.b.tools.prefs["pinned"])
 
+    def test_drag_note_gutter_to_exact_slot(self):
+        self.b.editNote("第一条\n第二条\n第三条")
+        self.b.flush()
+        self.load()
+        self.main.show()
+        QTest.qWait(280)
+        field=self.visual(self.main,"mainEditor")
+        marks=field.property("marks").toVariant()
+        def gutter(i):
+            return field.mapToScene(QPoint(12,int(marks[i]["top"]+6))).toPoint()
+        p,q=gutter(0),gutter(2)
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,p)
+        QTest.mouseMove(self.main,p+QPoint(0,9),delay=18)
+        QTest.mouseMove(self.main,q,delay=22)
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,q)
+        QTest.qWait(280)
+        self.assertEqual(self.b.noteText,"第二条\n第三条\n第一条")
+        self.assertEqual(self.b.tools.placementNotes()[-1]["title"],"第一条")
+
     def test_direct_task_grips_both_windows(self):
         b=self.b
         b.selectPage("@tasks")
@@ -1868,7 +1887,8 @@ class Continuity(unittest.TestCase):
         drag(self.panel,"layoutMini")
         self.assertEqual(self.b.noteText,"第一条文本内容\n另一条")
         from sqlite3 import connect
-        with connect(self.folder/"store.sqlite") as db:
+        from contextlib import closing
+        with closing(connect(self.folder/"store.sqlite")) as db:
             locations=db.execute("select scope,layout from local_placement").fetchall()
         self.assertGreaterEqual(len(locations),2)
         self.assertNotIn("第一条文本内容",str(locations))

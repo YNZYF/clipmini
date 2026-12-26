@@ -4,6 +4,8 @@ Item {
     id:board
     required property var host
     property var owner:null
+    property var activeRail:null
+    function dismiss(){if(activeRail)activeRail.close()}
     property int source:-1
     property int targetIndex:-1
     property real dx:0
@@ -19,6 +21,7 @@ Item {
             if(item)data[n]={x:item.x,y:item.y,w:item.width,h:item.height}
         }
         if(!data[i])return
+        dismiss()
         slotsData=data;dx=0;dy=0;source=i;targetIndex=i;owner=rail
     }
     function update(x,y){
@@ -57,7 +60,8 @@ Item {
     }
     Connections{
         target:board.host
-        function onModelChanged(){board.reset()}
+        function onModelChanged(){board.dismiss();board.reset()}
+        function onContentYChanged(){board.dismiss()}
         function onVisibleChanged(){if(!board.host.visible)board.reset()}
     }
     Timer{

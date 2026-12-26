@@ -188,6 +188,17 @@ ActionShelf{id:noteTools;label:"记录工具"
             clip: true
             RecordArea{viewport:paperScroll.contentItem;
                 id: editor
+                onNoteAction:(command,value,key)=>{
+                    if(command==="复制")backend.copyPlain(value)
+                    else if(command==="转待办")backend.tools.transfer("tasks",value)
+                    else if(command==="AI")assistantSheet.begin(value)
+                    else if(command==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(value,"",a.cx,a.cy)}
+                    else if(command==="专注")taskClock.begin("")
+                    else if(command==="关联"){
+                        let r=backend.tools.line(editor.text.slice(0,backend.tools.noteOffset(key)).split("\n").length)
+                        if(r.id===key)noteMenu.begin(r)
+                    }
+                }
                 snippets:true;compactPage:view.compact
                 onSelectedTextChanged:selectionDelay.restart()
                 textFormat: TextEdit.PlainText
@@ -378,6 +389,16 @@ ActionShelf{id:noteTools;label:"记录工具"
                 visible:!view.selecting
                 tag:"task"+tile.modelData.id
                 extra:"详情";more:"编辑"
+                caption:tile.modelData.text
+                tools:["编辑","专注","明天","详情","复制","转记录",tile.modelData.completed?"重开":"完成"]
+                onAction:label=>{
+                    let t=tile.modelData
+                    if(label==="专注")taskClock.begin(t.id)
+                    else if(label==="明天")backend.tools.moveDue(t.id,backend.dateOffset(1))
+                    else if(label==="复制")backend.copyPlain(t.text)
+                    else if(label==="转记录")backend.tools.transfer("notes",t.text)
+                    else if(label==="完成"||label==="重开")taskList.complete(t)
+                }
                 onPrepare:pinned=backend.tools.rowPinned(tile.modelData.id)
                 onPin:backend.tools.arrangeRow(tile.modelData.id,"","pin")
                 onFirst:taskPanel.load(tile.modelData)
@@ -396,6 +417,7 @@ ActionShelf{id:noteTools;label:"记录工具"
             }
             RowLayout {
                 id: taskRow
+                opacity:taskRail.reveal>0?0:1
                 x:view.compact?11:14;anchors.verticalCenter:parent.verticalCenter;width:parent.width-2*x;spacing:view.compact?5:9
                 height:Math.max(42,implicitHeight)
                 CheckBox {

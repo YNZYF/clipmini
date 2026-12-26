@@ -78,10 +78,12 @@ Window {
     property int pageIndex: Math.max(0,backend.tools.spacePages.findIndex(p=>p.id===backend.pageId))
     property var recentPages:({})
     property bool miniBook:false
+    property bool miniClipboard:false
+    readonly property bool showingClips:miniClipboard&&displayMode===1
     readonly property bool writing:miniBook&&displayMode===1
     function miniSwitch(kind){
         if(writing&&!miniDesk.save())return
-        miniBook=false
+        miniBook=false;miniClipboard=false
         if(editor.composing || kind===backend.kind)return
         let space=backend.tools.space
         recentPages[space+"/"+backend.kind]=backend.pageId
@@ -89,7 +91,7 @@ Window {
         let found=backend.tools.spacePages.find(p=>p.id===previous && p.kind===kind)
         if(!(found?backend.selectPage(previous):backend.tools.switchSpace(space,kind)))return
         if(kind==="notes" && backend.day!==backend.dateOffset(0))backend.today()
-        Qt.callLater(()=>(writing?miniDesk.forceActiveFocus():editor.focusInput()))
+        Qt.callLater(()=>(showingClips?miniClips.forceActiveFocus():writing?miniDesk.forceActiveFocus():editor.focusInput()))
     }
     function cycle(by) {
         let pages=backend.tools.spacePages
@@ -125,7 +127,7 @@ Window {
     property bool visited:false
     property bool engaged:false
     readonly property bool quickLeave:quickMode && (passive || (visited && !engaged))
-    readonly property bool protectedInput:(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
+    readonly property bool protectedInput:(showingClips&&miniClips.interacting)||(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
     readonly property bool busy:protectedInput || editor.taskFormOpen || backend.desktopPins.dragging
     property bool animatingEnabled:true
     function startDocked(){
@@ -231,7 +233,7 @@ Window {
                 claimMini()
                 animateMini(true)
                 requestActivate();
-                (writing?miniDesk.forceActiveFocus():editor.focusInput())
+                (showingClips?miniClips.forceActiveFocus():writing?miniDesk.forceActiveFocus():editor.focusInput())
             }else if(backend.flush()){
                 suppressReveal.restart()
                 animateMini(false)
@@ -309,7 +311,7 @@ Window {
         show()
         if(!quiet) {
             requestActivate()
-            if(quickMode && !protectedInput)(writing?miniDesk.forceActiveFocus():editor.focusInput())
+            if(quickMode && !protectedInput)(showingClips?miniClips.forceActiveFocus():writing?miniDesk.forceActiveFocus():editor.focusInput())
             else focusDelay.restart()
         }
     }
@@ -319,13 +321,13 @@ Window {
         onTriggered:{
             if(!floating.visible || !floating.expanded || !floating.active || floating.busy)return
             if(floating.progress<.5)restart()
-            else (writing?miniDesk.forceActiveFocus():editor.focusInput())
+            else (showingClips?miniClips.forceActiveFocus():writing?miniDesk.forceActiveFocus():editor.focusInput())
         }
     }
     function showMain() {
         if (!backend.flush()) return
         if(writing&&!miniDesk.save())return
-        mainWindow.section=writing?"备忘录":"workspace"
+        mainWindow.section=showingClips?"clips":writing?"备忘录":"workspace"
         mainWindow.restoreMain()
     }
     function collapse() {
@@ -562,19 +564,18 @@ Window {
                 visible:floating.displayMode===1 && !editor.taskFormOpen
                 Layout.fillWidth:true;spacing:2
                 Rectangle{Layout.fillWidth:true;implicitHeight:32;radius:15;color:Theme.hoverTint
-                RowLayout{anchors.fill:parent;anchors.margins:3;spacing:2
-                GlassButton{objectName:"miniNotes";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:26;padding:3;font.pixelSize:12;quiet:!accent
-                    text:"今日记录";accent:!floating.writing&&backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
-                GlassButton{objectName:"miniTasks";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:26;padding:3;font.pixelSize:12;quiet:!accent
-                    text:"待办事项";accent:!floating.writing&&backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
-                GlassButton{objectName:"miniMemo";Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:26;padding:3;font.pixelSize:12;quiet:!accent
-                    text:"备忘录";accent:floating.writing;onClicked:if(!editor.composing&&backend.flush()){floating.miniBook=true;floating.engaged=true}}
+                SortNav{anchors.fill:parent;anchors.margins:3;horizontal:true;keys:["今日记录","待办事项","备忘录","剪贴板"]
+                    NavKey{objectName:"miniNotes";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"今日记录";accent:!floating.writing&&!floating.showingClips&&backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
+                    NavKey{objectName:"miniTasks";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"待办事项";accent:!floating.writing&&!floating.showingClips&&backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
+                    NavKey{objectName:"miniMemo";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"备忘录";accent:floating.writing;onClicked:if(!editor.composing&&(!floating.writing||miniDesk.save())&&backend.flush()){floating.miniClipboard=false;floating.miniBook=true;floating.engaged=true}}
+                    NavKey{objectName:"miniClips";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"剪贴板";accent:floating.showingClips;onClicked:if(!editor.composing&&(!floating.writing||miniDesk.save())&&backend.flush()){floating.miniClipboard=true;floating.miniBook=false;floating.engaged=true}}
                 }}
             }
             PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
             PaperDesk{id:miniDesk;host:floating.mainWindow;small:true;visible:floating.writing;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
-            Editor {id:editor;visible:!floating.writing;onQuickEdited:{if(miniWater.item)miniWater.item.react();if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
+            Clips{id:miniClips;compact:true;visible:floating.showingClips;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
+            Editor {id:editor;visible:!floating.writing&&!floating.showingClips;onQuickEdited:{if(miniWater.item)miniWater.item.react();if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
             RowLayout {
                 visible:!floating.displayMode
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

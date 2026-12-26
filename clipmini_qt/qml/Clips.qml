@@ -4,6 +4,10 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ColumnLayout {
     id:root
+    property bool compact:false
+    readonly property bool slim:compact||width<530
+    readonly property bool interacting:preview.visible||picture.visible||clipAssistant.visible||remove.visible||toTasks.visible||query.activeFocus||!!historyList.orderBoard.owner||!!historyList.orderBoard.activeRail||pauseMenu.visible
+    spacing:compact?4:7
     Rules{id:rules}
     Picture{id:picture}
     property bool album:false
@@ -12,6 +16,7 @@ ColumnLayout {
         backend.desktopPins.pinClip(row.text||"",row.uid||"",a.cx,a.cy)
     }
     RowLayout{
+        visible:!root.compact
         GlassButton{text:"历史记录";accent:!root.album;onClicked:root.album=false}
         GlassButton{objectName:"albumToggle";text:"记忆窗格";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
 ActionShelf{label:"剪贴板工具"
@@ -59,10 +64,10 @@ ActionShelf{label:"剪贴板工具"
     }
     RowLayout {
         visible:!root.album
-        GlassField {id:query;objectName:"clipFilter";Layout.fillWidth:true;placeholderText:"搜索内容或标签"}
-        GlassChoice {id:filter;objectName:"clipKind";Layout.preferredWidth:105;model:["全部","文字","图片","链接","置顶","邮箱","电话","路径","色值"].concat(root.groups.map(g=>"置顶 · "+g))}
+        GlassField {id:query;objectName:"clipFilter";Layout.fillWidth:true;Layout.minimumWidth:40;placeholderText:root.slim?"搜索剪贴板":"搜索内容或标签"}
+        GlassChoice {id:filter;objectName:"clipKind";Layout.preferredWidth:root.slim?74:103;model:["全部","文字","图片","链接","置顶","邮箱","电话","路径","色值"].concat(root.groups.map(g=>"置顶 · "+g))}
         GlassButton{
-            text:backend.paused?"恢复":"暂停"
+            visible:!root.slim;text:backend.paused?"恢复":"暂停"
             accent:backend.paused
             onClicked:if(backend.paused)backend.pauseCapture();else pauseMenu.open()
             GlassMenu{
@@ -74,6 +79,8 @@ ActionShelf{label:"剪贴板工具"
             }
         }
 ActionShelf{label:"选择与撤回"
+        GlassButton{visible:root.slim;text:backend.paused?"恢复":"暂停";onClicked:if(backend.paused)backend.pauseCapture();else backend.pauseFor(15)}
+        GlassButton{visible:root.compact;text:"悬浮板";onClicked:backend.services.clipRequested()}
         GlassButton{text:"全选文字";enabled:root.selectable.length>0;onClicked:root.chosen=root.selectable.slice()}
         GlassButton{text:"撤回";onClicked:backend.undoAction("clips")}
 }
@@ -117,7 +124,7 @@ ActionShelf{label:"处理选中内容"
     ListView {
         id:historyList;property var orderBoard:HoldOrder{host:historyList}
         objectName:"historyRows"
-        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:2
+        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:6
         visible:!root.album
         boundsBehavior:Flickable.StopAtBounds
         ScrollBar.vertical:ScrollBar{}
@@ -126,27 +133,32 @@ ActionShelf{label:"处理选中内容"
         delegate:ClipEntry {
             fresh:root.newest!=="" && modelData.text===root.newest
             id:entry
+            onInspect:label=>{
+                root.current=entry.modelData
+                if(label==="AI")clipAssistant.begin(root.current.text)
+                else if(label==="提字")clipAssistant.begin("",11,root.current.text)
+                else if(label==="标注")picture.begin(root.current)
+                else preview.open()
+            }
             onRemoving:value=>root.chosen=root.chosen.filter(t=>t!==value)
             readonly property bool selected:root.chosen.includes(modelData.text)
             readonly property var link:/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim())
             readonly property string pathText:link ? (link[2]||"").replace(/[?#].*$/,"") : ""
             width:ListView.view.width-8
-            height:modelData.image?84:link || summary.lineCount>1?62:52
+            height:modelData.image?74:link || summary.lineCount>1?(root.slim?61:67):(root.slim?46:53)
             radius:10
-            color:selected?Theme.hoverTint:"transparent"
-            Rectangle{
-                anchors.left:parent.left;anchors.leftMargin:40;anchors.right:parent.right
-                anchors.bottom:parent.bottom;height:1;color:Theme.divider;opacity:.48
-            }
+            color:selected?Theme.hoverTint:Theme.card
             RowLayout {
-                anchors.fill:parent;anchors.leftMargin:5;anchors.rightMargin:5;spacing:7
+                opacity:entry.opened?0:1
+                anchors.fill:parent;anchors.leftMargin:7;anchors.rightMargin:6;spacing:root.slim?4:8
                 GlassCheck{
-                    visible:entry.modelData.category!=="图片";checked:entry.selected
+                    visible:!root.compact&&entry.modelData.category!=="图片";checked:entry.selected
                     indicator.implicitWidth:16;indicator.implicitHeight:16
                     Accessible.name:"选择此条记录"
                     onClicked:root.chosen=checked?root.chosen.concat([entry.modelData.text]):root.chosen.filter(t=>t!==entry.modelData.text)
                 }
-                Image{visible:!!entry.modelData.image;TapHandler{onTapped:picture.begin(entry.modelData)} source:entry.modelData.image;cache:false;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:68;Layout.preferredHeight:68;fillMode:Image.PreserveAspectFit}
+                ClipBadge{visible:!entry.modelData.image;sourceRow:entry.modelData;small:root.slim}
+                Image{visible:!!entry.modelData.image;TapHandler{onTapped:picture.begin(entry.modelData)} source:entry.modelData.image;cache:false;sourceSize.width:150;asynchronous:true;Layout.preferredWidth:54;Layout.preferredHeight:54;fillMode:Image.PreserveAspectFit}
                 Item{
                     Layout.fillWidth:true;Layout.minimumWidth:0;Layout.fillHeight:true
                     Column{
@@ -156,7 +168,7 @@ ActionShelf{label:"处理选中内容"
                             text:entry.modelData.image?"截图  ·  "+entry.modelData.text.slice(5,13)+"  "+entry.modelData.text.slice(14,16)+":"+entry.modelData.text.slice(16,18)
                                 :entry.link?entry.link[1]:entry.modelData.text
                             textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:entry.link?1:2
-                            elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14
+                            elide:Text.ElideRight;color:Theme.ink;font.pixelSize:root.slim?13:14;lineHeight:1.15
                         }
                         Text{
                             width:parent.width;visible:!!entry.link
@@ -169,11 +181,10 @@ ActionShelf{label:"处理选中内容"
                 }
                 RowLayout{
                     spacing:2
-                    PinDrag{pinKind:"clip";key:entry.modelData.text;Layout.preferredWidth:30;objectName:"historyDesktopPin"}
-                    KeepButton{quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
-                    GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:true;Layout.preferredWidth:46;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
+                    PinDrag{visible:!root.slim;pinKind:"clip";key:entry.modelData.text;Layout.preferredWidth:30;objectName:"historyDesktopPin"}
+                    KeepButton{visible:!root.slim;quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
+                    GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:false;Layout.preferredWidth:42;font.pixelSize:12;implicitHeight:30;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
                     
-                    GlassButton{quiet:true;Layout.preferredWidth:30;text:"•••";Accessible.name:"更多操作";onClicked:{root.current=entry.modelData;preview.open()}}
                 }
             }
         }

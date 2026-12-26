@@ -149,12 +149,17 @@ ApplicationWindow {
                 Label { text: "轻延"; color: Theme.ink; font.pixelSize: main.narrow?17:22; font.bold:true;visible:main.height>=640 }
 
 
-                GlassButton { Layout.fillWidth:true; glyph:main.narrow?"":"note";text:"今日记录"; accent: main.section==="workspace" && backend.kind==="notes"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"notes")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; glyph:main.narrow?"":"check";text:"待办事项"; accent: main.section==="workspace" && backend.kind==="tasks"; onClicked: { if (backend.tools.switchSpace(backend.tools.space,"tasks")) main.section="workspace" } }
-                GlassButton { Layout.fillWidth:true; glyph:main.narrow?"":"clip";text:"剪贴板"; accent:main.section==="clips"; onClicked:if(backend.flush())main.section="clips" }
-                Repeater {
-                    model:["每日回顾","全局搜索","灵机一动","备忘录","恢复中心"]
-                    GlassButton {required property string modelData;required property int index;glyph:main.narrow?"":["report","search","chat","report","history"][index];Layout.fillWidth:true;text:modelData;Component.onCompleted:if(modelData==="备忘录")main.memoTarget=this;accent:main.section===modelData || (modelData==="备忘录" && papers.dragRow!==null);onClicked:if(backend.flush())main.section=modelData}
+                SortNav{
+                    id:sideNav;Layout.fillWidth:true;cell:main.height<640?31:35;gap:main.height<640?4:7
+                    keys:["今日记录","待办事项","剪贴板","每日回顾","全局搜索","灵机一动","备忘录","恢复中心"]
+                    NavKey{objectName:"sideNav0";text:"今日记录";glyph:main.narrow?"":"note";accent:main.section==="workspace"&&backend.kind==="notes";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
+                    NavKey{objectName:"sideNav1";text:"待办事项";glyph:main.narrow?"":"check";accent:main.section==="workspace"&&backend.kind==="tasks";onClicked:if(backend.tools.switchSpace(backend.tools.space,"tasks"))main.section="workspace"}
+                    NavKey{objectName:"sideNav2";text:"剪贴板";glyph:main.narrow?"":"clip";accent:main.section==="clips";onClicked:if(backend.flush())main.section="clips"}
+                    NavKey{objectName:"sideNav3";text:"每日回顾";glyph:main.narrow?"":"report";accent:main.section==="每日回顾";onClicked:if(backend.flush())main.section="每日回顾"}
+                    NavKey{objectName:"sideNav4";text:"全局搜索";glyph:main.narrow?"":"search";accent:main.section==="全局搜索";onClicked:if(backend.flush())main.section="全局搜索"}
+                    NavKey{objectName:"sideNav5";text:"灵机一动";glyph:main.narrow?"":"chat";accent:main.section==="灵机一动";onClicked:if(backend.flush())main.section="灵机一动"}
+                    NavKey{objectName:"sideNav6";text:"备忘录";glyph:main.narrow?"":"report";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:if(backend.flush())main.section="备忘录"}
+                    NavKey{objectName:"sideNav7";text:"恢复中心";glyph:main.narrow?"":"history";accent:main.section==="恢复中心";onClicked:if(backend.flush())main.section="恢复中心"}
                 }
                 Item { Layout.fillHeight: true }
                 Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}

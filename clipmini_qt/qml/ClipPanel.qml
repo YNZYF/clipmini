@@ -147,11 +147,11 @@ Window {
         ListView{
             id:list;property var orderBoard:HoldOrder{host:list}
             objectName:"quickClips";Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-            spacing:2;model:panel.rows;boundsBehavior:Flickable.StopAtBounds
+            spacing:6;model:panel.rows;boundsBehavior:Flickable.StopAtBounds
             ScrollBar.vertical:ScrollBar{}
             Label{anchors.centerIn:parent;visible:list.count===0;text:backend.paused?"已暂停记录":"复制文字或图片后会出现在这里";color:Theme.secondary}
             delegate:ClipEntry{
-                id:row
+                id:row;quick:true
                 onRemoving:value=>panel.chosen=panel.chosen.filter(t=>t!==value)
                 fresh:panel.newest!=="" && modelData.text===panel.newest
 
@@ -161,18 +161,15 @@ Window {
                 readonly property var link:/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim())
                 readonly property string pathText:link ? (link[2]||"").replace(/[?#].*$/,"") : ""
                 width:list.width-8;height:picture?84:(link || summary.lineCount>1?62:52);radius:10
-                color:order>=0?Theme.hoverTint:"transparent"
+                color:order>=0?Theme.hoverTint:Theme.card
                 border.color:order>=0?Theme.ring:"transparent"
                 Behavior on border.color {enabled:Theme.motion;ColorAnimation{duration:Theme.duration}}
-                Rectangle{
-                    anchors.left:parent.left;anchors.leftMargin:8;anchors.right:parent.right;anchors.rightMargin:4
-                    anchors.bottom:parent.bottom;height:1;color:Theme.divider;opacity:.48
-                }
                 RowLayout{
-                    id:contents;anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:4;spacing:4
+                    id:contents;opacity:row.opened?0:1;anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:4;spacing:4
                     scale:hit.pressed ? Theme.press : 1
                     Behavior on scale {enabled:Theme.motion && !hit.pressed;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
                     Label{visible:panel.joining && !row.picture;text:row.order<0?"○":row.order+1;color:Theme.accent;font.bold:true;Layout.preferredWidth:22;horizontalAlignment:Text.AlignHCenter}
+                    ClipBadge{visible:!row.picture;sourceRow:row.modelData;small:true}
                     Item{
                         Layout.fillWidth:true;Layout.minimumWidth:0;Layout.fillHeight:true
                         Image{anchors.fill:parent;anchors.margins:6;visible:row.picture && !!row.modelData.image
@@ -184,7 +181,7 @@ Window {
                                 id:summary;width:parent.width
                                 text:row.picture?"图片已失效":row.link?row.link[1]:row.modelData.text
                                 textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:row.link?1:2
-                                elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14
+                                elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14;lineHeight:1.14
                             }
                             Text{
                                 width:parent.width;visible:!!row.link
@@ -207,7 +204,7 @@ Window {
                     id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-desktopPin.x+2
                     enabled:!row.picture || (!panel.joining && !!row.modelData.image)
                     hoverEnabled:true;cursorShape:Qt.PointingHandCursor
-                    onClicked:if(!row.sorting)panel.pick(row.modelData.text)
+                    onClicked:if(!row.sorting&&!row.opened)panel.pick(row.modelData.text)
                 }
                 opacity:panel.joining && picture ? .48 : 1
             }

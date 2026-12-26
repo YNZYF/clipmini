@@ -338,6 +338,13 @@ ColumnLayout {
                     SwipeRail{
                         id:cardRail;rowIndex:tileCard.index;orderBoard:wall.orderBoard;tag:"paper";grid:true
                         width:parent.width;height:Math.min(parent.height,39);anchors.bottom:parent.bottom
+                        tools:tileCard.modelData.body?["复制","转待办","转记录","贴桌面"]:["复制","转记录"]
+                        onAction:label=>{
+                            let r=tileCard.modelData,v=[r.title,r.body].filter(Boolean).join("\n")||(tileCard.first?tileCard.first.url:"")
+                            if(label==="复制")backend.copyPlain(v)
+                            else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(v,"",a.cx,a.cy)}
+                            else backend.tools.transfer(label==="转待办"?"tasks":"notes",v)
+                        }
                         surface:parent
                         bodySwipe:!desk.collecting
                         pinned:!!tileCard.modelData.star

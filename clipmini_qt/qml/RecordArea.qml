@@ -75,6 +75,9 @@ TextArea{
         return result
     }
     // Observe the original editor press without replacing its native IME or click handling.
+    property var activeRail:null
+    onMarksChanged:if(activeRail)activeRail.close()
+    signal noteAction(string command,string value,string key)
     property var slidingRail:null
     property int sortFrom:-1
     property int sortTo:-1
@@ -154,11 +157,12 @@ TextArea{
                 tracking=false
                 let p=point.pressPosition
 
-                let i=field.marks.findIndex(r=>p.y>=r.top&&p.y<r.top+r.span+field.entrySpace)
+                let i=field.marks.findIndex(r=>p.y>=r.top-field.entrySpace/2&&p.y<r.top+r.span+field.entrySpace/2)
                 let item=i>=0?rows.itemAt(i):null
+                if(field.activeRail&&(!item||field.activeRail!==item.actions))field.activeRail.close()
                 if(!item)return
                 let rail=item.actions
-                if(rail.reveal>0&&p.x>rail.width-rail.reveal)return
+                if(rail.reveal>0)return
                 field.slidingRail=rail
                 initial=rail.reveal
                 pressedRow=item.modelData
@@ -199,6 +203,7 @@ TextArea{
     Timer{
         id:holdDelay;interval:340
         onTriggered:{
+            if(field.activeRail)field.activeRail.close()
             if(!observe.active||!field.slidingRail||observe.tracking||!field.visible)return
             field.deselect()
             field.follow(observe.pressedRow,0)
@@ -236,7 +241,18 @@ TextArea{
                 tag:"note"+mark.modelData.num
                 bodySwipe:false
                 surface:mark
-                width:field.width-3;height:mark.height+field.entrySpace
+                group:field
+                width:field.width-3
+                y:-field.entrySpace/2
+                height:mark.height+field.entrySpace
+                readonly property string value:field.text.slice(mark.modelData.pos,mark.modelData.end-1)
+                caption:reveal>0?value:""
+                tools:["复制","转待办","专注","AI","贴桌面","关联","选中"]
+                canPin:!!key;canDelete:!!key
+                onAction:label=>{
+                    if(label==="选中"){field.forceActiveFocus();field.select(mark.modelData.pos,mark.modelData.end-1)}
+                    else field.noteAction(label,value,key)
+                }
                 property string key:""
                 function resolve(pos){
                     return backend.tools.lineKey(field.text.slice(0,pos).split("\n").length)
@@ -244,12 +260,16 @@ TextArea{
                 onPrepare:{
                     key=resolve(mark.modelData.pos)
                     pinned=backend.tools.rowPinned(key)
-                    if(!key)backend.tools.message("多行旧记录请在正文中编辑")
+
                 }
                 onPin:if(key)backend.tools.arrangeRow(key,"","pin")
                 onRemove:if(key)backend.tools.arrangeRow(key,"","remove")
             }
             readonly property alias actions:toolsRail
+            TapHandler{
+                parent:toolsRail;enabled:field.snippets;acceptedButtons:Qt.RightButton
+                onTapped:toolsRail.open()
+            }
             TapHandler{enabled:field.showNumbers&&!field.arranging;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }
     }

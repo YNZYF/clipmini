@@ -12,7 +12,7 @@ import productivity as prod
 import search_center
 from .displays import Displays, nearest, resolve, dock_target
 
-DEFAULTS = dict(report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
+DEFAULTS = dict(sidebar_order=[], quick_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", mini_leave_ms=120, opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, dock_face="cloud", dock_size=100, journal_size=17, journal_gap=158, mini_size=15, mini_gap=138,
                 journal_space=8, mini_space=7, journal_numbers=True, mini_numbers=True, journal_rules=True, mini_rules=True, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,

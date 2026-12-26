@@ -1,0 +1,13 @@
+name: Qingyan Interaction Preview
+on:
+  push:
+    branches: ['preview/interaction-focus-3037']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  preview:
+    uses: ./.github/workflows/qt-preview.yml
+    with:
+      version: '3.0.37'
+      notes: '轻延交互体验版，功能导航排序、左滑操作、剪贴板与番茄专注。'

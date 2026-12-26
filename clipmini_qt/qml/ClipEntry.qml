@@ -5,11 +5,30 @@ Rectangle{
     required property int index
     readonly property bool sorting:clipRail.moving
     z:sorting?15:1
+    readonly property bool opened:clipRail.reveal>0
+    readonly property bool stored:{let rev=backend.memory.revision;return backend.memory.contains(modelData.text)}
+    property bool quick:false
+    signal inspect(string label)
+    Rectangle{
+        x:0;anchors.verticalCenter:parent.verticalCenter;radius:1.5;width:3;height:parent.height*.56
+        color:row.modelData.pinned?Theme.accent:Theme.success;visible:row.modelData.pinned||row.sorting
+    }
     SwipeRail{
         id:clipRail
         rowIndex:row.index;orderBoard:row.ListView.view?row.ListView.view.orderBoard:null
         anchors.fill:parent
         tag:"clip"
+        caption:row.modelData.image?"图片":row.modelData.text
+        tools:(row.modelData.image?["复制","贴桌面"]:["复制","转待办","转记录","贴桌面"]).concat(row.stored?[]:["收藏"],row.quick?[]:row.modelData.image?["提字","标注"]:["AI","标签"])
+        onAction:label=>{
+            let t=row.modelData.text
+            if(label==="复制")backend.copyClip(t)
+            else if(label==="收藏")backend.memory.collect(t)
+            else if(label==="转待办")backend.tools.clipsToTasks([t])
+            else if(label==="转记录")backend.tools.transfer("notes",t)
+            else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(t,"",a.cx,a.cy)}
+            else row.inspect(label)
+        }
         pinned:row.modelData.pinned
         onPin:backend.pinClip(row.modelData.text)
         onRemove:{let value=row.modelData.text;row.removing(value);backend.deleteClip(value)}

@@ -5,6 +5,16 @@ import QtQuick.Dialogs
 
 ColumnLayout {
     id:root
+    function placement(){
+        refresh()
+        return {title:"搜索结果",scope:"search:"+query.text.trim(),rows:matches.model.map(t=>({uid:t.sortKey,title:t.title,kind:t.kind}))}
+    }
+    function openPlaced(uid){
+        let row=results.find(t=>t.sortKey===uid)
+        if(!row)return
+        tools.jump(row.kind,row.value)
+        if(!["常用","剪贴板"].includes(row.kind))navigate()
+    }
     property string section
     signal navigate()
     property var tools:backend.tools

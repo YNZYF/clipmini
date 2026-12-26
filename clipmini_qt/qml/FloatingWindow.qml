@@ -127,7 +127,7 @@ Window {
     property bool visited:false
     property bool engaged:false
     readonly property bool quickLeave:quickMode && (passive || (visited && !engaged))
-    readonly property bool protectedInput:(showingClips&&miniClips.item&&miniClips.item.interacting)||(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
+    readonly property bool protectedInput:miniBoard.visible||(showingClips&&miniClips.item&&miniClips.item.interacting)||(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
     readonly property bool busy:protectedInput || editor.taskFormOpen || backend.desktopPins.dragging
     property bool animatingEnabled:true
     function startDocked(){
@@ -185,6 +185,7 @@ Window {
     readonly property int restY:Math.min(area.y+area.h-height,Math.max(area.y,dockY+(freeY-dockY)*freeWeight))
     Binding {target:floating;property:"x";value:floating.restX;when:!floating.moving;restoreMode:Binding.RestoreNone}
     Binding {target:floating;property:"y";value:floating.restY;when:!floating.moving;restoreMode:Binding.RestoreNone}
+    LayoutBoard{id:miniBoard;compact:true}
     FocusPanel{id:floatClock}
     function showPanel() { openPanel(false) }
     // Only transform the scene. Native geometry changes once per completed toggle.
@@ -541,6 +542,12 @@ Window {
                         }
                         onCanceled:{snap=null;floating.moving=false;floating.reposition()}
                     }
+                }
+                GlassButton{
+                    objectName:"layoutMini";implicitHeight:29;padding:5;font.pixelSize:12;text:"排布"
+                    visible:!editor.taskFormOpen&&!(floating.writing&&miniDesk.detail)
+                    ToolTip.visible:hovered;ToolTip.text:"自由排布当前内容"
+                    onClicked:miniBoard.present(floating.writing?miniDesk:floating.showingClips?miniClips.item:editor)
                 }
                 GlassButton{
                     implicitHeight:29;padding:6;font.pixelSize:12;objectName:"switchMode"

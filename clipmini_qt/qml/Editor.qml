@@ -5,6 +5,18 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: view
+    function placement(){
+        if(composing||taskFormOpen)return null
+        if(notes)return {title:"今日记录",scope:"notes:"+backend.pageId+":"+backend.day,rows:backend.tools.placementNotes()}
+        return {title:"待办事项",scope:"tasks:"+backend.pageId,rows:taskList.displayed.map(t=>({uid:t.id,title:t.text,kind:t.completed?"已完成":t.due||"待办"}))}
+    }
+    function openPlaced(uid){
+        if(notes)focusNote(uid)
+        else{
+            let row=backend.tasks.find(t=>t.id===uid)
+            if(row)taskPanel.load(row)
+        }
+    }
     property var parsed:quick.text && !quick.inputMethodComposing?backend.tools.quickTime(quick.text):({})
     function addQuick(literal){
         let t=literal?{}:view.parsed

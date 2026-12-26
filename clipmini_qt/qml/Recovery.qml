@@ -4,6 +4,13 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id:root
+    function placement(){
+        return {title:"恢复中心",scope:"recovery",rows:list.model.map(t=>({uid:t.uid,title:t.excerpt,kind:t.stamp+" · "+t.title}))}
+    }
+    function openPlaced(uid){
+        let row=allVersions.find(t=>t.uid===uid)
+        if(row){item=row;preview.text=backend.tools.versionText(uid);feedback=""}
+    }
     property var item:null
     property string feedback:""
     property var allVersions:[]

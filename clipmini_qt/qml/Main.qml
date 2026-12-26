@@ -193,6 +193,15 @@ ApplicationWindow {
                     quiet:true;accent:true;implicitHeight:30;font.pixelSize:12
                     onClicked:clockPanel.begin("")
                 }
+                GlassButton{
+                    objectName:"layoutMain"
+                    visible:["workspace","clips","每日回顾","全局搜索","灵机一动","备忘录","恢复中心"].includes(main.section)&&
+                            !(main.section==="workspace"&&editor.taskFormOpen)&&!(papers.visible&&papers.detail)&&!(recoveryPage.visible&&recoveryPage.item)
+                    text:main.narrow?"排布":"自由排布";font.pixelSize:12;implicitHeight:30; padding:6
+                    ToolTip.visible:hovered;ToolTip.text:"把当前页的内容拖到任意位置"
+                    onClicked:board.present(main.section==="workspace"?editor:main.section==="clips"?historyPage:
+                        main.section==="每日回顾"?dayPage:main.section==="全局搜索"?searchPage:main.section==="恢复中心"?recoveryPage:papers)
+                }
                 ActionShelf{id:mainTools;objectName:"mainTools";label:"快捷指令、知识库、AI、专注与日程";cell:125
                 GlassButton{text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
                 GlassButton{text:"知识库";onClicked:if(backend.flush())knowledge.open()}
@@ -205,16 +214,17 @@ ApplicationWindow {
             }
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
-            Clips { visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
+            Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
             Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
             Daily {
+                id:dayPage
                 onSummary:value=>desk.launch(value,false,1)
                 visible:main.section==="每日回顾";Layout.fillWidth:true;Layout.fillHeight:true
                 onJump:(kind,key)=>{backend.tools.jump(kind,key);main.section="workspace";main.focusEditor(kind,key)}
             }
-            Recovery { visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
+            Recovery { id:recoveryPage;visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
             PaperDesk{id:papers;host:main;visible:main.section==="灵机一动"||main.section==="备忘录";Layout.fillWidth:true;Layout.fillHeight:true}
-            Organizer { section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
+            Organizer { id:searchPage;section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             RowLayout {
                 Layout.fillWidth:true
                 GlassButton{visible:main.section==="工作报表";text:"返回今日记录";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
@@ -225,6 +235,7 @@ ApplicationWindow {
             }
         }
     }
+    LayoutBoard{id:board}
     FocusPanel{id:clockPanel}
     Commands{id:commands;host:main}
     function focusEditor(kind,key){

@@ -4,6 +4,19 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ColumnLayout {
     id:root
+    function placement(){
+        if(album)return {title:"记忆窗格",scope:albumPane.photos?"pictures":"texts",rows:albumPane.filtered.map(t=>({uid:t.uid,title:t.text,kind:t.date,image:t.image}))}
+        return {title:"剪贴板",scope:"clipboard",rows:results.map(t=>({uid:t.text,title:t.text,kind:t.category,image:t.image}))}
+    }
+    function openPlaced(uid){
+        if(album){
+            let row=albumPane.filtered.find(t=>t.uid===uid)
+            if(row)albumPane.inspect(row)
+        }else{
+            let row=results.find(t=>t.text===uid)
+            if(row){current=row;preview.open()}
+        }
+    }
     property bool compact:false
     readonly property bool slim:compact||width<530
     readonly property bool interacting:preview.visible||picture.visible||clipAssistant.visible||remove.visible||toTasks.visible||query.activeFocus||!!historyList.orderBoard.owner||!!historyList.orderBoard.activeRail||pauseMenu.visible
@@ -26,7 +39,7 @@ ActionShelf{label:"剪贴板工具"
         GlassButton{text:"区域提字";visible:!root.album;onClicked:backend.services.regionRequested()}
 }
     }
-    MemoryPane{visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row);onAnnotate:row=>picture.begin(row)}
+    MemoryPane{id:albumPane;visible:root.album;Layout.fillWidth:true;Layout.fillHeight:true;onPost:row=>root.post(row);onAnnotate:row=>picture.begin(row)}
     property var chosen:[]
     property string newest:""
     Timer{id:clearNew;interval:Theme.slide+Theme.duration;onTriggered:root.newest=""}

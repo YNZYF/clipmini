@@ -8,6 +8,13 @@ ColumnLayout{
     function saveOrder(keys){
         if(backend.tools.storePlacement("daily-order:"+day,keys.length?{order:keys}:{}))localOrder=keys
     }
+    function placement(){
+        return {title:"每日回顾",scope:"review:"+day,rows:timeline.model.map(t=>({uid:t.key,title:t.title,kind:[t.clock,t.kind].filter(Boolean).join(" · ")}))}
+    }
+    function openPlaced(uid){
+        let row=entries.find(t=>t.key===uid)
+        if(row)jump(row.kind==="记录"?"记录":"待办",uid)
+    }
     property string category:""
     property string day:""
     property var entries:[]

@@ -4,6 +4,17 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ColumnLayout {
     id:desk
+    function placement(){
+        if(!save())return null
+        return {title:memo?"备忘录":"灵机一动",scope:(memo?"memos":"ideas")+(scope.currentIndex===3?":trash":""),rows:wall.model.map(r=>({
+            uid:r.uid,title:r.title||r.body||(r.links.length?r.links[0].name:"未命名"),kind:r.group||r.kind,
+            image:r.links.length&&r.links[0].image?r.links[0].url:""
+        }))}
+    }
+    function openPlaced(uid){
+        let row=db.rows.find(r=>r.uid===uid)
+        if(row)inspect(row)
+    }
     required property var host
     readonly property var db:backend.notebook
     property bool small:false

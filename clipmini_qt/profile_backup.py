@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 from threading import Thread
 import sys
-from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QCoreApplication
+from PySide6.QtCore import Qt, QObject, Property, Signal, Slot, QUrl, QCoreApplication
 from PySide6.QtGui import QDesktopServices
 from . import archive
 
@@ -19,7 +19,7 @@ class Backup(QObject):
         self.preview=None
         self.output=None
         self.thread=None
-        self.finished.connect(self.done)
+        self.finished.connect(self.done,Qt.QueuedConnection)
         QCoreApplication.instance().aboutToQuit.connect(self.join)
 
     def join(self):

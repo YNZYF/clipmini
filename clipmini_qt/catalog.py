@@ -127,4 +127,3 @@ def destination(tools, kind, key, field):
     if not space:return ""
     return next(p["id"] for p in tools.data["pages"] if p["kind"]==field and
                 tools.data["page_spaces"].get(p["id"])==space)
-

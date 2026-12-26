@@ -86,15 +86,19 @@ class Continuity(unittest.TestCase):
         self.visual(self.main,"archiveExport")
         a=self.b.archive
         a.start("export",QUrl.fromLocalFile(str(self.folder)),True)
-        for _ in range(120):
-            QTest.qWait(25)
-            if not a.state["busy"]:break
+        # Release the GIL for the Python I/O worker, then deliver its queued Qt signal.
+        a.thread.join(15)
+        self.assertFalse(a.thread.is_alive())
+        QApplication.processEvents()
+        QTest.qWait(80)
         self.assertTrue(a.state["output"],a.state)
         path=next(self.folder.glob("*.qybackup"))
         a.start("check",QUrl.fromLocalFile(str(path)),False)
-        for _ in range(120):
-            QTest.qWait(25)
-            if not a.state["busy"]:break
+        # Release the GIL for the Python I/O worker, then deliver its queued Qt signal.
+        a.thread.join(15)
+        self.assertFalse(a.thread.is_alive())
+        QApplication.processEvents()
+        QTest.qWait(80)
         self.assertTrue(a.state["ready"],a.state)
         self.assertIn("记录 1",a.state["status"])
 

@@ -92,7 +92,6 @@ class PhaseTwo(unittest.TestCase):
         from clipmini_qt import archive
         from clipmini_qt.notebook import Notebook
         from zipfile import ZipFile
-        from types import SimpleNamespace
         b=self.b
         b.editNote("完整备份")
         self.assertTrue(b.flush())
@@ -120,7 +119,10 @@ class PhaseTwo(unittest.TestCase):
             self.assertFalse(store.data["history"])
             self.assertEqual(store.db.execute("SELECT count(*) FROM memory_entries").fetchone()[0],1)
             self.assertEqual(store.db.execute("SELECT count(*) FROM local_placement").fetchone()[0],1)
-            new=Notebook(SimpleNamespace(folder=dest,log=b.log))
+            host=QObject()
+            host.folder=dest
+            host.log=b.log
+            new=Notebook(host)
             linked=Path(QUrl(new.items[uid]["links"][0]["url"]).toLocalFile())
             self.assertEqual(linked.parent.parent,dest)
             self.assertEqual(linked.read_bytes(),photo.read_bytes())

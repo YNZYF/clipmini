@@ -38,7 +38,7 @@ class Backup(QObject):
             if value:self.automatic()
 
     def automatic(self):
-        if self.daily and not self.info["busy"] and not self.preview:
+        if self.daily and not self.info["busy"]:
             folder=self.host.folder/"lenny-backups"/"profiles"
             if not next(folder.glob("Qingyan-auto-"+date.today().strftime("%Y%m%d")+"-*.qybackup"),None):
                 self.run("daily",folder,True)
@@ -62,7 +62,7 @@ class Backup(QObject):
         if mode=="restore" and not self.preview:return
         if not self.host.flush():return
         preview=self.preview
-        self.preview=self.output=None
+        if mode!="daily":self.preview=self.output=None
         self.info=dict(busy=True,status="正在校验备份…" if mode=="check" else "正在准备本机数据…",ready=False,output=False)
         self.changed.emit()
         dbpath=self.host.work.store.path
@@ -81,15 +81,20 @@ class Backup(QObject):
                     result=("已备份并校验 · "+out.name,meta,None,out.parent)
                 title,meta,selection,output=result
                 summary="   ".join(f"{k} {v}" for k,v in meta["counts"].items())
-                self.finished.emit((title+"\n"+summary,selection,output))
+                self.finished.emit((title+"\n"+summary,selection,output,mode))
             except Exception:
                 self.host.log.warning("Profile archive failed: %s",mode)
-                self.finished.emit(("未完成，请检查备份完整性、磁盘空间和权限，停止编辑后重试。原目录保持不变。",None,None))
+                self.finished.emit(("未完成，请检查备份完整性、磁盘空间和权限，停止编辑后重试。原目录保持不变。",None,None,mode))
         self.thread=Thread(target=worker,name="QingyanBackup")
         self.thread.start()
 
     @Slot(object)
     def done(self,result):
-        message,self.preview,self.output=result
+        message,selection,output,mode=result
+        if mode=="daily" and self.preview:
+            self.info.update(busy=False,ready=True,status="已校验，请确认后恢复")
+            self.changed.emit()
+            return
+        self.preview,self.output=selection,output
         self.info=dict(busy=False,status=message,ready=bool(self.preview),output=bool(self.output))
         self.changed.emit()

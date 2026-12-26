@@ -95,14 +95,15 @@ ColumnLayout{
                 SwipeRail{
                     id:memoryRail;anchors.fill:parent;rowIndex:memoryRow.index;orderBoard:list.orderBoard
                     caption:memoryRow.modelData.text;tag:"memory";canPin:false;canDelete:false
-                    tools:["复制","转待办","转记录","贴桌面","移除"]
+                    tools:["复制","转待办","转记录","转备忘录","查看关联","贴桌面","移除"]
                     onDropped:i=>pane.arrange(memoryRow.modelData.uid,list.model[i].uid)
                     onAction:label=>{
                         let r=memoryRow.modelData
                         if(label==="复制")backend.memory.copy(r.uid)
                         else if(label==="移除")pane.drop(r)
                         else if(label==="贴桌面")pane.post(r)
-                        else backend.tools.transfer(label==="转记录"?"notes":"tasks",r.text)
+                        else if(label==="查看关联")backend.tools.requestLinks("记忆窗格",r.uid)
+                        else backend.tools.sendTo("记忆窗格",r.uid,label.slice(1))
                     }
                 }
                 EntryRule{}

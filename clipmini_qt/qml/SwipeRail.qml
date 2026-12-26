@@ -25,7 +25,17 @@ Item {
     property bool canPin:true
     property bool canDelete:true
     signal action(string label)
-    readonly property var full:restore?["恢复"]:(canPin?[pinned?"取消置顶":"置顶"]:[]).concat(tools,canDelete?["删除"]:[])
+    readonly property string sectionKey:tag.startsWith("note")?"note":tag.startsWith("task")?"task":tag
+    readonly property var full:{
+        if(restore)return ["恢复"]
+        let normal=(canPin?[pinned?"取消置顶":"置顶"]:[]).concat(tools)
+        let preferred=backend.tools.prefs.swipe_actions[sectionKey]||""
+        if(preferred&&normal.includes(preferred)){
+            normal.splice(normal.indexOf(preferred),1)
+            normal.splice(canPin?1:0,0,preferred)
+        }
+        return normal.concat(canDelete?["删除"]:[])
+    }
     readonly property int capacity:Math.max(3,Math.min(4,Math.floor((width-12)/54)))
     readonly property var shown:full.length<=capacity?full:full.slice(0,capacity-2).concat(["更多",full[full.length-1]])
     readonly property var overflow:full.slice(capacity-2,full.length-1)
@@ -65,7 +75,7 @@ Item {
     function open(){resetMenu();claim();prepare();reveal=extent;timeout.restart()}
     function slide(dx){if(dx<0)claim();reveal=Math.max(0,Math.min(extent,start-dx))}
     function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
-    onVisibleChanged:if(!visible){overflowMenu.close();close()}
+    onVisibleChanged:if(!visible){if(overflowMenu)overflowMenu.close();close()}
     Shortcut{sequence:"Escape";enabled:rail.visible&&(rail.moving||rail.reveal>0)&&!overflowMenu.visible
         onActivated:{if(rail.moving)rail.orderBoard.reset();rail.close()}
     }

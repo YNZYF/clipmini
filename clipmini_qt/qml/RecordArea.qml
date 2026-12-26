@@ -183,7 +183,7 @@ TextArea{
             if(active){
                 tracking=false
                 let p=point.pressPosition
-                if((point.modifiers&Qt.ShiftModifier)||field.selectedText.length)return
+                if(p.x>=field.leftPadding && (backend.tools.prefs.select_first||field.selectedText.length))return
 
                 let i=field.marks.findIndex(r=>p.y>=r.top-field.entrySpace/2&&p.y<r.top+r.span+field.entrySpace/2)
                 let item=i>=0?rows.itemAt(i):null

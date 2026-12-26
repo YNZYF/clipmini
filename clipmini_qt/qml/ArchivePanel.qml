@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 
 Popup {
     id:panel
+    objectName:"archivePanel"
     required property var host
     readonly property var service:backend.archive
     readonly property var state:service.state

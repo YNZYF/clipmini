@@ -18,12 +18,22 @@ ColumnLayout {
     signal navigate(string kind,string key)
     property string relatedKind:""
     property string relatedKey:""
+    property bool connecting:false
     readonly property bool related:!!relatedKind
+    function togglePicker(){
+        connecting=!connecting;query.clear();scope="全部";refresh()
+        if(connecting)query.forceActiveFocus()
+    }
+    function openOrLink(row){
+        if(connecting){
+            if(tools.associate(relatedKind,relatedKey,row.kind,row.value,true))togglePicker()
+        }else navigate(row.kind,row.value)
+    }
     function resetSearch(){
-        relatedKind="";relatedKey="";query.clear();scope="全部";delay.stop();results=[]
+        connecting=false;relatedKind="";relatedKey="";query.clear();scope="全部";delay.stop();results=[]
     }
     function start(kind,key){
-        relatedKind=kind||"";relatedKey=key||""
+        connecting=false;relatedKind=kind||"";relatedKey=key||""
         query.clear();scope="全部";refresh()
         if(!related)query.forceActiveFocus()
     }
@@ -38,7 +48,7 @@ ColumnLayout {
     function activate(){
         if(delay.running){delay.stop();refresh()}
         let r=matches.model[Math.max(matches.currentIndex,0)]
-        if(r)navigate(r.kind,r.value)
+        if(r)openOrLink(r)
     }
     property var tools:backend.tools
     property string snippetId:""
@@ -47,7 +57,8 @@ ColumnLayout {
     property var results:[]
     function refresh(){
         if(section==="全局搜索"){
-            let rows=related?tools.linked(relatedKind,relatedKey):tools.findAll(query.text,scope)
+            let rows=related&&!connecting?tools.linked(relatedKind,relatedKey):tools.findAll(query.text,scope)
+            if(connecting)rows=rows.filter(t=>t.kind!==relatedKind||t.value!==relatedKey)
             let rank=new Map((tools.readPlacement("search-order:"+query.text.trim()).order||[]).map((k,i)=>[k,i]))
             if(rank.size)rows.sort((a,b)=>(rank.get(a.sortKey)??999999)-(rank.get(b.sortKey)??999999))
             results=rows
@@ -63,7 +74,7 @@ ColumnLayout {
     Connections {target:backend.memory;function onChanged(){if(root.visible)delay.restart()}}
     Connections {target:backend.desktopPins;function onChanged(){if(root.visible)delay.restart()}}
     RowLayout {
-        visible: !root.reporting&&!root.related
+        visible: !root.reporting&&(!root.related||root.connecting)
         GlassField { id:query;objectName:"globalQuery";Layout.fillWidth:true;Layout.minimumWidth:0;placeholderText:root.library?"搜索标题、分类和正文":root.width<460?"标题、正文、标签或附件":"搜索全部空间的记录、待办、笔记、图片和附件名"
             onTextChanged:delay.restart()
             onAccepted:if(!root.library)root.activate()
@@ -90,14 +101,14 @@ ColumnLayout {
     Label{
         visible:root.section==="全局搜索"&&matches.count>0
         color:Theme.secondary;font.pixelSize:12;leftPadding:5
-        text:matches.count+(root.related?" 条关联内容":" 条结果   ·   ↑ ↓ 选择   Enter 打开或复制")
+        text:matches.count+(root.related&&!root.connecting?" 条关联内容":" 条结果   ·   ↑ ↓ 选择   Enter 打开或复制")
     }
     property string scope:"全部"
     ListView {
         id:matches;objectName:"globalResults"
         property var orderBoard:HoldOrder{host:matches}
         ScrollBar.vertical:ScrollBar{}
-        Label{visible:root.section==="全局搜索" && !matches.count;anchors.centerIn:parent;color:Theme.secondary;text:root.related?"还没有关联内容":query.text.trim()?"没有匹配结果，试试其他关键词或分类":"试试「今天」「本周」或标签名"}
+        Label{visible:root.section==="全局搜索" && !matches.count;anchors.centerIn:parent;color:Theme.secondary;text:root.connecting&&!query.text.trim()?"搜索要关联的内容":root.related&&!root.connecting?"还没有关联内容":query.text.trim()?"没有匹配结果，试试其他关键词或分类":"试试「今天」「本周」或标签名"}
         onModelChanged:{currentIndex=count?0:-1;positionViewAtBeginning()}
         visible:!root.reporting; Layout.fillWidth:true; Layout.fillHeight:true;spacing:7;clip:true
         model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):(root.scope==="全部"?root.results:root.results.filter(r=>r.kind===root.scope))
@@ -119,13 +130,15 @@ ColumnLayout {
                 }
                 tag:"search";canPin:false;canDelete:false;visible:!root.library
                 caption:resultRow.modelData.title
-                tools:resultRow.modelData.image?["复制"]:["打开","复制","转记录","转待办","转备忘录","查看关联"].filter(t=>{
+                tools:root.connecting?["关联此项"]:root.related?["打开","解除关联"]:resultRow.modelData.image?["复制"]:["打开","复制","转记录","转待办","转备忘录","查看关联"].filter(t=>{
                     let k=resultRow.modelData.kind
                     return !(t==="打开"&&["常用","剪贴板","记忆窗格"].includes(k))&&t!=="转"+k
                 }).concat(resultRow.modelData.kind==="剪贴板"?["收藏","贴桌面"]:["贴桌面"])
                 onAction:label=>{
                     let r=resultRow.modelData,v=root.tools.resultText(r.kind,r.value)
-                    if(label==="打开")root.navigate(r.kind,r.value)
+                    if(label==="关联此项")root.openOrLink(r)
+                    else if(label==="解除关联"){root.tools.associate(root.relatedKind,root.relatedKey,r.kind,r.value,false);root.refresh()}
+                    else if(label==="打开")root.navigate(r.kind,r.value)
                     else if(label==="复制"){
                         if(["剪贴板","记忆窗格","常用"].includes(r.kind))root.tools.jump(r.kind,r.value)
                         else backend.copyPlain(v)
@@ -149,10 +162,10 @@ ColumnLayout {
                 MoveGrip{rail:searchActions;objectName:"searchMove"+resultRow.index}
                 GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {
-                    quiet:!root.library;accent:!root.library;padding:5;text:root.library||["常用","剪贴板","记忆窗格"].includes(modelData.kind)?"复制":"打开"
+                    quiet:!root.library;accent:!root.library;padding:5;text:root.connecting?"关联":root.library||["常用","剪贴板","记忆窗格"].includes(modelData.kind)?"复制":"打开"
                     onClicked:{
                         if(root.library) backend.copyClip(modelData.text)
-                        else root.navigate(modelData.kind,modelData.value)
+                        else root.openOrLink(modelData)
                     }
                 }
             }

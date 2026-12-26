@@ -248,6 +248,19 @@ class Workspace:
         self.histories[key]=changes
         if len(self.histories)>32:del self.histories[next(iter(self.histories))]
 
+    def remember_arrangement(self,old,key):
+        location=(self.page,self.day)
+        changes=self.histories.pop(location,None) or journal.Changes()
+        pins=old.get("row_pins",[])
+        meta={"key":key,"pinned":key in pins,"after":key in self.data.get("row_pins",[])}
+        changes.remember(old["notes"],self.data["notes"],meta,self.day)
+        # Pinning the first row may not change any text or position.
+        if meta["pinned"]!=meta["after"] and (not changes.stack or changes.stack[-1][0] is not meta):
+            changes.stack.append((meta,self.day,[],{}))
+            del changes.stack[:-changes.limit]
+        self.histories[location]=changes
+        if len(self.histories)>32:del self.histories[next(iter(self.histories))]
+
     def undo(self):
         data = deepcopy(self.data)
         changes = self.histories.get((self.page,self.day))
@@ -255,6 +268,12 @@ class Workspace:
         pending=changes.stack[-1] if changes.stack else None
         title, _ = changes.undo(data["notes"])
         if title:
+            if isinstance(title,dict):
+                key=title["key"]
+                pins=data.setdefault("row_pins",[])
+                if (key in pins)!=title["after"]:raise ValueError("置顶状态已变化")
+                if title["pinned"] and key not in pins:pins.append(key)
+                if not title["pinned"] and key in pins:pins.remove(key)
             try:self.store.commit(data)
             except Exception:
                 changes.stack.append(pending)

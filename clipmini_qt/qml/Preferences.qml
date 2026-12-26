@@ -161,6 +161,48 @@ ScrollView {
             TypeCard{mini:true}
         }
         }
+        Fold{title:"左滑与拖动";hint:"主窗与速记共用 · 自定义常用操作"
+        Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:12
+            text:"左滑显示快捷操作，右键查看全部。按住整行拖动排序，Esc 取消。按住 Shift 拖选文字。"}
+        RowLayout{
+            Label{text:"在记录正文中优先选择文字";Layout.fillWidth:true}
+            GlassSwitch{checked:root.prefs.select_first;onClicked:backend.tools.configure({select_first:checked})}
+        }
+        Repeater{
+            model:[
+                ["note","今日记录",["复制","转待办","转备忘录","贴桌面","查看关联","AI","专注"]],
+                ["task","待办事项",["编辑","明天","专注","贴桌面","复制","转记录","转备忘录","查看关联"]],
+                ["clip","剪贴板",["复制","收藏","转待办","转记录","转备忘录","贴桌面"]],
+                ["paper","灵感和备忘录",["复制","转待办","转记录","查看关联","贴桌面"]],
+                ["memory","记忆窗格",["复制","转待办","转记录","转备忘录","贴桌面"]]
+            ]
+            RowLayout{
+                required property var modelData
+                id:setting
+                Label{Layout.fillWidth:true;text:setting.modelData[1]}
+                GlassButton{
+                    text:(root.prefs.swipe_actions[setting.modelData[0]]||setting.modelData[2][0])+"   ﹀"
+                    Layout.preferredWidth:128
+                    onClicked:options.open()
+                    GlassMenu{id:options;implicitWidth:140
+                        Repeater{
+                            model:setting.modelData[2]
+                            GlassMenuItem{
+                                required property string modelData
+                                implicitHeight:32;text:modelData
+                                onTriggered:{
+                                    let updated=Object.assign({},root.prefs.swipe_actions)
+                                    updated[setting.modelData[0]]=modelData
+                                    backend.tools.configure({swipe_actions:updated})
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        GlassButton{text:"恢复默认操作";quiet:true;onClicked:backend.tools.configure({swipe_actions:{},select_first:false})}
+        }
         Fold{title:"键盘快捷键";hint:"主窗 · 速记 · 剪贴板 · 截图"
         ShortcutRecorder{visible:root.service.windows;Layout.fillWidth:true}
         RowLayout{

@@ -50,6 +50,10 @@ class PhaseTwo(unittest.TestCase):
         self.assertTrue(self.f.rowPinned(a))
         idea=b.notebook.put(dict(title="轻延样品",body="交接清单",tags="图样",
                          links=[dict(name="图纸.xls",url="file:///D:/01.xls",image=False)]))
+        self.assertTrue(self.f.associate("记录",c,"灵机一动",idea,True))
+        self.assertEqual(self.f.linked("记录",c)[0]["value"],idea)
+        self.assertTrue(self.f.associate("灵机一动",idea,"记录",c,False))
+        self.assertEqual(self.f.linked("记录",c),[])
         self.assertTrue(self.f.sendTo("灵机一动",idea,"备忘录"))
         self.assertTrue(self.f.sendTo("灵机一动",idea,"待办"))
         self.assertTrue(self.f.sendTo("灵机一动",idea,"待办"))
@@ -61,6 +65,7 @@ class PhaseTwo(unittest.TestCase):
         self.assertEqual(len(self.f.findAll("图纸.xls","备忘录")),1)
         b.notebook.put(dict(book=True,title="失效样本",trash=True))
         self.assertFalse(self.f.findAll("失效样本","全部"))
+        self.store.capture("轻延样品收藏")
         self.assertTrue(b.memory.collect("轻延样品收藏"))
         self.store.capture("轻延样品剪贴板")
         self.assertEqual({r["kind"] for r in self.f.search("轻延样品")},
@@ -68,6 +73,20 @@ class PhaseTwo(unittest.TestCase):
         self.assertNotIn("content_links",b.work.snapshot())
         self.assertTrue(self.f.movePaper(idea,"备忘录"))
         self.assertIn(["备忘录",idea],[ [r["kind"],r["value"]] for r in self.f.linked("待办",task["id"])])
+
+    def test_order_undo_keeps_pin_state(self):
+        self.b.editNote("第一行\n第二行\n第三行")
+        a,c=self.f.lineKey(1),self.f.lineKey(3)
+        self.assertTrue(self.f.arrangeRow(a,"","pin"))
+        self.b.undoNote()
+        self.assertFalse(self.f.rowPinned(a))
+        self.assertTrue(self.f.arrangeRow(c,a,"move"))
+        self.assertEqual(self.b.noteText,"第三行\n第一行\n第二行")
+        self.b.undoNote()
+        self.assertEqual(self.b.noteText,"第一行\n第二行\n第三行")
+        self.assertTrue(self.f.arrangeRow(a,"","remove"))
+        self.b.undoNote()
+        self.assertEqual(self.b.noteText,"第一行\n第二行\n第三行")
 
     def test_profile_roundtrip_and_tampering(self):
         from clipmini_qt import archive
@@ -77,7 +96,8 @@ class PhaseTwo(unittest.TestCase):
         b=self.b
         b.editNote("完整备份")
         self.assertTrue(b.flush())
-        b.memory.collect("长期保存")
+        self.store.capture("长期保存")
+        self.assertTrue(b.memory.collect("长期保存"))
         self.store.capture("短暂历史")
         self.f.storePlacement("test",dict(order=["a","b"]))
         folder=b.folder/"qingyan-notebook"

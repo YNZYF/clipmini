@@ -61,7 +61,7 @@ Item{
         visibilityRevision++
     }
     function open(){search.text="";filter.currentIndex=0;panel.open()}
-    function saveAll(){for(let key of Object.keys(windows)){windows[key].flushNote();windows[key].save()}}
+    function saveAll(){for(let key of Object.keys(windows)){if(!windows[key].flushNote())return false;windows[key].save()}return true}
     Component{id:component;DesktopCard{}}
     Component.onCompleted:sync()
     Connections{target:backend.desktopPins;function onChanged(){manager.sync()}}

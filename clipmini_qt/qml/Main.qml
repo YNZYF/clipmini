@@ -80,11 +80,12 @@ ApplicationWindow {
             papers.locate(key)
             return
         }
+        if(kind==="桌面贴签"){pinManager.showOne(key);return}
         backend.tools.jump(kind,key)
         if(kind==="待办"||kind==="记录"){
             section="workspace"
             focusEditor(kind,key)
-        }else if(kind==="桌面贴签")pinManager.open()
+        }
         else if(kind!=="记忆窗格")backend.tools.message("已复制")
     }
     Finder{id:finder;host:main}
@@ -262,8 +263,7 @@ ApplicationWindow {
     ArchivePanel{id:archive;host:main}
     function saveData(){
         if(!prepareFind()||!floating.saveData())return false
-        pinManager.saveAll()
-        return true
+        return pinManager.saveAll()
     }
     LayoutBoard{id:board}
     FocusPanel{id:clockPanel}
@@ -311,7 +311,7 @@ ApplicationWindow {
         return true
     }
     function quitSafely(){
-        if(main.saveData()){pinManager.saveAll();backend.desktopPins.beginShutdown();Qt.quit()}
+        if(main.saveData()){backend.desktopPins.beginShutdown();Qt.quit()}
     }
     Connections{target:backend;function onDailyReady(value){desk.launch(value,false,1)}}
     function detachPage(key){

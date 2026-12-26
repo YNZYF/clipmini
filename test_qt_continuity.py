@@ -71,6 +71,33 @@ class Continuity(unittest.TestCase):
         self.assertIsNotNone(item,name)
         return item
 
+    def test_profile_controls_and_archive_worker(self):
+        self.b.editNote("工作台")
+        self.load()
+        self.main.show()
+        self.main.setProperty("section","settings")
+        QTest.qWait(100)
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"group左滑与拖动"),"clicked")
+        QTest.qWait(80)
+        self.b.tools.configure(dict(swipe_actions={"note":"转待办"},select_first=True))
+        self.assertEqual(self.b.tools.prefs["swipe_actions"]["note"],"转待办")
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"archivePanel"),"open")
+        QTest.qWait(100)
+        self.visual(self.main,"archiveExport")
+        a=self.b.archive
+        a.start("export",QUrl.fromLocalFile(str(self.folder)),True)
+        for _ in range(120):
+            QTest.qWait(25)
+            if not a.state["busy"]:break
+        self.assertTrue(a.state["output"],a.state)
+        path=next(self.folder.glob("*.qybackup"))
+        a.start("check",QUrl.fromLocalFile(str(path)),False)
+        for _ in range(120):
+            QTest.qWait(25)
+            if not a.state["busy"]:break
+        self.assertTrue(a.state["ready"],a.state)
+        self.assertIn("记录 1",a.state["status"])
+
     def test_universal_finder_both_windows(self):
         self.b.tools.configure(dict(display_mode=1,pinned=True,reduce_motion=True))
         self.b.notebook.put(dict(title="共享搜索",body="一条笔记",book=True))

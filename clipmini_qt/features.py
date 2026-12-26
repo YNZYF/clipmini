@@ -15,7 +15,7 @@ import search_center
 from . import catalog
 from .displays import Displays, nearest, resolve, dock_target
 
-DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
+DEFAULTS = dict(swipe_actions={}, select_first=False, sidebar_order=[], quick_order=[], memory_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", mini_leave_ms=120, opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, dock_face="cloud", dock_size=100, journal_size=17, journal_gap=158, mini_size=15, mini_gap=138,
                 journal_space=8, mini_space=7, journal_numbers=True, mini_numbers=True, journal_rules=True, mini_rules=True, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
@@ -121,6 +121,7 @@ class Features(QObject):
         if not key or not self.host.flush():return False
         kind=self.host.kind
         if kind not in ("tasks","notes"):return False
+        old=self.data
         def apply(d):
             rows=journal.page_rows(d[kind],dict(kind=kind,id=self.host.work.page),self.host.day)
             if kind=="tasks":
@@ -150,7 +151,10 @@ class Features(QObject):
             rows.sort(key=lambda r:r["id"] not in pins)
             for i,r in enumerate(rows):r["position"]=i
         ok=self.change("task.details" if kind=="tasks" else "note.order",apply,True)
-        if ok:self.orderChanged.emit()
+        if ok:
+            if kind=="notes":
+                self.host.work.remember_arrangement(old,key)
+            self.orderChanged.emit()
         return ok
 
     prefsChanged = Signal()
@@ -510,6 +514,19 @@ class Features(QObject):
     def linked(self,kind,key):
         return catalog.lookup(self,"",linked=catalog.ident(kind,key))
 
+    @Slot(str,str,str,str,bool,result=bool)
+    def associate(self,left,source,right,target,enabled):
+        a,b=catalog.ident(left,source),catalog.ident(right,target)
+        if a==b:return False
+        def apply(d):
+            if enabled:
+                catalog.connect(d,a,b)
+            else:
+                d["content_links"]=[p for p in d.get("content_links",[]) if p not in ([a,b],[b,a])]
+                if left==right=="记录":
+                    d["note_links"]=[p for p in d.get("note_links",[]) if p!=sorted([source,target])]
+        return self.change("content.associate",apply)
+
     @Slot(str,str,str,result=bool)
     def sendTo(self,kind,key,destination):
         if not self.host.flush():return False
@@ -575,9 +592,6 @@ class Features(QObject):
     def jump(self,kind,key):
         if kind=="剪贴板": self.host.copyClip(key); return
         if kind=="记忆窗格": self.host.memory.copy(key); return
-        if kind=="桌面贴签":
-            if self.host.desktopPins.visibility(key,True):self.host.desktopPins.changed.emit()
-            return
         if kind in catalog.PAPERS:return
         if kind=="常用":
             for r in self.snippets:

@@ -46,8 +46,7 @@ ColumnLayout {
     property string scope:"全部"
     ListView {
         id:matches
-        property var activeRail:null
-        onContentYChanged:if(activeRail)activeRail.close()
+        property var orderBoard:HoldOrder{host:matches}
         ScrollBar.vertical:ScrollBar{}
         Label{visible:root.section==="全局搜索" && !matches.count;anchors.centerIn:parent;color:Theme.secondary;text:query.text.trim()?"没有匹配结果，试试其他关键词或分类":"输入关键词查找内容"}
         onModelChanged:positionViewAtBeginning()
@@ -56,11 +55,19 @@ ColumnLayout {
         delegate:Rectangle {
             required property var modelData
             id:resultRow
+            required property int index
+            z:searchActions.moving?10:1
+            transform:OrderShift{rail:searchActions}
             width:ListView.view.width-8;height:root.library?76:Math.max(76,summary.implicitHeight+26);radius:14
             color:root.library?"transparent":hit.hovered?Theme.hover:Theme.card
             HoverHandler{id:hit}
             SwipeRail{
-                id:searchActions;anchors.fill:parent;group:matches
+                id:searchActions;anchors.fill:parent;orderBoard:matches.orderBoard;rowIndex:resultRow.index
+                onDropped:i=>{
+                    let a=root.results.slice(),pos=r=>a.findIndex(t=>t.kind===r.kind&&t.value===r.value),target=pos(matches.model[i]),src=pos(resultRow.modelData)
+                    if(src<0||target<0)return
+                    a.splice(target,0,a.splice(src,1)[0]);root.results=a
+                }
                 tag:"search";canPin:false;canDelete:false;visible:!root.library
                 caption:resultRow.modelData.title
                 tools:resultRow.modelData.kind==="剪贴板"?["复制","收藏","贴桌面"]:["打开","复制","转记录","转待办","贴桌面"].filter(t=>!(resultRow.modelData.kind==="待办"&&t==="转待办")&&!(resultRow.modelData.kind==="记录"&&t==="转记录")&&!(resultRow.modelData.kind==="常用"&&t==="打开"))

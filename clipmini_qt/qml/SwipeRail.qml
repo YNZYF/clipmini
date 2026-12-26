@@ -109,7 +109,7 @@ Item {
         x:Math.max(0,rail.width-width);y:rail.height
         onClosed:if(rail.reveal)timeout.restart()
         Repeater{
-            model:overflowMenu.visible?rail.overflow:[]
+            model:rail.reveal&&rail.full.length>rail.capacity?rail.overflow:[]
             delegate:GlassMenuItem{
                 required property string modelData
                 text:modelData

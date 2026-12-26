@@ -187,6 +187,12 @@ ApplicationWindow {
                 Label { transform:Translate{y:Theme.pageTravel*(1-pageMotion.amount)} text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
                 Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
+                GlassButton{
+                    visible:backend.focusClock.state.active
+                    text:(backend.focusClock.state.paused?"暂停 ":backend.focusClock.state.rest?"休息 ":"专注 ")+backend.focusClock.state.display
+                    quiet:true;accent:true;implicitHeight:30;font.pixelSize:12
+                    onClicked:clockPanel.begin("")
+                }
                 ActionShelf{id:mainTools;objectName:"mainTools";label:"快捷指令、知识库、AI、专注与日程";cell:125
                 GlassButton{text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
                 GlassButton{text:"知识库";onClicked:if(backend.flush())knowledge.open()}

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ColumnLayout{
     id:review;spacing:10
+    property var localOrder:[]
     property string category:""
     property string day:""
     property var entries:[]
@@ -11,7 +12,7 @@ ColumnLayout{
     function material(){return backend.tools.material(day)}
     signal jump(string kind,string key)
     function refresh(){if(visible && day)entries=backend.tools.timeline(day)}
-    onDayChanged:{category="";refresh()}
+    onDayChanged:{localOrder=[];category="";refresh()}
     onVisibleChanged:{
         if(visible){if(!day)day=backend.dateOffset(0);else refresh()}
         else entries=[]
@@ -25,6 +26,7 @@ ColumnLayout{
         GlassButton{text:"今天";onClicked:review.day=backend.dateOffset(0)}
         Item{Layout.fillWidth:true}
 ActionShelf{label:"回顾操作"
+        GlassButton{visible:review.localOrder.length>0;text:"恢复时间顺序";onClicked:review.localOrder=[]}
         GlassButton{quiet:true;text:"AI 日报";enabled:review.entries.length>0 && !backend.assistant.panelOpen;onClicked:review.summary(review.material())}
         GlassButton{text:"复制回顾";enabled:review.entries.length>0;onClicked:{
             backend.copyClip(review.material())
@@ -59,12 +61,38 @@ ActionShelf{label:"回顾操作"
         Layout.fillWidth:true;Layout.fillHeight:true;radius:16;color:Theme.card
         ListView{
             id:timeline;objectName:"dayEntries";anchors.fill:parent;anchors.margins:8;clip:true
-            model:review.category?review.entries.filter(e=>e.kind===review.category):review.entries
+            property var orderBoard:HoldOrder{host:timeline}
+            model:{
+                let a=review.category?review.entries.filter(e=>e.kind===review.category):review.entries.slice()
+                if(!review.localOrder.length)return a
+                let rank=new Map(review.localOrder.map((k,i)=>[k,i]))
+                return a.sort((x,y)=>(rank.get(x.key)??99999)-(rank.get(y.key)??99999))
+            }
             onModelChanged:positionViewAtBeginning()
             ScrollBar.vertical:ScrollBar{}
             Label{visible:!timeline.count;anchors.centerIn:parent;text:review.category?"当天没有这类内容":"当天没有记录或待办";color:Theme.secondary}
             delegate:Rectangle{
                 id:eventRow
+                z:dayRail.moving?10:1
+                transform:OrderShift{rail:dayRail}
+                SwipeRail{
+                    id:dayRail;anchors.fill:parent;tag:"review";orderBoard:timeline.orderBoard;rowIndex:eventRow.index
+                    caption:eventRow.modelData.title;canPin:false;canDelete:false
+                    tools:["打开","复制",eventRow.modelData.kind==="记录"?"转待办":"转记录","贴桌面","AI"]
+                    onAction:label=>{
+                        let r=eventRow.modelData
+                        if(label==="打开")review.jump(r.kind==="记录"?"记录":"待办",r.key)
+                        else if(label==="复制")backend.copyPlain(r.title)
+                        else if(label==="AI")review.summary(r.title)
+                        else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(r.title,"",a.cx,a.cy)}
+                        else backend.tools.transfer(label==="转待办"?"tasks":"notes",r.title)
+                    }
+                    onDropped:i=>{
+                        let keys=timeline.model.map(t=>t.key)
+                        keys.splice(i,0,keys.splice(eventRow.index,1)[0])
+                        review.localOrder=keys
+                    }
+                }
                 required property var modelData
                 required property int index
                 width:ListView.view.width-8;height:Math.max(78,body.implicitHeight+26)
@@ -82,7 +110,7 @@ ActionShelf{label:"回顾操作"
                     }
                     Label{Layout.fillWidth:true;text:eventRow.modelData.title;textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:4;elide:Text.ElideRight;font.pixelSize:15;lineHeight:1.2;color:Theme.ink}
                 }
-                TapHandler{onTapped:review.jump(eventRow.modelData.kind==="记录"?"记录":"待办",eventRow.modelData.key)}
+                TapHandler{onTapped:if(!dayRail.moving&&!dayRail.reveal)review.jump(eventRow.modelData.kind==="记录"?"记录":"待办",eventRow.modelData.key)}
             }
         }
     }

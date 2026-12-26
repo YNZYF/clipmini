@@ -98,7 +98,7 @@ Window {
         }
     }
     Connections{target:backend.tools;function onTopologyChanged(){if(panel.visible)panel.fit()}}
-    Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !drag.pressed && !resize.pressed && !backend.desktopPins.dragging
+    Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !list.orderBoard.owner && !list.orderBoard.activeRail && !drag.pressed && !resize.pressed && !backend.desktopPins.dragging
         onTriggered:if(backend.services.dismissClipPanel())panel.dismiss()}
     Lens{
         surface:"clipboard";anchors.fill:parent;radius:26

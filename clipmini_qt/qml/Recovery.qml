@@ -15,11 +15,34 @@ ColumnLayout {
     }
     Label{Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.secondary;text:"仅保存在本机 · 最近 30 天，最多 300 项。恢复会新增副本，已开启同步时副本会同步。"}
     ListView{
-        id:list;objectName:"versionList";Layout.fillHeight:true;Layout.fillWidth:true;spacing:6;clip:true
+        id:list;property var orderBoard:HoldOrder{host:list}
+        objectName:"versionList";Layout.fillHeight:true;Layout.fillWidth:true;spacing:6;clip:true
         visible:!root.item
         Label{anchors.centerIn:parent;visible:list.count===0;text:"暂无匹配的历史版本";color:Theme.secondary}
         delegate:Rectangle{
+            id:versionRow
             required property var modelData
+            required property int index
+            z:versionRail.moving?10:1
+            transform:OrderShift{rail:versionRail}
+            SwipeRail{
+                id:versionRail;anchors.fill:parent;orderBoard:list.orderBoard;rowIndex:versionRow.index
+                canPin:false;canDelete:false;caption:versionRow.modelData.excerpt
+                tools:["预览","复制","恢复副本"]
+                onAction:label=>{
+                    let r=versionRow.modelData
+                    if(label==="复制")backend.copyPlain(backend.tools.versionText(r.uid))
+                    else if(label==="恢复副本"){
+                        if(backend.tools.recover(r.uid))root.refresh()
+                        else root.feedback="无法恢复，请刷新后重试"
+                    }else{root.item=r;preview.text=backend.tools.versionText(r.uid);root.feedback=""}
+                }
+                onDropped:i=>{
+                    let a=list.model.slice()
+                    a.splice(i,0,a.splice(versionRow.index,1)[0])
+                    list.model=a
+                }
+            }
             width:ListView.view.width;height:82;radius:16;color:"transparent"
             EntryRule{}
             HoverHandler{id:hover}
@@ -32,7 +55,7 @@ ColumnLayout {
                 }
                 Label{text:modelData.excerpt;maximumLineCount:1;Layout.fillWidth:true;elide:Text.ElideRight;textFormat:Text.PlainText;color:Theme.ink}
             }
-            TapHandler{onTapped:{root.item=modelData;preview.text=backend.tools.versionText(modelData.uid);root.feedback=""}}
+            TapHandler{onTapped:if(!versionRail.moving&&!versionRail.reveal){root.item=modelData;preview.text=backend.tools.versionText(modelData.uid);root.feedback=""}}
         }
     }
     ScrollView{id:entryScroll;

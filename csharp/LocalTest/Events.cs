@@ -41,7 +41,8 @@ partial class Run {
       }
       if(!simulated&&!audio&&t>8&&!requested){
        requested=true;
-       if(!LockWorkStation())info.Text="本机未允许锁屏，等待测试结束。";
+       expectedLock=true;
+       if(!LockWorkStation()){expectedLock=false;info.Text="本机未允许锁屏，等待测试结束。";}
       }
       if(!simulated&&audio){
        if(t>5&&!sent)info.Text="现在拔出默认播放耳机，等待提示后重新连接。剩余 "+(45-(int)t)+" 秒";
@@ -58,6 +59,7 @@ partial class Run {
     info.Text="已请求结束录制，等待 Windows 解锁事件…";
     for(int i=0;i<1800&&Volatile.Read(ref unlocked)==0;i++){Check();await Task.Delay(100);}
     if(unlocked==0){cancel=true;return 'U';}
+    expectedLock=false;
    }
    var frames=await Task.Run(()=>Decode.Scan(path,false,480,320));
    if(frames.frames<25||frames.last-frames.first<1000)return 'F';
@@ -75,6 +77,12 @@ partial class Run {
     if((await Task.Run(()=>Decode.Scan(again,true))).peak<120||InterruptionGuard.Endpoint(0)!=id)return 'U';
    }
    return 'P';
-  }finally{if(!simulated&&!audio)SystemEvents.SessionSwitch-=callback;}
+  }finally{
+   if(!simulated&&!audio){
+    if(expectedLock&&Volatile.Read(ref unlocked)==0)cancel=true;
+    expectedLock=false;
+    SystemEvents.SessionSwitch-=callback;
+   }
+  }
  }
 }

@@ -28,7 +28,11 @@ partial class Run:Form {
  ListBox list=new ListBox{Bounds=new Rectangle(24,105,620,284),IntegralHeight=false,BorderStyle=BorderStyle.None};
  TextBox code=new TextBox{ReadOnly=true,Bounds=new Rectangle(24,403,620,35)};
  Button stop=new Button{Text="停止并清理",Bounds=new Rectangle(450,452,194,42)};
- bool cancel,done;Form tile;
+ volatile bool cancel,expectedLock;
+ bool done;Form tile;
+ void PrivacyLock(object sender,SessionSwitchEventArgs e){
+  if((e.Reason==SessionSwitchReason.SessionLock&&!expectedLock)||e.Reason==SessionSwitchReason.ConsoleDisconnect||e.Reason==SessionSwitchReason.RemoteDisconnect)cancel=true;
+ }
  [STAThread] static int Main(string[] args){
   if(args.Length==2&&args[0]=="--self"&&Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted"){try{
    var x=Decode.Scan(Path.GetFullPath(args[1]),false,1920,1080);
@@ -291,8 +295,9 @@ partial class Run:Form {
  async Task Begin(){
   try{
    PaintState();
+   SystemEvents.SessionSwitch+=PrivacyLock;
    for(int n=20;n>0;n--){
-    Check();info.Text="将在 "+n+" 秒后核验旧库、录制测试色块，短时启用摄像头。\n系统声和麦克风会启用约 31 分钟。请关闭私人内容，不同意请停止。\n仅本地运行。请退出旧版，使用外放、适中音量，保持安静。";await Task.Delay(1000);
+    Check();info.Text="将在 "+n+" 秒后核验旧库、录制测试色块，短时启用摄像头。\n系统声和麦克风会启用约 31 分钟。请关闭私人内容，不同意请停止。\n仅本地运行。请先退出旧版，耳机设为默认播放设备，调低音量。";await Task.Delay(1000);
    }
    allowLock.Enabled=false;
    if(!Safe(local)||!Safe(bin)||!Safe(home))throw new IOException();
@@ -327,6 +332,7 @@ partial class Run:Form {
    await Test(8,()=>sys?Long():Task.FromResult('U'));
   }catch(OperationCanceledException){}catch{for(int i=0;i<9;i++)if(state[i]=='-')state[i]='U';}
   finally{
+   SystemEvents.SessionSwitch-=PrivacyLock;
    done=true;tile?.Dispose();SetThreadExecutionState(0x80000000);
    try{if(Directory.Exists(temp))Directory.Delete(temp,true);state[9]='P';}catch{state[9]='F';}
    PaintState();string result="QY410-A2-"+new string(state)+metrics;

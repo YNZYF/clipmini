@@ -7,4 +7,4 @@ $p=Start-Process -FilePath ./out/LocalTest.exe -ArgumentList '--self','out/synth
 if(!$p.WaitForExit(120000)){$p.Kill();throw "Decoder timeout"}
 if(Test-Path out/decoder-error.txt){Get-Content out/decoder-error.txt}
 if($p.ExitCode){throw "Decoder failed $($p.ExitCode)"}
-Write-Host "PASS Local test decoder and drift gates"
+Write-Host "PASS Local decoder, drift gates, simulated lock and endpoint loss with stop, finalize and decode"

@@ -21,6 +21,11 @@ internal static class WorkspaceTests
         var update=Notebook.Rewrite(oldHtml,"B","A & <C>");
         check(update.count==2&&Notebook.Parse(update.html).Value=="产品 A & <C>A & <C>"&&update.html.Contains("https://example.invalid/B")&&update.html.Contains("color:#ffc000")&&update.html.Contains("color:red"),"Qt layout-safe edits preserve table, CSS and URLs, escape inserted markup");
         check(Notebook.Rewrite(oldHtml,"not found","").html==oldHtml,"No-match leaves exact original document");
+        const string spans="""<html><body><p><span style="color:red">甲</span><b>乙</b>甲乙</p><table><tr><td>甲</td><td>乙</td></tr></table><p>甲<a href="test">乙</a></p></body></html>""";
+        var cross=Notebook.Rewrite(spans,"甲乙","🎨蓝");
+        var parsed=Notebook.Parse(cross.html);
+        check(cross.count==2&&parsed.Value=="🎨蓝🎨蓝甲乙甲乙"&&parsed.Descendants("b").Single().Value=="蓝"&&parsed.Descendants("span").Single().Value=="🎨","Preserve text styles and surrogate pairs across Qt runs");
+        check(Notebook.Parse(Notebook.Rewrite(spans,"甲乙","").html).Value=="甲乙甲乙","Delete across styles without crossing cells or links");
         bool refused=false;
         try{Notebook.Parse("<html><body><script>bad</script></body></html>");}catch(InvalidDataException){refused=true;}
         check(refused,"Active content cannot be opened as a note");

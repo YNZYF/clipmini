@@ -46,7 +46,7 @@ internal sealed partial class Studio
     static void KeepLayout(Window owner,JsonObject row,TextBox body){
         var dialog=Dialog("保留原排版替换文字",570,490);dialog.Owner=owner;
         var panel=Column(dialog);
-        panel.Children.Add(Label("仅在原文的单个文字片段内匹配。保留原表格、样式、链接和图片。跨样式的内容请分开替换。"));
+        panel.Children.Add(Label("支持跨字体和颜色替换。保留原样式，不跨越图片、链接、段落和单元格。"));
         var before=Field(panel,"查找");var after=Field(panel,"替换为");
         var sample=Field(panel,"当前正文",row.S("body"),126);sample.IsReadOnly=true;
         panel.Children.Add(Button("预览并替换",()=>{

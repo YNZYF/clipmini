@@ -25,3 +25,5 @@ $rows=foreach($mode in @("main","tray","legacy")){
     }finally{if(!$p.HasExited){$p.Kill($true);$p.WaitForExit()}}
 }
 $rows|ConvertTo-Json|Tee-Object -FilePath out/Comparison.json
+$desktop=$rows|Where-Object mode -eq 'main'
+if(!$desktop.firstWindowMs -or $desktop.privateSetMiB -le 0 -or $desktop.privateSetMiB -gt 60){throw 'Desktop window or private memory acceptance failed'}

@@ -13,6 +13,30 @@ class Worker {
  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+ [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+ [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+ // Only predefined presentation shortcuts. No unmodified keys or typed text.
+ static string Shortcut(){
+  if(GetAsyncKeyState(0x11)>=0)return "";
+  foreach(char c in "ACVXSZYPF")if(GetAsyncKeyState(c)<0)return "Ctrl + "+c;
+  return "";
+ }
+ static MemoryStream Artwork(string label){
+  var stream=new MemoryStream();
+  using(var image=new Bitmap(label==null?52:208,52))
+  using(var g=Graphics.FromImage(image)){
+   g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+   if(label==null){
+    Point[] shape={new Point(3,3),new Point(6,44),new Point(17,34),new Point(25,49),new Point(33,45),new Point(25,30),new Point(41,29)};
+    g.FillPolygon(Brushes.White,shape);using(var pen=new Pen(Color.Black,3))g.DrawPolygon(pen,shape);
+   }else if(label.Length>0){
+    using(var brush=new SolidBrush(Color.FromArgb(215,23,33,52)))g.FillRectangle(brush,0,0,208,52);
+    using(var font=new Font("Segoe UI",19,FontStyle.Bold))g.DrawString(label,font,Brushes.White,36,6);
+   }
+   image.Save(stream,System.Drawing.Imaging.ImageFormat.Png);
+  }
+  stream.Position=0;return stream;
+ }
  static Dictionary<string,string> cfg;
  static string Get(string name,string def=""){string value;return cfg.TryGetValue(name,out value)?value:def;}
  static int N(string name,int def=0){int v;return int.TryParse(Get(name),out v)?v:def;}
@@ -38,7 +62,8 @@ class Worker {
   var opt=RecorderOptions.Default;
   var sources=new List<RecordingSourceBase>();
   var hwnd=new IntPtr(long.Parse(Get("window","0")));
-  bool cursor=Flag("cursor");
+  bool big=Flag("large")&&Flag("cursor")&&hwnd==IntPtr.Zero&&!Get("screens").Contains("|")&&!Flag("test");
+  bool cursor=Flag("cursor")&&!big;
   if(Flag("test"))sources.Add(new ImageRecordingSource(Get("image")));
   else if(hwnd!=IntPtr.Zero){
    if(!IsWindow(hwnd)||IsIconic(hwnd))throw new Exception("窗口不可见");
@@ -62,7 +87,18 @@ class Worker {
   if(Flag("sys")){sys=Get("SYS")==""?LoopbackAudioSource.Default:new LoopbackAudioSource(Get("SYS"));if(sys==null)throw new Exception("找不到系统播放设备，请关闭系统声音或检查耳机");sys.Volume=N("sv",100)/100f;audio.Add(sys);}
   if(Flag("mic")){mic=Get("MIC")==""?CaptureAudioSource.Default:new CaptureAudioSource(Get("MIC"));if(mic==null)throw new Exception("没有可用麦克风");mic.Volume=N("mv",100)/100f;audio.Add(mic);}
   opt.AudioOptions=new AudioOptions{IsAudioEnabled=audio.Count>0,AudioSources=audio,IsAudioPacketPreviewEnabled=audio.Count>0,Channels=AudioChannels.Stereo,Bitrate=AudioBitrate.bitrate_160kbps};
-  if(Get("CAM")!="")opt.OverlayOptions=new OverLayOptions{Overlays=new List<RecordingOverlayBase>{new VideoCaptureOverlay(Get("CAM")){AnchorPoint=Anchor.BottomRight,Size=new ScreenSize(w/5,h/5),Offset=new ScreenSize(12,12)}}};
+  var overlays=new List<RecordingOverlayBase>();
+  if(Get("CAM")!="")overlays.Add(new VideoCaptureOverlay(Get("CAM")){AnchorPoint=Anchor.BottomRight,Size=new ScreenSize(w/5,h/5),Offset=new ScreenSize(12,12)});
+  ImageOverlay pointer=null,keys=null;
+  if(big){pointer=new ImageOverlay(Artwork(null)){AnchorPoint=Anchor.TopLeft,Size=new ScreenSize(52,52),Offset=new ScreenSize(0,0)};overlays.Add(pointer);}
+  var images=new Dictionary<string,MemoryStream>();
+  if(Flag("keys")){
+   images[""]=Artwork("");
+   keys=new ImageOverlay(images[""]){AnchorPoint=Anchor.BottomLeft,Size=new ScreenSize(208,52),Offset=new ScreenSize(20,20)};
+   overlays.Add(keys);
+  }
+  if(overlays.Count>0)opt.OverlayOptions=new OverLayOptions{Overlays=overlays};
+  string previous="";long showUntil=0,nextCheck=0;Point oldPosition=new Point(-999,-999);
   int exit=2,black=0,frames=0,peak=0;
   using(var end=new ManualResetEvent(false))
   using(var rec=Recorder.CreateRecorder(opt)){
@@ -82,6 +118,7 @@ class Worker {
     for(int i=0;i+4<=b.Length&&dark;i+=32)dark=(Marshal.ReadInt32(b.Data,i)&0xf0f0f0)==0;
     if(!dark)black=0;else if(++black==4)Emit("BLACK");
    };
+   bool didPause=false,didResume=false;
    string command=null;
    var cmds=new System.Collections.Concurrent.ConcurrentQueue<string>();
    var reader=new Thread(()=>{try{while((command=Console.ReadLine())!=null)cmds.Enqueue(command);}finally{cmds.Enqueue("stop");}}){IsBackground=true};
@@ -89,15 +126,40 @@ class Worker {
    rec.Record(path);if(!Flag("test"))reader.Start();
    var watch=Stopwatch.StartNew();bool stopping=false;
    int last=0,stall=0;
-   while(!end.WaitOne(200)){
+   while(!end.WaitOne(big?33:keys!=null?50:200)){
     if(stopping){if(watch.Elapsed.TotalSeconds>30)throw new Exception("封装超时");continue;}
+    if(rec.Status==RecorderStatus.Recording){
+     if(keys!=null){
+      string current=Shortcut();
+      if(current!="")showUntil=watch.ElapsedMilliseconds+950;
+      else if(watch.ElapsedMilliseconds<showUntil)current=previous;
+      if(previous!=current){
+       if(!images.ContainsKey(current))images[current]=Artwork(current);
+       images[current].Position=0;keys.SourceStream=images[current];
+       rec.GetDynamicOptionsBuilder().SetUpdatedOverlay(keys).Apply();previous=current;
+      }
+     }
+     Point pt;
+     if(pointer!=null&&GetCursorPos(out pt)&&pt!=oldPosition){
+      oldPosition=pt;
+      int x=pt.X-N("left"),y=pt.Y-N("top");
+      pointer.Offset=x<0||y<0||x>=size.Width||y>=size.Height?new ScreenSize(w+64,h+64):new ScreenSize(x*w/size.Width,y*h/size.Height);
+      rec.GetDynamicOptionsBuilder().SetUpdatedOverlay(pointer).Apply();
+     }
+    }
+    if(watch.ElapsedMilliseconds<nextCheck&&cmds.IsEmpty)continue;
+    nextCheck=watch.ElapsedMilliseconds+200;
     Emit("LEVEL "+Interlocked.Exchange(ref peak,0));
     if(rec.Status==RecorderStatus.Recording){
      if(last==frames){if(++stall==30)Emit("BLACK");}else{stall=0;last=frames;}
      if(hwnd!=IntPtr.Zero&&IsIconic(hwnd)){rec.Pause();Emit("MINIMIZED");}
     }
     if(hwnd!=IntPtr.Zero&&!IsWindow(hwnd))cmds.Enqueue("stop");
-    if(Flag("test")&&watch.Elapsed.TotalSeconds>=5)cmds.Enqueue("stop");
+    if(Flag("test")&&Flag("cycle")){
+     if(!didPause&&watch.ElapsedMilliseconds>1800){didPause=true;cmds.Enqueue("pause");}
+     if(!didResume&&watch.ElapsedMilliseconds>2800){didResume=true;cmds.Enqueue("resume");}
+    }
+    if(Flag("test")&&watch.Elapsed.TotalSeconds>=(Flag("cycle")?6:5))cmds.Enqueue("stop");
     if(watch.Elapsed.TotalSeconds>15&&frames==0&&rec.Status!=RecorderStatus.Paused)throw new Exception("未收到画面，请切换捕获方式");
     string c;
     while(cmds.TryDequeue(out c)){

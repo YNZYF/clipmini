@@ -60,7 +60,7 @@ internal sealed partial class RecordingPanel{
         string state=stopping?"正在封装":paused?"已暂停":firstFrame?"录制中":"准备中";
         clock.Text=state+"   "+duration+"   "+dimensions+"   "+codec;
         app.RecordTip("🔴 轻延  "+state+"  "+duration);
-        try{if(!stopping&&new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace<128L*1024*1024){issue="剩余空间不足 128 MB，已提前结束";Stop(false);}}catch(IOException){Stop(false);}
+        try{if(!stopping&&new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace<128L*1024*1024){issue="剩余空间不足 128 MB，已提前结束";Stop(false);}}catch(Exception){issue="保存磁盘不可用";Stop(false);}
     }
     bool Exclude(Window win){
         var handle=new WindowInteropHelper(win).EnsureHandle();
@@ -108,12 +108,19 @@ internal sealed partial class RecordingPanel{
             await errors;return p.ExitCode;
         }finally{child=null;if(!p.HasExited){p.StandardInput.Close();try{await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));}catch{p.Kill(true);}}}
     }
+    bool starting;
     async Task Begin(){
-        if(!ready||active||closing||converting)return;
+        if(starting)return;auto=false;
+        starting=true;
+        try{await StartSession();}finally{starting=false;}
+    }
+    async Task StartSession(){
+        if(!ready||active||closing||converting||!IsEnabled)return;
         string temp="",target="",outcome="";
         bool success=false;
         try{
             Save();
+            if(Get("CAM")!=""&&!Confirm("将摄像头画面叠加到本次录制，继续？"))return;
             int mode=Int("mode");var display=Id("DISPLAY");
             if(mode==2&&Id("WINDOW")=="")throw new InvalidDataException("请选择要录制的窗口");
             if(mode is 1 or 3){
@@ -139,6 +146,12 @@ internal sealed partial class RecordingPanel{
                 ["quality"]=new[]{"6","12","22","42"}[Int("level")],["radius"]=new[]{"15","24","36"}[Int("ring")],
                 ["dxgi"]=Get("api"),["soft"]=Get("encoder"),["path"]=temp
             };
+            options.Remove("test");options.Remove("image");
+            if(display!=""&&mode!=2){
+                var origin=ScreenArea(display);
+                options["left"]=(origin.x+(mode==0?0:Int("x"))).ToString();
+                options["top"]=(origin.y+(mode==0?0:Int("y"))).ToString();
+            }
             if(mode is 0 or 2)options["width"]="0";
             if(mode==3)options["sys"]=options["mic"]="0";
             if(Int("size")>0){options["maxW"]=Int("size")==1?"1920":"1280";options["maxH"]=Int("size")==1?"1080":"720";}
@@ -173,6 +186,7 @@ internal sealed partial class RecordingPanel{
                     if(Int("mode")==3)File.Delete(target);
                     target=exported;
                 }
+                RememberFile(target,duration);
                 if(Get("copy")=="1")app.Copy(target);
                 info.Text=outcome+"  已保存  "+duration+"   "+Path.GetFileName(target);
                 RefreshFiles();Complete(target);

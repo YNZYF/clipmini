@@ -116,6 +116,8 @@ internal sealed partial class Program : Application
                         if(!micro.Expanded)throw new InvalidDataException("贴边展开异常");
                         micro.CheckHistory();CheckReader.Render(micro,"MiniHistory");micro.Close();
                     }finally{store.Release();if(Directory.Exists(sample.Root))Directory.Delete(sample.Root,true);}
+                    var recording=new RecordingPanel(this);recording.Show();recording.UpdateLayout();
+                    CheckReader.Render(recording,"RecordingPanel");recording.Close();
                     await RecordingPanel.CheckPackage();
                     Shutdown(0);
                 }catch(Exception ex){

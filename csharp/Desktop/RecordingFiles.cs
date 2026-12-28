@@ -51,6 +51,14 @@ internal sealed partial class RecordingPanel{
             File.Move(output,target);return target;
         }finally{converting=false;IsEnabled=true;File.Delete(palette);File.Delete(output);}
     }
+    string Timeline=>Path.Combine(Vault.Folder,"recording-times.json");
+    System.Collections.Generic.Dictionary<string,string> ReadTimes(){
+        try{return System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string,string>>(File.ReadAllText(Timeline))??new();}catch{return new();}
+    }
+    void RememberFile(string path,string length){
+        var times=ReadTimes();times[J.Hash(path)]=length;
+        J.Replace(Timeline,System.Text.Json.JsonSerializer.Serialize(times.TakeLast(200).ToDictionary(x=>x.Key,x=>x.Value)));
+    }
     void Complete(string path){
         var w=Dialog("录制完成",530,285);w.Owner=this;
         var p=Column(w);p.Children.Add(Label("已保存   ·   "+duration,18));p.Children.Add(Label(path));
@@ -58,7 +66,7 @@ internal sealed partial class RecordingPanel{
         controls.Children.Add(Button("播放",()=>Open(path),true));controls.Children.Add(Button("文件夹",()=>Open(Path.GetDirectoryName(path)!)));
         controls.Children.Add(Button("复制路径",()=>app.Copy(path)));
         controls.Children.Add(Button("删除重录",()=>{if(Confirm("永久删除刚才的录制并重新开始？")){File.Delete(path);w.DialogResult=true;}}));
-        if(w.ShowDialog()==true)_=Begin();
+        if(w.ShowDialog()==true)Dispatcher.BeginInvoke(new Action(()=>_=Begin()));
     }
     async void Export(string file,string kind){
         try{
@@ -85,9 +93,10 @@ internal sealed partial class RecordingPanel{
         recent.Children.Add(Label("意外退出后，可尝试播放 .partial.mp4，使用「恢复」另存已完成的片段。"));
         try{
             if(!Directory.Exists(Folder))return;
+            var times=ReadTimes();
             foreach(var f in new DirectoryInfo(Folder).EnumerateFiles().Where(x=>x.Extension.ToLowerInvariant() is ".mp4" or ".gif" or ".mkv").OrderByDescending(f=>f.LastWriteTimeUtc).Take(50)){
-                var path=f.FullName;
-                recent.Children.Add(Label($"{f.Name}   ·   {f.Length/1048576d:F1} MB    {f.LastWriteTime:g}"));
+                var path=f.FullName;times.TryGetValue(J.Hash(path),out var length);
+                recent.Children.Add(Label($"{f.Name}   {length}   ·   {f.Length/1048576d:F1} MB    {f.LastWriteTime:g}"));
                 var line=Bar(recent);line.Children.Add(Button("打开",()=>Open(path)));line.Children.Add(Button("路径",()=>app.Copy(path)));
                 if(f.Extension!=".gif"){
                     line.Children.Add(Button("裁剪",()=>Export(path,"clip")));line.Children.Add(Button("转 GIF",()=>Export(path,"gif")));

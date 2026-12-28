@@ -10,9 +10,11 @@ $g.Dispose()
 $bmp.Dispose()
 $path="$pwd/out/synthetic.partial.mp4"
 if(Test-Path $path){Remove-Item $path}
-$cfg=@{image=$png;path=$path;test='1';soft='1';fps='30';quality='12'}|ConvertTo-Json -Compress
+$cfg=@{image=$png;path=$path;test='1';cycle='1';soft='1';fps='30';quality='12'}|ConvertTo-Json -Compress
 $timer=[Diagnostics.Stopwatch]::StartNew()
-$cfg | & ./out/engine/Engine.exe
+$log=$cfg | & ./out/engine/Engine.exe
+$log | Write-Host
+if($log -notcontains "STATUS Paused" -or @($log | Where-Object {$_ -eq "STATUS Recording"}).Count -lt 2){throw "Pause/resume check failed"}
 if($LASTEXITCODE -ne 0){throw "Engine test failed $LASTEXITCODE"}
 $raw=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path))
 foreach($box in 'ftyp','moov','moof','mdat','avc1'){if(!$raw.Contains($box)){throw "No $box"}}

@@ -84,6 +84,7 @@ internal sealed partial class RecordingPanel:Window{
             foreach(var raw in (await lines).Split('\n')){
                 var a=raw.Trim().Split(' ');
                 if(a.Length!=3||!devices.ContainsKey(a[0]))continue;
+                if(a[0]=="WINDOW"&&a[2]==Convert.ToBase64String(Encoding.UTF8.GetBytes(new WindowInteropHelper(this).Handle.ToString())))continue;
                 var list=devices[a[0]];
                 list.Add((Decode(a[1]),Decode(a[2])));
             }

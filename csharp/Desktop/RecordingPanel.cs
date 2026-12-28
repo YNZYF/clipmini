@@ -31,13 +31,25 @@ internal sealed partial class RecordingPanel{
     string Folder=>Get("folder",Path.Combine(Videos,"轻延录屏"));
     public RecordingPanel(Program host){
         app=host;
-        if(File.Exists(config))cfg=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(config))??new();
+        if(!app.IsCheck&&File.Exists(config)){
+            try{cfg=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(config))??new();}
+            catch(JsonException){File.Copy(config,config+"."+J.Id()+".bak");}
+        }
+        cfg.Remove("WINDOW");
         Title="轻延   /   录屏";Width=685;Height=Math.Min(780,SystemParameters.WorkArea.Height);MinWidth=480;MinHeight=440;
         FontFamily=new FontFamily("Microsoft YaHei UI");WindowStartupLocation=WindowStartupLocation.CenterScreen;
         var tint=host.Theme switch{"敦煌"=>"#FFE4BA","杏茶"=>"#FFF2DC","暮紫"=>"#EAE6FB","松烟"=>"#DEF3E9",_=>"#E0EFFF"};
         Background=new LinearGradientBrush(Color(tint).Color,Colors.White,70);
         var root=new DockPanel{Margin=new Thickness(18)};
         Content=root;
+        var header=new DockPanel{Margin=new Thickness(3,0,0,13)};
+        var heading=Label("录屏",22);header.Children.Add(heading);
+        var tagline=Label("本机录制   /   H.264   ·   画面与音频",13);tagline.HorizontalAlignment=HorizontalAlignment.Right;header.Children.Add(tagline);
+        DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
+        if(app.Dark){
+            Background=new LinearGradientBrush(Color("#172636").Color,Color("#2E3D51").Color,70);
+            heading.Foreground=tagline.Foreground=info.Foreground=Brushes.White;
+        }
         var foot=new StackPanel();DockPanel.SetDock(foot,Dock.Bottom);root.Children.Add(foot);
         foot.Children.Add(info);
         var actions=Bar(foot);
@@ -72,6 +84,12 @@ internal sealed partial class RecordingPanel{
         var mode=Option(p,"录制模式","mode",["全屏","框选区域","指定窗口","GIF 动图 · 区域"]);
         Device(p,"显示器","DISPLAY","所有显示器");
         Device(p,"窗口  ·  窗口移动时跟随","WINDOW","选择窗口");
+        p.Children.Add(Button("刷新窗口与设备",async()=>{
+            if(!ready)return;
+            ready=start.IsEnabled=false;
+            foreach(var list in devices.Values)list.RemoveRange(1,list.Count-1);
+            await Discover();
+        }));
         var strip=Bar(p);
         strip.Children.Add(Button("框选区域",()=>{if(Id("DISPLAY")=="")throw new InvalidDataException("请先选一块显示器");if(mode.SelectedIndex!=3)mode.SelectedIndex=1;Region();}));
         if(Int("width")>0)area.Text=$"{Int("width")} × {Int("height")} px";
@@ -94,6 +112,8 @@ internal sealed partial class RecordingPanel{
             var slider=new Slider{Minimum=0,Maximum=100,Value=cfg.ContainsKey(field)?Int(field):100,TickFrequency=10,Margin=new Thickness(4,8,6,12)};
             sound.Children.Add(slider);reads.Add(()=>cfg[field]=((int)slider.Value).ToString());
         }
+        Toggle(sound,"放大光标 · 单屏或区域使用演示箭头","large");
+        Toggle(sound,"显示常用 Ctrl 快捷键 · A / C / V / X / S / Z / Y / P / F","keys");
         Device(sound,"摄像头  ·  右下角小窗","CAM","关闭摄像头");
         Option(sound,"点击提示大小","ring",["小","中","大"],1);
         sound.Children.Add(Label("左键蓝色，右键橙色。音频混合为一条 AAC 音轨。录制中可分别静音，GIF 不含声音。"));
@@ -109,25 +129,26 @@ internal sealed partial class RecordingPanel{
         var gif=Bar(files);Option(gif,"GIF 帧率","gifrate",["8","12","15","24"],1);Option(gif,"最大宽度","gifwidth",["480","720","960","1280"],1);
         Option(files,"GIF 调色板","palette",["64 色","128 色","256 色"],2);
         Page("历史与恢复",recent);
-        Loaded+=async(_,_)=>{RefreshFiles();await Discover();if(!closing&&auto&&ready)_=Begin();};
+        Loaded+=async(_,_)=>{if(app.IsCheck||ready)return;RefreshFiles();await Discover();if(!closing&&auto&&ready&&!active)_=Begin();};
         Closing+=(_,e)=>{if(active||converting){e.Cancel=true;return;}closing=true;};
     }
     bool auto;
     void Save(){
         foreach(var read in reads)read();
         if(string.IsNullOrWhiteSpace(Folder)||!Path.IsPathFullyQualified(Folder)||new Uri(Folder).IsUnc)throw new InvalidDataException("请选择本机完整路径");
+        cfg.Remove("WINDOW");
         J.Replace(config,JsonSerializer.Serialize(cfg));
         RefreshFiles();
     }
     internal void Command(int id){
         if(active){
-            if(id==15)Pause();else if(id==16)Stop(false);else if(id==17)Stop(true);else if(bar!=null){bar.Show();bar.Activate();}
+            if(id==15)Pause();else if(id==16)Stop(false);else if(id==17)Stop(true);else if(bar?.IsVisible==true)bar.Activate();
             return;
         }
-        if(id>14||converting)return;
+        if(id>14||converting||!IsEnabled)return;
         auto=id==14;
         if(!IsVisible)Show();Activate();
-        if(!closing&&auto&&ready)_=Begin();
+        if(!closing&&auto&&ready&&!active)_=Begin();
     }
     internal bool InUse=>active||converting;
     static void Open(string file)=>Process.Start(new ProcessStartInfo(file){UseShellExecute=true});

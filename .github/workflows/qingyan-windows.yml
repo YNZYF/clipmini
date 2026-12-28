@@ -1,20 +1,41 @@
-name: Qingyan Windows validation
+name: Legacy Windows compatibility baseline
 on:
   push:
     branches: ['ci/qingyan-4-windows-*']
 permissions:
   contents: read
 jobs:
-  windows:
+  baseline:
     runs-on: windows-2025
-    timeout-minutes: 22
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify Windows desktop runner
-        shell: pwsh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the public legacy version
         run: |
-          [Environment]::OSVersion.Version
-          dotnet --list-sdks
-          Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*" -ErrorAction SilentlyContinue
+          Get-Content VERSION
+          python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+          if($LASTEXITCODE){throw 'dependencies'}
+          python -m unittest discover -s installer -p test_migrate.py
+          if($LASTEXITCODE){throw 'migration'}
+          python -m unittest test_qt_store test_journal test_productivity test_updater
+      - name: Write a synthetic database using the public Windows app
+        run: |
+          mkdir sample
+          python -c "import json,pathlib,journal; pathlib.Path('sample/clipmini.json').write_text(json.dumps(dict(history=['demo','hello'],pinned=['saved'],notes=[dict(text='Windows sample',tags=['test'])],tasks=[journal.new_task('sample','2026-12-29')])),encoding='utf8')"
+          python -m clipmini_qt --smoke --data-dir sample
+          if($LASTEXITCODE){throw 'Qt smoke'}
+          python -c "import sqlite3; c=sqlite3.connect('sample/clipmini-v3.sqlite');assert c.execute('pragma integrity_check').fetchone()==('ok',);print('tables:',c.execute('select count(*) from sqlite_master').fetchone())"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-legacy-synthetic-fixture
+          retention-days: 2
+          path: sample/clipmini-v3.sqlite

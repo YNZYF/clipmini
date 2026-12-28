@@ -13,7 +13,7 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-class Run:Form {
+partial class Run:Form {
  [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr value);
  [DllImport("kernel32.dll")]static extern uint SetThreadExecutionState(uint mask);
  [DllImport("user32.dll")]static extern uint GetDpiForWindow(IntPtr h);
@@ -22,7 +22,7 @@ class Run:Form {
  static string temp=Path.Combine(local,"QYTest-"+Guid.NewGuid().ToString("N"));
  static string engine=Path.Combine(bin,"Engine.exe");
  static string audit=Path.Combine(bin,"Qingyan-Offline-Audit.exe");
- static string[] labels={"旧库试迁移与备份还原","1080p30 软件编码及暂停","1080p60 硬件优先与 GPU 负载","窗口跨屏与不同 DPI","异常中断后片段可读","摄像头叠加","麦克风信号","双路混音及分路静音","31 分钟音画同步及暂停恢复","临时文件清理"};
+ static string[] labels={"旧库试迁移与备份还原","1080p30 软件编码及暂停","1080p60 硬件优先与 GPU 负载","窗口跨屏与不同 DPI","异常中断后片段可读","摄像头叠加","麦克风信号","双路混音及分路静音","31 分钟音画同步及暂停恢复","临时文件清理","锁屏事件回放与封装","耳机断连事件回放与封装","真实播放端点断开和重连","真实 Windows 锁屏与解锁"};
  char[] state=Enumerable.Repeat('-',labels.Length).ToArray();
  Label info=new Label{AutoSize=false,Bounds=new Rectangle(24,16,626,84)};
  ListBox list=new ListBox{Bounds=new Rectangle(24,105,620,284),IntegralHeight=false,BorderStyle=BorderStyle.None};
@@ -54,6 +54,7 @@ class Run:Form {
        await form.Record(form.Window(),f,7,(child,t)=>form.tile.BackColor=t%2<1?Color.Orange:Color.Navy);
        var video=await Task.Run(()=>Decode.Scan(f,false,480,320));
        if(video.max-video.min<60)throw new Exception("Color sequence not decoded");
+       if(await form.EventTest("lock",true)!='P'||await form.EventTest("output",true)!='P')throw new Exception("Interruption handling failed");
       }catch(Exception err){failure=err;}finally{form.done=true;form.tile?.Dispose();form.Close();}
      };
      Application.Run(form);
@@ -74,7 +75,7 @@ class Run:Form {
   Text="轻延 4.1.0   /   离线自动验收";Font=new Font("Microsoft YaHei UI",11);
   BackColor=Color.FromArgb(242,246,250);ClientSize=new Size(670,518);StartPosition=FormStartPosition.CenterScreen;
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
-  Controls.AddRange(new Control[]{info,list,code,stop});
+  Controls.AddRange(new Control[]{info,list,code,stop,allowLock});
   stop.Click+=(s,e)=>{if(done)Close();else cancel=true;};
   FormClosing+=(s,e)=>{if(!done){cancel=true;e.Cancel=true;}};
   Shown+=StartNormal;
@@ -85,6 +86,7 @@ class Run:Form {
  void PaintState(){
   list.BeginUpdate();list.Items.Clear();
   for(int i=0;i<state.Length;i++)list.Items.Add("   "+(i+1).ToString("00")+"     "+(state[i]=='P'?"通过":state[i]=='F'?"失败":state[i]=='U'?"待核实":state[i]=='R'?"检测中":"未执行")+"     "+labels[i]);
+  if(Array.IndexOf(state,'R')>=0)list.TopIndex=Math.Max(0,Array.IndexOf(state,'R')-6);
   list.EndUpdate();
  }
  void Check(){if(cancel)throw new OperationCanceledException();}
@@ -289,13 +291,10 @@ class Run:Form {
  async Task Begin(){
   try{
    PaintState();
-   if(Safe(home)){
-    string prior=Path.Combine(home,"验收结果.txt");
-    if(File.Exists(prior)&&new FileInfo(prior).Length<100&&(File.GetAttributes(prior)&FileAttributes.ReparsePoint)==0&&File.ReadAllText(prior).StartsWith("QY410-A1-"))File.Delete(prior);
-   }
    for(int n=20;n>0;n--){
     Check();info.Text="将在 "+n+" 秒后核验旧库、录制测试色块，短时启用摄像头。\n系统声和麦克风会启用约 31 分钟。请关闭私人内容，不同意请停止。\n仅本地运行。请退出旧版，使用外放、适中音量，保持安静。";await Task.Delay(1000);
    }
+   allowLock.Enabled=false;
    if(!Safe(local)||!Safe(bin)||!Safe(home))throw new IOException();
    Directory.CreateDirectory(temp);SetThreadExecutionState(0x80000003);
    await Test(0,Migrate);
@@ -311,8 +310,17 @@ class Run:Form {
    tile=new Form{FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(480,320),BackColor=Color.Orange,ShowInTaskbar=false,StartPosition=FormStartPosition.Manual};
    tile.FormClosing+=(s,e)=>{if(!done){cancel=true;e.Cancel=true;}};
    tile.Show();
+   BringToFront();Activate();
+   await Test(10,()=>EventTest("lock",true));
+   await Test(11,()=>EventTest("output",true));
+   await Test(12,()=>EventTest("output",false));
+   if(state[12]=='P'){
+    for(int n=15;n>0;n--){Check();info.Text="耳机重连测试完成，请切回外放以便麦克风采集测试音。剩余 "+n+" 秒";await Task.Delay(1000);}
+   }
+   await Test(13,()=>EventTest("lock",false));
    await Test(3,Screens);await Test(4,Crash);
    await Test(5,()=>cam==null?Task.FromResult('U'):Camera(Encoding.UTF8.GetString(Convert.FromBase64String(cam.Trim().Split(' ').Last()))));
+   BringToFront();
    await Test(6,()=>mic?Audio(false):Task.FromResult('U'));
    await Test(7,()=>mic&&sys?Audio(true):Task.FromResult('U'));
    dual=mic&&sys;
@@ -321,12 +329,12 @@ class Run:Form {
   finally{
    done=true;tile?.Dispose();SetThreadExecutionState(0x80000000);
    try{if(Directory.Exists(temp))Directory.Delete(temp,true);state[9]='P';}catch{state[9]='F';}
-   PaintState();string result="QY410-A1-"+new string(state)+metrics;
+   PaintState();string result="QY410-A2-"+new string(state)+metrics;
    code.Text=result;
    info.Text=(state.All(c=>c=='P')?"自动检查全部通过，仍须区分未覆盖的人工场景。":"未全部通过。P 通过，F 失败，U 未能确认，- 未执行。")+"\n只需反馈下方结果码。";
    if(state[0]=='F')info.Text+=" 检查本机 QingyanAudit 临时目录。";
    if(state[9]=='F')info.Text+="请清理本机 %LOCALAPPDATA% 下本次 QYTest 临时目录。";
-   try{using(var output=new StreamWriter(new FileStream(Path.Combine(home,"验收结果.txt"),FileMode.CreateNew,FileAccess.Write),Encoding.ASCII))output.WriteLine(result);}catch{info.Text+="结果文件未写入，请复制结果码。";}
+   try{using(var output=new StreamWriter(new FileStream(Path.Combine(home,"验收结果-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt"),FileMode.CreateNew,FileAccess.Write),Encoding.ASCII))output.WriteLine(result);}catch{info.Text+="结果文件未写入，请复制结果码。";}
    stop.Text="关闭";
   }
  }

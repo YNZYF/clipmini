@@ -41,8 +41,17 @@ internal sealed partial class RecordingPanel{
         catch(TimeoutException){if(child==pending){issue="封装超时，已保留临时文件";try{pending.Kill(true);}catch{}}}
         catch(InvalidOperationException){}
     }
-    void Session(object sender,SessionSwitchEventArgs e){if(e.Reason==SessionSwitchReason.SessionLock)Dispatcher.BeginInvoke(()=>{if(active){issue="锁屏，已停止录制";Stop(false);}});}
-    void Display(object? sender,EventArgs e)=>Dispatcher.BeginInvoke(()=>{if(active){issue="屏幕配置变化，已停止录制";Stop(false);}});
+    InterruptionGuard? guard;
+    void Watch(Dictionary<string,string> options){
+        InterruptionGuard? instance=null;
+        instance=new InterruptionGuard(why=>Dispatcher.BeginInvoke(()=>{
+            if(!active||stopping||guard!=instance)return;
+            issue=why switch{"output"=>"播放设备断开或切换","input"=>"麦克风断开或切换","display"=>"屏幕配置变化",_=>"锁屏或会话断开"};
+            issue+="，已请求停止录制，请确认文件后重新开始";
+            Stop(false);
+        }),options.GetValueOrDefault("sys")=="1"?Id("SYS"):null,options.GetValueOrDefault("mic")=="1"?Id("MIC"):null);
+        guard=instance;
+    }
     void Status(string line){
         if(!active)return;
         if(line=="STATUS Recording"){firstFrame=true;paused=false;if(!stopping)elapsed.Start();pause.Content="暂停";}
@@ -50,13 +59,14 @@ internal sealed partial class RecordingPanel{
         if(line.StartsWith("SIZE "))dimensions=line[5..];
         if(line.StartsWith("LEVEL ")&&int.TryParse(line[6..],out int peak))meter.Value=peak;
         if(line.StartsWith("ERROR "))issue="录制失败，请检查媒体组件、设备和目录权限。"+line[6..];
-        if(line=="MINIMIZED"||line=="BLACK"){
+        if(!stopping&&(line=="MINIMIZED"||line=="BLACK")){
             if(!paused)Send("pause");
             issue=line=="MINIMIZED"?"窗口最小化，恢复窗口后可继续":"长时间黑屏或画面中断，请检查窗口、锁屏和受保护内容";
             if(bar!=null)MessageBox.Show(bar,issue,"轻延录屏");
         }
     }
     void Pulse(object? sender,EventArgs e){
+        if(!stopping)guard?.Poll();
         string state=stopping?"正在封装":paused?"已暂停":firstFrame?"录制中":"准备中";
         clock.Text=state+"   "+duration+"   "+dimensions+"   "+codec;
         app.RecordTip("🔴 轻延  "+state+"  "+duration);
@@ -156,11 +166,11 @@ internal sealed partial class RecordingPanel{
             if(mode==3)options["sys"]=options["mic"]="0";
             if(Int("size")>0){options["maxW"]=Int("size")==1?"1920":"1280";options["maxH"]=Int("size")==1?"1080":"720";}
             firstFrame=paused=stopping=cancelled=false;issue=dimensions="";elapsed.Reset();active=true;
-            Hide();Controls();
+            Watch(options);Hide();Controls();
             if(Get("count")=="1")for(int i=3;i>0&&!stopping;i--){clock.Text="即将录制    "+i;app.RecordTip("录屏倒计时  "+i);await Task.Delay(1000);}
             if(stopping)return;
             tick.Tick+=Pulse;tick.Start();
-            SystemEvents.DisplaySettingsChanged+=Display;SystemEvents.SessionSwitch+=Session;
+            guard?.Poll();if(stopping)return;
             codec=options["soft"]=="1"?"H.264 软件":"H.264 硬件优先";
             int result=await RunEngine(options);
             if(result!=0&&!stopping&&!firstFrame&&options["soft"]!="1"){
@@ -177,7 +187,7 @@ internal sealed partial class RecordingPanel{
         catch(Exception ex){outcome=ex switch{UnauthorizedAccessException=>"没有目录写入权限，请更换位置",IOException=>"文件写入失败，请检查磁盘空间及目录",_=>ex.Message};}
         finally{
             active=false;tick.Stop();tick.Tick-=Pulse;elapsed.Stop();
-            SystemEvents.DisplaySettingsChanged-=Display;SystemEvents.SessionSwitch-=Session;
+            guard?.Dispose();guard=null;
             app.RecordTip("轻延 · 4.1");bar?.Close();bar=null;border?.Close();border=null;
             if(!closing){Show();Activate();info.Text=outcome;RefreshFiles();}
         }

@@ -126,6 +126,16 @@ internal sealed partial class RecordingPanel{
         var ff=Field(files,"本机 FFmpeg 路径  ·  GIF、MKV 与裁剪使用",Get("ff"));
         reads.Add(()=>cfg["ff"]=ff.Text.Trim());
         files.Children.Add(Button("选择可信的 ffmpeg.exe",()=>{var d=new OpenFileDialog{Filter="FFmpeg|ffmpeg.exe"};if(d.ShowDialog(this)==true)ff.Text=d.FileName;}));
+        files.Children.Add(Button("查找系统已安装的 FFmpeg",()=>{
+            foreach(var item in (Environment.GetEnvironmentVariable("PATH")??"").Split(';',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)){
+                var dir=item.Trim('"');
+                if(!Path.IsPathFullyQualified(dir)||dir.StartsWith(@"\")||dir.StartsWith("/"))continue;
+                var local=Path.Combine(dir,"ffmpeg.exe");
+                if(!File.Exists(local))continue;
+                if(Confirm("请核实此路径来自可信的安装。使用以下程序处理视频？\n"+local)){ff.Text=local;return;}
+            }
+            info.Text="未选中 FFmpeg。仍可使用 MP4 录制。";
+        }));
         var gif=Bar(files);Option(gif,"GIF 帧率","gifrate",["8","12","15","24"],1);Option(gif,"最大宽度","gifwidth",["480","720","960","1280"],1);
         Option(files,"GIF 调色板","palette",["64 色","128 色","256 色"],2);
         Page("历史与恢复",recent);

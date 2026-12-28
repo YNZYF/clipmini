@@ -164,7 +164,9 @@ internal sealed partial class RecordingPanel{
             codec=options["soft"]=="1"?"H.264 软件":"H.264 硬件优先";
             int result=await RunEngine(options);
             if(result!=0&&!stopping&&!firstFrame&&options["soft"]!="1"){
-                if(File.Exists(temp))File.Delete(temp);
+                if(File.Exists(temp)&&new FileInfo(temp).Length>512){
+                    temp=Path.Combine(Folder,"QY-"+J.Id()+".partial.mp4");options["path"]=temp;
+                }else if(File.Exists(temp))File.Delete(temp);
                 options["soft"]="1";issue="";codec="H.264 软件回退";result=await RunEngine(options);
             }
             if(cancelled){File.Delete(temp);outcome="已取消录制";return;}

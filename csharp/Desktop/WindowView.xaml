@@ -1,7 +1,7 @@
 <Window x:Class="Qingyan.WindowView" x:ClassModifier="internal"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="轻延 · 4.0" Width="664" Height="616" MinWidth="400" MinHeight="330"
+ Title="轻延 · 4.1" Width="664" Height="616" MinWidth="400" MinHeight="330"
  WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize" Background="Transparent"
  WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="13"
  Foreground="{DynamicResource Ink}" UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -69,6 +69,7 @@
      <DockPanel x:Name="Header" Background="Transparent" LastChildFill="True" MouseLeftButtonDown="Drag">
       <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
        <Button x:Name="Stay" Visibility="Collapsed" Content="固定" ToolTip="粘贴后保留此浮窗，切换目标时仍会收起" Click="StayClick"/>
+       <Button Content="录屏" Click="RecordClick" ToolTip="屏幕录制与历史"/>
        <Button x:Name="Hub" Content="工作台" Foreground="{DynamicResource Accent}" Click="DeskClick" ToolTip="记录、待办、全局搜索及旧版导入 · Ctrl+K"/>
        <Button x:Name="Mode" Click="ThemeClick" ToolTip="切换青花和敦煌配色"/>
        <Button x:Name="Perf" Content="自测" Click="MeasureClick" ToolTip="收起到托盘并测量空闲内存"/>
@@ -80,7 +81,7 @@
         <Path Data="M7,16 C10,10 16,8 23,9 C19,12 20,17 14,20 Q10,21 8,19 M6,24 Q11,18 17,15" Stroke="{DynamicResource On}" StrokeThickness="1.7" StrokeEndLineCap="Round" StrokeStartLineCap="Round"/>
        </Border>
        <TextBlock x:Name="Brand" Text="轻延" FontWeight="SemiBold" FontSize="20" Margin="9,0,7,0" VerticalAlignment="Center"/>
-       <TextBlock x:Name="Build" Foreground="{DynamicResource Sub}" Text="4.0  /  体验版 04" FontSize="11" VerticalAlignment="Center" Margin="2,4,0,0"/>
+       <TextBlock x:Name="Build" Foreground="{DynamicResource Sub}" Text="4.1  /  录屏" FontSize="11" VerticalAlignment="Center" Margin="2,4,0,0"/>
       </StackPanel>
      </DockPanel>
      <DockPanel x:Name="Tabs" Grid.Row="1" Margin="0,16,0,14">

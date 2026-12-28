@@ -13,7 +13,9 @@ internal sealed partial class Program
         (1,"主窗口","p4_main_hotkey","Ctrl+Alt+V"),(2,"直贴面板","clip_hotkey","Alt+V"),(3,"迷你速记","mini_hotkey","Ctrl+Alt+M"),
         (7,"全局搜索","p4_find_hotkey","Ctrl+Alt+K"),(8,"下一条","p4_next_hotkey","Ctrl+Alt+N"),(9,"灵机一动","spark_hotkey","Ctrl+Alt+I"),
         (10,"截图","screenshot_hotkey","Ctrl+Alt+S"),(11,"截图提字","p4_ocr_hotkey","Ctrl+Alt+X"),
-        (12,"选词翻译","p4_translate","Ctrl+Alt+T"),(13,"AI 助手","p4_ai","Ctrl+Alt+J")];
+        (12,"选词翻译","p4_translate","Ctrl+Alt+T"),(13,"AI 助手","p4_ai","Ctrl+Alt+J"),
+        (14,"开始录屏","rec_start","Ctrl+Alt+F6"),(15,"暂停或继续录屏","rec_pause","Ctrl+Alt+F7"),
+        (16,"停止录屏","rec_stop","Ctrl+Alt+F8"),(17,"取消录屏","rec_cancel","Ctrl+Alt+F9")];
     static (uint mods,uint code) ParseKey(string spec){
         var parts=spec.Split('+',StringSplitOptions.TrimEntries);
         uint mask=0;

@@ -15,7 +15,7 @@ try {
         setupBytes=$null
         setupSha256=$null
     }
-    $wizard=(Resolve-Path 'out/Qingyan-Setup-v4.0.0-x64.exe').Path
+    $wizard=(Resolve-Path 'out/Qingyan-Setup-v4.1.0-x64.exe').Path
     if((Get-FileHash -LiteralPath $wizard -Algorithm SHA256).Hash -ne $report.exeSha256){throw 'Wizard binary mismatch'}
     $probe=Start-Process -FilePath $wizard -ArgumentList '--preview-health' -PassThru
     if(!$probe.WaitForExit(70000) -or $probe.ExitCode -ne 0){throw 'Staged startup check failed'}
@@ -33,7 +33,7 @@ try {
     $report.uiExitCode=$proc.ExitCode
     $report.elapsedUiSuiteMs=$timer.ElapsedMilliseconds
     if($report.uiExitCode -ne 0){throw "UI smoke check failed with code $($report.uiExitCode)"}
-    $setup = 'out/Qingyan-v4.0.0-Setup-x64.exe'
+    $setup = 'out/Qingyan-v4.1.0-Setup-x64.exe'
     if(Test-Path $setup){
         $report.setupBytes=(Get-Item $setup).Length
         $report.setupSha256=(Get-FileHash $setup -Algorithm SHA256).Hash

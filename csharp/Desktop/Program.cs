@@ -71,7 +71,7 @@ internal sealed partial class Program : Application
             }finally{reg.Unregister(null);}
         }catch(Exception e){
             if(probe)return 2;
-            MessageBox.Show("启动未完成，原有数据未改动。\n"+e.GetBaseException().GetType().Name,"轻延 4.0",MessageBoxButton.OK,MessageBoxImage.Warning);return 1;
+            MessageBox.Show("启动未完成，原有数据未改动。\n"+e.GetBaseException().GetType().Name,"轻延 4.1",MessageBoxButton.OK,MessageBoxImage.Warning);return 1;
         }finally{mutex.ReleaseMutex();}
     }
     private int RunWith(string[] args){
@@ -116,6 +116,7 @@ internal sealed partial class Program : Application
                         if(!micro.Expanded)throw new InvalidDataException("贴边展开异常");
                         micro.CheckHistory();CheckReader.Render(micro,"MiniHistory");micro.Close();
                     }finally{store.Release();if(Directory.Exists(sample.Root))Directory.Delete(sample.Root,true);}
+                    await RecordingPanel.CheckPackage();
                     Shutdown(0);
                 }catch(Exception ex){
                     try{Directory.CreateDirectory(Vault.Folder);File.WriteAllText(Path.Combine(Vault.Folder,"UI-check.log"),ex.GetBaseException().GetType().Name+" / "+ex.GetBaseException().Message);}catch{}
@@ -149,7 +150,7 @@ internal sealed partial class Program : Application
             taskbar=Native.RegisterWindowMessage("TaskbarCreated");
             Native.ExtractIconEx(Environment.ProcessPath!,0,out var large,out var small,1);
             if(large!=0 && small!=0)Native.DestroyIcon(large);
-            tray=new Native.Notify{cbSize=(uint)Marshal.SizeOf<Native.Notify>(),hWnd=Handle,id=1,flags=7,callback=0x8041,icon=small!=0?small:large,tip="轻延 · 4.0",info="",title=""};
+            tray=new Native.Notify{cbSize=(uint)Marshal.SizeOf<Native.Notify>(),hWnd=Handle,id=1,flags=7,callback=0x8041,icon=small!=0?small:large,tip="轻延 · 4.1",info="",title=""};
             TrayOk=Native.Shell_NotifyIcon(0,ref tray);
             listener=Native.AddClipboardFormatListener(Handle);
             if(!listener)KeysWarning="剪贴板监听未能启动  ";
@@ -165,7 +166,7 @@ internal sealed partial class Program : Application
         Exit+=(_,_)=>{
             ending=true;watch.Stop();saveDraft.Stop();
             if(listener)Native.RemoveClipboardFormatListener(Handle);
-            for(int i=1;i<=13;i++)Native.UnregisterHotKey(Handle,i);
+            for(int i=1;i<=17;i++)Native.UnregisterHotKey(Handle,i);
             Native.Shell_NotifyIcon(2,ref tray);
             if(tray.icon!=0)Native.DestroyIcon(tray.icon);
             source.Dispose();Flush();store.Release();
@@ -184,6 +185,7 @@ internal sealed partial class Program : Application
         return 0;
     }
     private void Command(int id,bool keyboard){
+        if(id>=14&&id<=18&&!ending){UI.Safe(()=>RecordAction(id==18?0:id));return;}
         if(ending||EditingSecret||Busy)return;
         if(snipping)return;
         switch(id){
@@ -227,6 +229,7 @@ internal sealed partial class Program : Application
     }
     private void CloseQuick(){watch.Stop();quick?.Close();}
     internal void Quit(){
+        if(recorder?.InUse==true){MessageBox.Show("请先停止录制或等待视频处理完成。","轻延");return;}
         if(Busy||maintaining){Message("正在处理资料，请稍后退出");return;}
         if(ending)return;
         if(!diagnostic){
@@ -352,7 +355,7 @@ internal sealed partial class Program : Application
             string residentReport=valid?Sampling.Summary("私有工作集",privateSet):"当前系统未返回私有工作集，请用包内脚本。";
             string file=Path.Combine(Vault.Folder,"Performance-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt");
             string[] report=[
-                $"轻延 4.0.0 | {DateTime.Now:yyyy-MM-dd HH:mm}",
+                $"轻延 4.1.0 | {DateTime.Now:yyyy-MM-dd HH:mm}",
                 "当前进程，静置 60 秒，采样 120 秒",
                 $"托盘初始化 {trayMs} ms，首次主窗显示 {firstPaint} ms（0 代表未打开）",
                 "托管入口计时，未含进程解包。此报告包含自测工具本身的内存开销。",
@@ -362,6 +365,6 @@ internal sealed partial class Program : Application
             File.WriteAllLines(file,report,Encoding.UTF8);
             Process.Start(new ProcessStartInfo(file){UseShellExecute=true});
         }catch{ShowMain();Message("报告生成或打开失败，请检查体验版目录");}
-        finally{Testing=false;tray.tip="轻延 · 4.0";Native.Shell_NotifyIcon(1,ref tray);}
+        finally{Testing=false;tray.tip="轻延 · 4.1";Native.Shell_NotifyIcon(1,ref tray);}
     }
 }

@@ -110,6 +110,7 @@ class Worker {
      }
     }
    }
+   if(Flag("test")){var proc=Process.GetCurrentProcess();Emit("TEST CPUms "+proc.TotalProcessorTime.TotalMilliseconds+" PeakWorkingSet "+proc.PeakWorkingSet64);}
    Emit("FRAMES "+frames);return frames==0?3:exit;
   }
  }

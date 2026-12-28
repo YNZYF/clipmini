@@ -192,6 +192,7 @@ internal sealed partial class Studio
     }
     void Settings(){
         var p=Page();p.Children.Add(Label("主窗与剪贴板主题",17));
+        p.Children.Add(Button("录屏   ·   画面、音频、保存与历史",()=>app.RecordAction()));
         var themes=Bar(p);
         foreach(var name in new[]{"青花","敦煌","松烟","杏茶","暮紫","跟随系统"})themes.Children.Add(Button(name,()=>{
             app.ApplyTheme(name=="青花"?"浅色":name=="敦煌"?"深色":name);Reload();

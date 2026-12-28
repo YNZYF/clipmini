@@ -1,11 +1,12 @@
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
+    & "$PSScriptRoot/Recorder/Build.ps1"
     dotnet run --project Checks -c Release
     if($LASTEXITCODE){throw 'Tests failed'}
     dotnet publish Desktop -r win-x64 -c Release --self-contained true -warnaserror -o out/self
     if($LASTEXITCODE){throw 'Build failed'}
-    Copy-Item out/self/Qingyan-Preview.exe -Destination out/Qingyan-Setup-v4.0.0-x64.exe
+    Copy-Item out/self/Qingyan-Preview.exe -Destination out/Qingyan-Setup-v4.1.0-x64.exe
     Copy-Item Tools/* -Destination out/self/
     dotnet publish Desktop -r win-x64 -c Release --no-self-contained -warnaserror -o out/fdd
     if($LASTEXITCODE){throw 'Build failed'}

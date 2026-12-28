@@ -29,8 +29,8 @@ internal sealed partial class Studio
         try{
             app.Busy=true;dialog.Show();Log("check");
             using var client=Download.Client();var agent=new Download(client,TimeSpan.FromSeconds(20));
-            var release=await agent.Check(new Version(4,0,0),stop.Token);
-            if(release==null){status.Text="未发现高于 4.0.0 的正式版本。";return;}
+            var release=await agent.Check(new Version(4,1,0),stop.Token);
+            if(release==null){status.Text="未发现高于 4.1.0 的正式版本。";return;}
             stop.Token.ThrowIfCancellationRequested();
             if(!Confirm($"找到 {release.Tag}  ·  {release.Size/1048576.0:F1} MiB\n下载并校验？安装前会向 GitHub 核对正式版本并再次询问。"))return;
             var cache=Path.Combine(Vault.Folder,"Downloads");Migration.Plain(cache);
@@ -48,7 +48,7 @@ internal sealed partial class Studio
                 File.Move(path,path+"."+J.Id()+".corrupt");
             if(!File.Exists(path))await Task.Run(()=>agent.Fetch(release,path,((IProgress<Transfer>)progress).Report,stop.Token));
             stop.Token.ThrowIfCancellationRequested();msg.Text="正在对照 GitHub 正式版摘要…";
-            if(!await agent.Verified(release,new Version(4,0,0),stop.Token)){
+            if(!await agent.Verified(release,new Version(4,1,0),stop.Token)){
                 Log("metadata conflict");status.Text="两个来源的版本、大小或摘要不一致，已停止安装。";return;
             }
             stop.Token.ThrowIfCancellationRequested();

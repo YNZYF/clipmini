@@ -36,7 +36,7 @@ internal sealed partial class Studio:Window
         Background=new LinearGradientBrush(Color("#D7EAFB").Color,Color("#F1F6FD").Color,64);
         DockPanel root=new(){Margin=new Thickness(16)};
         var canvas=new Grid();Content=canvas;studioScene=new Backdrop(this);canvas.Children.Add(studioScene);canvas.Children.Add(root);
-        nav.Width=133;nav.Children.Add(Label("  轻延",23));nav.Children.Add(Label("   工作台    4.0.0"));
+        nav.Width=133;nav.Children.Add(Label("  轻延",23));nav.Children.Add(Label("   工作台    4.1.0"));
         foreach(var name in new[]{"全局搜索","今日记录","待办事项","专注计时","每日回顾","灵机一动","备忘录","常用语","桌面贴签","剪贴板","记忆窗格","页面管理","恢复中心","同步与 AI","资料库","设置"}){
             var b=Button(name,()=>Go(name));nav.Children.Add(b);links[name]=b;
         }

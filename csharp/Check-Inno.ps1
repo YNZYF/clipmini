@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 if($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw 'Requires an isolated hosted Windows runner'}
 Set-Location $PSScriptRoot
-$setup=(Resolve-Path 'out/Qingyan-v4.0.0-Setup-x64.exe').Path
+$setup=(Resolve-Path 'out/Qingyan-v4.1.0-Setup-x64.exe').Path
 $folder=Join-Path $env:RUNNER_TEMP ('Qingyan-'+[guid]::NewGuid().ToString('N'))
 $expected=(Get-FileHash 'out/self/Qingyan-Preview.exe').Hash
 function Invoke-CheckedProgram([string] $Path,[string[]] $Options){

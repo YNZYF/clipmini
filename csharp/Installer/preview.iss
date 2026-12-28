@@ -1,20 +1,20 @@
 ﻿[Setup]
 AppId=Qingyan.CSharp.PrivatePreview
-AppName=轻延 4.0
-AppVersion=4.0.0
+AppName=轻延 4.1
+AppVersion=4.1.0
 AppMutex=Local\Qingyan.Preview4.P1.Mutex
 MinVersion=10.0.19041
-VersionInfoVersion=4.0.0.0
+VersionInfoVersion=4.1.0.0
 DefaultDirName={localappdata}\Programs\QingyanPreview4
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-DefaultGroupName=轻延 4.0
+DefaultGroupName=轻延 4.1
 DisableProgramGroupPage=yes
 DisableDirPage=no
 UsePreviousAppDir=yes
 UninstallDisplayIcon={app}\Qingyan-Preview.exe
-OutputBaseFilename=Qingyan-v4.0.0-Setup-x64
+OutputBaseFilename=Qingyan-v4.1.0-Setup-x64
 OutputDir=..\out
 SetupIconFile=..\Desktop\qingyan.ico
 Compression=lzma2
@@ -32,10 +32,10 @@ Source: "..\out\self\Qingyan-Preview.exe"; DestDir: "{app}"; Flags: ignoreversio
 Source: "..\Tools\*"; Excludes: "Install.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 [Icons]
-Name: "{group}\轻延 4.0"; Filename: "{app}\Qingyan-Preview.exe"
-Name: "{autodesktop}\轻延 4.0"; Filename: "{app}\Qingyan-Preview.exe"; Tasks: desktopicon
+Name: "{group}\轻延 4.1"; Filename: "{app}\Qingyan-Preview.exe"
+Name: "{autodesktop}\轻延 4.1"; Filename: "{app}\Qingyan-Preview.exe"; Tasks: desktopicon
 [Run]
-Filename: "{app}\Qingyan-Preview.exe"; Description: "启动轻延 4.0"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\Qingyan-Preview.exe"; Description: "启动轻延 4.1"; Flags: postinstall nowait skipifsilent
 [Code]
 function NextButtonClick(CurPageID: Integer): Boolean;
 var dir: String;

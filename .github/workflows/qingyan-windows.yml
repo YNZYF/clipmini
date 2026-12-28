@@ -82,7 +82,7 @@ jobs:
         run: |
           $root=Join-Path $env:LOCALAPPDATA 'Qingyan/Preview4-P1'
           New-Item -ItemType Directory -Force out/diagnostics | Out-Null
-          foreach($f in @('Diagnostics/*.png','Reports/Windows-*.json','UI-check.log')){
+          foreach($f in @('Diagnostics/*.png','Diagnostics/Recording.json','Reports/Windows-*.json','UI-check.log')){
             Copy-Item "$root/$f" out/diagnostics -ErrorAction SilentlyContinue
           }
           Get-ChildItem out/diagnostics
@@ -102,7 +102,7 @@ jobs:
           name: windows-x64-setup
           retention-days: 5
           compression-level: 0
-          path: csharp/out/Qingyan-v4.0.0-Setup-x64.exe
+          path: csharp/out/Qingyan-v4.1.0-Setup-x64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64-portable

@@ -53,7 +53,7 @@ internal sealed partial class Program
         }
         if(remove)return;
         dynamic link=shell.CreateShortcut(path);
-        link.TargetPath=exe;link.WorkingDirectory=Path.GetDirectoryName(exe);link.Description="轻延 4.0";
+        link.TargetPath=exe;link.WorkingDirectory=Path.GetDirectoryName(exe);link.Description="轻延 4.1";
         link.Save();
     }
     static async Task TrialProgram(string file,CancellationToken ct){
@@ -65,7 +65,7 @@ internal sealed partial class Program
             if(!child.HasExited)child.Kill();
             await child.WaitForExitAsync();throw;
         }
-        if(child.ExitCode!=0)throw new InvalidDataException("启动检查未通过，请确认轻延 4.0已退出且资料库可读。");
+        if(child.ExitCode!=0)throw new InvalidDataException("启动检查未通过，请确认轻延 4.1已退出且资料库可读。");
     }
     static void BackupBeforeInstall(){
         string folder=Path.Combine(Vault.Folder,"UpgradeBackups",DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+J.Id()[..6]);
@@ -91,9 +91,9 @@ internal sealed partial class Program
         diagnostic=true;
         try{
             Directory.CreateDirectory(Vault.Folder);
-            var w=Dialog("安装与维护   ·   4.0.0",626,548);
-            var p=Column(w);p.Children.Add(Label("轻延     /     4.0.0",23));
-            p.Children.Add(Label("仅为当前 Windows 用户安装。不覆盖 3.x 程序，不需要预装 .NET。请先从托盘退出正在使用的轻延 4.0。"));
+            var w=Dialog("安装与维护   ·   4.1.0",626,548);
+            var p=Column(w);p.Children.Add(Label("轻延     /     4.1.0",23));
+            p.Children.Add(Label("仅为当前 Windows 用户安装。不覆盖 3.x 程序，不需要预装 .NET。请先从托盘退出正在使用的轻延 4.1。"));
             var folder=Field(p,"安装目录",InstalledRoot());
             var actions=Bar(p);actions.Children.Add(Button("选择文件夹",()=>{
                 var picker=new OpenFolderDialog{Title="选择一个空目录或已有的轻延 4 安装目录"};
@@ -101,14 +101,14 @@ internal sealed partial class Program
             }));
             var desktop=new CheckBox{Content="同时创建桌面快捷方式",VerticalAlignment=VerticalAlignment.Center,IsChecked=false};
             actions.Children.Add(desktop);
-            p.Children.Add(Label("安装前将备份当前轻延 4.0的加密文字文件和所选资料库，完整备份包含未加密的记录与截图。程序复制后进行摘要、启动及数据库检查，通过后再切换版本。"));
+            p.Children.Add(Label("安装前将备份当前轻延 4.1的加密文字文件和所选资料库，完整备份包含未加密的记录与截图。程序复制后进行摘要、启动及数据库检查，通过后再切换版本。"));
             p.Children.Add(Label("首次迁移请在工作台选择旧数据库或备份。卸载程序会保留全部资料库和备份。"));
             var msg=Label("已准备就绪");p.Children.Add(msg);
             var indicator=new ProgressBar{Height=6,IsIndeterminate=false};p.Children.Add(indicator);
             var bar=Bar(p);CancellationTokenSource? source=null;
             async void RunSetup(){
                 if(source!=null)return;
-                if(InUse()){msg.Text="请先从托盘退出轻延 4.0，再点安装。";return;}
+                if(InUse()){msg.Text="请先从托盘退出轻延 4.1，再点安装。";return;}
                 string where=folder.Text.Trim();bool wantLink=desktop.IsChecked==true;
                 source=new CancellationTokenSource();
                 var ct=source.Token;
@@ -117,7 +117,7 @@ internal sealed partial class Program
                     where=Path.TrimEndingDirectorySeparator(Path.GetFullPath(where));
                     if(where.StartsWith(Vault.Folder+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("不能把程序装进用户资料库");
                     Deployment.Inspect(where);
-                    if(File.Exists(SetupState)&&!string.Equals(InstalledRoot(),where,StringComparison.OrdinalIgnoreCase)&&File.Exists(Path.Combine(InstalledRoot(),Deployment.Exe)))throw new InvalidDataException("更换目录前请先卸载原轻延 4.0，用户资料将保留。");
+                    if(File.Exists(SetupState)&&!string.Equals(InstalledRoot(),where,StringComparison.OrdinalIgnoreCase)&&File.Exists(Path.Combine(InstalledRoot(),Deployment.Exe)))throw new InvalidDataException("更换目录前请先卸载原轻延 4.1，用户资料将保留。");
                     folder.IsEnabled=actions.IsEnabled=bar.IsEnabled=false;indicator.IsIndeterminate=true;
                     msg.Text="正在核对升级备份…";
                     await Task.Run(BackupBeforeInstall,ct);
@@ -145,8 +145,8 @@ internal sealed partial class Program
                 finally{indicator.IsIndeterminate=false;folder.IsEnabled=actions.IsEnabled=bar.IsEnabled=true;source?.Dispose();source=null;}
             }
             bar.Children.Add(Button("安装或升级",RunSetup,true));
-            bar.Children.Add(Button("卸载此轻延 4.0",()=>{
-                if(InUse())throw new InvalidDataException("请先退出轻延 4.0");
+            bar.Children.Add(Button("卸载此轻延 4.1",()=>{
+                if(InUse())throw new InvalidDataException("请先退出轻延 4.1");
                 string where=InstalledRoot(),exe=Path.Combine(where,Deployment.Exe);
                 if(!File.Exists(SetupState)||!File.Exists(exe))throw new InvalidDataException("未找到由此向导安装的程序");
                 var files=Deployment.Owned(where);

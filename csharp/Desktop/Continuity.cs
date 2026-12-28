@@ -21,7 +21,7 @@ internal sealed partial class Program
         try{
             updateRequest=new CancellationTokenSource(TimeSpan.FromSeconds(40));
             using var client=Download.Client();
-            var latest=await new Download(client,TimeSpan.FromSeconds(18)).Check(new Version(4,0,0),updateRequest.Token);
+            var latest=await new Download(client,TimeSpan.FromSeconds(18)).Check(new Version(4,1,0),updateRequest.Token);
             if(ending||Data!=db||Busy||updateRequest.IsCancellationRequested)return;
             Preferences(x=>x["p4_last_query"]=J.Now);
             if(latest!=null)Message("正式版 "+latest.Tag+" 已可用，请到「同步与 AI」检查更新");

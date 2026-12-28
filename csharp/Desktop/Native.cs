@@ -112,15 +112,16 @@ internal static class Native
     internal static int Menu(nint h,bool paused){
         GetCursorPos(out var p);var menu=CreatePopupMenu();
         try{
-            AppendMenu(menu,0,1,"打开轻延 4.0     Ctrl+Alt+V");
+            AppendMenu(menu,0,1,"打开轻延 4.1     Ctrl+Alt+V");
             AppendMenu(menu,0,7,"工作台与数据导入   Ctrl+Alt+K");
             AppendMenu(menu,0,10,"截图与标注           Ctrl+Alt+S");
+            AppendMenu(menu,0,18,"录屏设置与历史");AppendMenu(menu,0,14,"开始录屏");AppendMenu(menu,0,15,"暂停或继续录屏");AppendMenu(menu,0,16,"结束并保存录屏");AppendMenu(menu,0,17,"取消录屏");
             AppendMenu(menu,0,2,"剪贴板悬浮板          Alt+V");
             AppendMenu(menu,0,3,"速记草稿               Ctrl+Alt+M");
             AppendMenu(menu,0x800,0,null);
             AppendMenu(menu,0,4,paused?"恢复记录":"暂停记录");
             AppendMenu(menu,0,5,"运行内存自测");
-            AppendMenu(menu,0x800,0,null);AppendMenu(menu,0,6,"退出轻延 4.0");
+            AppendMenu(menu,0x800,0,null);AppendMenu(menu,0,6,"退出轻延 4.1");
             SetForegroundWindow(h);
             int result=TrackPopupMenu(menu,0x102,p.X,p.Y,0,h,0);
             PostMessage(h,0,0,0);return result;

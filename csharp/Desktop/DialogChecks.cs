@@ -77,6 +77,17 @@ internal sealed partial class Studio
             check.IsChecked=true;check.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             if(!Widgets<TextBox>(w).Any(b=>b.Text.Contains("参考资料")))throw new InvalidDataException("未展示引用");
         });
+        string picture=Path.Combine(Vault.Folder,"Diagnostics","Porcelain.png");
+        Exercise("AI 助手",()=>Chat("界面测试",picture),w=>{
+            var prompts=Widgets<ComboBox>(w).Single(b=>b.Items.Contains("提取图片中的文字"));
+            if(prompts.SelectedItem?.ToString()!="提取图片中的文字")throw new InvalidDataException("图片识别默认动作");
+            foreach(string label in new[]{"翻译为智利西班牙语","翻译为简体中文","整理日报","整理周报","润色"}){
+                prompts.SelectedItem=label;
+                if(prompts.SelectedItem?.ToString()!=label)throw new InvalidDataException("提示词切换");
+            }
+            Click(w,"移除图片");
+            if(!Widgets<TextBlock>(w).Any(t=>t.Text=="没有附图"))throw new InvalidDataException("移除图片后提示异常");
+        });
         Exercise("我的提示词",()=>PromptLibrary(this,new TextBox(),configs));
         Exercise("本机用量",Usage);
         Exercise("本机对话",()=>LocalHistory(this,_=>{},_=>{}));

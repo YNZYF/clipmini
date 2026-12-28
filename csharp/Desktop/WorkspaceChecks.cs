@@ -13,6 +13,26 @@ internal sealed partial class Studio
         static void Require(bool condition,string feature){
             if(!condition)throw new InvalidDataException(feature);
         }
+        foreach(int minutes in new[]{5,15,60,-1,0}){
+            long start=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            app.PauseFor(minutes);
+            Require(app.Paused==(minutes!=0)&&(minutes>0?Math.Abs(app.store.Resume-start-60*minutes)<=3:app.store.Resume==0),"暂停与恢复");
+        }
+        app.store.Rules.Add(new JsonObject{["keyword"]="skip",["action"]="忽略"});
+        app.store.Rules.Add(new JsonObject{["keyword"]="TAGME",["tag"]="样本"});
+        Require(!app.store.Allowed("Skip this")&&app.store.Allowed("tagme")&&app.store.Labels("tagme")=="样本","自动标签和忽略");
+        Require(app.MatchKind(new Entry("tagme",DateTime.UtcNow,true),"置顶 · 样本"),"置顶分组");
+        app.store.Rules.Clear();app.store.Tags.Clear();
+        var preview=new StackPanel();
+        DockSettings(preview);
+        var strip=(WrapPanel)preview.Children[0];
+        var sizes=strip.Children.OfType<Slider>().Single();
+        var faces=strip.Children.OfType<ComboBox>().Single();
+        var visual=strip.Children.OfType<System.Windows.Controls.Border>().Single();
+        for(int i=0;i<DockFace.Faces.Length;i++){
+            faces.SelectedIndex=i;sizes.Value=i%2==0?75:200;
+            Require(visual.Child is DockFace&&visual.Width==sizes.Value*.44,"浮标实时预览");
+        }
         var box=new TextBox();
         var guides=new Guides(box);
         var prefs=new JsonObject{["journal_size"]=21,["mini_size"]=14,["mini_numbers"]=false};

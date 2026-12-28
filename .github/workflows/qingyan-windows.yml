@@ -5,6 +5,25 @@ on:
 permissions:
   contents: read
 jobs:
+  native-recording:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+      - working-directory: csharp
+        run: |
+          ./Recorder/Build.ps1
+          ./Recorder/Test.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-video
+          path: csharp/out/synthetic.partial.mp4
+          retention-days: 2
   windows:
     if: github.repository == 'YNZYF/clipmini'
     runs-on: windows-2025

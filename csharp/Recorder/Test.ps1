@@ -1,0 +1,18 @@
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Drawing
+$png="$pwd/out/input.png"
+$bmp=[Drawing.Bitmap]::new(1280,720)
+$g=[Drawing.Graphics]::FromImage($bmp)
+$g.Clear([Drawing.Color]::RoyalBlue)
+$g.FillEllipse([Drawing.Brushes]::Orange,30,50,420,420)
+$bmp.Save($png,[Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose()
+$bmp.Dispose()
+$path="$pwd/out/synthetic.partial.mp4"
+if(Test-Path $path){Remove-Item $path}
+$cfg=@{image=$png;path=$path;test='1';soft='1';fps='30';quality='12'}|ConvertTo-Json -Compress
+$cfg | & ./out/engine/Engine.exe
+if($LASTEXITCODE -ne 0){throw "Engine test failed $LASTEXITCODE"}
+$raw=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path))
+foreach($box in 'ftyp','moov','moof','mdat','avc1'){if(!$raw.Contains($box)){throw "No $box"}}
+Write-Host "PASS Native H264 fragmented stream with static image"

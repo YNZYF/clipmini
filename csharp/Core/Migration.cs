@@ -137,9 +137,9 @@ public static class Migration
         if(f["content_links"] is JsonArray links)
             for(int i=links.Count-1;i>=0;i--)if(links[i] is JsonArray pair&&pair.Any(x=>x?[0]?.ToString()=="剪贴板"))links.RemoveAt(i);
     }
-    static void CopySafe(string source,string target,Dictionary<string,string> seen){
+    static void CopySafe(string source,string target,Dictionary<string,string> seen,bool sqlite=false){
         Plain(source);Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        using var src=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read);
+        using var src=new FileStream(source,FileMode.Open,FileAccess.Read,sqlite?FileShare.ReadWrite:FileShare.Read);
         string hash;
         using(var dst=new FileStream(target,FileMode.CreateNew,FileAccess.Write))hash=StreamHash(src,dst,src.Length);
         if(J.HashFile(target)!=hash)throw new InvalidDataException("复制核验失败");
@@ -164,8 +164,8 @@ public static class Migration
                 if(sql){
                     if(File.Exists(source+"-journal"))throw new IOException("发现未完成事务，请用旧版正常退出后再导入");
                     var scratch=new Profile(Path.Combine(temp,"read"));bool wal=File.Exists(source+"-wal");
-                    CopySafe(source,scratch.DbFile,seen);
-                    if(wal)CopySafe(source+"-wal",scratch.DbFile+"-wal",seen);
+                    CopySafe(source,scratch.DbFile,seen,true);
+                    if(wal)CopySafe(source+"-wal",scratch.DbFile+"-wal",seen,true);
                     doc=scratch.Pack(true);Directory.Delete(scratch.Root,true);
                     if(wal!=File.Exists(source+"-wal"))throw new IOException("数据库状态已变化");
                 }else{
@@ -199,7 +199,15 @@ public static class Migration
                     if(!paths.SequenceEqual(src.Assets().Order()))throw new IOException("附件列表已变化");
                 }
                 if(standard&&File.Exists(Path.Combine(root,"clipmini-v3.lock")))throw new IOException("旧版已重新打开");
-                if(seen.Any(pair=>J.HashFile(pair.Key)!=pair.Value))throw new IOException("导入期间源文件已变化");
+                // Windows SQLite keeps writable handles even when no writer is active.
+                // Recheck both source digests and sidecar state before accepting the snapshot.
+                string Recheck(string path){
+                    if(!sql || (path!=source && path!=source+"-wal"))return J.HashFile(path);
+                    using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+                    return J.Hex(SHA256.HashData(stream));
+                }
+                if(sql && (File.Exists(source+"-journal") || seen.ContainsKey(source+"-wal")!=File.Exists(source+"-wal")))throw new IOException("数据库状态已变化");
+                if(seen.Any(pair=>Recheck(pair.Key)!=pair.Value))throw new IOException("导入期间源文件已变化");
                 signature=J.Hash(string.Join("\n",seen.OrderBy(x=>x.Key).Select(x=>Path.GetRelativePath(root,x.Key)+":"+x.Value)));
             }
             var f=Normalize(doc.O("fields"));(f["image_cleanup"] as JsonObject)?.Remove("preview_enabled");doc["fields"]=f;

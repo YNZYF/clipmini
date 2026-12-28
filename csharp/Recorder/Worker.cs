@@ -86,7 +86,7 @@ class Worker {
    var cmds=new System.Collections.Concurrent.ConcurrentQueue<string>();
    var reader=new Thread(()=>{try{while((command=Console.ReadLine())!=null)cmds.Enqueue(command);}finally{cmds.Enqueue("stop");}}){IsBackground=true};
    Emit("SIZE "+w+"×"+h);
-   rec.Record(path);reader.Start();
+   rec.Record(path);if(!Flag("test"))reader.Start();
    var watch=Stopwatch.StartNew();bool stopping=false;
    int last=0,stall=0;
    while(!end.WaitOne(200)){

@@ -8,6 +8,10 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract Condition="'$(SelfContained)'=='true'">true</IncludeAllContentForSelfExtract>
+    <SatelliteResourceLanguages>zh-Hans;zh-Hant;en</SatelliteResourceLanguages>
+    <TieredPGO>false</TieredPGO>
+    <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
     <EnableCompressionInSingleFile Condition="'$(SelfContained)'=='true'">true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
     <Version>4.0.0</Version>
@@ -19,4 +23,5 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Core/Core.csproj"/></ItemGroup>
+  <ItemGroup><RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" /></ItemGroup>
 </Project>

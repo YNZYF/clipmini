@@ -1,0 +1,4 @@
+Microsoft.Windows.SDK.NET.Ref 10.0.19041.57
+Copyright Microsoft Corporation. All rights reserved.
+SDK license URL from package metadata: https://aka.ms/WinSDKLicenseURL
+Windows runtime projections: Microsoft.Windows.SDK.NET.dll and WinRT.Runtime.dll.

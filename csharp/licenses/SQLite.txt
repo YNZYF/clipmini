@@ -1,0 +1,9 @@
+Microsoft.Data.Sqlite / Microsoft.Data.Sqlite.Core 10.0.16
+Copyright (c) .NET Foundation and Contributors. MIT, see LICENSE.TXT.
+https://github.com/dotnet/efcore
+
+SQLitePCLRaw core, provider, bundle and native library package 2.1.14
+Copyright Eric Sink and contributors. Apache License 2.0, see Apache-2.0.txt.
+https://github.com/ericsink/SQLitePCL.raw
+
+SQLite database engine — public domain. https://www.sqlite.org/copyright.html

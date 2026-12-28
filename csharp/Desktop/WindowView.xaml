@@ -1,0 +1,225 @@
+<Window x:Class="Qingyan.WindowView" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="轻延 · 4.0" Width="664" Height="616" MinWidth="400" MinHeight="330"
+ WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize" Background="Transparent"
+ WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="13"
+ Foreground="{DynamicResource Ink}" UseLayoutRounding="True" SnapsToDevicePixels="True"
+ PreviewKeyDown="KeyAction" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Height" Value="32"/>
+   <Setter Property="MinWidth" Value="30"/>
+   <Setter Property="Padding" Value="10,0"/>
+   <Setter Property="Focusable" Value="False"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}" x:Name="base">
+       <Grid>
+        <Border Background="{DynamicResource Tint}" Margin="-5,2" CornerRadius="8" x:Name="glow" Opacity="0"/>
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+       </Grid>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="glow" Property="Opacity" Value=".42"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="base" Property="Opacity" Value=".72"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="tab" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="15,0"/>
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Height" Value="36"/>
+  </Style>
+  <Style TargetType="TextBox">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="0"/><Setter Property="FontSize" Value="14"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="TextBox">
+     <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Grid x:Name="Shell" Margin="10">
+  <Border CornerRadius="24" Background="#180F253C" Margin="1,5,1,-4"/>
+  <Border CornerRadius="24" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Edge}" BorderThickness="1">
+   <Grid>
+    <Grid x:Name="Scenery" IsHitTestVisible="False"/>
+    <Canvas ClipToBounds="True" IsHitTestVisible="False" Height="136" VerticalAlignment="Top" Margin="14,2,14,0">
+     <Viewbox Width="445" Height="132" Canvas.Right="0" Canvas.Top="1" Stretch="Fill">
+      <Canvas Width="445" Height="132">
+       <Ellipse Width="72" Height="72" Fill="{DynamicResource Sun}" Canvas.Left="295" Canvas.Top="13" Opacity=".48"/>
+       <Path Fill="{DynamicResource Mist}" Opacity=".25" Data="M0,123 Q86,109 148,52 Q163,39 175,47 L206,65 251,30 Q264,18 279,37 L319,69 346,44 401,76 445,47 L445,125 Z"/>
+       <Path Fill="{DynamicResource Mist}" Opacity=".35" Data="M0,126 C102,117 138,68 209,87 Q233,94 284,65 Q300,55 352,79 L393,58 445,86 V126Z"/>
+       <Path Data="M4,116 C119,109 145,65 210,82 C312,117 332,8 444,77 M53,114 C151,94 156,80 211,90 C305,115 360,16 444,85 M184,40 Q192,36 198,41 Q204,30 216,35" Stroke="{DynamicResource Accent}" StrokeThickness="1.1" Opacity=".23"/>
+      </Canvas>
+     </Viewbox>
+    </Canvas>
+    <Grid Margin="20,14,20,13" x:Name="Body">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel x:Name="Header" Background="Transparent" LastChildFill="True" MouseLeftButtonDown="Drag">
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+       <Button x:Name="Stay" Visibility="Collapsed" Content="固定" ToolTip="粘贴后保留此浮窗，切换目标时仍会收起" Click="StayClick"/>
+       <Button x:Name="Hub" Content="工作台" Foreground="{DynamicResource Accent}" Click="DeskClick" ToolTip="记录、待办、全局搜索及旧版导入 · Ctrl+K"/>
+       <Button x:Name="Mode" Click="ThemeClick" ToolTip="切换青花和敦煌配色"/>
+       <Button x:Name="Perf" Content="自测" Click="MeasureClick" ToolTip="收起到托盘并测量空闲内存"/>
+       <Button x:Name="Min" Content="—" Click="MinClick" ToolTip="最小化"/>
+       <Button Content="×" FontSize="21" Padding="5,0" Click="CloseClick" ToolTip="收起"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+       <Border Width="31" Height="31" CornerRadius="10" Background="{DynamicResource Accent}">
+        <Path Data="M7,16 C10,10 16,8 23,9 C19,12 20,17 14,20 Q10,21 8,19 M6,24 Q11,18 17,15" Stroke="{DynamicResource On}" StrokeThickness="1.7" StrokeEndLineCap="Round" StrokeStartLineCap="Round"/>
+       </Border>
+       <TextBlock x:Name="Brand" Text="轻延" FontWeight="SemiBold" FontSize="20" Margin="9,0,7,0" VerticalAlignment="Center"/>
+       <TextBlock x:Name="Build" Foreground="{DynamicResource Sub}" Text="4.0  /  体验版 04" FontSize="11" VerticalAlignment="Center" Margin="2,4,0,0"/>
+      </StackPanel>
+     </DockPanel>
+     <DockPanel x:Name="Tabs" Grid.Row="1" Margin="0,16,0,14">
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+       <Button Style="{StaticResource tab}" x:Name="ClipsTab" Content="剪贴板" Click="PageClick"/>
+       <Button Style="{StaticResource tab}" x:Name="NoteTab" Content="速记草稿" Click="PageClick" Margin="4,0"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+       <Button x:Name="Direct" Click="DirectClick" ToolTip="按 Ctrl+Alt+V 从编辑器唤起后，双击或回车粘贴回原窗口"/>
+       <Button x:Name="GridMode" Click="GridClick" ToolTip="表格模式使用 Shift+Insert，常规模式使用 Ctrl+V"/>
+       <Button x:Name="Pause" Click="PauseClick"/>
+      </StackPanel>
+     </DockPanel>
+     <Grid Grid.Row="2" x:Name="Library">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Border x:Name="SearchBar" CornerRadius="15" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" Padding="14,0,5,0" Height="46">
+       <DockPanel>
+        <Path Stroke="{DynamicResource Sub}" StrokeThickness="1.6" StrokeEndLineCap="Round" Width="20" Height="20" VerticalAlignment="Center" Data="M15,8.6 A6.5,6.5 0 1 1 2,8.6 A6.5,6.5 0 1 1 15,8.6 M13,13 L18.5,18.5"/>
+        <Button x:Name="ClearSearch" Content="×" DockPanel.Dock="Right" FontSize="17" Click="ClearClick"/>
+        <Grid Margin="9,0">
+         <TextBlock x:Name="Placeholder" Text="搜索文字或链接，空格分隔关键词" IsHitTestVisible="False" Foreground="{DynamicResource Sub}" VerticalAlignment="Center"/>
+         <TextBox x:Name="Search" TextChanged="OnSearch" MaxLength="240" VerticalContentAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="搜索剪贴板"/>
+        </Grid>
+       </DockPanel>
+      </Border>
+      <DockPanel Grid.Row="1" Margin="0,8,0,8">
+       <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+        <Button x:Name="All" Content="全部" Click="FilterClick"/>
+        <Button x:Name="Pinned" Content="置顶" Click="FilterClick"/>
+        <Button x:Name="Images" Content="图片" Click="FilterClick"/>
+        <Button x:Name="Other" Content="分类 ▾" ToolTip="文字类型与置顶标签" Click="OtherFilter"/>
+        <Button x:Name="Links" Content="链接" Click="FilterClick"/>
+       </StackPanel>
+       <Button DockPanel.Dock="Right" x:Name="Fold" Click="FoldClick" ToolTip="在全部列表中折叠置顶，搜索时仍显示" Padding="5,0" FontSize="12"/>
+       <Button DockPanel.Dock="Right" x:Name="QuickGrid" Click="GridClick" Visibility="Collapsed"/>
+       <TextBlock x:Name="Count" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,6,0" Foreground="{DynamicResource Sub}"/>
+      </DockPanel>
+      <ListBox Grid.Row="2" x:Name="Rows" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+       VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" Focusable="False">
+       <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem">
+         <Setter Property="Focusable" Value="False"/>
+         <Setter Property="Template">
+          <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+           <Border x:Name="row" Margin="0,0,2,6" CornerRadius="14" BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Card}" Padding="10,7">
+            <ContentPresenter/>
+           </Border>
+           <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+           </ControlTemplate.Triggers>
+          </ControlTemplate></Setter.Value>
+         </Setter>
+        </Style>
+       </ListBox.ItemContainerStyle>
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <Grid Height="50">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid Background="Transparent" MouseLeftButtonDown="RowClick" MouseLeftButtonUp="RowRelease" Cursor="Hand">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+           <Border Width="35" Height="35" Background="{DynamicResource Tint}" CornerRadius="11" Margin="0,0,11,0">
+            <TextBlock Text="{Binding Kind}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource Accent}"/>
+           </Border>
+           <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Foreground="{DynamicResource Ink}" Text="{Binding Summary}" FontSize="14" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Height="22"/>
+            <TextBlock Text="{Binding Stamp}" Foreground="{DynamicResource Sub}" FontSize="11" Margin="0,2,0,0"/>
+           </StackPanel>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Grid.Column="1">
+           <Button Content="＋" Padding="4,0" MinWidth="27" Loaded="MarkLoaded" Unloaded="MarkUnloaded" DataContextChanged="MarkContext" Click="MarkClick" ToolTip="按顺序加入或移出多选"/>
+           <Button Content="☆" Click="StarClick" FontSize="18" ToolTip="另存到记忆窗格"/>
+           <Button Content="{Binding PinLabel}" Padding="7,0" FontSize="12" Click="PinClick"/>
+           <Button Content="复制" Foreground="{DynamicResource Accent}" Padding="7,0" Click="CopyClick"/>
+           <Button Content="×" FontSize="16" Padding="4,0" ToolTip="删除，可在 8 秒内撤销" Click="DeleteClick"/>
+          </StackPanel>
+         </Grid>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Grid.Row="2" x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+       <Border CornerRadius="19" Width="60" Height="60" Background="{DynamicResource Tint}">
+        <Path Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeLineJoin="Round" Width="28" Height="31" Data="M8,5 H4 Q2,5 2,8 V26 Q2,29 5,29 H23 Q26,29 26,26 V8 Q26,5 23,5 H20 M9,2 H19 V8 H9 Z M8,15 H20 M8,21 H16"/>
+       </Border>
+       <TextBlock x:Name="EmptyTitle" HorizontalAlignment="Center" Margin="0,16,0,5" FontSize="17" FontWeight="SemiBold"/>
+       <TextBlock x:Name="EmptyHelp" HorizontalAlignment="Center" Foreground="{DynamicResource Sub}"/>
+      </StackPanel>
+      <StackPanel Grid.Row="3">
+      <Border x:Name="Peek" Visibility="Collapsed" CornerRadius="12" Padding="10,6" Background="{DynamicResource Card}" Margin="0,4,0,0">
+       <DockPanel>
+        <Button Content="×" DockPanel.Dock="Right" VerticalAlignment="Top" Click="Dismiss" ToolTip="收起预览"/>
+        <Grid>
+         <TextBox x:Name="Details" IsReadOnly="True" MaxHeight="99" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" Foreground="{DynamicResource Ink}"/>
+         <Image x:Name="Photo" MaxHeight="112" Stretch="Uniform"/>
+        </Grid>
+       </DockPanel>
+      </Border>
+      <WrapPanel x:Name="Batch" Visibility="Collapsed" Margin="0,3,0,0">
+       <TextBlock x:Name="Total" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" Margin="4,0,8,0"/>
+       <Button x:Name="HiddenMarks" Click="HideClick" Padding="5,0"/>
+       <Button x:Name="Separator" Click="NextSeparator" ToolTip="切换拼接分隔符" Padding="6,0"/>
+       <Button x:Name="JoinAction" Foreground="{DynamicResource Accent}" Padding="7,0" Click="JoinClick"/>
+       <Button x:Name="Enqueue" Content="队列" ToolTip="Ctrl+Alt+N 逐条粘贴" Padding="6,0" Click="QueueClick"/>
+       <Button Content="清空选择" Padding="6,0" Click="ResetClick"/>
+       <Button x:Name="BatchDelete" Content="删除" Padding="6,0" Click="RemoveClick"/>
+      </WrapPanel>
+      <DockPanel x:Name="TipRow" Margin="2,5,2,3">
+       <TextBlock x:Name="Grip" DockPanel.Dock="Right" Cursor="SizeNWSE" Visibility="Collapsed" Text="◢" Padding="6" VerticalAlignment="Center" Foreground="{DynamicResource Sub}" MouseLeftButtonDown="ResizeStart"/>
+       <Button Content="全选文字" Padding="6,0" DockPanel.Dock="Right" Click="SelectClick" ToolTip="追加当前筛选中的文字，保留之前的选择"/>
+       <Button Content="打开速记" DockPanel.Dock="Right" Click="GoNote" Foreground="{DynamicResource Accent}"/>
+       <TextBlock x:Name="Hint" VerticalAlignment="Center" Foreground="{DynamicResource Sub}" FontSize="12"/>
+      </DockPanel>
+      </StackPanel>
+     </Grid>
+     <Grid Grid.Row="2" Visibility="Collapsed" x:Name="Notes">
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Border Padding="18" CornerRadius="16" BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Card}">
+       <Grid>
+        <TextBlock Text="写下想法，关闭窗口后仍会保留…" x:Name="DraftHint" Foreground="{DynamicResource Sub}" FontSize="15" IsHitTestVisible="False"/>
+        <TextBox x:Name="Draft" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" FontSize="16" TextChanged="DraftEdit" MaxLength="200000" AutomationProperties.Name="速记草稿"/>
+       </Grid>
+      </Border>
+      <DockPanel Grid.Row="1" Margin="2,12,2,8">
+       <Button Content="AI 助手" DockPanel.Dock="Right" Margin="8,0,0,0" Click="DraftAI"/>
+       <Button Content="复制全文" DockPanel.Dock="Right" Background="{DynamicResource Accent}" Foreground="{DynamicResource On}" Click="CopyDraft"/>
+       <TextBlock x:Name="DraftCount" VerticalAlignment="Center" Foreground="{DynamicResource Sub}"/>
+      </DockPanel>
+     </Grid>
+     <Border Grid.Row="3" Padding="0,8,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Edge}">
+      <DockPanel>
+       <Button x:Name="ExitApp" DockPanel.Dock="Right" Content="退出" Height="25" Click="ExitClick"/>
+       <Button x:Name="Revert" DockPanel.Dock="Right" Content="撤销删除" Height="25" Foreground="{DynamicResource Accent}" Click="UndoClick"/>
+       <Ellipse x:Name="Dot" Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="3,0,9,0"/>
+       <TextBlock x:Name="Status" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource Sub}"/>
+      </DockPanel>
+     </Border>
+    </Grid>
+   </Grid>
+  </Border>
+ </Grid>
+</Window>

@@ -1,41 +1,79 @@
-name: Legacy Windows compatibility baseline
+name: Qingyan Windows validation
 on:
   push:
     branches: ['ci/qingyan-4-windows-*']
 permissions:
   contents: read
 jobs:
-  baseline:
+  windows:
+    if: github.repository == 'YNZYF/clipmini'
     runs-on: windows-2025
-    timeout-minutes: 12
+    timeout-minutes: 24
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: csharp
     env:
       PYTHONUTF8: '1'
-      QT_QPA_PLATFORM: offscreen
-      QT_QUICK_BACKEND: software
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-dotnet@v4
         with:
-          python-version: '3.12'
-      - name: Test the public legacy version
+          dotnet-version: '10.0.405'
+      - name: Prepare isolated runner
         run: |
-          Get-Content VERSION
-          python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
-          if($LASTEXITCODE){throw 'dependencies'}
-          python -m unittest discover -s installer -p test_migrate.py
-          if($LASTEXITCODE){throw 'migration'}
-          python -m unittest test_qt_store test_journal test_productivity test_updater
-      - name: Write a synthetic database using the public Windows app
+          dotnet --version
+          $env:RUNNER_ENVIRONMENT | Write-Host
+          $dir=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'
+          if(!(Test-Path "$dir/ISCC.exe")){throw 'Inno missing'}
+          $dir >> $env:GITHUB_PATH
+      - name: Build and exercise WPF, DPAPI, SQLite and rollback
+        run: ./Validate-Windows.ps1
+      - name: Verify Chinese Inno installation and removal
+        run: ./Check-Inno.ps1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Legacy interoperability
         run: |
-          mkdir sample
-          python -c "import json,pathlib,journal; pathlib.Path('sample/clipmini.json').write_text(json.dumps(dict(history=['demo','hello'],pinned=['saved'],notes=[dict(text='Windows sample',tags=['test'])],tasks=[journal.new_task('sample','2026-12-29')])),encoding='utf8')"
-          python -m clipmini_qt --smoke --data-dir sample
-          if($LASTEXITCODE){throw 'Qt smoke'}
-          python -c "import sqlite3; c=sqlite3.connect('sample/clipmini-v3.sqlite');assert c.execute('pragma integrity_check').fetchone()==('ok',);print('tables:',c.execute('select count(*) from sqlite_master').fetchone())"
+          python -m pip install cryptography
+          python Checks/Interop.py Checks/bin/Release/net10.0/Checks.dll --worker
+          if($LASTEXITCODE){throw 'interop'}
+          python Checks/LargeLegacy.py Checks/bin/Release/net10.0/Checks.dll
+          if($LASTEXITCODE){throw 'legacy'}
+          node --test Checks/Legacy/cloud/test.mjs
+      - name: Collect isolated diagnostics
+        if: always()
+        run: |
+          $root=Join-Path $env:LOCALAPPDATA 'Qingyan/Preview4-P1'
+          New-Item -ItemType Directory -Force out/diagnostics | Out-Null
+          foreach($f in @('Diagnostics/*.png','Reports/Windows-*.json','UI-check.log')){
+            Copy-Item "$root/$f" out/diagnostics -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem out/diagnostics
+          Get-Content out/diagnostics/UI-check.log -ErrorAction SilentlyContinue
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-checks
+          retention-days: 5
+          path: |
+            csharp/out/diagnostics
+            csharp/out/*.json
+            csharp/out/Inno-test.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: public-legacy-synthetic-fixture
-          retention-days: 2
-          path: sample/clipmini-v3.sqlite
+          name: windows-x64-setup
+          retention-days: 5
+          compression-level: 0
+          path: csharp/out/Qingyan-v4.0.0-Setup-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-portable
+          retention-days: 5
+          compression-level: 0
+          path: csharp/out/self

@@ -30,12 +30,17 @@ class Run:Form {
  Button stop=new Button{Text="停止并清理",Bounds=new Rectangle(450,452,194,42)};
  bool cancel,done;Form tile;
  [STAThread] static int Main(string[] args){
-  if(args.Length==2&&args[0]=="--self"){
+  if(args.Length==2&&args[0]=="--self"){try{
    var x=Decode.Scan(Path.GetFullPath(args[1]),false,1920,1080);
    var a=Enumerable.Range(0,62).Select(i=>i*30000.0).ToArray();
+   using(var sound=Beep()){
+    using(var wave=File.Create(Path.Combine(home,"sound.wav"))){sound.Stream.Position=0;sound.Stream.CopyTo(wave);}
+    var audio=Decode.Scan(Path.Combine(home,"sound.wav"),true);
+    if(audio.peak<1000)throw new Exception("No PCM");
+   }
    Console.WriteLine("Decoded "+x.frames);
    return x.frames>75&&Decode.Sync(a,a)&&!Decode.Sync(a,a.Select(t=>t+251).ToArray())&&!Decode.Sync(a,a.Take(61).ToArray())?0:1;
-  }
+  }catch(Exception ex){Console.Error.WriteLine(ex);return 3;}}
   try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
   Application.EnableVisualStyles();
   using(var m=new Mutex(true,@"Local\QYLocal410Auto",out bool first)){

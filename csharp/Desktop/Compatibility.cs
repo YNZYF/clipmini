@@ -14,7 +14,7 @@ internal sealed partial class Studio
     async void Classic(){
         if(app.Busy||app.Data==null)return;
         var dlg=new OpenFileDialog{Title="选择此前的 v3.0.42 体验包或程序",Filter="轻延 v3.0.42|*.zip;*.exe"};
-        if(dlg.ShowDialog(this)!=true||!Confirm("复制当前已保存的数据到独立目录，以 v3.0.42 打开？\n将校验旧版文件，保留未加密备份，再退出预览版。旧版的修改只会留在独立目录，下次可在资料库中选择该目录重新导入。"))return;
+        if(dlg.ShowDialog(this)!=true||!Confirm("复制当前已保存的数据到独立目录，以 v3.0.42 打开？\n将校验旧版文件，保留未加密备份，再退出轻延 4.0。旧版的修改只会留在独立目录，下次可在资料库中选择该目录重新导入。"))return;
         string path=dlg.FileName;var source=Db;
         try{
             if(!app.PrepareClassic())return;

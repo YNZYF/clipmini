@@ -43,7 +43,7 @@ internal sealed partial class Studio
             Db.Change(["image_cleanup"],x=>{x.O("image_cleanup")["days"]=n;x.O("image_cleanup")["preview_enabled"]=n!=0;});
             app.ScheduleMaintenance();Reload();
         }));
-        opts.Children.Add(Label(d.O("image_cleanup").B("preview_enabled")?"已启用":"预览版需手动启用"));
+        opts.Children.Add(Label(d.O("image_cleanup").B("preview_enabled")?"已启用":"需手动启用"));
     }
 }
 internal sealed partial class Program

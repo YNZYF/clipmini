@@ -45,6 +45,8 @@ jobs:
           python Checks/LargeLegacy.py Checks/bin/Release/net10.0/Checks.dll
           if($LASTEXITCODE){throw 'legacy'}
           node --test Checks/Legacy/cloud/test.mjs
+      - name: Measure desktop startup and idle memory on an empty profile
+        run: ./Compare.ps1
       - name: Collect isolated diagnostics
         if: always()
         run: |

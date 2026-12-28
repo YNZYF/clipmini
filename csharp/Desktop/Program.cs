@@ -71,7 +71,7 @@ internal sealed partial class Program : Application
             }finally{reg.Unregister(null);}
         }catch(Exception e){
             if(probe)return 2;
-            MessageBox.Show("启动未完成，原有数据未改动。\n"+e.GetBaseException().GetType().Name,"轻延 · 验证版",MessageBoxButton.OK,MessageBoxImage.Warning);return 1;
+            MessageBox.Show("启动未完成，原有数据未改动。\n"+e.GetBaseException().GetType().Name,"轻延 4.0",MessageBoxButton.OK,MessageBoxImage.Warning);return 1;
         }finally{mutex.ReleaseMutex();}
     }
     private int RunWith(string[] args){

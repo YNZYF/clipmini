@@ -32,7 +32,7 @@ internal sealed partial class Program
             const string name="Qingyan.Preview4.Reminders";
             if(notifier==null){
                 using var key=Registry.CurrentUser.CreateSubKey(@"Software\Classes\AppUserModelId\"+name);
-                key.SetValue("DisplayName","轻延 · 预览版");
+                key.SetValue("DisplayName","轻延 4.0");
                 notifier=ToastNotificationManager.CreateToastNotifier(name);
             }
             if(notifier.Setting!=NotificationSetting.Enabled)return;

@@ -67,8 +67,8 @@ internal sealed partial class Studio
         const string path=@"Software\Microsoft\Windows\CurrentVersion\Run",name="QingyanPrivatePreview4";
         using var current=Registry.CurrentUser.OpenSubKey(path);
         bool enabled=current?.GetValue(name) is string;
-        bar.Children.Add(Button(enabled?"关闭预览版开机启动":"开机启动预览版",()=>{
-            if(!Confirm(enabled?"关闭当前账户下的预览版开机启动？":"下次登录后自动在托盘启动当前路径下的轻延预览版？"))return;
+        bar.Children.Add(Button(enabled?"关闭轻延 4.0开机启动":"开机启动轻延 4.0",()=>{
+            if(!Confirm(enabled?"关闭当前账户下的轻延 4.0开机启动？":"下次登录后自动在托盘启动当前路径下的轻延 4.0？"))return;
             using var reg=Registry.CurrentUser.CreateSubKey(path);
             if(enabled)reg.DeleteValue(name,false);else reg.SetValue(name,"\""+Environment.ProcessPath+"\" --tray");Reload();
         }));

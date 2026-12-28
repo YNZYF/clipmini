@@ -5,5 +5,6 @@ dotnet "$root/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib 
 if($LASTEXITCODE){throw "Compile error"}
 $p=Start-Process -FilePath ./out/LocalTest.exe -ArgumentList '--self','out/synthetic.partial.mp4' -NoNewWindow -PassThru
 if(!$p.WaitForExit(45000)){$p.Kill();throw "Decoder timeout"}
+if(Test-Path out/decoder-error.txt){Get-Content out/decoder-error.txt}
 if($p.ExitCode){throw "Decoder failed $($p.ExitCode)"}
 Write-Host "PASS Local test decoder and drift gates"

@@ -30,7 +30,7 @@ class Run:Form {
  Button stop=new Button{Text="停止并清理",Bounds=new Rectangle(450,452,194,42)};
  bool cancel,done;Form tile;
  [STAThread] static int Main(string[] args){
-  if(args.Length==2&&args[0]=="--self"){try{
+  if(args.Length==2&&args[0]=="--self"&&Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted"){try{
    var x=Decode.Scan(Path.GetFullPath(args[1]),false,1920,1080);
    var a=Enumerable.Range(0,62).Select(i=>i*30000.0).ToArray();
    using(var sound=Beep()){
@@ -38,9 +38,17 @@ class Run:Form {
     var audio=Decode.Scan(Path.Combine(home,"sound.wav"),true);
     if(audio.peak<1000)throw new Exception("No PCM");
    }
+   bin=Path.Combine(home,"engine");engine=Path.Combine(bin,"Engine.exe");
+   Directory.CreateDirectory(temp);
+   try{
+    using(var form=new Run()){
+     char result=Task.Run(()=>form.Codec(true)).GetAwaiter().GetResult();
+     if(result!='P')throw new Exception("Codec test failed");
+    }
+   }finally{Directory.Delete(temp,true);}
    Console.WriteLine("Decoded "+x.frames);
    return x.frames>75&&Decode.Sync(a,a)&&!Decode.Sync(a,a.Select(t=>t+251).ToArray())&&!Decode.Sync(a,a.Take(61).ToArray())?0:1;
-  }catch(Exception ex){Console.Error.WriteLine(ex);return 3;}}
+  }catch(Exception ex){File.WriteAllText(Path.Combine(home,"decoder-error.txt"),ex.ToString());return 3;}}
   try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
   Application.EnableVisualStyles();
   using(var m=new Mutex(true,@"Local\QYLocal410Auto",out bool first)){
@@ -103,6 +111,7 @@ class Run:Form {
    if(!Safe(dir))continue;
    foreach(string name in new[]{"clipmini-v3.sqlite","clipmini.json"}){
     string f=Path.GetFullPath(Path.Combine(dir,name));if(!File.Exists(f))continue;
+    if(File.Exists(Path.Combine(dir,"clipmini-v3.lock")))return 'U';
     if((File.GetAttributes(f)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0||new FileInfo(f).Length<3)return 'U';
     found.Add(f);break;
    }
@@ -274,6 +283,7 @@ class Run:Form {
    PaintState();string result="QY410-A1-"+new string(state);
    code.Text=result;
    info.Text=(state.All(c=>c=='P')?"自动检查全部通过，仍须区分未覆盖的人工场景。":"未全部通过。P 通过，F 失败，U 未能确认，- 未执行。")+"\n只需反馈下方结果码。";
+   if(state[0]=='F')info.Text+=" 检查本机 QingyanAudit 临时目录。";
    if(state[9]=='F')info.Text+="请清理本机 %LOCALAPPDATA% 下本次 QYTest 临时目录。";
    try{File.WriteAllText(Path.Combine(home,"验收结果.txt"),result+Environment.NewLine,Encoding.ASCII);}catch{info.Text+="结果文件未写入，请复制结果码。";}
    stop.Text="关闭";

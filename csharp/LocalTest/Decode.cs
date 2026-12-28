@@ -42,7 +42,7 @@ internal static class Decode {
   Ok(MFStartup(0x20070,0));
   try{
    Ok(MFCreateSourceReaderFromURL(path,IntPtr.Zero,out r));
-   var select=Fn<Select>(r,3);Ok(select(r,-2,0));Ok(select(r,stream,1));
+   var select=Fn<Select>(r,4);Ok(select(r,-2,0));Ok(select(r,stream,1));
    Ok(MFCreateMediaType(out mt));
    Attr(mt,"48eba18e-f8c9-4687-bf11-0a74c9f96a8f",(audio?"73647561":"73646976")+"-0000-0010-8000-00aa00389b71");
    Attr(mt,"f7e34c9a-42e8-4714-b74b-cb29d72c35e5",(audio?"00000001":"3231564e")+"-0000-0010-8000-00aa00389b71");

@@ -1,0 +1,9 @@
+$ErrorActionPreference="Stop"
+$refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
+$root=Split-Path (Get-Command dotnet).Source
+dotnet "$root/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:winexe -out:out/LocalTest.exe -win32icon:Desktop/qingyan.ico "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs
+if($LASTEXITCODE){throw "Compile error"}
+$p=Start-Process -FilePath ./out/LocalTest.exe -ArgumentList '--self','out/synthetic.partial.mp4' -PassThru
+if(!$p.WaitForExit(45000)){$p.Kill();throw "Decoder timeout"}
+if($p.ExitCode){throw "Decoder failed $($p.ExitCode)"}
+Write-Host "PASS Local test decoder and drift gates"

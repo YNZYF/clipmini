@@ -19,12 +19,14 @@ jobs:
         run: |
           ./Recorder/Build.ps1
           ./Recorder/Test.ps1
+          ./LocalTest/Build.ps1
           ./Recorder/Probe.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-video
           path: |
             csharp/out/synthetic.partial.mp4
+            csharp/out/LocalTest.exe
             csharp/out/windows-device-probe.json
           retention-days: 2
   windows:

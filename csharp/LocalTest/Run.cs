@@ -1,0 +1,277 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Collections.Generic;
+using System.Media;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+class Run:Form {
+ [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+ [DllImport("kernel32.dll")]static extern uint SetThreadExecutionState(uint mask);
+ [DllImport("user32.dll")]static extern uint GetDpiForWindow(IntPtr h);
+ static string home=AppDomain.CurrentDomain.BaseDirectory,bin=Path.Combine(home,"bin");
+ static string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+ static string temp=Path.Combine(local,"QYTest-"+Guid.NewGuid().ToString("N"));
+ static string engine=Path.Combine(bin,"Engine.exe");
+ static string audit=Path.Combine(bin,"Qingyan-Offline-Audit.exe");
+ static string[] labels={"旧库试迁移与备份还原","1080p30 软件编码及暂停","1080p60 硬件优先与 GPU 负载","窗口跨屏与不同 DPI","异常中断后片段可读","摄像头叠加","麦克风信号","双路混音及分路静音","31 分钟系统声与画面同步","临时文件清理"};
+ char[] state=Enumerable.Repeat('-',labels.Length).ToArray();
+ Label info=new Label{AutoSize=false,Bounds=new Rectangle(24,16,626,84)};
+ ListBox list=new ListBox{Bounds=new Rectangle(24,105,620,284),IntegralHeight=false,BorderStyle=BorderStyle.None};
+ TextBox code=new TextBox{ReadOnly=true,Bounds=new Rectangle(24,403,620,35)};
+ Button stop=new Button{Text="停止并清理",Bounds=new Rectangle(450,452,194,42)};
+ bool cancel,done;Form tile;
+ [STAThread] static int Main(string[] args){
+  if(args.Length==2&&args[0]=="--self"){
+   var x=Decode.Scan(Path.GetFullPath(args[1]),false,1920,1080);
+   var a=Enumerable.Range(0,62).Select(i=>i*30000.0).ToArray();
+   Console.WriteLine("Decoded "+x.frames);
+   return x.frames>75&&Decode.Sync(a,a)&&!Decode.Sync(a,a.Select(t=>t+251).ToArray())&&!Decode.Sync(a,a.Take(61).ToArray())?0:1;
+  }
+  try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
+  Application.EnableVisualStyles();
+  using(var m=new Mutex(true,@"Local\QYLocal410Auto",out bool first)){
+   if(!first)return 1;
+   Application.Run(new Run());
+  }return 0;
+ }
+ Run(){
+  Text="轻延 4.1.0   /   离线自动验收";Font=new Font("Microsoft YaHei UI",11);
+  BackColor=Color.FromArgb(242,246,250);ClientSize=new Size(670,518);StartPosition=FormStartPosition.CenterScreen;
+  FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
+  Controls.AddRange(new Control[]{info,list,code,stop});
+  stop.Click+=(s,e)=>{if(done)Close();else cancel=true;};
+  FormClosing+=(s,e)=>{if(!done){cancel=true;e.Cancel=true;}};
+  Shown+=async(s,e)=>await Begin();
+ }
+ void PaintState(){
+  list.BeginUpdate();list.Items.Clear();
+  for(int i=0;i<state.Length;i++)list.Items.Add("   "+(i+1).ToString("00")+"     "+(state[i]=='P'?"通过":state[i]=='F'?"失败":state[i]=='U'?"待核实":state[i]=='R'?"检测中":"未执行")+"     "+labels[i]);
+  list.EndUpdate();
+ }
+ void Check(){if(cancel)throw new OperationCanceledException();}
+ async Task Test(int i,Func<Task<char>> action){
+  Check();state[i]='R';PaintState();info.Text="正在检查　"+labels[i]+"\n请勿锁屏、关闭色块窗口或启动其他音视频程序。";
+  try{state[i]=await action();}catch(OperationCanceledException){state[i]='-';throw;}catch{state[i]='F';}
+  PaintState();
+ }
+ static Process Launch(string file,string arg=""){
+  var pi=new ProcessStartInfo(file,arg){WorkingDirectory=bin,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8};
+  pi.EnvironmentVariables["DOTNET_CLI_TELEMETRY_OPTOUT"]="1";
+  return Process.Start(pi);
+ }
+ static void End(Process p){try{if(!p.HasExited){p.Kill();p.WaitForExit(5000);}}catch{}}
+ static bool Safe(string dir){
+  try{
+   if(!Path.IsPathRooted(dir)||dir.StartsWith(@"\")||new DriveInfo(Path.GetPathRoot(dir)).DriveType!=DriveType.Fixed)return false;
+   for(var d=new DirectoryInfo(dir);d!=null;d=d.Parent)
+    if((d.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)return false;
+   return true;
+  }catch{return false;}
+ }
+ static IEnumerable<string> Roots(){
+  yield return home;yield return Path.GetDirectoryName(home.TrimEnd('\\'));
+  foreach(string root in new[]{local,Path.Combine(local,"Programs"),Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)})
+   foreach(string n in new[]{"LennyCopy","ClipMini","Qingyan","轻延","轻记","Lenny","Lenny 轻延","Lenny 轻记"})yield return Path.Combine(root,n);
+  foreach(var hive in new[]{Registry.CurrentUser,Registry.LocalMachine})
+   using(var k=hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall")){
+    if(k==null)continue;
+    foreach(string n in k.GetSubKeyNames())using(var v=k.OpenSubKey(n)){
+     string name=v?.GetValue("DisplayName") as string;
+     if(name!=null&&new[]{"轻延","轻记","LennyCopy","ClipMini"}.Any(t=>name.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0)){
+      string path=v.GetValue("InstallLocation") as string;if(!string.IsNullOrWhiteSpace(path))yield return path;
+     }
+    }
+   }
+ }
+ async Task<char> Migrate(){
+  var found=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  foreach(var dir in Roots()){
+   if(!Safe(dir))continue;
+   foreach(string name in new[]{"clipmini-v3.sqlite","clipmini.json"}){
+    string f=Path.GetFullPath(Path.Combine(dir,name));if(!File.Exists(f))continue;
+    if((File.GetAttributes(f)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0||new FileInfo(f).Length<3)return 'U';
+    found.Add(f);break;
+   }
+  }
+  if(found.Count==0)return 'U';
+  foreach(string file in found){
+   Check();
+   using(var p=Launch(audit,"--check \""+file+"\"")){
+    // Never terminate a migration in the middle of cleanup.
+    await Task.Run(()=>p.WaitForExit());
+    if(p.ExitCode!=0)return 'F';
+   }
+  }return 'P';
+ }
+ static string NewFile()=>Path.Combine(temp,Guid.NewGuid().ToString("N")+".partial.mp4");
+ static bool Boxes(string path,bool audio=false){
+  bool video=false,sound=false,frag=false,data=false;
+  using(var f=File.OpenRead(path))using(var b=new BinaryReader(f)){
+   while(f.Position+8<=f.Length){
+    long start=f.Position;var bytes=b.ReadBytes(4);Array.Reverse(bytes);long len=BitConverter.ToUInt32(bytes,0);
+    string kind=Encoding.ASCII.GetString(b.ReadBytes(4));
+    if(len<8||start+len>f.Length)break;
+    if(kind=="moov"&&len<4000000){var header=Encoding.ASCII.GetString(b.ReadBytes((int)len-8));video=header.Contains("avc1");sound=header.Contains("mp4a");}
+    if(kind=="moof")frag=true;if(kind=="mdat"&&len>512)data=true;
+    f.Position=start+len;
+   }
+  }return video&&frag&&data&&(!audio||sound);
+ }
+ static SoundPlayer Beep(){
+  var ms=new MemoryStream();var w=new BinaryWriter(ms);
+  Action<string> tag=t=>w.Write(Encoding.ASCII.GetBytes(t));
+  tag("RIFF");w.Write(36+38400);tag("WAVEfmt ");w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(48000);w.Write(96000);w.Write((short)2);w.Write((short)16);tag("data");w.Write(38400);
+  for(int i=0;i<19200;i++)w.Write((short)(4600*Math.Sin(i*2*Math.PI*880/48000)));
+  ms.Position=0;var player=new SoundPlayer(ms);player.Load();return player;
+ }
+ static bool Gpu(int pid){
+  try{
+   var c=new PerformanceCounterCategory("GPU Engine");
+   foreach(string s in c.GetInstanceNames().Where(s=>s.StartsWith("pid_"+pid+"_")&&s.EndsWith("engtype_VideoEncode",StringComparison.OrdinalIgnoreCase)))
+    using(var counter=new PerformanceCounter("GPU Engine","Utilization Percentage",s,true)){
+     counter.NextValue();Thread.Sleep(350);if(counter.NextValue()>0)return true;
+    }
+  }catch{}return false;
+ }
+ bool hw;
+ async Task<string> Record(Dictionary<string,string> cfg,string path,int seconds,Action<Process,double> tick=null,bool crash=false){
+  cfg["path"]=path;cfg["quality"]="12";
+  using(var p=Launch(engine)){
+   var read=p.StandardOutput.ReadToEndAsync();
+   try{
+    var json=new JavaScriptSerializer().Serialize(cfg);
+    p.StandardInput.BaseStream.Write(Encoding.UTF8.GetBytes(json+"\n"),0,Encoding.UTF8.GetByteCount(json+"\n"));p.StandardInput.BaseStream.Flush();
+    var sw=Stopwatch.StartNew();Task<bool> perf=null;
+    while(!p.HasExited){
+     Check();double t=sw.Elapsed.TotalSeconds;
+     if(cfg.ContainsKey("test")&&cfg["soft"]=="0"&&t>=1&&perf==null)perf=Task.Run(()=>Gpu(p.Id));
+     if(t>seconds){
+      if(crash)End(p);else if(!cfg.ContainsKey("test"))p.StandardInput.WriteLine("stop");
+      break;
+     }
+     tick?.Invoke(p,t);await Task.Delay(seconds>100?15:50);
+    }
+    if(!await Task.Run(()=>p.WaitForExit(30000)))throw new TimeoutException();
+    if(perf!=null)hw=await perf;
+    var log=await read;
+    if((!crash&&p.ExitCode!=0)||!log.Contains("STATUS Recording")||(!crash&&!log.Contains("STATUS Idle"))||!Boxes(path,cfg.ContainsKey("sys")||cfg.ContainsKey("mic")))throw new InvalidDataException();
+    return log;
+   }finally{End(p);}
+  }
+ }
+ async Task<char> Codec(bool soft){
+  string img=Path.Combine(temp,"source.png");
+  using(var b=new Bitmap(1920,1080)){using(var g=Graphics.FromImage(b))g.Clear(Color.Orange);b.Save(img,System.Drawing.Imaging.ImageFormat.Png);}
+  string f=NewFile();
+  string log=await Record(new Dictionary<string,string>{{"image",img},{"test","1"},{"cycle","1"},{"fps",soft?"30":"60"},{"soft",soft?"1":"0"}},f,22);
+  var x=await Task.Run(()=>Decode.Scan(f,false,1920,1080));
+  if(!log.Contains("STATUS Paused")||log.Split(new[]{"STATUS Recording"},StringSplitOptions.None).Length<3||x.max<50||x.last-x.first<2500||Math.Abs((x.frames-1)*1000/(x.last-x.first)-(soft?30:60))>2)return 'F';
+  return soft||hw?'P':'U';
+ }
+ Dictionary<string,string> Window()=>new Dictionary<string,string>{{"window",tile.Handle.ToInt64().ToString()},{"soft","1"},{"fps","30"}};
+ async Task<char> Screens(){
+  var dpi=new HashSet<uint>();
+  foreach(var screen in Screen.AllScreens){
+   tile.Location=new Point(screen.WorkingArea.X+15,screen.WorkingArea.Y+15);
+   await Task.Delay(300);dpi.Add(GetDpiForWindow(tile.Handle));string f=NewFile();
+   await Record(Window(),f,6,(p,t)=>{tile.BackColor=t%2<1?Color.Orange:Color.Navy;if(t>3)tile.Width=520;});
+   var v=await Task.Run(()=>Decode.Scan(f,false,480,320));if(v.max-v.min<60)return 'F';
+  }return dpi.Count>1?'P':'U';
+ }
+ async Task<char> Crash(){
+  string f=NewFile();tile.BackColor=Color.Orange;
+  await Record(Window(),f,10,(p,t)=>tile.BackColor=t%2<1?Color.Orange:Color.Navy,true);
+  return (await Task.Run(()=>Decode.Scan(f,false,480,320))).frames>20?'P':'F';
+ }
+ async Task<char> Camera(string id){
+  tile.BackColor=Color.White;tile.ClientSize=new Size(480,320);
+  var cfg=Window();cfg["CAM"]=id;string f=NewFile();
+  await Record(cfg,f,7,(p,t)=>tile.BackColor=t%2<1?Color.Black:Color.White);
+  var corner=await Task.Run(()=>Decode.Scan(f,false,480,320,true));
+  var middle=await Task.Run(()=>Decode.Scan(f,false,480,320));
+  return middle.max-middle.min>130&&corner.max>30&&corner.max-corner.min<150?'P':'U';
+ }
+ async Task<char> Audio(bool mixed){
+  tile.BackColor=Color.RoyalBlue;var cfg=Window();cfg["mic"]="1";if(mixed)cfg["sys"]="1";
+  string f=NewFile();int phase=-1;
+  using(var beep=Beep()){
+   try{
+    await Record(cfg,f,mixed?16:7,(p,t)=>{
+     int i=(int)(t/4);if(i==phase)return;phase=i;
+     if(mixed){
+      p.StandardInput.WriteLine("mic "+(i==1||i==3?"0":"100"));
+      p.StandardInput.WriteLine("sys "+(i==2||i==3?"0":"100"));
+     }
+     if(i==0)beep.PlayLooping();
+    });
+   }finally{beep.Stop();}
+  }
+  var a=await Task.Run(()=>Decode.Scan(f,true));
+  if(!mixed)return a.peak>120?'P':'U';
+  return a.levels[0]>600&&a.levels[1]>600&&a.levels[2]>120&&a.levels[3]<100?'P':'U';
+ }
+ async Task<char> Long(){
+  if(new DriveInfo(Path.GetPathRoot(temp)).AvailableFreeSpace<800000000)return 'U';
+  tile.ClientSize=new Size(480,320);tile.BackColor=Color.FromArgb(34,34,34);
+  string f=NewFile();var cfg=Window();cfg["sys"]="1";
+  int prev=-1;bool light=false;
+  using(var beep=Beep()){
+   await Record(cfg,f,1860,(p,t)=>{
+    if((int)t!=prev){prev=(int)t;info.Text="系统声与画面同步　剩余 "+TimeSpan.FromSeconds(1860-prev).ToString(@"mm\:ss")+"\n请勿播放其他声音。录制完成后将解码核对 62 对标记。";}
+    bool on=t%30>=5&&t%30<5.4;
+    if(light!=on){light=on;tile.BackColor=on?Color.White:Color.FromArgb(34,34,34);tile.Refresh();if(on)beep.Play();}
+   });
+  }
+  info.Text="正在本机解码，核对 62 对画面和声音标记…";
+  var v=await Task.Run(()=>Decode.Scan(f,false,480,320));Check();
+  var a=await Task.Run(()=>Decode.Scan(f,true));
+  return Decode.Sync(v.marks.ToArray(),a.marks.ToArray())?'P':'F';
+ }
+ async Task Begin(){
+  try{
+   PaintState();
+   for(int n=15;n>0;n--){
+    Check();info.Text="将在 "+n+" 秒后自动核验旧库、录制测试色块，并短时启用摄像头、麦克风。\n系统声音将录制约 31 分钟。请关闭私人内容、调低音量，不同意请停止。\n仅本地运行，退出旧版，避免休眠。";await Task.Delay(1000);
+   }
+   if(!Safe(local)||!Safe(bin))throw new IOException();
+   Directory.CreateDirectory(temp);SetThreadExecutionState(0x80000003);
+   await Test(0,Migrate);
+   await Test(1,()=>Codec(true));await Test(2,()=>Codec(false));
+   string dev="";
+   using(var p=Launch(engine,"devices")){
+    var task=p.StandardOutput.ReadToEndAsync();
+    if(!await Task.Run(()=>p.WaitForExit(20000)))End(p);
+    dev=await task;
+   }
+   var d=dev.Split('\n');string cam=d.FirstOrDefault(x=>x.StartsWith("CAM "));
+   bool mic=d.Any(x=>x.StartsWith("MIC ")),sys=d.Any(x=>x.StartsWith("SYS "));
+   tile=new Form{FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(480,320),BackColor=Color.Orange,ShowInTaskbar=false,StartPosition=FormStartPosition.Manual};
+   tile.FormClosing+=(s,e)=>{if(!done){cancel=true;e.Cancel=true;}};
+   tile.Show();
+   await Test(3,Screens);await Test(4,Crash);
+   await Test(5,()=>cam==null?Task.FromResult('U'):Camera(Encoding.UTF8.GetString(Convert.FromBase64String(cam.Trim().Split(' ').Last()))));
+   await Test(6,()=>mic?Audio(false):Task.FromResult('U'));
+   await Test(7,()=>mic&&sys?Audio(true):Task.FromResult('U'));
+   await Test(8,()=>sys?Long():Task.FromResult('U'));
+  }catch(OperationCanceledException){}catch{for(int i=0;i<9;i++)if(state[i]=='-')state[i]='U';}
+  finally{
+   done=true;tile?.Dispose();SetThreadExecutionState(0x80000000);
+   try{if(Directory.Exists(temp))Directory.Delete(temp,true);state[9]='P';}catch{state[9]='F';}
+   PaintState();string result="QY410-A1-"+new string(state);
+   code.Text=result;
+   info.Text=(state.All(c=>c=='P')?"自动检查全部通过，仍须区分未覆盖的人工场景。":"未全部通过。P 通过，F 失败，U 未能确认，- 未执行。")+"\n只需反馈下方结果码。";
+   if(state[9]=='F')info.Text+="请清理本机 %LOCALAPPDATA% 下本次 QYTest 临时目录。";
+   try{File.WriteAllText(Path.Combine(home,"验收结果.txt"),result+Environment.NewLine,Encoding.ASCII);}catch{info.Text+="结果文件未写入，请复制结果码。";}
+   stop.Text="关闭";
+  }
+ }
+}

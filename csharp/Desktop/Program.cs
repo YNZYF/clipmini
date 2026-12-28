@@ -109,7 +109,7 @@ internal sealed partial class Program : Application
                         sample.Create(new System.Text.Json.Nodes.JsonObject{["fields"]=data});
                         store.Open(id,false);ResetPrefs();RestoreFocus();
                         main.InlineAI("离线样本");main.UpdateLayout();CheckReader.Render(main,"InlineAI");main.EndAssistant();
-                        var hub=new Studio(this);hub.Show();hub.VerifyRich();ApplyTheme("浅色");hub.CheckPages();ApplyTheme("深色");hub.CheckPages("Dark-");CheckReader.Render(hub,"DarkWorkspace");hub.VerifyWorkspace();hub.Close();ApplyTheme("浅色");
+                        var hub=new Studio(this);hub.Show();hub.VerifyRich();ApplyTheme("浅色");hub.CheckPages();ApplyTheme("深色");hub.CheckPages("Dark-");CheckReader.Render(hub,"DarkWorkspace");hub.VerifyWorkspace();hub.VerifyDialogs();hub.Close();ApplyTheme("浅色");
                         var micro=new Mini(this);micro.Show();micro.UpdateLayout();CheckReader.Render(micro,"Mini");micro.Collapse();micro.UpdateLayout();
                         if(micro.Expanded)throw new InvalidDataException("贴边收起异常");
                         micro.Expand(false);micro.UpdateLayout();

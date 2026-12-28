@@ -88,7 +88,14 @@ internal sealed partial class Program : Application
                         if(!renders.Add(CheckReader.Render(main,label)))throw new InvalidDataException("主题画面重复 "+label);
                     }
                     Mark(History.Rows[1].Text);Mark(History.Rows[0].Text);
-                    main.CheckBatch();CheckReader.Render(main,"OrderedSelection");ClearMarks();
+                    main.CheckBatch();CheckReader.Render(main,"OrderedSelection");
+                    var selection=Chosen.ToArray();
+                    for(int i=0;i<4;i++)if(JoinText(i)!=string.Join(new[]{"\r\n"," ","，",""}[i],selection))throw new InvalidDataException("拼接异常");
+                    EnqueueMarked();
+                    if(!Queue.Select(q=>q.Text).SequenceEqual(selection)||Chosen.Count!=0)throw new InvalidDataException("粘贴顺序异常");
+                    Queue.Clear();
+                    if(Keys.Select(k=>ParseKey(k.fallback)).Distinct().Count()!=Keys.Length)throw new InvalidDataException("默认键位冲突");
+                    Snip.VerifyEditor(this);
                     ShowMain(true);await Task.Delay(200);main.CheckLayout();
                     var probe=new WindowView(this,true);probe.Show();Native.NearPointer(probe);await Task.Delay(260);probe.CheckLayout();CheckReader.Render(probe,"Flyout");probe.Close();CheckReader.VerifyVault();
                     string id=J.Id();
@@ -103,7 +110,11 @@ internal sealed partial class Program : Application
                         store.Open(id,false);ResetPrefs();RestoreFocus();
                         main.InlineAI("离线样本");main.UpdateLayout();CheckReader.Render(main,"InlineAI");main.EndAssistant();
                         var hub=new Studio(this);hub.Show();hub.VerifyRich();ApplyTheme("浅色");hub.CheckPages();ApplyTheme("深色");hub.CheckPages("Dark-");CheckReader.Render(hub,"DarkWorkspace");hub.Close();ApplyTheme("浅色");
-                        var micro=new Mini(this);micro.Show();micro.UpdateLayout();CheckReader.Render(micro,"Mini");micro.CheckHistory();CheckReader.Render(micro,"MiniHistory");micro.Close();
+                        var micro=new Mini(this);micro.Show();micro.UpdateLayout();CheckReader.Render(micro,"Mini");micro.Collapse();micro.UpdateLayout();
+                        if(micro.Expanded)throw new InvalidDataException("贴边收起异常");
+                        micro.Expand(false);micro.UpdateLayout();
+                        if(!micro.Expanded)throw new InvalidDataException("贴边展开异常");
+                        micro.CheckHistory();CheckReader.Render(micro,"MiniHistory");micro.Close();
                     }finally{store.Release();if(Directory.Exists(sample.Root))Directory.Delete(sample.Root,true);}
                     Shutdown(0);
                 }catch(Exception ex){

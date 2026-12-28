@@ -20,7 +20,7 @@ internal sealed partial class Studio
         var file=Notebook.Resolve(Db,url)??throw new InvalidDataException("图片已移走或不在当前笔记目录，保留原始版本");
         return new Image{Source=Program.Bitmap(file,800),Stretch=Stretch.Uniform,Width=Math.Clamp(width,40,760),Tag=url};
     }
-    FlowDocument ReadPaper(string html,string plain){
+    FlowDocument ReadPaper(string html,string plain,List<(Run run,XText source)>? bindings=null){
         var flow=new FlowDocument{FontFamily=new FontFamily("Microsoft YaHei UI"),FontSize=16,PagePadding=new Thickness(9)};
         if(html==""){
             foreach(string line in plain.ReplaceLineEndings("\n").Split('\n'))flow.Blocks.Add(new Paragraph(new Run(line)));
@@ -28,7 +28,7 @@ internal sealed partial class Studio
         }
         var body=Notebook.Parse(html);
         void Read(XNode node,InlineCollection inlines){
-            if(node is XText raw){inlines.Add(new Run(raw.Value));return;}
+            if(node is XText raw){var run=new Run(raw.Value);inlines.Add(run);bindings?.Add((run,raw));return;}
             if(node is not XElement el)return;
             string name=el.Name.LocalName;
             if(name=="br"){inlines.Add(new LineBreak());return;}
@@ -143,7 +143,34 @@ internal sealed partial class Studio
         return(new XElement("html",root).ToString(SaveOptions.DisableFormatting),output.ToString());
     }
     static TableCell NewCell()=>new(){BorderThickness=new Thickness(.6),BorderBrush=Brushes.SlateGray,Padding=new Thickness(6)};
+    // Patch text in the original Qt tree. A second rendering must reproduce the
+    // complete edited WPF projection, including non-text changes and whitespace.
+    string? PatchPaper(List<(Run run,XText source)> bindings,string projection,string original){
+        if(bindings.Count==0)return null;
+        var doc=bindings[0].source.Document!;
+        var changed=bindings.Where(x=>x.run.Text!=x.source.Value).ToArray();
+        var undo=changed.Select(x=>x.source.Value).ToArray();
+        try{
+            foreach(var (run,source) in changed)source.Value=run.Text;
+            var candidate=changed.Length==0?original:doc.ToString(SaveOptions.DisableFormatting);
+            var rebuilt=ReadPaper(candidate,"");
+            return WritePaper(rebuilt).html==projection?candidate:null;
+        }finally{
+            for(int i=0;i<undo.Length;i++)changed[i].source.Value=undo[i];
+        }
+    }
     internal void VerifyRich(){
+        const string qt="""<html><head><style>p { white-space: pre-wrap }</style></head><body><table width="88%"><tr><td colspan="2"><p style="-qt-block-indent:2"><a href="https://example.invalid"><span style="color:#335588">保留</span></a>文字</p></td></tr></table></body></html>""";
+        var map=new List<(Run run,XText source)>();
+        var rich=ReadPaper(qt,"",map);
+        if(PatchPaper(map,WritePaper(rich).html,qt)!=qt)throw new InvalidDataException("未修改笔记发生变化");
+        map[0].run.Text="修改 & <内容>";
+        var changed=PatchPaper(map,WritePaper(rich).html,qt)??throw new InvalidDataException("未保留原排版");
+        var expected=Notebook.Parse(qt);
+        expected.Descendants("span").Single().Value=map[0].run.Text;
+        if(!XNode.DeepEquals(expected.Document,Notebook.Parse(changed).Document))throw new InvalidDataException("样式或链接丢失");
+        rich.Blocks.Add(new Paragraph(new Run("新段落")));
+        if(PatchPaper(map,WritePaper(rich).html,qt)!=null)throw new InvalidDataException("未识别结构变化");
         var value=ReadPaper("<html><body><ol start='4'><li>任务<ul><li>子项 &amp; 备注</li></ul></li></ol><table><tr><td colspan='2'><p>单元格</p></td></tr></table></body></html>","");
         var saved=WritePaper(value);
         var second=WritePaper(ReadPaper(saved.html,saved.text));
@@ -155,7 +182,8 @@ internal sealed partial class Studio
         var layout=new DockPanel{Margin=new Thickness(18)};w.Content=layout;
         var tools=new WrapPanel();DockPanel.SetDock(tools,Dock.Top);layout.Children.Add(tools);
         var footer=new WrapPanel();DockPanel.SetDock(footer,Dock.Bottom);layout.Children.Add(footer);
-        var note=ReadPaper(row.S("rich"),body.Text);
+        var bindings=new List<(Run run,XText source)>();
+        var note=ReadPaper(row.S("rich"),body.Text,bindings);
         var editor=new RichTextBox(note){AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,AllowDrop=false};
         layout.Children.Add(editor);
         DataObject.AddPastingHandler(editor,(_,e)=>{
@@ -211,7 +239,19 @@ internal sealed partial class Studio
             if(dirty){
                 var result=WritePaper(note);
                 if(row.S("rich")!=""&&row.S("rich")!=result.html){
-                    if(!Confirm("编辑会重新排版，复杂格式可能简化。保留原始图文版本供恢复，继续？"))return;
+                    var original=row.S("rich");
+                    var kept=PatchPaper(bindings,result.html,original);
+                    if(kept==original){accepted=true;w.Close();return;}
+                    if(kept!=null)result.html=kept;
+                    else if(original.Contains("-qt-",StringComparison.OrdinalIgnoreCase)||
+                            original.Contains("<head",StringComparison.OrdinalIgnoreCase)||
+                            original.Contains("<a ",StringComparison.OrdinalIgnoreCase)){
+                        if(!Confirm("此次修改涉及结构或样式。为保留旧版原稿，将编辑结果另存为新笔记，原稿保持不变。继续？"))return;
+                        var copy=row.DeepClone().AsObject();
+                        copy["uid"]=J.Id();copy["title"]=row.S("title")+" · 编辑副本";
+                        copy["rich"]=result.html;copy["body"]=result.text;copy["book"]=true;
+                        SaveBook(copy);accepted=true;w.Close();return;
+                    }else if(!Confirm("此次修改涉及结构或样式。保留原始图文供恢复并应用新排版？"))return;
                     if(row["p4_original"]==null)row["p4_original"]=new JsonObject{["rich"]=row.S("rich"),["body"]=row.S("body"),["floats"]=row["floats"]?.DeepClone()};
                 }
                 row["rich"]=result.html;row["body"]=result.text;row["book"]=true;

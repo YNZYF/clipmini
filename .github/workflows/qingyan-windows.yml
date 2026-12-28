@@ -30,6 +30,17 @@ jobs:
           $dir=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'
           if(!(Test-Path "$dir/ISCC.exe")){throw 'Inno missing'}
           $dir >> $env:GITHUB_PATH
+      - name: Build standalone offline audit utility
+        run: |
+          dotnet publish OfflineAudit -c Release -o out/audit -warnaserror
+          if($LASTEXITCODE){throw 'audit build'}
+          python Checks/OfflineAudit.py out/audit/Qingyan-Offline-Audit.exe
+          if($LASTEXITCODE){throw 'offline validation'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-audit
+          retention-days: 5
+          path: csharp/out/audit/Qingyan-Offline-Audit.exe
       - name: Build and exercise WPF, DPAPI, SQLite and rollback
         run: ./Validate-Windows.ps1
       - name: Verify Chinese Inno installation and removal

@@ -127,6 +127,24 @@ internal sealed class Snip:Window
         };
         MouseRightButtonUp+=(_,_)=>{if(selected.Width>0)Reset();else Close();};
     }
+    internal static void VerifyEditor(Program host){
+        var image=BitmapSource.Create(320,180,96,96,PixelFormats.Bgra32,null,new byte[320*180*4],1280);
+        var view=new Snip(host,image);
+        try{
+            view.Show();view.UpdateLayout();
+            if(view.ink.ActualWidth<10||view.mode.Items.Count!=6)throw new InvalidDataException("截图布局异常");
+            view.start=new Point(0,0);
+            view.selected=view.Draw(new Point(view.ink.ActualWidth/2,view.ink.ActualHeight/2));
+            view.Place(new Rectangle{Width=24,Height=22,Fill=Brushes.Red},4,4);
+            view.Place(new TextBox{Text="标注"},30,20);
+            var crop=view.Result();
+            if(crop.PixelWidth!=160||crop.PixelHeight!=90)throw new InvalidDataException("裁剪尺寸异常");
+            view.Undo();
+            if(view.ink.Children.Count!=1)throw new InvalidDataException("标注撤回异常");
+            view.Reset();
+            if(view.ink.Children.Count!=0||view.selected.Width!=0)throw new InvalidDataException("重选异常");
+        }finally{view.Close();}
+    }
     internal string? AIFile;
     void Place(UIElement e,double x,double y){Canvas.SetLeft(e,x);Canvas.SetTop(e,y);ink.Children.Add(e);}
     void Undo(){if(!dragging&&ink.Children.Count>0)ink.Children.RemoveAt(ink.Children.Count-1);}

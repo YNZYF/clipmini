@@ -10,12 +10,14 @@ from PySide6.QtGui import QGuiApplication,QCursor,QDesktopServices,QRegion
 from .registry import options,targets,suffix,QUALITY,local_file,DIR_ACTIONS,GROUP_ACTIONS,LABELS,IMAGE,AUDIO,VIDEO,TEXT,DATA,ARCHIVES,GROUPS,group_for,capability_catalog,extension
 from .outputs import staging,publish
 from .gesture import DragGesture,MODS
+from . import profiles
 
 DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",parallel=2,quality=80,max_size=0,gray=False,strip=True,
               pinned=[],hidden=[],presets=[],context_menu=False,dpi=144,pages="",sheet="",audio_bitrate=192,video_bitrate=4000,
               gif_fps=12,gif_width=640,hardware=True,ffmpeg_path="",order=[],hidden_groups=[],template="{name}",
               clipboard_output="path",hotkey="Ctrl+Alt+Y",prefer_system=True,late_modifier=True,ring_size=460,
-              clipboard_ring=True,flip_wheel=True,flip_tab=True)
+              clipboard_ring=True,flip_wheel=True,flip_tab=True,ring_profiles={},ring_groups={},ring_mixed_enabled=True,ring_directory="",
+              ring_collision="rename",ring_template="{name}")
 class ConversionManager(QObject):
     changed=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
@@ -86,6 +88,7 @@ class ConversionManager(QObject):
         for k in ("order","pinned","hidden","hidden_groups","presets"):
             if not isinstance(v[k],list):v[k]=[]
         if not isinstance(v["hotkey"],str):v["hotkey"]="Ctrl+Alt+Y"
+        v["ring_groups"]=profiles.normalized_groups(v.get("ring_groups"));v["ring_profiles"]=profiles.normalized(v.get("ring_profiles"),v["ring_groups"],v["presets"])
         try:
             v["parallel"]=max(1,min(4,int(v["parallel"])))
             v["ring_size"]=max(380,min(560,int(v["ring_size"])))
@@ -96,6 +99,10 @@ class ConversionManager(QObject):
         q=QUrl(url)
         return q.isLocalFile() and self.configure({"directory":q.toLocalFile()})
     @Slot(str,result=bool)
+    def setRingDirectoryUrl(self,url):
+        q=QUrl(url)
+        return q.isLocalFile() and self.configure({"ring_directory":q.toLocalFile()})
+    @Slot(str,result=bool)
     def setFFmpegUrl(self,url):
         q=QUrl(url)
         return q.isLocalFile() and local_file(q.toLocalFile()) and self.configure({"ffmpeg_path":q.toLocalFile()})
@@ -103,18 +110,21 @@ class ConversionManager(QObject):
     def configure(self,values):
         v=self.settings;v.update({k:x for k,x in values.items() if k in DEFAULTS})
         if not(v["flip_tab"] or v["flip_wheel"]):self.notice.emit("至少保留一种环形菜单翻页方式");return False
-        if v["modifier"] not in MODS or v["collision"] not in ("rename","ask") or v["clipboard_output"] not in ("path","image","none"):return False
-        if not isinstance(v.get("template"),str) or len(v["template"])>80:return False
-        trial=v["template"].replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
-        if not trial.strip() or any(c in trial for c in '<>:"/\\|?*{}') or trial.endswith((" ",".")):return False
+        if v["modifier"] not in MODS or v["collision"] not in ("rename","ask") or v["ring_collision"] not in ("rename","ask") or v["clipboard_output"] not in ("path","image","none"):return False
+        for key in ("template","ring_template"):
+            if not isinstance(v.get(key),str) or len(v[key])>80:return False
+            trial=v[key].replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
+            if not trial.strip() or any(c in trial for c in '<>:"/\\|?*{}') or trial.endswith((" ",".")):return False
+        v["ring_groups"]=profiles.normalized_groups(v.get("ring_groups"));v["ring_profiles"]=profiles.normalized(v.get("ring_profiles"),v["ring_groups"],v["presets"])
         try:
             v["ring_size"]=max(380,min(560,int(v["ring_size"])))
             v["parallel"]=max(1,min(4,int(v["parallel"])));v["quality"]=max(1,min(100,int(v["quality"])));v["max_size"]=max(0,min(16000,int(v["max_size"])))
             for key,lo,hi in [("dpi",72,600),("audio_bitrate",32,512),("video_bitrate",200,50000),("gif_fps",6,30),("gif_width",160,1920)]:
                 v[key]=max(lo,min(hi,int(v[key])))
-            if v["directory"]:
-                p=Path(v["directory"])
-                if not p.is_absolute() or str(p).startswith(("\\","//")) or not p.is_dir():raise ValueError()
+            for key in ("directory","ring_directory"):
+                if v[key]:
+                    p=Path(v[key])
+                    if not p.is_absolute() or str(p).startswith(("\\","//")) or not p.is_dir():raise ValueError()
         except (OSError,TypeError,ValueError):self.notice.emit("请选择本机输出文件夹与有效参数");return False
         if v["hotkey"]!=self.settings["hotkey"]:
             from ..platform_services import Keys
@@ -172,14 +182,96 @@ class ConversionManager(QObject):
     @Slot(str)
     def deletePreset(self,key):
         self.configure({"presets":[x for x in self.settings["presets"] if x.get("id")!=key]})
-    def get_options(self,paths,menu=True):
-        valid,skipped,result=options(paths)
-        if not menu:return valid,skipped,result
+    def _filter_menu(self,result):
         pinned=self.settings.get("pinned",[]);order=self.settings.get("order",[])
         hidden=set(self.settings.get("hidden",[]));groups=set(self.settings.get("hidden_groups",[]))
         result=[r for r in result if r["action"] not in hidden and group_for(r["action"]) not in groups]
         result.sort(key=lambda r:(0 if r["action"] in pinned else 1,order.index(r["action"]) if r["action"] in order else len(order)))
-        return valid,skipped,result
+        return result
+    def get_options(self,paths,menu=True):
+        valid,skipped,result=options(paths)
+        return valid,skipped,self._filter_menu(result) if menu else result
+    def _sample_rows(self,group,all_possible=False):
+        ids=profiles.possible(group) if all_possible else profiles.sample_actions(group)
+        return self._filter_menu([{"action":a,"label":v[0],"hint":v[1],"quality":a in ("jpg","webp","avif")}
+                                  for a,v in LABELS.items() if a in ids])
+    def _profile_ids(self,group):
+        saved=self.settings["ring_profiles"].get(group)
+        if saved is not None:return {k:list(v) for k,v in saved.items()}
+        rows,front=self._ring_rows(self._sample_rows(group),None)
+        return {"front":[r["id"] for r in rows[:front]],"back":[r["id"] for r in rows[front:]]}
+    def _extras(self,group):
+        settings=self.settings;return profiles.extras(group,settings["ring_groups"],settings["presets"])
+    def _allowed_profile(self,group):return profiles.possible(group)|set(self._extras(group))
+    @Property("QVariantList",notify=selectionChanged)
+    def profileLayouts(self):
+        hidden=self.settings["hidden"];hidden_groups=self.settings["hidden_groups"]
+        out=[]
+        for group in profiles.PROFILES:
+            layout=self._profile_ids(group);extra=self._extras(group)
+            allowed=profiles.possible(group)|set(extra)
+            valid_ids=[a for a in LABELS if a in allowed]+([profiles.PACK] if profiles.PACK in allowed else [])+list(extra)
+            active=set(layout["front"]+layout["back"])
+            def detail(a):
+                d=dict(extra[a]) if a in extra else profiles.describe(a)
+                actual=d.get("action",a);d["hidden"]=actual in hidden or d["category"] in hidden_groups
+                d["assigned"]=a in active;return d
+            kinds=profiles.INPUT_TYPES.get(group)
+            source=" · ".join(sorted(k.upper() for k in kinds)) if kinds else "真实共同支持的混合文件" if group=="混合文件" else "普通本地文件"
+            out.append({"group":group,"source":source,"customized":group in self.settings["ring_profiles"],
+                        "front":[detail(a) for a in layout["front"] if a in allowed],
+                        "back":[detail(a) for a in layout["back"] if a in allowed],
+                        "catalog":[detail(a) for a in valid_ids],
+                        "available":[detail(a) for a in valid_ids if a not in active]})
+        return out
+    @Slot(str,str,"QVariantList",result=bool)
+    def createRingGroup(self,group,name,actions):
+        if group not in profiles.PROFILES or not name.strip():return False
+        allowed=profiles.possible(group)
+        actions=list(dict.fromkeys(a for a in actions if isinstance(a,str) and a in allowed and a in LABELS))
+        if not 2<=len(actions)<=7:self.message("分组请选择 2–7 个实际功能");return False
+        groups=dict(self.settings["ring_groups"]);rows=list(groups.get(group,[]))
+        if len(rows)>=20:self.message("此类别最多保存 20 个自定义分组");return False
+        rows.append({"id":"@g:"+uuid.uuid4().hex,"name":name.strip()[:24],"actions":actions})
+        groups[group]=rows;return self.configure({"ring_groups":groups})
+    @Slot(str,str,result=bool)
+    def deleteRingGroup(self,group,ident):
+        groups=dict(self.settings["ring_groups"]);groups[group]=[g for g in groups.get(group,[]) if g["id"]!=ident]
+        return self.configure({"ring_groups":groups})
+    def _save_profile(self,group,layout,unhide=None):
+        saved=dict(self.settings["ring_profiles"]);saved[group]=layout
+        values={"ring_profiles":saved}
+        if unhide:
+            actual=self._extras(group).get(unhide,{}).get("action",unhide)
+            values["hidden"]=[a for a in self.settings["hidden"] if a!=actual]
+            values["hidden_groups"]=[g for g in self.settings["hidden_groups"] if g!=group_for(actual)]
+        return self.configure(values)
+    @Slot(str,str,int,str,result=bool)
+    def setProfileSlot(self,group,face,index,action):
+        if group not in profiles.PROFILES or face not in profiles.LIMITS or action not in self._allowed_profile(group):return False
+        layout=self._profile_ids(group);rows=layout[face]
+        if not 0<=index<=len(rows) or index>=profiles.LIMITS[face]:return False
+        if index<len(rows) and rows[index]==action:return True
+        if action in layout["front"]+layout["back"]:self.message("此功能已在正面或背面，先移除原扇区");return False
+        if index==len(rows):rows.append(action)
+        else:rows[index]=action
+        return self._save_profile(group,layout,action)
+    @Slot(str,str,int,result=bool)
+    def removeProfileSlot(self,group,face,index):
+        if group not in profiles.PROFILES or face not in profiles.LIMITS:return False
+        layout=self._profile_ids(group);rows=layout[face]
+        if not 0<=index<len(rows):return False
+        rows.pop(index);return self._save_profile(group,layout)
+    @Slot(str,str,int,int,result=bool)
+    def moveProfileSlot(self,group,face,origin,dest):
+        if group not in profiles.PROFILES or face not in profiles.LIMITS:return False
+        layout=self._profile_ids(group);rows=layout[face]
+        if not(0<=origin<len(rows) and 0<=dest<len(rows)):return False
+        rows.insert(dest,rows.pop(origin));return self._save_profile(group,layout)
+    @Slot(str,result=bool)
+    def resetProfile(self,group):
+        saved=dict(self.settings["ring_profiles"])
+        saved.pop(group,None);return self.configure({"ring_profiles":saved})
     @Property("QVariantList",notify=selectionChanged)
     def choices(self):return self.get_options(self._selected,menu=False)[2]
     @Property("QVariantList",notify=selectionChanged)
@@ -244,8 +336,8 @@ class ConversionManager(QObject):
         if gate and x+w>area.right():x=point.x()-w-24
         if gate and y+h>area.bottom():y=point.y()-h-20
         return dict(x=max(area.left(),min(x,area.right()-w+1)),y=max(area.top(),min(y,area.bottom()-h+1)),w=w,h=h)
-    def _ring_rows(self,rows):
-        """Each face shows compatible real actions. Group overflow and archives into outward fans."""
+    def _ring_rows(self,rows,profile=None):
+        """Profile faces are explicit; incompatible actual targets never appear."""
         result=[]
         for row in rows:
             a=dict(row);children=[]
@@ -255,22 +347,34 @@ class ConversionManager(QObject):
                 if not isinstance(p,dict) or p.get("group")!=group_for(a["action"]) or not isinstance(p.get("id"),str):continue
                 if len(children)>=7:break
                 children.append({"action":a["action"],"quality":"preset:"+p["id"],"label":str(p.get("name","预设"))[:10],"hint":"已保存预设"})
-            a["children"]=children;a["group_only"]=False
-            result.append(a)
-        def group(label,hint,items):
-            return {"action":"","label":label,"hint":hint,"group_only":True,"quality":False,
+            a["children"]=children;a["group_only"]=False;a["id"]=a["action"];result.append(a)
+        def group(ident,label,hint,items):
+            return {"id":ident,"action":"","label":label,"hint":hint,"group_only":True,"quality":False,
                     "children":[child for r in items for child in (r["children"] if r["group_only"] else [{"action":r["action"],"label":r["label"],"hint":r["hint"],"quality":"默认"}])]}
         arc=[r for r in result if r["action"] in ARCHIVES]
+        layout=self.settings["ring_profiles"].get(profile)
+        if layout is not None:
+            by_id={r["id"]:r for r in result}
+            if arc:by_id[profiles.PACK]=group(profiles.PACK,"打包","展开归档格式",arc)
+            for ident,d in self._extras(profile).items():
+                if d["kind"]=="preset" and d["action"] in by_id:
+                    by_id[ident]={**by_id[d["action"]],"id":ident,"label":d["label"],"hint":d["hint"],"children":[],"selected_quality":d["quality"]}
+                elif d["kind"]=="group":
+                    members=[by_id[a] for a in d["actions"] if a in by_id]
+                    if members:by_id[ident]=group(ident,d["label"],"展开分组",members)
+            front=[by_id[a] for a in layout["front"] if a in by_id]
+            back=[by_id[a] for a in layout["back"] if a in by_id]
+            return front+back,len(front)
         if len(result)>6 and len(arc)>1 and len(arc)<len(result):
             first=result.index(arc[0]);result=[r for r in result if r not in arc]
-            result.insert(min(first,len(result)),group("打包","展开归档格式",arc))
+            result.insert(min(first,len(result)),group(profiles.PACK,"打包","展开归档格式",arc))
         if len(result)>14:
-            result=result[:13]+[group("更多","展开其余兼容目标",result[13:])]
-        return result
-    def _menu_meta(self,valid,skipped,preview=False):
+            result=result[:13]+[group("@more","更多","展开其余兼容目标",result[13:])]
+        return result,min(6,len(result))
+    def _menu_meta(self,valid,skipped,front,preview=False,profile=None):
         types=sorted({extension(p).upper() for p in valid})
         title=(types[0] if len(types)==1 else "混合文件" if types else "本地文件")
-        return {"title":title,"files":len(valid),"skipped":len(skipped),"preview":preview}
+        return {"title":title,"files":len(valid),"skipped":len(skipped),"preview":preview,"frontCount":front,"profile":profile or profiles.profile_for(valid)}
     def prepare_drag_press(self):
         # The old progress/result overlay cannot be allowed to take the next real Explorer press.
         # This is a single modifier-qualified press, not work done on every low-level mouse move.
@@ -295,14 +399,22 @@ class ConversionManager(QObject):
         if self._stage==2:return valid==self._ring_paths
         if not rows:
             self.close_ring();return False
-        self._ring_paths=valid;self._ring_options=self._ring_rows(rows);self._ring_meta=self._menu_meta(valid,skipped)
+        profile=profiles.profile_for(valid)
+        if profile=="混合文件" and not self.settings["ring_mixed_enabled"]:self.message("已关闭混合类型环形布局，可使用工作台");self.close_ring();return False
+        menu,front=self._ring_rows(rows,profile)
+        if not menu:self.message("当前自定义圆环没有共同支持的格式，请使用工作台或编辑布局");self.close_ring();return False
+        self._ring_paths=valid;self._ring_options=menu;self._ring_meta=self._menu_meta(valid,skipped,front,profile=profile)
         self._entered=QCursor.pos();self._stage=2;self.ringChanged.emit()
         return True
-    def _show_click(self,valid,rows,skipped=(),preview=False):
-        if not rows:return False
+    def _show_click(self,valid,rows,skipped=(),preview=False,profile=None,initial_face="front"):
+        profile=profile or profiles.profile_for(valid)
+        if not preview and profile=="混合文件" and not self.settings["ring_mixed_enabled"]:return False
+        menu,front=self._ring_rows(rows,profile)
+        if not menu:self.message("当前自定义圆环没有共同支持的格式");return False
         self.close_ring();self._preview=preview;self._click_mode=True;self._ring_paths=list(valid)
         size=self.settings["ring_size"];self._geometry=self.geometry(QCursor.pos(),size,size)
-        self._ring_options=self._ring_rows(rows);self._ring_meta=self._menu_meta(valid,skipped,preview)
+        self._ring_options=menu;self._ring_meta=self._menu_meta(valid,skipped,front,preview,profile)
+        self._ring_meta["initialFace"]=1 if len(menu)>front and (front==0 or initial_face=="back") else 0
         self._stage=2;self.ringChanged.emit();return True
     @Slot(result=bool)
     def showSelectionRing(self):
@@ -310,17 +422,11 @@ class ConversionManager(QObject):
         if not rows:self.message("没有共同支持的环形菜单目标");return False
         return self._show_click(valid,rows,skipped)
     @Slot(str,result=bool)
-    def previewRing(self,group):
-        sample={"图片":"png","PDF":"pdf","文字":"md","数据":"csv","音频":"wav","视频":"mp4","压缩包":"zip","字幕":"srt"}.get(group)
-        if not sample:return False
-        p="布局预览."+sample
-        choices=targets(p)-{"pdf_merge"}
-        hidden=self.settings["hidden"];order=self.settings["order"];pinned=self.settings["pinned"];groups=self.settings["hidden_groups"]
-        rows=[{"action":a,"label":k[0],"hint":k[1],"quality":a in ("jpg","webp","avif")} for a,k in LABELS.items()
-              if a in choices and a not in hidden and group_for(a) not in groups]
-        rows.sort(key=lambda r:(0 if r["action"] in pinned else 1,order.index(r["action"]) if r["action"] in order else len(order)))
-        if not rows:self.message("此类别没有已启用格式");return False
-        return self._show_click([p],rows,preview=True)
+    @Slot(str,str,result=bool)
+    def previewRing(self,group,face="front"):
+        if group not in profiles.PROFILES:return False
+        rows=self._sample_rows(group,group in self.settings["ring_profiles"])
+        return self._show_click(profiles.sample_paths(group),rows,preview=True,profile=group,initial_face=face)
     @Slot()
     def close_ring(self):
         if self._stage:
@@ -336,7 +442,7 @@ class ConversionManager(QObject):
         # next drag will likely start, rather than covering that item's original position.
         release=QCursor.pos()
         self.close_ring()
-        if not self.enqueue(paths,action,quality):return False
+        if not self.enqueue(paths,action,quality,ring=True):return False
         self._ring_jobs=({j["id"] for j in self.active}|{j["id"] for j in self._conflicts})-before
         if self._ring_jobs and not any(j["id"] in self._ring_jobs for j in self._conflicts):
             self._geometry=self.geometry(release,144,144);self._stage=3;self.ringChanged.emit();self.changed.emit()
@@ -373,7 +479,7 @@ class ConversionManager(QObject):
         self._selected=list(valid);self._clipboard_source={};self.selectionChanged.emit()
         self.message("已选择文件，请选择共同支持的目标格式")
         self.panelRequested.emit();return True
-    def enqueue(self,paths,action,quality="默认"):
+    def enqueue(self,paths,action,quality="默认",ring=False):
         valid,skipped,rows=self.get_options(paths,menu=False)
         if action not in [r["action"] for r in rows]:self.message("没有可转换为该格式的文件");return False
         settings=dict(self.settings)
@@ -383,12 +489,14 @@ class ConversionManager(QObject):
             if not preset:self.message("此预设已更新或不存在");return False
             attrs=("directory","collision","quality","max_size","gray","strip","dpi","pages","sheet","audio_bitrate","video_bitrate","gif_fps","gif_width","hardware","template")
             settings.update({k:v for k,v in preset.get("values",{}).items() if k in attrs})
-            directory=settings["directory"]
-            trial=str(settings["template"]).replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
-            if not trial.strip() or any(ch in trial for ch in '<>:"/\\|?*{}') or trial.endswith((" ",".")) or settings["collision"] not in ("ask","rename"):
-                self.message("预设命名或冲突策略已失效");return False
-            if directory and (not Path(directory).is_absolute() or str(directory).startswith(("\\","//")) or not Path(directory).is_dir()):
-                self.message("预设输出文件夹已失效");return False
+        if ring:
+            settings.update(directory=settings["ring_directory"],collision=settings["ring_collision"],template=settings["ring_template"])
+        directory=settings["directory"]
+        trial=str(settings["template"]).replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
+        if not trial.strip() or any(ch in trial for ch in '<>:"/\\|?*{}') or trial.endswith((" ",".")) or settings["collision"] not in ("ask","rename"):
+            self.message("命名或冲突策略已失效");return False
+        if directory and (not Path(directory).is_absolute() or str(directory).startswith(("\\","//")) or not Path(directory).is_dir()):
+            self.message("输出文件夹已失效");return False
         batches=[valid] if action in GROUP_ACTIONS else [[p] for p in valid]
         from datetime import date
         for paths in batches:

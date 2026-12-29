@@ -103,10 +103,11 @@ def converted(src,ext,previous):
 def main():
     with tempfile.TemporaryDirectory(prefix="QY-OLE-",ignore_cleanup_errors=True) as x:
         root=Path(x);data=root/"fresh";data.mkdir()
-        source=root/"QY_OLE_SOURCE";target_dir=root/"QY_OLE_TARGET";source.mkdir();target_dir.mkdir()
+        source=root/"QY_OLE_SOURCE";target_dir=root/"QY_OLE_TARGET";source.mkdir();target_dir.mkdir();other=root/"WORKBENCH_OUTPUT";other.mkdir()
         src=source/"QY_Only_Generated_Shape.png";Image.new("RGBA",(41,27),(30,140,210,150)).save(src);original=hash(src)
         db=Store(data/"clipmini-v3.sqlite",data/"unused.json")
         doc=dict(db.data);doc["privacy_mode"]="offline";doc["auto_update"]=False
+        doc["conversion_settings"]={"directory":str(other),"collision":"ask"}
         doc["floating"]={**doc.get("floating",{}),"reduce_motion":True,"translation_key":False}
         db.commit(doc);db.close()
         cmd=[sys.argv[1],"--data-dir",str(data)] if len(sys.argv)>1 else [sys.executable,str(Path("run_qt.py").resolve()),"--data-dir",str(data)]
@@ -203,6 +204,29 @@ def main():
             finish(18);converted(src,"jpg",prev)
             assert hash(src)==original
             print("PASS actually configured Alt drag converts; all original bytes retained",flush=True)
+            assert not list(other.iterdir()),"ring output must not use the workbench's explicit alternate directory"
+            # Pretend these exact saved faces were edited through the real UI (separately exercised in
+            # the workbench tests). On restart the actual Explorer OLE ring must obey them.
+            stop(p);time.sleep(.6)
+            db=Store(data/"clipmini-v3.sqlite",data/"unused.json");doc=dict(db.data)
+            doc["conversion_settings"]={**doc.get("conversion_settings",{}),
+                "ring_profiles":{"图片":{"front":["webp"],"back":["qoi"]}}}
+            db.commit(doc);db.close();p=launch()
+            until(lambda:win("轻延 · 3.0."),45,"custom face profile startup")
+            prev={q.name for q in source.iterdir()};h=begin(modifier=18)
+            try:
+                snap(h,"07-native-custom-front.png")
+                slide(cursor(),target(h,count=1),15);time.sleep(.06)
+            except Exception:escape(18);raise
+            finish(18);converted(src,"webp",prev)
+            prev={q.name for q in source.iterdir()};h=begin(modifier=18)
+            try:
+                flip_tab();snap(h,"08-native-custom-back.png")
+                slide(cursor(),target(h,count=1),15);time.sleep(.06)
+            except Exception:escape(18);raise
+            finish(18);converted(src,"qoi",prev)
+            assert hash(src)==original and not list(other.iterdir())
+            print("PASS persisted custom WebP/QOI fronts and backs actually convert; source-near location independent of workbench; repeats preserve original",flush=True)
         finally:
             escape(mod)
             if sh:U.PostMessageW(W.HWND(sh),0x10,0,0)

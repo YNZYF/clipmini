@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ScrollView {
     id:root
+    objectName:"preferencesPage"
     clip:true
     contentWidth:availableWidth
     property var prefs:{

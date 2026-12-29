@@ -1,5 +1,5 @@
 """Native clicks against the exact frozen workbench, using UI Automation and real pointer events."""
-import os,sys,subprocess as sp,tempfile,time
+import os,sys,subprocess as sp,tempfile,time,json,sqlite3
 from pathlib import Path
 from PIL import Image,ImageGrab
 from clipmini_qt.store import Store
@@ -20,14 +20,33 @@ def find_control(hwnd,name,kind=50000,right=False):
 def find_button(hwnd,name):
     return find_control(hwnd,name)
 
+def shown_control(hwnd,name,kind=50000,right=False):
+    node=find_control(hwnd,name,kind,right)
+    if not node:return None
+    q=node.CurrentBoundingRectangle;l,t,r,b=rect(hwnd)
+    if q.right<=q.left+2 or q.bottom<=q.top+2 or not(l<=((q.left+q.right)//2)<=r and t<=((q.top+q.bottom)//2)<=b):return None
+    return node
 def click(hwnd,name,kind=50000,right=False):
-    node=until(lambda:find_control(hwnd,name,kind,right),8,"Native UI control missing: "+name)
+    node=until(lambda:shown_control(hwnd,name,kind,right),8,"Native UI control missing: "+name)
     assert node.CurrentIsEnabled,("Disabled native control",name)
     r=node.CurrentBoundingRectangle
     assert r.right>r.left+2 and r.bottom>r.top+2,("No real click rectangle",name)
     U.SetCursorPos((r.left+r.right)//2,(r.top+r.bottom)//2)
     U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0);time.sleep(.25)
 
+def scroll_to(hwnd,name,kind=50000,right=False):
+    l,t,r,b=rect(hwnd)
+    for _ in range(10):
+        if shown_control(hwnd,name,kind,right):return
+        U.SetCursorPos(l+min(215,(r-l)//3),t+(b-t)//2)
+        U.mouse_event(0x800,0,0,-360,0);time.sleep(.2)
+    raise RuntimeError("Native scroll did not reveal "+name)
+def stored_settings(path):
+    conn=sqlite3.connect(Path(path).as_uri()+"?mode=ro",uri=True,timeout=4)
+    try:
+        row=conn.execute("SELECT body FROM fields WHERE name='conversion_settings'").fetchone()
+        return json.loads(row[0]) if row else {}
+    finally:conn.close()
 def snap(hwnd,name):
     dest=Path(os.environ.get("QY_UI_PREVIEW","ui-preview"));dest.mkdir(parents=True,exist_ok=True)
     ImageGrab.grab(bbox=rect(hwnd)).save(dest/name)
@@ -35,9 +54,10 @@ def snap(hwnd,name):
 def main():
     exe=Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="QY-workbench-native-",ignore_cleanup_errors=True) as tmp:
-        root=Path(tmp);data=root/"data";data.mkdir()
+        root=Path(tmp);data=root/"data";data.mkdir();other=root/"workbench-output";other.mkdir()
         db=Store(data/"clipmini-v3.sqlite",data/"unused.json")
         d=dict(db.data);d.update(privacy_mode="offline",auto_update=False,qt_sync_enabled=False)
+        d["conversion_settings"]={"directory":str(other),"collision":"ask"}
         d["floating"]={**d.get("floating",{}),"reduce_motion":True,"start_docked":False}
         db.commit(d);db.close()
         a=root/"Filee-inspired-generated.png";Image.new("RGBA",(160,92),(90,140,218,145)).save(a);before=hash(a)
@@ -61,7 +81,7 @@ def main():
             click(h,"转换为 WebP");snap(h,"11-windows-selected-target.png")
             click(h,"转换参数");time.sleep(.3);snap(h,"12-windows-conversion-parameters.png")
             click(h,"完成");click(h,"开始转换")
-            out=root/"Filee-inspired-generated.webp"
+            out=other/"Filee-inspired-generated.webp"
             until(lambda:out.is_file() and out.stat().st_size>0,45,"native real workbench click generated output")
             with Image.open(out) as im:assert im.size==(160,92)
             assert hash(a)==before
@@ -75,11 +95,31 @@ def main():
             with Image.open(jpg) as im:assert im.size==(160,92)
             activate(h);click(h,"设置");click(h,"格式转换",right=True)
             click(h,"触发修饰键",kind=0,right=True)
-            key(40);time.sleep(.09);key(40,False);key(13);time.sleep(.09);key(13,False)
-            until(lambda:find_control(h,"按住 Alt 拖拽打开环形菜单",kind=0),7,"real Alt dynamic settings label")
+            click(h,"Alt",kind=0,right=True)
+            until(lambda:find_control(h,"当前触发修饰键：Alt",kind=0),7,"real Alt dynamic settings hint")
             snap(h,"15-windows-dynamic-alt-settings.png")
+            scroll_to(h,"编辑背面",right=True);click(h,"编辑背面",right=True)
+            scroll_to(h,"选择 PNG",kind=0,right=True);click(h,"选择 PNG",kind=0,right=True)
+            # Actual native three-pane function selection must persist to the source profile.
+            until(lambda:stored_settings(data/"clipmini-v3.sqlite").get("ring_profiles",{}).get("图片",{}).get("back",[None])[0]=="png",7,"native profile back replacement persisted")
+            snap(h,"16-windows-three-pane-profile-editor.png")
+            # Using the newly selected back-face target on two files in different folders must
+            # produce a result in each source folder, even when workbench saves elsewhere.
+            north=root/"north";north.mkdir();south=root/"south";south.mkdir()
+            a1=north/"one.jpg";a2=south/"two.jpg"
+            for pth in (a1,a2):Image.new("RGB",(160,92),(70,120,200)).save(pth)
+            h1,h2=hash(a1),hash(a2)
+            q=sp.run([str(exe),"--data-dir",str(data),"--convert-shell","ring",str(a1),str(a2)],timeout=40)
+            assert q.returncode==0,q.returncode
+            donut=until(lambda:win("轻延 · 格式转换"),10,"native custom-click donut")
+            key(9);time.sleep(.13);key(9,False);time.sleep(.24)
+            snap(donut,"17-windows-custom-back-ring.png")
+            U.SetCursorPos(*target(donut,count=8));time.sleep(.1);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
+            until(lambda:(north/"one.png").exists() and (south/"two.png").exists(),45,"two actual source-adjacent outputs selected via saved back slot")
+            assert hash(a1)==h1 and hash(a2)==h2
+            assert {p.name for p in other.iterdir()}=={"Filee-inspired-generated.webp"}
             assert hash(a)==before
-            print("PASS native click-mode conversion, navigation, actual settings changed to Alt and UI label follows",flush=True)
+            print("PASS native configurable face, real Alt hint, persisted replacement, native click multimode separate source-near outputs",flush=True)
             print("PASS exact frozen Windows native workbench: catalog tabs, no-file capability, shell selection, incompatible targets, real button click converted WebP",flush=True)
         finally:
             if p.poll() is None:sp.run(["taskkill","/F","/T","/PID",str(p.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL)

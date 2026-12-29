@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 
 ColumnLayout {
     id:root;objectName:"conversionSettingsPage";property var c:backend.conversion;spacing:10
+    FolderDialog{id:ringOutDir;title:"选择环形转换专属目录";onAccepted:c.setRingDirectoryUrl(String(selectedFolder))}
     FolderDialog{id:outDir;title:"选择本机转换结果目录";onAccepted:c.setDirectoryUrl(String(selectedFolder))}
     FileDialog{id:ff;title:"选择已安装且可信的 ffmpeg.exe";nameFilters:["FFmpeg (ffmpeg.exe)"];onAccepted:c.setFFmpegUrl(String(selectedFile))}
     component Card:FrostPane{
@@ -27,6 +28,7 @@ ColumnLayout {
         Layout.fillWidth:true;spacing:9
         Label{Layout.preferredWidth:132;Layout.minimumWidth:95;text:field.title;color:Theme.ink;font.pixelSize:13;wrapMode:Text.Wrap}
         GlassField{
+            objectName:"conversionField-"+field.key;Accessible.name:field.title
             Layout.fillWidth:true;text:String(root.c.settings[field.key])
             onEditingFinished:{let v={};v[field.key]=text;if(!root.c.configure(v))text=String(root.c.settings[field.key])}
         }
@@ -59,7 +61,7 @@ ColumnLayout {
         heading:"拖拽与快捷键";number:"01"
         RowLayout{
             Layout.fillWidth:true
-            Label{objectName:"conversionTriggerLabel";Layout.fillWidth:true;text:"按住 "+c.settings.modifier+" 拖拽打开环形菜单";font.pixelSize:14;font.weight:Font.DemiBold;color:Theme.ink;wrapMode:Text.Wrap}
+            Label{objectName:"conversionTriggerLabel";Layout.fillWidth:true;text:"拖拽打开环形菜单";font.pixelSize:14;font.weight:Font.DemiBold;color:Theme.ink;wrapMode:Text.Wrap}
             GlassSwitch{objectName:"conversionDragEnabled";checked:c.settings.enabled;onToggled:c.configure({enabled:checked})}
         }
         RowLayout{
@@ -72,7 +74,7 @@ ColumnLayout {
             }
         }
         Hint{
-            objectName:"conversionTriggerHint"
+            objectName:"conversionTriggerHint";Accessible.name:"当前触发修饰键："+c.settings.modifier
             text:"按住 "+c.settings.modifier+" 拖动资源管理器或桌面的文件，环形菜单会自动出现在光标附近，不需要停留或经过额外入口。拖向格式并松手即可转换；拖出圆环继续原来的 Windows 拖放，松开修饰键或 Esc 取消转换。"
         }
         Toggle{title:"先拖拽，再按 "+c.settings.modifier+" 也可触发";key:"late_modifier"}
@@ -85,50 +87,32 @@ ColumnLayout {
     }
     Card{
         heading:"环形菜单布局";number:"02"
-        Hint{text:"选取文件类型即可预览真实可点击圆环。正面显示前 6 个常用目标，背面展示其余能力；打包与更多选项可以在扇区外侧展开。隐藏和排序只影响环形菜单，工作台仍保留全部格式。"}
+        Hint{text:"选类别 → 排列正/背面 → 选择真实功能或命名预设。每种文件类别独立保存，工作台始终保留完整目录；混合文件只显示共同支持的目标。"}
+        ConversionLayoutEditor{Layout.fillWidth:true;converter:root.c}
         RowLayout{
-            Layout.fillWidth:true
-            GlassChoice{id:profileGroup;objectName:"conversionProfile";Layout.fillWidth:true;model:c.groups;currentIndex:0}
-            GlassButton{objectName:"conversionRingPreview";text:"预览环形菜单";glyph:"convert";accent:true;onClicked:c.previewRing(profileGroup.currentText)}
-        }
-        Flow{
-            Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height;spacing:6
-            Repeater{model:c.groups;delegate:GlassButton{required property string modelData;text:modelData;accent:!c.settings.hidden_groups.includes(modelData);onClicked:c.toggleGroup(modelData)}}
-        }
-        RowLayout{
-            Layout.fillWidth:true
-            Label{Layout.fillWidth:true;text:profileGroup.currentText+" · 扇区顺序";font.pixelSize:13;color:Theme.ink}
-            Label{text:"拖动排序 / 置顶 / 隐藏";font.pixelSize:11;color:Theme.secondary}
-        }
-        ListView{
-            id:orders;Layout.fillWidth:true;Layout.preferredHeight:Math.min(245,model.length*40+5);clip:true
-            model:c.formats.filter(r=>r.group===profileGroup.currentText);spacing:5;boundsBehavior:Flickable.StopAtBounds
-            ScrollBar.vertical:ScrollBar{}
-            delegate:SheetSurface{
-                id:formatRow;required property var modelData;required property int index
-                width:orders.width-6;height:36;radius:11
-                RowLayout{
-                    anchors.fill:parent;anchors.margins:4;spacing:5
-                    Label{text:"⠿";font.pixelSize:20;color:Theme.secondary;Layout.preferredWidth:25
-                        MouseArea{anchors.fill:parent;cursorShape:Qt.SizeVerCursor
-                            onReleased:e=>{
-                                let point=mapToItem(orders.contentItem,e.x,e.y)
-                                let i=orders.indexAt(8,point.y)
-                                if(i>=0&&i!==formatRow.index){
-                                    let target=orders.model[i].action
-                                    let globalIndex=c.formats.findIndex(row=>row.action===target)
-                                    if(globalIndex>=0)c.moveFormat(modelData.action,globalIndex)
-                                }
-                            }}}
-                    Label{Layout.fillWidth:true;text:modelData.label;color:Theme.ink;elide:Text.ElideRight}
-                    GlassButton{text:modelData.pinned?"已置顶":"置顶";quiet:true;accent:modelData.pinned;onClicked:c.toggleFormat(modelData.action,"pinned")}
-                    GlassButton{text:modelData.hidden?"已隐藏":"显示";quiet:true;onClicked:c.toggleFormat(modelData.action,"hidden")}
-                }
-            }
+            visible:c.settings.hidden.length>0||c.settings.hidden_groups.length>0;Layout.fillWidth:true
+            Hint{Layout.fillWidth:true;text:"之前保存了全局隐藏的格式或类别。"}
+            GlassButton{text:"恢复全部隐藏项";quiet:true;onClicked:c.configure({hidden:[],hidden_groups:[]})}
         }
     }
     Card{
         heading:"输出与批处理";number:"03"
+        SectionTitle{text:"快速环形转换 · 独立保存位置"}
+        Hint{text:c.settings.ring_directory?"环形转换保存到："+c.settings.ring_directory:"默认：分别保存到每个源文件旁边（与工作台目录无关）。"}
+        RowLayout{
+            Layout.fillWidth:true
+            GlassButton{text:"环形专属目录";onClicked:ringOutDir.open()}
+            GlassButton{text:"恢复默认源文件旁";quiet:true;onClicked:c.configure({ring_directory:""})}
+            Item{Layout.fillWidth:true}
+        }
+        RowLayout{
+            Layout.fillWidth:true
+            Label{text:"环形同名处理";color:Theme.ink;Layout.fillWidth:true;font.pixelSize:13}
+            GlassChoice{model:["自动编号","询问后编号"];currentIndex:c.settings.ring_collision==="ask"?1:0;onActivated:c.configure({ring_collision:currentIndex?"ask":"rename"})}
+        }
+        Field{title:"环形命名模板";key:"ring_template"}
+        Hint{text:"默认文件名保持原名，仅改变格式；同名另存。多文件分别转换各自位置，合并或打包的单个文件在首个源文件旁；剪贴板临时图片放到本机转换结果文件夹。"}
+        SectionTitle{text:"工作台与右键直接转换 · 独立目录"}
         Hint{text:c.settings.directory||"默认生成在源文件旁边，源文件不会被删除或覆盖。"}
         RowLayout{
             Layout.fillWidth:true

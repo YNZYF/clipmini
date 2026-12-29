@@ -20,6 +20,8 @@ ComboBox {
     delegate:ItemDelegate{
         id:option
         required property int index
+        objectName:"glassChoiceOption-"+index
+        Accessible.name:control.textAt(index)
         width:control.popup.availableWidth
         implicitHeight:38
         topInset:2;bottomInset:2

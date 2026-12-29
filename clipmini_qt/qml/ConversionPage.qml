@@ -143,7 +143,7 @@ Item {
                         Layout.fillWidth:true;text:drop.containsDrag?"松手添加到转换工作台":root.fileCount?"已选择 "+root.fileCount+" 个文件":"拖入文件，随心转换"
                         font.pixelSize:16;font.weight:Font.DemiBold;color:Theme.ink;elide:Text.ElideRight
                     }
-                    SmallLabel{Layout.fillWidth:true;elide:Text.ElideRight;text:root.fileCount?root.converter.choices.length+" 项共同支持的操作 · 不覆盖源文件":"支持 "+root.totalFormats+" 项操作 · 本地离线 · "+converter.settings.hotkey}
+                    SmallLabel{objectName:"conversionHotkeyHint";Layout.fillWidth:true;elide:Text.ElideRight;text:root.fileCount?root.converter.choices.length+" 项共同支持的操作 · 不覆盖源文件":"支持 "+root.totalFormats+" 项操作 · 本地离线 · "+converter.settings.hotkey}
                 }
                 GlassButton{objectName:"formatChoose";text:"添加文件";accent:true;onClicked:chooser.open()}
                 GlassButton{objectName:"formatClipboard";text:"剪贴板";glyph:root.width>580?"clip":"";onClicked:converter.fromClipboard()}
@@ -292,7 +292,7 @@ Item {
                         model:root.category==="history"?converter.results:converter.results.slice(0,4)
                         delegate:FrostPane{
                             required property var modelData
-                            Layout.fillWidth:true;implicitHeight:modelData.ok?77:53;radius:15
+                            Layout.fillWidth:true;implicitHeight:modelData.ok?95:53;radius:15
                             ColumnLayout{
                                 anchors.fill:parent;anchors.margins:9;spacing:4
                                 RowLayout{
@@ -301,6 +301,7 @@ Item {
                                     Label{Layout.fillWidth:true;text:modelData.name;elide:Text.ElideMiddle;color:Theme.ink;font.pixelSize:13}
                                     SmallLabel{text:modelData.message;Layout.maximumWidth:Math.max(120,root.width*.42);elide:Text.ElideRight}
                                 }
+                                SmallLabel{visible:modelData.ok;Layout.fillWidth:true;text:modelData.path;elide:Text.ElideMiddle}
                                 RowLayout{
                                     visible:modelData.ok;Layout.fillWidth:true
                                     GlassButton{text:"打开文件";quiet:true;onClicked:converter.openFile(modelData.path)}

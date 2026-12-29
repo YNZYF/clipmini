@@ -22,9 +22,10 @@ Window {
     readonly property real holeR:baseR*.35
     readonly property real fanR:baseR+(outerR-baseR)*.57
     readonly property var choices:converter.ringOptions
-    readonly property bool hasBack:choices.length>6
+    readonly property int frontCount:meta.frontCount===undefined?Math.min(6,choices.length):meta.frontCount
+    readonly property bool hasBack:frontCount>0&&choices.length>frontCount
     property int face:0
-    readonly property var sectors:face?choices.slice(6):choices.slice(0,6)
+    readonly property var sectors:face?choices.slice(frontCount):choices.slice(0,frontCount)
     property int hovered:-1
     property int groupIndex:-1
     property int subHover:-1
@@ -73,9 +74,9 @@ Window {
     function hit(){
         if(subHover>=0&&subHover<childrenOfGroup.length)return childrenOfGroup[subHover]
         if(hovered>=0&&hovered<sectors.length&&!sectors[hovered].group_only&&groupIndex===-1)
-            return {action:sectors[hovered].action,quality:"默认"}
+            return {action:sectors[hovered].action,quality:sectors[hovered].selected_quality||"默认"}
         if(hovered>=0&&hovered<sectors.length&&!sectors[hovered].group_only&&subHover<0&&mainHot)
-            return {action:sectors[hovered].action,quality:"默认"}
+            return {action:sectors[hovered].action,quality:sectors[hovered].selected_quality||"默认"}
         return null
     }
     property bool mainHot:false
@@ -98,7 +99,7 @@ Window {
     onStageChanged:{
         face=0;hovered=-1;groupIndex=-1;subHover=-1;groupDelay.stop();hadFocus=false;enteredDisk=false;mainHot=false
         leave.stop()
-        if(stage===2){appearance.restart();Qt.callLater(()=>{converter.mask(ring);if(clickMode){ring.requestActivate();body.forceActiveFocus()}})}
+        if(stage===2){appearance.restart();Qt.callLater(()=>{ring.face=(ring.meta.initialFace||ring.frontCount===0)?1:0;paint.requestPaint();converter.mask(ring);if(clickMode){ring.requestActivate();body.forceActiveFocus()}})}
         else if(stage>0)Qt.callLater(()=>converter.mask(ring))
         paint.requestPaint();progressPaint.requestPaint()
     }

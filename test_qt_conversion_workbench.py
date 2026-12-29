@@ -1,5 +1,5 @@
 """Exercise actual workbench user controls and produce real Qt window captures."""
-import os,unittest
+import os,unittest,math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
@@ -31,6 +31,30 @@ def tap(window,name):
     p=target.mapToScene(QPointF(target.width()/2,target.height()/2))
     QTest.mouseClick(window,Qt.LeftButton,Qt.NoModifier,QPoint(round(p.x()),round(p.y())))
     QTest.qWait(160)
+
+def scroll_settings_to(window,name):
+    p=item(window,name);assert p is not None,name
+    prefs=item(window,"preferencesPage");flick=prefs.property("contentItem")
+    y=p.mapToScene(QPointF(p.width()/2,p.height()/2)).y()
+    flick.setProperty("contentY",max(0,flick.property("contentY")+y-340))
+    QTest.qWait(180)
+
+def choose(window,name,index):
+    tap(window,name)
+    QTest.qWait(160)
+    option=item(window,"glassChoiceOption-"+str(index));assert option is not None,"popup option"
+    p=option.mapToScene(QPointF(option.width()/2,option.height()/2))
+    QTest.mouseClick(window,Qt.LeftButton,Qt.NoModifier,QPoint(round(p.x()),round(p.y())))
+    QTest.qWait(180)
+
+def select_wedge(window,index):
+    scroll_settings_to(window,"ringLayoutPreview")
+    preview=item(window,"ringLayoutPreview")
+    radius=preview.property("outerRadius")*.68
+    angle=-math.pi/2+index*2*math.pi/preview.property("capacity")
+    p=preview.mapToScene(QPointF(preview.width()/2+math.cos(angle)*radius,preview.height()/2+math.sin(angle)*radius))
+    QTest.mouseClick(window,Qt.LeftButton,Qt.NoModifier,QPoint(round(p.x()),round(p.y())))
+    QTest.qWait(150)
 
 def wait_result(c):
     for _ in range(200):
@@ -116,19 +140,77 @@ class Workbench(unittest.TestCase):
                 main.setProperty("section","settings");QTest.qWait(140)
                 header=item(main,"group格式转换");self.assertIsNotNone(header);QMetaObject.invokeMethod(header,"clicked");QTest.qWait(180)
                 trigger=item(main,"conversionTriggerLabel");hint=item(main,"conversionTriggerHint");self.assertIsNotNone(trigger)
-                self.assertIn("Ctrl",trigger.property("text"))
-                self.assertTrue(b.conversion.configure({"modifier":"Alt"}));QTest.qWait(120)
-                self.assertIn("Alt",trigger.property("text"));self.assertIn("Alt",hint.property("text"));self.assertNotIn("Ctrl",hint.property("text"))
+                self.assertEqual(trigger.property("text"),"拖拽打开环形菜单")
+                self.assertIn("Ctrl",hint.property("text"))
+                # Change the actual combo through its UI and verify stable generic heading.
+                choose(main,"conversionModifier",1)
+                self.assertEqual(b.conversion.settings["modifier"],"Alt")
+                self.assertEqual(trigger.property("text"),"拖拽打开环形菜单")
+                self.assertIn("Alt",hint.property("text"));self.assertNotIn("Ctrl",hint.property("text"))
+                field=item(main,"conversionField-hotkey");self.assertIsNotNone(field)
+                field.setProperty("text","Ctrl+Alt+U");QMetaObject.invokeMethod(field,"editingFinished");QTest.qWait(100)
+                self.assertEqual(b.conversion.settings["hotkey"],"Ctrl+Alt+U")
                 if preview:assert main.grabWindow().save(str(out/"06-dynamic-settings-alt.png"))
-                self.assertTrue(b.conversion.previewRing("图片"));QTest.qWait(120);self.assertTrue(b.conversion.ringPreview)
+                # Choose a real visual wedge and replace it by clicking the function library.
+                select_wedge(main,0)
+                scroll_settings_to(main,"layoutAction-webp");tap(main,"layoutAction-webp")
+                self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["front"][0],"webp")
+                self.assertNotIn("webp",b.conversion.settings["hidden"])
+                scroll_settings_to(main,"profileBack");tap(main,"profileBack")
+                before_back=list(b.conversion.settings["ring_profiles"]["图片"]["back"]);self.assertTrue(before_back)
+                select_wedge(main,0);scroll_settings_to(main,"profileRemove");tap(main,"profileRemove")
+                self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["back"],before_back[1:])
+                select_wedge(main,len(before_back)-1)
+                scroll_settings_to(main,"layoutAction-jpg");tap(main,"layoutAction-jpg")
+                self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["back"][-1],"jpg")
+                scroll_settings_to(main,"profilePin");tap(main,"profilePin")
+                self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["back"][0],"jpg")
+                # Actual creation of a group from the library through the themed editor.
+                scroll_settings_to(main,"layoutNewGroup");tap(main,"layoutNewGroup")
+                scroll_settings_to(main,"layoutAction-png");tap(main,"layoutAction-png")
+                scroll_settings_to(main,"layoutAction-jpg");tap(main,"layoutAction-jpg")
+                name=item(main,"layoutCreationName");name.setProperty("text","分享组合")
+                scroll_settings_to(main,"layoutSaveCreation");tap(main,"layoutSaveCreation")
+                custom=b.conversion.settings["ring_groups"]["图片"][0]["id"]
+                select_wedge(main,1);scroll_settings_to(main,"layoutAction-"+custom);tap(main,"layoutAction-"+custom)
+                self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["back"][1],custom)
+                # A named preset is a separate direct slot, with the current parameter recipe.
+                self.assertTrue(b.conversion.savePreset("高清分享","图片"))
+                spec=b.conversion.settings["presets"][-1]["id"]
+                self.assertTrue(b.conversion.setProfileSlot("图片","back",2,"@p:"+spec+":jpg"))
+                self.assertEqual(store.data["conversion_settings"]["ring_profiles"],b.conversion.settings["ring_profiles"])
                 if preview:
-                    live=item(main,"conversionRing")
-                    assert live.grabWindow().save(str(out/"07-live-ring-preview.png"))
-                    pt=QPoint(round(live.width()/2),round(live.height()/2-live.property("baseR")*.70))
-                    QTest.mouseMove(live,pt);QTest.qWait(380)
-                    assert live.grabWindow().save(str(out/"08-live-external-preset-fan.png"))
+                    scroll_settings_to(main,"layoutFilter-all");tap(main,"layoutFilter-all")
+                    scroll_settings_to(main,"ringLayoutPreview")
+                    assert main.grabWindow().save(str(out/"07-three-column-profile-editor.png"))
+                self.assertTrue(b.conversion.previewRing("图片","back"));QTest.qWait(150)
+                ring=item(main,"conversionRing");self.assertTrue(b.conversion.ringPreview)
+                self.assertEqual(ring.property("face"),1)
+                if preview:assert ring.grabWindow().save(str(out/"08-custom-back-ring.png"))
                 b.conversion.close_ring();QTest.qWait(60)
+                # A newly supported category gets its own independent back profile.
+                sub_layout=next(r for r in b.conversion.profileLayouts if r["group"]=="字幕")
+                vtt_idx=next(i for i,row in enumerate(sub_layout["front"]) if row["id"]=="vtt")
+                self.assertTrue(b.conversion.removeProfileSlot("字幕","front",vtt_idx))
+                self.assertTrue(b.conversion.setProfileSlot("字幕","back",0,"vtt"))
+                self.assertEqual(b.conversion.settings["ring_profiles"]["字幕"]["back"][0],"vtt")
+                # Workbench's unified directory and ask conflict policy must not leak into ring quick conversions.
+                folder2=root/"different-source";folder2.mkdir();other=root/"workbench-output";other.mkdir()
+                p2=folder2/"sample-b.png";Image.new("RGBA",(122,81),(100,200,50,120)).save(p2);p2_before=p2.read_bytes()
+                self.assertTrue(b.conversion.configure({"directory":str(other),"collision":"ask"}))
                 main.setProperty("section","格式转换");QTest.qWait(160)
+                hk=item(main,"conversionHotkeyHint");self.assertIn("Ctrl+Alt+U",hk.property("text"))
+                b.conversion.addUrls([QUrl.fromLocalFile(str(p)).toString(),QUrl.fromLocalFile(str(p2)).toString()])
+                self.assertTrue(b.conversion.showSelectionRing());QTest.qWait(160)
+                ring=item(main,"conversionRing");self.assertEqual(b.conversion.ringOptions[0]["action"],"webp")
+                top=QPoint(round(ring.width()/2),round(ring.height()/2-ring.property("baseR")*.70))
+                QTest.mouseMove(ring,top);QTest.qWait(65);QTest.mouseClick(ring,Qt.LeftButton,Qt.NoModifier,top)
+                wait_result(b.conversion)
+                self.assertTrue((root/"sample (2).webp").is_file())
+                self.assertTrue((folder2/"sample-b.webp").is_file())
+                self.assertFalse(list(other.iterdir()))
+                self.assertEqual(p.read_bytes(),before);self.assertEqual(p2.read_bytes(),p2_before)
+                b.conversion.close_ring();b.conversion.clear();QTest.qWait(100)
                 if preview:
                     # Use the actual application's existing themes, not a separate visual mockup.
                     b.tools.configure({"appearance":"深色"});QTest.qWait(300)

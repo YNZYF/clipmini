@@ -50,6 +50,7 @@ Window{
         ColumnLayout{
             Layout.fillWidth:true;visible:!!panel.result
             Label{Layout.fillWidth:true;text:panel.result?panel.result.name+" · "+panel.result.message:"";color:panel.result&&panel.result.ok?Theme.accent:Theme.warning;elide:Text.ElideRight}
+            Label{visible:!!panel.result&&panel.result.ok;Layout.fillWidth:true;text:panel.result?panel.result.path:"";font.pixelSize:10;color:Theme.secondary;elide:Text.ElideMiddle}
             RowLayout{visible:!!panel.result&&panel.result.ok
                 GlassButton{text:"打开文件";quiet:true;onClicked:c.openFile(panel.result.path)}
                 GlassButton{text:"打开目录";quiet:true;onClicked:c.openFolder(panel.result.path)}

@@ -51,7 +51,7 @@ class DragGesture(QObject):
     def __init__(self,owner):
         super().__init__(owner);self.owner=owner;self.hook=0;self.callback=None
         self.origin=None;self.point=None;self.moved=0.;self.last=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
-        self.modifier="Ctrl";self.late=False;self.flip_wheel=True;self.flip_tab=True;self.wheels=0;self.opened_at=0.
+        self.modifier="Ctrl";self.late=False;self.flip_wheel=True;self.flip_tab=True;self.wheels=0;self.opened_at=0.;self.had_modifier=False
         self.timer=QTimer(self,interval=16);self.timer.timeout.connect(self.tick)
     def install(self):
         if self.hook or sys.platform!="win32" or QGuiApplication.platformName()!="windows":return
@@ -73,13 +73,16 @@ class DragGesture(QObject):
                         self.flip_wheel=settings["flip_wheel"];self.flip_tab=settings["flip_tab"];self.wheels=0
                         if not settings["enabled"] or not(held(self.modifier) or self.late):
                             return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
-                        if held(self.modifier):self.owner.prepare_drag_press()
+                        self.had_modifier=held(self.modifier)
+                        if self.had_modifier:self.owner.prepare_drag_press()
                         elif self.timer.isActive() and self.shown:QTimer.singleShot(0,self.owner.end_drag)
                         self.timer.stop()
                         p=C.cast(param,C.POINTER(Mouse)).contents.point
                         self.origin=(p.x,p.y);self.point=self.origin;self.last=time.monotonic()
                         self.moved=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
-                        if held(self.modifier):self.timer.start()
+                        # Windows' native drag loop may omit mouse-move hooks. Only while the actual button
+                        # is held, poll for a late modifier; the idle desktop has no running poll timer.
+                        self.timer.setInterval(16 if self.had_modifier else 32);self.timer.start()
                     elif self.origin:
                         if message==0x200:
                             p=C.cast(param,C.POINTER(Mouse)).contents.point
@@ -104,14 +107,22 @@ class DragGesture(QObject):
     def tick(self):
         if not self.origin:return self.reset()
         now=time.monotonic();u=C.windll.user32
-        if not held(self.modifier) or u.GetAsyncKeyState(27)&0x8000:
-            trace("cancelled modifier/Esc");return self.reset()
+        if u.GetAsyncKeyState(27)&0x8000:
+            trace("cancelled Esc");return self.reset()
         if self.released:
-            # Let OLE finish processing WM_LBUTTONUP before destroying its target.
-            if now-self.released>.25:return self.reset()
+            # Give the native OLE target a small grace after a qualified release.
+            if not self.shown or now-self.released>.25:return self.reset()
             return
         if not u.GetAsyncKeyState(1)&0x8000:
+            if not self.shown:return self.reset()
             self.released=now;return
+        if not held(self.modifier):
+            if self.had_modifier or not self.late:
+                trace("cancelled modifier");return self.reset()
+            return
+        if not self.had_modifier:
+            self.had_modifier=True;self.owner.prepare_drag_press();self.timer.setInterval(16)
+            trace("late modifier detected during held mouse")
         if self.shell is None:
             self.shell=shell_at(*self.origin)
             if not self.shell:trace("origin is not verified Explorer");return self.reset()
@@ -134,7 +145,7 @@ class DragGesture(QObject):
             self.wheels=0
         self.tab=tab
     def reset(self):
-        self.timer.stop();self.origin=None;self.shell=None;self.shown=False;self.released=0.
+        self.timer.stop();self.origin=None;self.shell=None;self.shown=False;self.had_modifier=False;self.released=0.
         self.owner.end_drag()
     def stop(self):
         self.reset()

@@ -1,0 +1,41 @@
+name: Verify public release homepage and download channels
+on:
+  workflow_dispatch:
+  release:
+    types: [published, edited, released]
+  push:
+    branches: [main, 'verify/qy-homepage-*']
+    paths:
+      - 'README.md'
+      - 'VERSION'
+      - 'CHANGELOG.md'
+      - 'release-channel.json'
+      - 'cloud/README.md'
+      - 'cloud/current.json'
+      - 'docs/releases/homepage-sync.md'
+      - 'docs/releasing.md'
+      - 'scripts/check_public_release.py'
+      - '.github/workflows/release-homepage-check.yml'
+permissions:
+  contents: read
+jobs:
+  homepage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python scripts/release.py check
+      - run: python -m unittest discover -s scripts -p test_release.py
+      - name: Check homepage, actual release assets and safe channels; warn if About needs owner access
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check_public_release.py
+      - name: Strict release acceptance — About, website, and actual Cloudflare download
+        if: github.event_name != 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/check_public_release.py --require-about --verify-download

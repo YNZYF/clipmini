@@ -57,3 +57,14 @@ Release 附件共四件：`Qingyan-vX-Windows-x64.exe`（便携版）、`Qingyan
 修改 `feat/installer` 的安装脚本后，Windows installer check 会核对 `cloud/current.json` 中的版本和 SHA-256，用对应正式版的原始 EXE 编译测试安装包。测试在临时 Windows 环境中运行，验证目录冲突、中文路径、开机启动、数据库保留和卸载。测试产物仅供验收，不会更改正式更新源。
 
 发布前请手动走一遍中文向导，在不同缩放比例下检查说明文字、浏览目录、返回修改选项和完成页启动。确认托盘已退出后再测试升级。正式发布工作流会同时扫描便携程序与安装包。
+
+
+## 每次发布后的首页与元数据同步（必验）
+
+从当前 VERSION 推导正式发布标签。同步 README 首页完整安装链接、Cloudflare 按版本安装直链、便携 ZIP、CHANGELOG 当前条目、cloud/README.md 渠道状态、仓库右侧 About 描述和 Website（当前正式版标签链接）。不要仅修改文件时间或假装云端配置更新。
+
+仓库 About 与发布页 Latest 属 GitHub 元数据，而非 README。仓库所有者应通过具有 Administration 写权限的 GitHub 管理界面更新 About；一般 CI 的 GITHUB_TOKEN 仅能读取该项，禁止在源码或公开日志写入凭据。当前规范描述见 [首页同步清单](releases/homepage-sync.md)。
+
+发布后从与标签对应的源码运行 `python scripts/check_public_release.py --require-about --verify-download`。该检查验证版号、主线与标签关系、正式发布资产、GitHub Latest/旧清单兼容、Cloudflare 按标签完整安装包 SHA-256、About 与指向本版发布页的 Website。GitHub release/push/手动触发工作流会执行检查；由 GITHUB_TOKEN 发布的事件不会自动触发另一工作流，因此发布作业必须显式运行此验收命令。About 未更新时严禁把严格验收报告写成通过。
+
+手动完整包频道与旧单 EXE 自动更新频道须分别列明。解除旧频道前，先验证完整包兼容更新器能从已安装 v3.0.38 完整安全升级、保留数据、校验全部伴随文件、失败回滚且不重复提示，再使新的兼容正式版本成为 GitHub Latest。不得修改旧标签、把旧 EXE 冒充新版本或仅改变 Latest 来绕过兼容检查。

@@ -2,16 +2,20 @@
 
 # 轻延
 
-在 Windows 上随手记、按时提醒，把刚复制的内容直接贴回光标处。
+Windows 本地效率工具：剪贴板悬浮板、表格直贴、记忆窗格、迷你速记、待办提醒、截图与离线格式转换。
 
-**[下载 Windows x64 正式安装版（v3.0.40）](https://github.com/YNZYF/clipmini/releases/download/v3.0.40/Qingyan-v3.0.40-Setup.exe)**　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.40/Qingyan-v3.0.40-Windows-x64.zip)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+**[Cloudflare 当前正式安装版 v3.0.40（推荐）](https://clipmini-updates.amberlynnlester058.workers.dev/v3.0.40/setup.exe)**　 · 　[GitHub 安装版](https://github.com/YNZYF/clipmini/releases/download/v3.0.40/Qingyan-v3.0.40-Setup.exe)　 · 　[便携版](https://github.com/YNZYF/clipmini/releases/download/v3.0.40/Qingyan-v3.0.40-Windows-x64.zip)　 · 　[发布记录](https://github.com/YNZYF/clipmini/releases)　 · 　[反馈问题](https://github.com/YNZYF/clipmini/issues)
+
+[安装校验值](https://github.com/YNZYF/clipmini/releases/download/v3.0.40/SHA256SUMS.txt)
 
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
 **[v3.0.40](https://github.com/YNZYF/clipmini/releases/tag/v3.0.40)** · 新增本地离线格式转换第一期完整版，同时修复剪贴板悬浮板点击直贴表格单元格。
 
-本版本为正式手动安装版：必须完整安装或解压；旧单 EXE 软件内更新及 Cloudflare 下载暂保留 v3.0.38，不要将其覆盖到新版本。
+**当前完整正式版：v3.0.40（已发布）**。推荐使用上方 Cloudflare 按版本完整安装直链；便携版必须完整解压并保留引擎目录。
+
+**旧单 EXE 自动更新通道：v3.0.38（兼容频道）**。右侧 GitHub Releases 的 Latest 标记及 Cloudflare 默认 `/download`、`/latest` 暂保留旧频道，避免旧更新器漏装 v3.0.40 的转换依赖。当前完整正式版请从上方 [v3.0.40 发布页](https://github.com/YNZYF/clipmini/releases/tag/v3.0.40) 获取，不要将旧版覆盖到新版。
 <!-- /stable -->
 
 </div>
@@ -51,7 +55,7 @@
 - **本机版** 不同步记录。允许检查更新和主动使用在线 AI。
 - **同步版** 确认并配对后同步已有和后续的记录、标签、页面、待办。停止同步不会撤回已发送的内容。
 - **API 设置** 点击应用后，启用加密保存的模型和密钥保存在当前 Windows 账户的 `%LOCALAPPDATA%\Qingyan\clipmini-ai.bin`。不会写入笔记同步内容。旧目录与旧备份可能仍保留独立的加密副本。
-- **手动更新** 本版请通过上方 GitHub 正式安装包下载并升级。现有 Cloudflare 自动更新渠道仍保留 v3.0.38；不使用旧单文件更新机制覆盖 v3.0.40。
+- **手动更新** 本版请通过上方 GitHub 正式安装包下载并升级。现有 Cloudflare 默认下载及自动更新渠道仍保留 v3.0.38；不使用旧单文件更新机制覆盖 v3.0.40。
 
 ## 安装、更新与数据
 

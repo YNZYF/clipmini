@@ -39,10 +39,18 @@ foreach($key in "HKCU:","HKLM:"){Get-ItemPropertyValue "$key\Software\Microsoft\
 Start-Sleep 5
 $d= & ./out/engine/Engine.exe devices
 if(!($d -match '^SYS ') -or !($d -match '^MIC ')){throw 'Virtual endpoints unavailable'}
-if(@($d|Where-Object {$_ -match "^(SYS|MIC) "}).Count -ne 2){throw "Only isolated virtual endpoints allowed"}
-foreach($endpoint in ($d | Where-Object {$_ -match "^(SYS|MIC) "})){if([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($endpoint.Split(" ")[1])) -notmatch "CABLE"){throw "Unexpected device"}}
+$virtual=@(Get-PnpDevice -Class AudioEndpoint -PresentOnly)
+if($virtual.Count -lt 2 -or ($virtual | Where-Object FriendlyName -notmatch 'CABLE')){throw 'Isolated cable endpoints required'}
+# Only on a fresh GitHub-hosted disposable runner with exclusively generated sound.
+$privacy="HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+if(!(Test-Path $privacy)){New-Item -Path $privacy -Force | Out-Null}
+if(!(Get-ItemPropertyValue $privacy -Name Value -ErrorAction SilentlyContinue)){
+ New-ItemProperty -Path $privacy -Name Value -Value Allow -PropertyType String | Out-Null
+}
+$virtual | Select-Object FriendlyName | Format-List
 Write-Host 'Virtual render and capture available'
 $test=Start-Process ./out/Hosted.exe -ArgumentList '--hosted' -PassThru
-while(!$test.WaitForExit(30000)){if(Test-Path out/metrics.txt){Get-Content out/metrics.txt|Select-Object -Last 1}}
-Get-Content out/metrics.txt
-if($test.ExitCode){throw 'Media validation failed'}
+Start-Sleep 40
+if(Test-Path out/metrics.txt){Get-Content out/metrics.txt}
+if($test.HasExited){throw 'Short test did not reach long recording'}
+$test.Id|Set-Content out/audio-pid

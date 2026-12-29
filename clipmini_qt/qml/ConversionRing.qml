@@ -24,6 +24,7 @@ Window {
     readonly property var choices:converter.ringOptions
     readonly property int frontCount:meta.frontCount===undefined?Math.min(6,choices.length):meta.frontCount
     readonly property bool hasBack:frontCount>0&&choices.length>frontCount
+    readonly property bool tabAvailable:converter.settings.flip_tab&&(clickMode||!converter.settings.modifier.includes("Alt"))
     property int face:0
     readonly property var sectors:face?choices.slice(frontCount):choices.slice(0,frontCount)
     property int hovered:-1
@@ -122,7 +123,7 @@ Window {
         Keys.onPressed:e=>{
             if(!clickMode)return
             if(e.key===Qt.Key_Escape){if(groupIndex>=0){clearGroup();paint.requestPaint()}else converter.close_ring();e.accepted=true}
-            else if(e.key===Qt.Key_Tab&&converter.settings.flip_tab){flipPage();e.accepted=true}
+            else if(e.key===Qt.Key_Tab&&ring.tabAvailable){flipPage();e.accepted=true}
             else if([Qt.Key_Left,Qt.Key_Up,Qt.Key_Right,Qt.Key_Down].includes(e.key)){keyboardMove(e.key===Qt.Key_Left||e.key===Qt.Key_Up?-1:1);e.accepted=true}
             else if(e.key===Qt.Key_Return||e.key===Qt.Key_Enter){chooseClick();e.accepted=true}
         }
@@ -205,7 +206,7 @@ Window {
                 }
                 Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight
                     text:ring.subHover>=0&&ring.childrenOfGroup[ring.subHover]?ring.childrenOfGroup[ring.subHover].label:ring.hovered>=0&&ring.sectors[ring.hovered]?ring.sectors[ring.hovered].label:(ring.meta.files||1)+" 个文件";font.pixelSize:11;color:Theme.accent}
-                Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;text:ring.hasBack?(ring.face?"背面":"正面")+" · "+(converter.settings.flip_tab?"Tab":"")+(converter.settings.flip_tab&&converter.settings.flip_wheel?"/":"")+(converter.settings.flip_wheel?"滚轮":""):"中心取消";font.pixelSize:10;color:Theme.secondary}
+                Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;text:ring.hasBack?(ring.face?"背面":"正面")+" · "+(ring.tabAvailable?"Tab":"")+(ring.tabAvailable&&converter.settings.flip_wheel?"/":"")+(converter.settings.flip_wheel?"滚轮":""):"中心取消";font.pixelSize:10;color:Theme.secondary}
                 Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;visible:ring.hasBack;text:"中心 / Esc 取消";font.pixelSize:9;color:Theme.secondary}
             }
         }

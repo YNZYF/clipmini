@@ -70,7 +70,7 @@ class DragGesture(QObject):
                     if message==0x201:
                         settings=self.owner.settings
                         self.modifier=settings["modifier"];self.late=settings["late_modifier"]
-                        self.flip_wheel=settings["flip_wheel"];self.flip_tab=settings["flip_tab"];self.wheels=0
+                        self.flip_wheel=settings["flip_wheel"];self.flip_tab=settings["flip_tab"] and "Alt" not in self.modifier;self.wheels=0
                         if not settings["enabled"] or not(held(self.modifier) or self.late):
                             return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
                         self.had_modifier=held(self.modifier)

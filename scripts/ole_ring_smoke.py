@@ -221,7 +221,7 @@ def main():
             finish(18);converted(src,"webp",prev)
             prev={q.name for q in source.iterdir()};h=begin(modifier=18)
             try:
-                flip_tab();snap(h,"08-native-custom-back.png")
+                flip_wheel();snap(h,"08-native-custom-back.png")
                 slide(cursor(),target(h,count=1),15);time.sleep(.06)
             except Exception:escape(18);raise
             finish(18);converted(src,"qoi",prev)

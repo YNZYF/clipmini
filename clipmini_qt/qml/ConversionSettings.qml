@@ -79,8 +79,9 @@ ColumnLayout {
         }
         Toggle{title:"先拖拽，再按 "+c.settings.modifier+" 也可触发";key:"late_modifier"}
         Num{title:"环形菜单尺寸（像素）";key:"ring_size";lo:380;hi:560}
-        Toggle{title:"Tab 键切换正面 / 背面";key:"flip_tab"}
-        Toggle{title:"鼠标滚轮切换正面 / 背面";key:"flip_wheel"}
+        Toggle{title:c.settings.modifier.includes("Alt")?"Tab 键切换（点击环模式）":"Tab 键切换正面 / 背面";key:"flip_tab"}
+        Toggle{title:c.settings.modifier.includes("Alt")?"滚轮切换正 / 背面（Alt 拖拽必需）":"鼠标滚轮切换正面 / 背面";key:"flip_wheel";enabled:!c.settings.modifier.includes("Alt")}
+        Hint{visible:c.settings.modifier.includes("Alt");text:"Windows Alt+Tab 保留为系统窗口切换，带 Alt 拖拽时使用滚轮翻页，不拦截系统快捷键；点击环模式仍可使用 Tab。"}
         Field{title:"转换快捷键";key:"hotkey"}
         Toggle{title:"剪贴板有文件或图片时，快捷键直接打开环形选择";key:"clipboard_ring"}
         Hint{text:"剪贴板为空时仍打开完整格式工作台。环形菜单不占用资源管理器键盘焦点；拖动到有效扇区才请求复制操作，不移动或删除原文件。"}

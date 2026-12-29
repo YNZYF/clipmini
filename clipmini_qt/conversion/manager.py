@@ -85,6 +85,7 @@ class ConversionManager(QObject):
         if not isinstance(raw,dict):raw={}
         v={**DEFAULTS,**raw}
         if v["modifier"] not in MODS:v["modifier"]="Ctrl"
+        if "Alt" in v["modifier"]:v["flip_wheel"]=True
         for k in ("order","pinned","hidden","hidden_groups","presets"):
             if not isinstance(v[k],list):v[k]=[]
         if not isinstance(v["hotkey"],str):v["hotkey"]="Ctrl+Alt+Y"
@@ -109,6 +110,8 @@ class ConversionManager(QObject):
     @Slot("QVariantMap",result=bool)
     def configure(self,values):
         v=self.settings;v.update({k:x for k,x in values.items() if k in DEFAULTS})
+        if "Alt" in str(v["modifier"]) and not v["flip_wheel"]:
+            v["flip_wheel"]=True;self.notice.emit("Alt+Tab 是 Windows 系统切换窗口，带 Alt 拖拽需保留滚轮翻页")
         if not(v["flip_tab"] or v["flip_wheel"]):self.notice.emit("至少保留一种环形菜单翻页方式");return False
         if v["modifier"] not in MODS or v["collision"] not in ("rename","ask") or v["ring_collision"] not in ("rename","ask") or v["clipboard_output"] not in ("path","image","none"):return False
         for key in ("template","ring_template"):

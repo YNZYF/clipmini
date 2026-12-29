@@ -182,3 +182,78 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: exact-fullhd-metrics, path: csharp/out/metrics.txt, retention-days: 3}
+  clipboard:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-portable
+          path: csharp/out/binary
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-engine
+          path: csharp/out/proof
+      - name: Actual clipboard, excluded data, deduplication, native paste and local spreadsheet cell
+        working-directory: csharp
+        run: |
+          $m=Get-Content -Raw out/proof/build.json|ConvertFrom-Json
+          $file=(Resolve-Path out/binary/Qingyan-Preview.exe).Path
+          if($m.commit -ne $env:GITHUB_SHA -or (Get-FileHash $file).Hash -ne $m.portable){throw 'Exact approved binary required'}
+          $env:QY_EDGE=(Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe").FullName
+          python LocalTest/SyntheticLegacyUI.py
+          if($LASTEXITCODE){throw 'Synthetic profile setup failed'}
+          $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
+          $sdk=Split-Path (Get-Command dotnet).Source
+          dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -platform:x64 -target:winexe -out:out/LegacyUISuite.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,UIAutomationClient.dll,UIAutomationTypes.dll,WindowsBase.dll LocalTest/LegacyUISuite.cs
+          if($LASTEXITCODE){throw 'UI fixture compilation failed'}
+          $p=Start-Process (Resolve-Path out/LegacyUISuite.exe) -ArgumentList $file -PassThru
+          if(!$p.WaitForExit(95000)){$p.Kill();throw 'UI check timed out'}
+          Get-Content out/legacy-results.txt
+          if($p.ExitCode){throw 'Legacy UI integration not verified'}
+  actual-file-actions:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-portable
+          path: csharp/out/binary
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-engine
+          path: csharp/out/proof
+      - name: Use or install checksum-verified FFmpeg tooling on this disposable host
+        run: |
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)){
+            choco install ffmpeg --version=7.1.1 -y --require-checksums --no-progress
+            if($LASTEXITCODE){throw 'Trusted converter unavailable'}
+          }
+          "FFMPEG_EXE=$((Get-Command ffmpeg.exe).Source)" >> $env:GITHUB_ENV
+          "FFPROBE_EXE=$((Get-Command ffprobe.exe).Source)" >> $env:GITHUB_ENV
+      - name: Use only locally generated input and the exact packaged application
+        working-directory: csharp
+        run: |
+          $m=Get-Content -Raw out/proof/build.json|ConvertFrom-Json
+          $file=(Resolve-Path out/binary/Qingyan-Preview.exe).Path
+          if($m.commit -ne $env:GITHUB_SHA -or (Get-FileHash $file).Hash -ne $m.portable){throw 'Different binary'}
+          python LocalTest/ExportsOracle.py create
+          if($LASTEXITCODE){throw 'Synthetic input creation failed'}
+          $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
+          $sdk=Split-Path (Get-Command dotnet).Source
+          dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -platform:x64 -out:out/FilesFixture.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,UIAutomationClient.dll,UIAutomationTypes.dll,WindowsBase.dll LocalTest/FilesFixture.cs
+          if($LASTEXITCODE){throw 'UI harness compile failed'}
+          ./out/FilesFixture.exe $file (Resolve-Path out/media-only).Path
+          if($LASTEXITCODE){throw 'UI export not verified'}
+          python LocalTest/ExportsOracle.py verify
+          if($LASTEXITCODE){throw 'Independent media check failed'}

@@ -47,7 +47,7 @@ class Extra:Form {
   var src=await Task.Run(()=>Decode.Scan(input,false,480,320));
   if(src.max-src.min<150)throw new InvalidDataException("No dynamic test input");
   var source=new ImageRecordingSource(png);
-  var overlay=new VideoOverlay(input){AnchorPoint=Anchor.BottomRight,Size=new ScreenSize(384,216),Offset=new ScreenSize(12,12)};
+  var overlay=new VideoOverlay(input){AnchorPoint=ScreenRecorderLib.Anchor.BottomRight,Size=new ScreenSize(384,216),Offset=new ScreenSize(12,12)};
   var opt=RecorderOptions.Default;
   opt.SourceOptions=new SourceOptions{RecordingSources=new List<RecordingSourceBase>{source}};opt.OverlayOptions=new OverLayOptions{Overlays=new List<RecordingOverlayBase>{overlay}};
   opt.OutputOptions=new OutputOptions{RecorderMode=RecorderMode.Video,OutputFrameSize=new ScreenSize(1920,1080)};

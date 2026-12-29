@@ -30,9 +30,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for($i=0;$i -lt 60;$i++){
-            $n=(gh api 'repos/YNZYF/clipmini/actions/runs/52467393639/artifacts' --jq '[.artifacts[] | select(.name=="Windows-conversion-build")] | length')
+            $n=(gh api 'repos/YNZYF/clipmini/actions/runs/52469018864/artifacts' --jq '[.artifacts[] | select(.name=="Windows-conversion-build")] | length')
             if($n -eq '1'){exit 0}
-            $s=(gh api 'repos/YNZYF/clipmini/actions/runs/52467393639' --jq '.conclusion')
+            $s=(gh api 'repos/YNZYF/clipmini/actions/runs/52469018864' --jq '.conclusion')
             if($s -and $s -ne 'success'){throw "Candidate not built: $s"}
             Start-Sleep 30
           }
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: 52467393639
+          run-id: 52469018864
           name: Windows-conversion-build
           path: dist-verified
       - name: Verify the actual packaged application in native Calc and Chromium

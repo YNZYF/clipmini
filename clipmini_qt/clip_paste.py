@@ -26,25 +26,36 @@ class Input(ctypes.Structure):
     _fields_ = [("kind", wintypes.DWORD), ("payload", Payload)]
 
 
-def paste_keys(grid=False):
+# The old "表格" switch chose Shift+Insert. Browser sheets (including Feishu)
+# document Ctrl+V; keep that alternative only as an explicitly selected legacy mode.
+PASTE_MODES = ("standard", "values", "legacy")
+
+
+def paste_mode(value):
+    return value if value in PASTE_MODES else "standard"
+
+
+def paste_keys(mode="standard"):
     """Choose a single gesture, never retry an unacknowledged cell write."""
-    if grid:
-        # Extended Insert is distinct from numeric keypad zero.
-        modifier=(0x10,0x2A,KEYEVENTF_SCANCODE)
-        key=(0x2D,0x52,KEYEVENTF_SCANCODE | 0x0001)
-    else:
-        modifier=(VK_CONTROL,SCAN_CONTROL,KEYEVENTF_SCANCODE)
-        key=(VK_V,SCAN_V,KEYEVENTF_SCANCODE)
+    control=(VK_CONTROL,SCAN_CONTROL,KEYEVENTF_SCANCODE)
+    shift=(0x10,0x2A,KEYEVENTF_SCANCODE)
+    letter_v=(VK_V,SCAN_V,KEYEVENTF_SCANCODE)
+    extended_insert=(0x2D,0x52,KEYEVENTF_SCANCODE | 0x0001)
+    keys={"standard":(control,letter_v),
+          "values":(control,shift,letter_v),
+          "legacy":(shift,extended_insert)}[paste_mode(mode)]
     def event(pair,release=False):
         vk,scan,flags=pair
         return Input(1,Payload(keyboard=Keyboard(vk,scan,flags | (KEYEVENTF_KEYUP if release else 0))))
-    events=(Input*4)(event(modifier),event(key),event(key,True),event(modifier,True))
-    sent=ctypes.windll.user32.SendInput(4,events,ctypes.sizeof(Input))
-    if sent==4:return True
+    events=[event(k) for k in keys]+[event(k,True) for k in reversed(keys)]
+    batch=(Input*len(events))(*events)
+    sent=ctypes.windll.user32.SendInput(len(events),batch,ctypes.sizeof(Input))
+    if sent==len(events):return True
     # A partial SendInput can otherwise leave an injected modifier held down.
-    # Release only what our batch left down; never send a second paste.
-    if sent in (1,2,3):
-        releases=[event(modifier,True)] if sent!=2 else [event(key,True),event(modifier,True)]
+    # Release only the keys still held by our incomplete batch. Never repeat a paste.
+    held=min(sent,len(events)-sent)
+    if held>0:
+        releases=[event(k,True) for k in reversed(keys[:held])]
         pending=(Input*len(releases))(*releases)
         ctypes.windll.user32.SendInput(len(releases),pending,ctypes.sizeof(Input))
     return False

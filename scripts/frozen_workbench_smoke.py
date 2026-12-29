@@ -94,7 +94,8 @@ def main():
             until(lambda:jpg.is_file() and jpg.stat().st_size>0,40,"actual click-mode JPG")
             with Image.open(jpg) as im:assert im.size==(160,92)
             activate(h);click(h,"设置");click(h,"格式转换",right=True)
-            click(h,"触发修饰键",kind=0,right=True)
+            click(h,"触发修饰键",kind=50003,right=True)
+            # Real ComboBox click opens its options; Alt is the second visible entry.
             click(h,"Alt",kind=0,right=True)
             until(lambda:find_control(h,"当前触发修饰键：Alt",kind=0),7,"real Alt dynamic settings hint")
             snap(h,"15-windows-dynamic-alt-settings.png")

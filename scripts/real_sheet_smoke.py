@@ -95,29 +95,45 @@ def read_ods(file):
     except (OSError,zipfile.BadZipFile,ET.ParseError):return []
 def browser_test(root):
     page=root/"grid.html"; profile=root/"browser-profile"
-    page.write_text("""<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-    <title>QY_GRID_READY</title><style>body{font:18px sans-serif}#cell{width:95vw;min-height:250px;border:1px solid #048}td{width:90px}</style>
-    <div id=cell role=grid tabindex=0><table><tr><td>A1</td><td>B1</td></tr><tr><td>A2</td><td>B2</td></tr></table></div>
-    <script>let count=0, key=false;
-    cell.onkeydown=e=>key=(e.ctrlKey&&e.code==='KeyV'&&!e.altKey);
-    cell.onpaste=e=>{e.preventDefault();let t=e.clipboardData.getData('text/plain').replace(/\\r\\n/g,'\\n'), rows=t.split('\\n').map(s=>s.split('\\t'));
-     let good=key&&document.activeElement===cell&&(count===0?t==='轻延-青花瓷-2701':JSON.stringify(rows)===JSON.stringify([['甲','乙'],['丙','丁']]));
-     let td=cell.querySelectorAll('td'); if(count===0){td[0].textContent=t;}else{rows.flat().forEach((v,i)=>td[i].textContent=v);}
-     document.title=(good?'QY_GRID_OK_':'QY_GRID_BAD_')+(++count);key=false;};cell.focus();cell.onclick=()=>cell.focus();</script>""",encoding="utf-8")
+    # Real normal-browser window, canvas-rendered cells and a visibly separate
+    # native keyboard target. No Feishu account, network, SDK or private data.
+    page.write_text(r"""<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+    <title>QY_GRID_READY</title><style>body{font:18px sans-serif}canvas{border:1px solid #048}
+    textarea{position:absolute;left:1px;top:1px;width:1px;height:1px;opacity:.01;resize:none}</style>
+    <canvas id=canvas width=640 height=320 aria-label="Synthetic test grid"></canvas><textarea id=receiver aria-label="Grid keyboard target"></textarea>
+    <script>let count=0, key=false, selected=false, cells=[['KEEP','B1','C1'],['A2','B2','C2'],['A3','B3','C3']];
+    const view=document.getElementById('canvas'), input=document.getElementById('receiver'), ctx=view.getContext('2d');
+    function draw(){ctx.clearRect(0,0,640,320);ctx.font='18px sans-serif';
+    for(let r=0;r<3;r++)for(let c=0;c<3;c++){
+      ctx.fillStyle=selected&&r===1&&c===1?'#d4efff':'#fff';ctx.fillRect(c*190,r*95,190,95);
+      ctx.strokeStyle='#789';ctx.strokeRect(c*190,r*95,190,95);ctx.fillStyle='#123';ctx.fillText(cells[r][c],c*190+10,r*95+35);
+    }}
+    view.onclick=()=>{selected=true;draw();input.focus({preventScroll:true});document.title='QY_GRID_READY_FOCUSED';};
+    document.addEventListener('keydown',e=>{if(e.code==='KeyV')key=(e.ctrlKey&&!e.shiftKey&&!e.altKey);},true);
+    document.addEventListener('paste',e=>{
+      e.preventDefault();let t=e.clipboardData.getData('text/plain').replace(/\r\n/g,'\n'), rows=t.split('\n').map(s=>s.split('\t'));
+      let good=key&&document.hasFocus()&&document.activeElement===input&&selected&&(count===0?t==='轻延-青花瓷-2701':JSON.stringify(rows)===JSON.stringify([['甲','乙'],['丙','丁']]));
+      rows.forEach((row,r)=>row.forEach((v,c)=>{if(c<2&&r<2)cells[1+r][1+c]=v;}));
+      good=good&&cells[0][0]==='KEEP'&&cells[1][0]==='A2'&&cells[2][0]==='A3'&&(count===0?cells[1][1]==='轻延-青花瓷-2701'&&cells[1][2]==='C2':cells[1][1]==='甲'&&cells[1][2]==='乙'&&cells[2][1]==='丙'&&cells[2][2]==='丁');
+      draw();document.title=(good?'QY_GRID_OK_':'QY_GRID_BAD_')+(++count);key=false;
+    },true);draw();</script>""",encoding="utf-8")
     browser=pathlib.Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
     if not browser.exists():browser=pathlib.Path(os.environ["ProgramFiles(x86)"])/"Microsoft/Edge/Application/msedge.exe"
-    p=sp.Popen([str(browser),"--user-data-dir="+str(profile),"--no-first-run","--disable-sync","--disable-background-networking","--no-default-browser-check","--app="+page.as_uri()])
+    p=sp.Popen([str(browser),"--user-data-dir="+str(profile),"--no-first-run","--disable-sync","--disable-background-networking","--no-default-browser-check","--new-window",page.as_uri()])
     try:
         h=until(lambda:window("QY_GRID_READY"),30,"isolated real Chromium grid")
-        own(h);time.sleep(.2)
+        own(h);time.sleep(.4)
+        scale=U.GetDpiForWindow(W.HWND(h))/96.0
+        click(h,int(245*scale),int(220*scale))
+        until(lambda:"QY_GRID_READY_FOCUSED" in title(h),5,"real selected canvas cell and focused keyboard receiver")
         pick(h,0)
         until(lambda:"QY_GRID_OK_1" in title(h),5,"actual single-cell output")
-        print("PACKAGED: actual Chromium focused cell received one and only one Unicode paste",flush=True)
+        print("PACKAGED: actual ordinary Chromium tab selected canvas cell received one and only one native Unicode paste",flush=True)
         pick(h,1)
         until(lambda:"QY_GRID_OK_2" in title(h),6,"actual 2x2 TSV cells")
         time.sleep(.4)
         assert "QY_GRID_OK_2" in title(h)
-        print("PACKAGED: actual Chromium 2x2 grid received original tabs/newlines in exactly one paste",flush=True)
+        print("PACKAGED: actual Chromium canvas-backed 2x2 selected grid received original tabs/newlines in exactly one paste; neighboring cells unchanged",flush=True)
     finally:terminate(p)
 def calc_test(root):
     file=root/"QY_Only_Synthetic_Sheet.ods";make_ods(file)
@@ -140,11 +156,11 @@ def main():
         root=pathlib.Path(temp);data=root/"app";data.mkdir()
         s=Store(data/"clipmini-v3.sqlite",data/"unused.json")
         s.capture(MULTI,[]);s.capture(ONE,[])
-        d=dict(s.data);d["privacy_mode"]="offline";d["auto_update"]=False;d["floating"]={**d.get("floating",{}),"clip_grid":False,"clip_pinned":False,"reduce_motion":True,"translation_key":False,"text_bar":False,"image_bar":False}
+        d=dict(s.data);d["privacy_mode"]="offline";d["auto_update"]=False;d["floating"]={**d.get("floating",{}),"clip_grid":True,"clip_pinned":False,"reduce_motion":True,"translation_key":False,"text_bar":False,"image_bar":False}
         s.commit(d);s.db.close()
         p=sp.Popen([str(exe),"--data-dir",str(data)])
         try:
-            until(lambda:window("轻延 · 3.0.40"),35,"packaged app main window")
+            until(lambda:window("轻延 · 3.0.41"),35,"packaged app main window")
             browser_test(root)
             calc_test(root)
         finally:terminate(p)

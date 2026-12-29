@@ -94,7 +94,7 @@ def target(h,index=0,count=6,radius=None):
     l,t,r,b=rect(h);R=min(r-l,b-t)*.325
     return polar(h,R*.70 if radius is None else radius,-math.pi/2+index*2*math.pi/count)
 def next_output(src,ext,previous):
-    after=[p for p in src.parent.glob("*."+ext) if p.name not in previous]
+    after=[p for p in src.parent.glob("*."+ext) if p.name not in previous and not p.name.startswith(".qingyan-convert-")]
     return after[0] if after and after[0].stat().st_size>0 else None
 def converted(src,ext,previous):
     p=until(lambda:next_output(src,ext,previous),30,"the selected real format must be published: "+ext)
@@ -186,7 +186,7 @@ def main():
             before={q.name for q in source.iterdir()};h=begin()
             slide(cursor(),center(h),10);finish()
             until(lambda:not win("轻延 · 格式转换"),5,"center cancelled")
-            assert before=={q.name for q in source.iterdir()} and hash(src)==original
+            assert before=={q.name for q in source.iterdir()} and hash(src)==original, (sorted(before),sorted(q.name for q in source.iterdir()))
             print("PASS cancel in center leaves original files",flush=True)
             h=begin()
             key(17,False);until(lambda:not win("轻延 · 格式转换"),5,"modifier release cancels ring")

@@ -62,8 +62,7 @@ Window {
     function submit(items,sep){
         if(inserting)return
         inserting=true
-        // Let the original site receive the gesture with the panel out of
-        // the way. Retain the request only until its one completion signal.
+        // Keep the original keyboard target, and wait for one dispatch result.
         backend.services.insertClips(items,sep)
         // The panel stays until dispatch succeeds, allowing safe focus recovery.
         // On success a non-pinned panel closes automatically.
@@ -131,15 +130,21 @@ Window {
                     onReleased:panel.area=backend.tools.clipArea()
                 }
             }
-            ActionShelf{objectName:"clipTools";label:"剪贴板工具";columns:3;cell:78
-            GlassButton{quiet:true;
-                objectName:"clipGrid";text:"表格";accent:panel.prefs.clip_grid
-                Layout.preferredWidth:44;enabled:!panel.inserting
-                ToolTip.visible:hovered;ToolTip.text:"网页表格兼容模式 · 使用 Shift+Insert 粘贴一次"
-                onClicked:{
-                    backend.tools.configure({clip_grid:!panel.prefs.clip_grid})
-                    panel.feedback=""
-                }
+            ActionShelf{objectName:"clipTools";label:"剪贴板工具";columns:3;cell:94
+            GlassButton{quiet:true;objectName:"clipStandard";text:"普通粘贴";accent:panel.prefs.clip_paste_mode==="standard"
+                enabled:!panel.inserting
+                ToolTip.visible:hovered;ToolTip.text:"Ctrl+V · 推荐飞书、在线表格及普通应用"
+                onClicked:{backend.tools.configure({clip_paste_mode:"standard"});panel.feedback=""}
+            }
+            GlassButton{quiet:true;objectName:"clipValues";text:"仅粘贴值";accent:panel.prefs.clip_paste_mode==="values"
+                enabled:!panel.inserting
+                ToolTip.visible:hovered;ToolTip.text:"Ctrl+Shift+V · 仅当目标应用支持此快捷键时使用"
+                onClicked:{backend.tools.configure({clip_paste_mode:"values"});panel.feedback=""}
+            }
+            GlassButton{quiet:true;objectName:"clipLegacy";text:"旧应用";accent:panel.prefs.clip_paste_mode==="legacy"
+                enabled:!panel.inserting
+                ToolTip.visible:hovered;ToolTip.text:"Shift+Insert · 旧应用专用，不适用于飞书"
+                onClicked:{backend.tools.configure({clip_paste_mode:"legacy"});panel.feedback=""}
             }
             GlassButton{quiet:true;objectName:"clipCombine";enabled:!panel.leaving;Layout.preferredWidth:44;text:panel.joining?"取消":"拼接";accent:panel.joining
                 onClicked:{panel.chosen=[];panel.feedback="";panel.joining=!panel.joining}}
@@ -227,7 +232,7 @@ Window {
                 onClicked:{panel.submit(panel.chosen,["\n"," ","，",""][panel.separator])}}
         }
         Label{Layout.fillWidth:true;Layout.rightMargin:20;elide:Text.ElideRight;font.pixelSize:12;color:panel.feedback?Theme.warning:Theme.secondary
-            text:panel.feedback||(panel.joining?"选择多条后拖动排序":panel.prefs.clip_grid?"表格模式 · 点击填入已选单元格":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · 再按快捷键收起")}
+            text:panel.feedback||(panel.joining?"选择多条后拖动排序":panel.prefs.clip_paste_mode==="values"?"仅粘贴值 · Ctrl+Shift+V":panel.prefs.clip_paste_mode==="legacy"?"旧应用 · Shift+Insert":panel.pinned?"已固定 · 点击可连续粘贴":"点击直接粘贴 · Ctrl+V")}
     }
     MouseArea{
         id:resize;enabled:!panel.leaving;opacity:travel.amount;objectName:"clipResize";width:30;height:30;anchors.bottom:parent.bottom;anchors.right:parent.right

@@ -367,7 +367,7 @@ class Services(QObject):
         bindings=[self.hotkey,self.miniHotkey,self.clipHotkey,self.screenshotHotkey,self.sparkHotkey]
         index=4 if spark else 3 if screenshot else 2 if clip else int(mini)
         current=bindings.pop(index)
-        if not parsed or not WIN or parsed in map(Keys.parse,bindings) or parsed[0]=="Ctrl+V" or (spark and parsed[0] in ("Ctrl+C","Ctrl+X","Ctrl+A","Ctrl+Z")):
+        if not parsed or not WIN or parsed in map(Keys.parse,bindings) or parsed[0] in ("Ctrl+V","Ctrl+Shift+V") or (spark and parsed[0] in ("Ctrl+C","Ctrl+X","Ctrl+A","Ctrl+Z")):
             self.host.set_error("此组合无效或已由轻延使用")
             return False
         name=parsed[0]
@@ -462,7 +462,7 @@ class Services(QObject):
             return False
         # A pinned panel accepts repeated clicks into the same target. Reopen for another application.
         self.clipPending=dict(target=target,items=list(items),sep=separator,
-                              sequence=None,grid=self.host.tools.prefs["clip_grid"],
+                              sequence=None,mode=self.host.tools.prefs["clip_paste_mode"],
                               restored=False,image=False,value="",ticks=0)
         self.clipTimer.start(20)
         return True
@@ -505,10 +505,10 @@ class Services(QObject):
                 return
             # The native focus may change while opening a busy clipboard. Check it one last time.
             if (target_state(target,self.clipHandle)!="ready" or physical_keys_held(binding[2] if binding else 0)
-                    or not paste_keys(p["grid"])):
+                    or not paste_keys("standard" if p["image"] and p["mode"]=="values" else p["mode"])):
                 self.finishClip("内容已复制，但未确认粘贴；请检查窗口及权限")
                 return
-            self.host.log.info("clipboard paste dispatched mode=%s", "grid" if p["grid"] else "standard")
+            self.host.log.info("clipboard paste dispatched mode=%s", p["mode"])
             self.finishClip("")
             return
         items,sep=p["items"],p["sep"]

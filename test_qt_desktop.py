@@ -323,7 +323,8 @@ class Compositor(unittest.TestCase):
         sample.setUp()
         self.addCleanup(sample.doCleanups)
         self.addCleanup(sample.tearDown)
-        sample.b.tools.configure(dict(clip_pinned=True,translation_key=False))
+        sample.b.tools.configure(dict(clip_pinned=True,translation_key=False,clip_grid=True))
+        self.assertEqual(sample.b.tools.prefs["clip_paste_mode"],"standard")
         sample.store.capture("青花-0123",[])
         sample.load()
         svc=sample.b.services
@@ -333,19 +334,18 @@ class Compositor(unittest.TestCase):
         self.assertTrue(svc.clipShortcut("Alt+V"))
         page=sample.folder/"grid.html"
         page.write_text(r"""<!doctype html><meta charset="UTF-8">
-        <div role="grid"><div role="row"><div tabindex="0" role="gridcell" id="cell">A1</div></div></div>
+        <style>#cell{min-height:240px;border:1px solid #48a}</style><div role="grid"><div role="row"><div tabindex="0" role="gridcell" id="cell">A1</div></div></div>
         <script>
         const grid=document.getElementById('cell')
         let key=false, count=0
         grid.onkeydown=e=>{
-            if(count===1 && e.ctrlKey && e.code==='KeyV'){e.preventDefault();key=false;return}
-            key=count===1?e.shiftKey && e.code==='Insert':e.ctrlKey && e.code==='KeyV' && !e.altKey
+            key=e.ctrlKey && e.code==='KeyV' && !e.altKey && (count===1?e.shiftKey:!e.shiftKey)
         }
         grid.onpaste=e=>{
             e.preventDefault()
             const text=e.clipboardData.getData('text/plain').replace(/\r\n/g,'\n')
             grid.textContent=text
-            document.title=(key && (count<2?text==='青花-0123':false)?'GridOK':'GridMismatch')+(++count)
+            document.title=(document.hasFocus() && document.activeElement===grid && key && (count<2?text==='青花-0123':false)?'GridOK':'GridMismatch')+(++count)
         }
         grid.focus()
         document.title='GridReady'
@@ -356,7 +356,7 @@ class Compositor(unittest.TestCase):
         user=ctypes.windll.user32
         with TemporaryDirectory(ignore_cleanup_errors=True) as profile:
             proc=subprocess.Popen([str(chrome),"--user-data-dir="+profile,"--no-first-run",
-                "--no-default-browser-check","--disable-background-networking","--app="+page.as_uri()])
+                "--no-default-browser-check","--disable-background-networking","--disable-sync","--new-window",page.as_uri()])
             def title():
                 buf=ctypes.create_unicode_buffer(256)
                 hwnd,pid=foreground()
@@ -367,6 +367,13 @@ class Compositor(unittest.TestCase):
                     if title().startswith("GridReady"):break
                     QTest.qWait(100)
                 self.assertTrue(title().startswith("GridReady"),"Browser did not become active")
+                # Real click in ordinary browser page, not browser address bar.
+                br=foreground()[0]
+                bounds=wintypes.RECT();self.assertTrue(user.GetWindowRect(wintypes.HWND(br),ctypes.byref(bounds)))
+                scale=user.GetDpiForWindow(wintypes.HWND(br))/96
+                user.SetCursorPos(bounds.left+int(160*scale),bounds.top+int(210*scale))
+                QTest.qWait(70);user.mouse_event(2,0,0,0,0);user.mouse_event(4,0,0,0,0)
+                QTest.qWait(180)
                 for key,scan,flags in [(18,56,0),(86,47,0),(86,47,2),(18,56,2)]:
                     user.keybd_event(key,scan,flags,0)
                 QTest.qWait(500)
@@ -382,14 +389,14 @@ class Compositor(unittest.TestCase):
                 user.mouse_event(4,0,0,0,0)
                 QTest.qWait(600)
                 self.assertTrue(title().startswith("GridOK1"),(title(),panel.property("feedback")))
-                # Now the page consumes Ctrl+V. Switch once, close and invoke the
-                # unpinned panel through the registered keyboard shortcut again.
+                # Explicit paste-values is a different standard browser gesture.
+                # An old clip_grid=True must still have issued Ctrl+V above.
                 menu=panel.findChild(QObject,"clipTools")
                 QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,menu.mapToScene(QPoint(10,14)).toPoint())
                 QTest.qWait(200)
-                toggle=panel.findChild(QObject,"clipGrid")
+                toggle=panel.findChild(QObject,"clipValues")
                 QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,toggle.mapToScene(QPoint(10,14)).toPoint())
-                self.assertTrue(sample.b.tools.prefs["clip_grid"])
+                self.assertEqual(sample.b.tools.prefs["clip_paste_mode"],"values")
                 panel.hide()
                 sample.b.tools.configure(dict(clip_pinned=False))
                 QTest.qWait(160)
@@ -408,7 +415,7 @@ class Compositor(unittest.TestCase):
                 self.assertTrue(title().startswith("GridOK2"),(title(),panel.property("feedback")))
                 self.assertFalse(panel.isVisible())
                 # A fixed panel must not inject into an application opened after the shortcut.
-                sample.b.tools.configure(dict(clip_pinned=True,clip_grid=False))
+                sample.b.tools.configure(dict(clip_pinned=True,clip_paste_mode="standard"))
                 for key,scan,flags in [(18,56,0),(86,47,0),(86,47,2),(18,56,2)]:
                     user.keybd_event(key,scan,flags,0)
                 QTest.qWait(420)

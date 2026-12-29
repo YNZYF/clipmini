@@ -28,7 +28,7 @@ tar xzf lame.tar.gz
  ./configure --host=x86_64-w64-mingw32 --prefix="$PREFIX" --disable-extra-programs --disable-doc --disable-shared --enable-static 
  make -j"$(nproc)";make install)
 (cd lame-3.100
- ./configure --host=x86_64-w64-mingw32 --prefix="$PREFIX" --enable-shared --disable-static --disable-frontend --disable-decoder
+ ./configure --host=x86_64-w64-mingw32 --prefix="$PREFIX" --enable-shared --disable-static --disable-frontend
  make -j"$(nproc)";make install)
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
 export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"

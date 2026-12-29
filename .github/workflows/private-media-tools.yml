@@ -37,7 +37,18 @@ jobs:
           foreach($p in $m.PSObject.Properties){if((Get-FileHash (Join-Path tools $p.Name)).Hash -ne $p.Value){throw 'Engine integrity mismatch'}}
           ./tools/ffmpeg.exe -version
           if($LASTEXITCODE){throw 'No executable engine'}
-          ./tools/ffmpeg.exe -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 4 -c:v libvpx-vp9 -c:a libopus test.webm
+          @'
+          import wave,math,struct
+          frames=bytearray()
+          for n in range(60):
+              frames+=bytes([n*4,100,240])*320*240
+          open('generated.rgb','wb').write(frames)
+          with wave.open('generated.wav','wb') as w:
+              w.setparams((1,2,48000,0,'NONE','not compressed'))
+              w.writeframes(b''.join(struct.pack('<h',int(4000*math.sin(2*math.pi*440*i/48000))) for i in range(192000)))
+          '@ | Set-Content -Encoding UTF8 generated.py
+          python generated.py
+          ./tools/ffmpeg.exe -hide_banner -loglevel error -f rawvideo -pix_fmt rgb24 -video_size 320x240 -framerate 15 -i generated.rgb -i generated.wav -t 4 -c:v libvpx-vp9 -c:a libopus test.webm
           if($LASTEXITCODE){throw 'VP9 encode failed'}
           ./tools/ffmpeg.exe -hide_banner -loglevel error -i test.webm -vn -c:a libmp3lame verify.mp3
           if($LASTEXITCODE){throw 'MP3 encode failed'}

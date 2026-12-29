@@ -224,7 +224,18 @@ ApplicationWindow {
                 Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
                 Loader{visible:main.section==="格式转换";active:visible;Layout.fillWidth:true;Layout.fillHeight:true
                     sourceComponent:Component{ConversionPage{}}}
-                Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
+                // Settings contain dozens of controls and ten animated dock
+                // previews. Do not create them on every cold launch. Retain
+                // the page after the first real visit, including any draft.
+                Loader{
+                    id:preferences;objectName:"settingsLoader"
+                    property bool visited:false
+                    active:main.section==="settings"||visited
+                    visible:main.section==="settings"
+                    Layout.fillWidth:true;Layout.fillHeight:true
+                    source:active?"Preferences.qml":""
+                    onLoaded:visited=true
+                }
                 Daily {
                     id:dayPage
                     onSummary:value=>desk.launch(value,false,1)
@@ -245,8 +256,14 @@ ApplicationWindow {
             }
         }
     }
-    ConversionRing{}
-    ConversionProgress{}
+    ConversionRing{suppressIdle:main.visible&&main.section==="settings"}
+    Loader{
+        id:progressWindow
+        property bool used:false
+        active:used||backend.conversion.active.length>0||backend.conversion.conflicts.length>0
+        source:active?"ConversionProgress.qml":""
+        onLoaded:{used=true;item.suppressIdle=Qt.binding(()=>main.visible&&main.section==="settings")}
+    }
     Connections{target:backend.conversion;function onPanelRequested(){main.restoreMain();main.section="格式转换"}
         function onNotice(value){if(main.visible){toast.text=value;toastTimer.restart()}}}
     LayoutBoard{id:board}
@@ -334,5 +351,10 @@ ApplicationWindow {
         }
     }
     AlarmWindow {}
-    FloatingWindow { id:floating; mainWindow:main; tabPreview:preferences.tabPreview; panelPreview:preferences.panelPreview; dockScalePreview: main.visible && preferences.visible && preferences.dockSizeAdjusting ? preferences.dockSizeValue/100 : 0 }
+    FloatingWindow {
+        id:floating;mainWindow:main
+        tabPreview:preferences.item?preferences.item.tabPreview:-1
+        panelPreview:preferences.item?preferences.item.panelPreview:-1
+        dockScalePreview:main.visible&&preferences.visible&&preferences.item&&preferences.item.dockSizeAdjusting?preferences.item.dockSizeValue/100:0
+    }
 }

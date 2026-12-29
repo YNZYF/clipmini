@@ -15,8 +15,10 @@ Window {
     property var bounds:converter.ringGeometry
     property var meta:converter.ringMeta
     property var progress:converter.ringProgress
+    property bool suppressIdle:false
     x:bounds.x;y:bounds.y;width:bounds.w;height:bounds.h
-    visible:stage>0
+    // A completed toast must not cover the configuration and block drag editing.
+    visible:stage>0&&!(stage===3&&progress.done&&suppressIdle)
     readonly property real baseR:Math.min(width,height)*.325
     readonly property real outerR:Math.min(width,height)/2-7
     readonly property real holeR:baseR*.35
@@ -272,7 +274,11 @@ Window {
         }
         Column{
             anchors.centerIn:parent;spacing:7
-            RollingNumber{anchors.horizontalCenter:parent.horizontalCenter;visible:!ring.progress.done;value:ring.progress.percent||0;pixelSize:24;bold:true;ink:Theme.accent}
+            Loader{
+                anchors.horizontalCenter:parent.horizontalCenter
+                active:ring.stage===3&&!ring.progress.done;visible:active
+                sourceComponent:Component{RollingNumber{value:ring.progress.percent||0;pixelSize:24;bold:true;ink:Theme.accent}}
+            }
             Label{anchors.horizontalCenter:parent.horizontalCenter;visible:ring.progress.done;text:ring.progress.ok?"✓":"!";font.pixelSize:24;font.bold:true;color:ring.progress.ok?Theme.success:Theme.warning}
             Label{anchors.horizontalCenter:parent.horizontalCenter;text:ring.progress.done?(ring.progress.ok?"转换完成":"查看结果"):"本机转换中";font.pixelSize:12;color:Theme.ink}
             Row{

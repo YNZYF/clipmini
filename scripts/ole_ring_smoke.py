@@ -33,6 +33,10 @@ def center(h):
 def activate(h):
     U.ShowWindow(W.HWND(h),9);U.SetForegroundWindow(W.HWND(h))
     if U.GetForegroundWindow()!=h:
+        # An app restart can cover the Explorer's title bar. Expose the target
+        # without changing its size, then issue the same real click a user does.
+        U.SetWindowPos(W.HWND(h),W.HWND(0),0,0,0,0,0x0043)
+        time.sleep(.18)
         l,t,r,b=rect(h);U.SetCursorPos((l+r)//2,t+18);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
     until(lambda:U.GetForegroundWindow()==h,5,"Explorer failed to become foreground")
 def item(h,name):

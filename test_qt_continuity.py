@@ -3235,6 +3235,9 @@ class Continuity(unittest.TestCase):
         def items(node):
             yield node
             for child in node.childItems():yield from items(child)
+        # A real settings visit now lazily instantiates the controls; retain
+        # the main window hidden for the actual dock choice checks below.
+        self.main.setProperty("section","settings");QTest.qWait(120)
         controls={x.objectName():x for x in items(self.main.contentItem()) if x.objectName().startswith("dockChoice_")}
         previews=set()
         for style in ("cloud","cat","bunny","star","panda","frog","penguin","ghost","peach","text"):

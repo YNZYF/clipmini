@@ -25,15 +25,20 @@ Item {
         ColumnLayout{id:layout;anchors.fill:parent;spacing:0}
     }
     Timer{id:feedback;interval:1900}
-    SheetSurface{
-        z:100;visible:pane.visible&&feedback.running
+    Loader{
+        id:zoomNotice;z:100;active:pane.visible&&feedback.running
         anchors.right:parent.right;anchors.bottom:parent.bottom
-        anchors.margins:8;width:140;height:34;radius:12
-        RowLayout{
-            anchors.fill:parent;anchors.margins:3;spacing:3
-            Item{Layout.fillWidth:true;implicitHeight:28
-                RollingNumber{objectName:"zoomRollingNumber";anchors.centerIn:parent;value:pane.percent;ink:Theme.accent;bold:true}}
-            GlassButton{text:"重置";quiet:true;implicitHeight:27;onClicked:{backend.tools.setSectionZoom(pane.section,100);feedback.restart()}}
+        anchors.margins:8;width:140;height:34
+        sourceComponent:Component{
+            SheetSurface{
+                radius:12
+                RowLayout{
+                    anchors.fill:parent;anchors.margins:3;spacing:3
+                    Item{Layout.fillWidth:true;implicitHeight:28
+                        RollingNumber{objectName:"zoomRollingNumber";anchors.centerIn:parent;value:pane.percent;ink:Theme.accent;bold:true}}
+                    GlassButton{text:"重置";quiet:true;implicitHeight:27;onClicked:{backend.tools.setSectionZoom(pane.section,100);feedback.restart()}}
+                }
+            }
         }
     }
 }

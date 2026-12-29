@@ -5,7 +5,7 @@ Item {
     property bool tracking:true
     property string surface:"main"
     property string underlay:""
-    readonly property bool compiled:shader.compiled
+    readonly property bool compiled:!!opticalLayer.item&&opticalLayer.item.compiled
     property real radius: 26
     property bool allowRefraction:true
     readonly property bool refract:allowRefraction && surface==="floating" && backend.tools.prefs.desktop
@@ -27,8 +27,10 @@ Item {
     property color sky:Theme.ceramicEdge
     property color mist:Theme.mist
     readonly property bool secondary:surface==="floating" || surface==="clipboard"
-    FrostPane{
-        anchors.fill:parent;radius:lens.radius;visible:lens.secondary && !(lens.refract && lens.active && shader.compiled)
+    Loader{
+        anchors.fill:parent
+        active:lens.onScreen&&lens.secondary&&!(lens.refract&&lens.active&&lens.compiled)
+        sourceComponent:Component{FrostPane{radius:lens.radius}}
     }
     HoverHandler {
         id:cursor;enabled:lens.onScreen&&lens.tracking&&Theme.motion&&backend.tools.prefs.glass
@@ -38,10 +40,16 @@ Item {
         }
         onHoveredChanged:if(!hovered)lens.restLight()
     }
-    Item {
-        anchors.fill:parent
-        visible:!lens.secondary || lens.refract && lens.active
-    Rectangle {
+    // The hidden clipboard/mini windows do not need an unused scene graph,
+    // Canvas, shader source or live framebuffer. Instantiate only the
+    // decorative surface appropriate to the current rendering backend.
+    Loader {
+        id:opticalLayer;anchors.fill:parent
+        active:!lens.secondary||(lens.refract&&lens.active)
+        sourceComponent:Component{
+        Item{
+            readonly property bool compiled:!!gpuLayer.item&&gpuLayer.item.compiled
+    Rectangle{
         id: backdrop;antialiasing:true
         anchors.fill:parent
         radius:lens.radius
@@ -58,7 +66,7 @@ Item {
             cache:false
             asynchronous:false
             smooth:true
-            visible:status===Image.Ready && shader.compiled
+            visible:status===Image.Ready && lens.compiled
             opacity:0.82
         }
         Canvas {
@@ -79,9 +87,14 @@ Item {
             }
         }
     }
-    ShaderEffectSource {
+    Loader{
+        id:gpuLayer;anchors.fill:parent;active:lens.active
+        sourceComponent:Component{
+        Item{
+            readonly property bool compiled:shader.compiled
+    ShaderEffectSource{
         id:texture;sourceItem:backdrop
-        hideSource:lens.active && shader.status!==ShaderEffect.Error
+        hideSource:shader.compiled
         visible:false;live:lens.active
         // Bounded physical-pixel buffer on scaled displays. Foreground text
         // is never included in the lens texture or refracted.
@@ -102,8 +115,13 @@ Item {
         property real corner:lens.radius
         property real desktopMix:liveImage.visible?1:0
         property real power:backend.tools.prefs.strength
-        fragmentShader:lens.active ? backend.tools.lensShader(lens.surface) : ""
+        fragmentShader:backend.tools.lensShader(lens.surface)
     }
+        }
+        }
+    }
+        }
+        }
     }
     // Soft inner lip and specular rim: both static when motion is reduced.
     Rectangle{

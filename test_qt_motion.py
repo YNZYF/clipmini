@@ -16,6 +16,21 @@ class Motion(unittest.TestCase):
     load=continuity.Continuity.load
     visual=continuity.Continuity.visual
 
+    def test_decorative_qml_is_loaded_on_demand(self):
+        self.load();self.main.show();QTest.qWait(150)
+        self.assertIsNone(self.main.findChild(QObject,"preferencesPage"))
+        self.assertIsNone(self.main.findChild(QObject,"conversionProgress"))
+        self.assertIsNone(self.main.findChild(QObject,"zoomRollingNumber"))
+        self.main.setProperty("section","settings");QTest.qWait(150)
+        pref=self.main.findChild(QObject,"preferencesPage")
+        self.assertIsNotNone(pref)
+        self.main.setProperty("section","workspace");QTest.qWait(150)
+        self.assertIs(self.main.findChild(QObject,"preferencesPage"),pref)
+        self.b.tools.setSectionZoom("notes",90);QTest.qWait(100)
+        self.assertIsNotNone(self.visual(self.main,"zoomRollingNumber"))
+        QTest.qWait(2050)
+        self.assertIsNone(self.main.findChild(QObject,"zoomRollingNumber"))
+
     def test_os_motion_preference_and_immediate_minimal_mode(self):
         b=self.b
         b.tools.configure(dict(reduce_motion=False,display_mode=1,pinned=True,activation="仅点击"))

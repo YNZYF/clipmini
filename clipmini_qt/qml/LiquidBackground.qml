@@ -4,8 +4,9 @@ Item {
     id:root
     objectName:"liquidBackground"
     readonly property var host:Window.window
-    readonly property bool gpu:GraphicsInfo.api!==GraphicsInfo.Software && water.status!==ShaderEffect.Error
-    readonly property bool compiled:water.status===ShaderEffect.Compiled
+    readonly property bool gpuAvailable:GraphicsInfo.api!==GraphicsInfo.Software
+    readonly property bool gpu:gpuAvailable&&(!waterLoader.item||waterLoader.item.status!==ShaderEffect.Error)
+    readonly property bool compiled:!!waterLoader.item&&waterLoader.item.status===ShaderEffect.Compiled
     readonly property bool foreground:visible && host && host.visible && host.active && host.visibility!==Window.Minimized
     readonly property int level:Theme.motion && backend.tools.prefs.background==="液态" ? Theme.flowStrength : 0
     readonly property bool playing:gpu && foreground && level>0
@@ -99,6 +100,10 @@ Item {
             GradientStop{position:1;color:Theme.mist}
         }
     }
+    Loader{
+        id:waterLoader;anchors.fill:parent
+        active:root.gpuAvailable
+        sourceComponent:Component{
     ShaderEffect{
         id:water;objectName:"liquidShader";anchors.fill:parent
         visible:root.gpu && root.displayed>=0
@@ -128,6 +133,8 @@ Item {
         property color gold:Theme.gold
         property color jade:Theme.jade
         property color clay:Theme.clay
-        fragmentShader:GraphicsInfo.api!==GraphicsInfo.Software?backend.tools.liquidShader:""
+        fragmentShader:backend.tools.liquidShader
+    }
+        }
     }
 }

@@ -83,24 +83,27 @@ def main(strict_about=False, verify_download=False):
     require(current["tag_name"] == latest_expected == legacy["tag_name"], "Cloudflare automatic-update version mismatch")
     require(current["assets"][0]["digest"] == legacy["assets"][0]["digest"] and current["assets"][0]["size"] == legacy["assets"][0]["size"], "Cloudflare legacy asset integrity mismatch")
     a = assets[setup_name]
-    with request.urlopen(request.Request(pinned, method="HEAD"), timeout=60) as response:
+    # Inspect the same GET request a user makes. Some edge services handle HEAD
+    # differently from a streamed download; a push check reads only the PE prefix.
+    req = request.Request(pinned, headers={"User-Agent": "qingyan-release-homepage-check", "Accept-Encoding": "identity"})
+    with request.urlopen(req, timeout=180 if verify_download else 60) as response:
         require(response.url == pinned and response.status == 200 and int(response.headers["Content-Length"]) == a["size"], "Cloudflare versioned installer size mismatch")
         require(setup_name in response.headers.get("Content-Disposition",""), "Cloudflare installer filename mismatch")
-    if verify_download:
-        digest = hashlib.sha256()
-        size = 0
-        with request.urlopen(pinned, timeout=180) as response:
-            require(response.url == pinned and response.status == 200, "Cloudflare installer download failed")
+        prefix = response.read(2)
+        require(prefix == b"MZ", "Cloudflare installer does not begin with a Windows PE header")
+        if verify_download:
+            digest = hashlib.sha256(prefix)
+            size = len(prefix)
             while block := response.read(1024 * 1024):
                 size += len(block)
                 require(size <= a["size"], "Unexpected extra installer bytes")
                 digest.update(block)
-        require(size == a["size"] and "sha256:"+digest.hexdigest() == a["digest"], "Cloudflare installer hash mismatch")
-        print("Complete Cloudflare installer bytes and SHA-256 verified",size,a["digest"])
+            require(size == a["size"] and "sha256:"+digest.hexdigest() == a["digest"], "Cloudflare installer hash mismatch")
+            print("Complete Cloudflare installer bytes and SHA-256 verified",size,a["digest"])
     repo = github("")
     about_ok = (repo.get("description") or "").strip() == DESCRIPTION and (repo.get("homepage") or "").rstrip("/") == expected_release
     print("Current complete release",tag,"| automatic-update compatibility channel",latest_expected)
-    print("Official assets, tag ancestry, current links, Cloudflare channel and installer HEAD verified.")
+    print("Official assets, tag ancestry, current links, Cloudflare channel and actual installer GET verified.")
     if not about_ok:
         message = "GitHub About/Website needs owner metadata synchronization. Expected Description: "+DESCRIPTION+" | Website: "+expected_release
         if strict_about:

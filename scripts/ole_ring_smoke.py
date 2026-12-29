@@ -68,7 +68,7 @@ def main():
         db.commit(doc);db.close()
         if len(sys.argv)>1:cmd=[sys.argv[1],"--data-dir",str(data)]
         else:cmd=[sys.executable,str(Path("run_qt.py").resolve()),"--data-dir",str(data)]
-        p=sp.Popen(cmd)
+        p=sp.Popen(cmd,env={**os.environ,"QY_OLE_DIAGNOSTIC":"1"})
         sh=dh=0
         try:
             until(lambda:win("轻延 · 3.0."),35,"application startup")

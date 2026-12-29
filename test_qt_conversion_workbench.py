@@ -156,6 +156,26 @@ class Workbench(unittest.TestCase):
                 scroll_settings_to(main,"layoutAction-webp");tap(main,"layoutAction-webp")
                 self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["front"][0],"webp")
                 self.assertNotIn("webp",b.conversion.settings["hidden"])
+                # The existing occupied wedges themselves can be dragged to
+                # reorder. Test the actual painted hit geometry, not a slot API.
+                scroll_settings_to(main,"ringLayoutPreview")
+                wedge=item(main,"ringLayoutPreview")
+                def point(i):
+                    r=wedge.property("outerRadius")*.68
+                    a=-math.pi/2+i*2*math.pi/wedge.property("capacity")
+                    q=wedge.mapToScene(QPointF(wedge.width()/2+math.cos(a)*r,wedge.height()/2+math.sin(a)*r))
+                    return QPoint(round(q.x()),round(q.y()))
+                front=list(b.conversion.settings["ring_profiles"]["图片"]["front"])
+                self.assertGreaterEqual(len(front),2)
+                QTest.mousePress(main,Qt.LeftButton,Qt.NoModifier,point(0))
+                QTest.mouseMove(main,point(1),delay=35);QTest.mouseRelease(main,Qt.LeftButton,Qt.NoModifier,point(1))
+                QTest.qWait(180)
+                self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["front"],[front[1],front[0]]+front[2:])
+                QTest.mousePress(main,Qt.LeftButton,Qt.NoModifier,point(1))
+                QTest.mouseMove(main,point(0),delay=35);QTest.mouseRelease(main,Qt.LeftButton,Qt.NoModifier,point(0))
+                QTest.qWait(180)
+                self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["front"],front)
+                self.assertEqual(store.data["conversion_settings"]["ring_profiles"]["图片"]["front"],front)
                 scroll_settings_to(main,"profileBack");tap(main,"profileBack")
                 before_back=list(b.conversion.settings["ring_profiles"]["图片"]["back"]);self.assertTrue(before_back)
                 select_wedge(main,0);scroll_settings_to(main,"profileRemove");tap(main,"profileRemove")

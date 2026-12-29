@@ -34,6 +34,20 @@ QtObject {
     property point themeOrigin:Qt.point(.5,.5)
     readonly property int radius:14
     readonly property int gap:8
+    // One motion vocabulary. Curves only affect visual interpolation, never
+    // delay an action. Qt uses three control-points per cubic segment.
+    readonly property var enterCurve:[.22,1,.36,1,1,1]
+    readonly property var exitCurve:[.4,0,.2,1,1,1]
+    readonly property var settleCurve:[.22,.8,.35,1.035,.59,1.035,.76,1.035,.86,1,1,1]
+    readonly property var dockCurve:[.18,.65,.38,1.024,.64,1.024,.79,1.024,.84,1,1,1]
+    readonly property var miniCurve:[.16,.63,.30,1,.49,1,.58,1,.62,.944,.72,.944,.83,.944,.88,1,1,1]
+    function travelTime(distance, ms) {
+        return motion ? Math.max(minimumTime, Math.round(ms*Math.min(1,Math.sqrt(Math.max(0,distance))))) : 0
+    }
+    readonly property int reorderTime:motion?145:0
+    readonly property int ringTime:motion?155:0
+    readonly property int numberTime:motion?130:0
+    readonly property int pressTime:motion?75:0
     readonly property int duration:motion?145:0
     readonly property int bounce:motion?190:0
     readonly property int slide:motion?260:0
@@ -65,7 +79,11 @@ QtObject {
     readonly property color glaze:dark?"#78ebbd73":"#62164f9d"
     readonly property color foot:dark?"#20112e37":"#11164f9d"
     readonly property color frost:dark?"#ed102535":"#eaf7f9fc"
-    readonly property bool motion: !backend.tools.prefs.reduce_motion
+    readonly property bool motion: backend.tools.systemMotion && !backend.tools.prefs.reduce_motion
+    // Scale only off-screen decoration buffers, in physical pixels, not UI geometry.
+    function textureScale(w,h,dpr,budget){
+        return Math.min(Math.max(1,dpr),Math.sqrt(budget/Math.max(1,w*h)))
+    }
     readonly property color ink:paint("#173a31","#482d20","#332548", dark?"#f0f5fc":"#20364d")
     readonly property color secondary:paint("#42665a","#735641","#65557b", dark?"#bdcde3":"#465f77")
     readonly property color hint: dark?"#a5b8d0":"#637890"

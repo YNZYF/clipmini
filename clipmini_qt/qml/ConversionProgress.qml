@@ -41,8 +41,8 @@ Window{
             delegate:RowLayout{
                 required property var modelData;Layout.fillWidth:true
                 Label{Layout.fillWidth:true;text:modelData.name;elide:Text.ElideRight;color:Theme.ink}
-                Rectangle{Layout.preferredWidth:70;implicitHeight:6;radius:3;color:Theme.button;Rectangle{width:parent.width*Math.max(0,Math.min(1,modelData.percent/100));height:parent.height;radius:3;color:Theme.accent}}
-                Label{text:modelData.percent+"%";color:Theme.secondary;font.pixelSize:11}
+                Rectangle{Layout.preferredWidth:70;implicitHeight:6;radius:3;color:Theme.button;Rectangle{width:parent.width*Math.max(0,Math.min(1,modelData.percent/100));height:parent.height;radius:3;color:Theme.accent;Behavior on width{enabled:Theme.motion;NumberAnimation{duration:Theme.numberTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}}}
+                RollingNumber{value:modelData.percent;pixelSize:11;ink:Theme.secondary}
                 GlassButton{text:"取消";quiet:true;onClicked:c.cancel(modelData.id)}
             }
         }
@@ -54,7 +54,7 @@ Window{
             RowLayout{visible:!!panel.result&&panel.result.ok
                 GlassButton{text:"打开文件";quiet:true;onClicked:c.openFile(panel.result.path)}
                 GlassButton{text:"打开目录";quiet:true;onClicked:c.openFolder(panel.result.path)}
-                GlassButton{text:"复制路径";quiet:true;onClicked:c.copyPath(panel.result.path)}
+                GlassButton{text:"复制路径";quiet:true;onClicked:if(c.copyPath(panel.result.path))confirm()}
             }
         }
     }

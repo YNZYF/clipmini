@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 Item {
     id: lens
     property bool tracking:true
@@ -8,7 +9,20 @@ Item {
     property real radius: 26
     property bool allowRefraction:true
     readonly property bool refract:allowRefraction && surface==="floating" && backend.tools.prefs.desktop
-    property bool active: GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass && (!secondary || refract)
+    readonly property var host:Window.window
+    readonly property bool onScreen:visible && host && host.visible && host.visibility!==Window.Minimized
+    property bool active: onScreen && GraphicsInfo.api !== GraphicsInfo.Software && backend.tools.prefs.glass && (!secondary || refract)
+    readonly property real textureScale:Theme.textureScale(width,height,Screen.devicePixelRatio,760000)
+    property point light:Qt.point(-.4,-.6)
+    property point pendingLight:light
+    function restLight(){lightTick.stop();pendingLight=Qt.point(-.4,-.6);light=pendingLight}
+    Timer{
+        id:lightTick;interval:16
+        onTriggered:if(lens.onScreen&&Theme.motion)lens.light=lens.pendingLight
+    }
+    Connections{target:Theme;function onMotionChanged(){if(!Theme.motion)lens.restLight()}}
+    onActiveChanged:if(!active)restLight()
+    onTrackingChanged:if(!tracking)restLight()
     property bool night: Theme.dark
     property color sky:Theme.ceramicEdge
     property color mist:Theme.mist
@@ -16,7 +30,14 @@ Item {
     FrostPane{
         anchors.fill:parent;radius:lens.radius;visible:lens.secondary && !(lens.refract && lens.active && shader.compiled)
     }
-    HoverHandler { id: cursor }
+    HoverHandler {
+        id:cursor;enabled:lens.onScreen&&lens.tracking&&Theme.motion&&backend.tools.prefs.glass
+        onPointChanged:if(hovered){
+            lens.pendingLight=Qt.point(point.position.x/Math.max(lens.width,1)-.5,point.position.y/Math.max(lens.height,1)-.5)
+            if(!lightTick.running)lightTick.start()
+        }
+        onHoveredChanged:if(!hovered)lens.restLight()
+    }
     Item {
         anchors.fill:parent
         visible:!lens.secondary || lens.refract && lens.active
@@ -58,7 +79,14 @@ Item {
             }
         }
     }
-    ShaderEffectSource { id: texture; sourceItem:backdrop; hideSource:lens.active && shader.status!==ShaderEffect.Error; visible:false; live:lens.active && lens.visible }
+    ShaderEffectSource {
+        id:texture;sourceItem:backdrop
+        hideSource:lens.active && shader.status!==ShaderEffect.Error
+        visible:false;live:lens.active
+        // Bounded physical-pixel buffer on scaled displays. Foreground text
+        // is never included in the lens texture or refracted.
+        textureSize:Qt.size(Math.max(1,Math.ceil(lens.width*lens.textureScale)),Math.max(1,Math.ceil(lens.height*lens.textureScale)))
+    }
     ShaderEffect {
         id:shader
         objectName:"lensShader"
@@ -68,7 +96,7 @@ Item {
         property variant source:texture
         property vector2d extent:Qt.vector2d(width,height)
         property vector2d pointer:Qt.vector2d(lightTarget.x,lightTarget.y)
-        property point lightTarget:Theme.motion && lens.tracking && cursor.hovered ? Qt.point(cursor.point.position.x/Math.max(width,1)-.5,cursor.point.position.y/Math.max(height,1)-.5):Qt.point(-.4,-.6)
+        property point lightTarget:lens.light
 
         property real tone:lens.night?-1:0
         property real corner:lens.radius
@@ -77,14 +105,32 @@ Item {
         fragmentShader:lens.active ? backend.tools.lensShader(lens.surface) : ""
     }
     }
+    // Soft inner lip and specular rim: both static when motion is reduced.
     Rectangle{
-        width:Math.max(0,parent.width-lens.radius*2);height:1;y:1;anchors.horizontalCenter:parent.horizontalCenter
-        opacity:lens.night?.38:.74
+        anchors.fill:parent;anchors.margins:2;antialiasing:true
+        radius:Math.max(0,lens.radius-2);color:"transparent"
+        border.width:1;border.color:lens.night?"#406a9fb0":"#72ffffff"
+        visible:backend.tools.prefs.glass
+    }
+    Rectangle{
+        width:Math.max(0,parent.width-lens.radius*2);height:2;y:1;anchors.horizontalCenter:parent.horizontalCenter;radius:1
+        opacity:backend.tools.prefs.glass?(lens.night?.55:.92):.30
         gradient:Gradient{
             orientation:Gradient.Horizontal
             GradientStop{position:0;color:"#00ffffff"}
-            GradientStop{position:Math.min(.97,Math.max(.03,shader.lightTarget.x+.5));color:"#ffffff"}
+            GradientStop{position:Math.min(.97,Math.max(.03,lens.light.x+.5));color:"#ffffff"}
             GradientStop{position:1;color:"#00ffffff"}
+        }
+    }
+    Rectangle{
+        visible:backend.tools.prefs.glass
+        width:Math.max(0,lens.width-2*lens.radius);height:1;y:Math.max(0,lens.height-2)
+        anchors.horizontalCenter:parent.horizontalCenter
+        opacity:lens.night?.34:.48
+        gradient:Gradient{orientation:Gradient.Horizontal
+            GradientStop{position:0;color:"transparent"}
+            GradientStop{position:.55;color:Theme.ring}
+            GradientStop{position:1;color:"transparent"}
         }
     }
     Rectangle { visible:!lens.secondary || lens.refract; antialiasing:true; anchors.fill: parent; radius:lens.radius; color:"transparent"; border.color:lens.night?"#4aaccbef":"#afffffff"; border.width:1 }

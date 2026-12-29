@@ -40,7 +40,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
-    title: "轻延 · 3.0.42"
+    title: "轻延 · 3.0.43"
     color:"transparent"
     WindowCorners{host:main;radius:Theme.mainCorner}
     function openPanel(){
@@ -134,7 +134,7 @@ ApplicationWindow {
     RevealMotion {id:returnMotion;enterTime:Theme.slide}
     RowLayout {
         opacity:.5+.5*returnMotion.amount
-        transform:Translate{y:10*(1-returnMotion.amount)}
+        // Content stays at its final interactive geometry while opacity arrives.
         anchors.fill: parent
         anchors.margins: 15;anchors.topMargin:42
         spacing: main.narrow?9:16

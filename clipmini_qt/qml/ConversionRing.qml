@@ -49,10 +49,11 @@ Window {
     function flipPage(){
         if(stage!==2||!hasBack)return
         face=1-face;hovered=-1;clearGroup()
-        faceFade.restart();paint.requestPaint()
+        ringReveal.flash(.68);paint.requestPaint()
     }
     function updateHover(px,py) {
         if(stage!==2)return
+        const oldHover=hovered,oldGroup=groupIndex,oldChild=subHover
         let dx=px-width/2,dy=py-height/2,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)
         if(!enteredDisk&&d<=outerR){enteredDisk=true;converter.mask(ring)}
         if(d<holeR){hovered=-1;clearGroup()}
@@ -70,7 +71,7 @@ Window {
                 else hovered=groupIndex
             }else hovered=-1
         }else{hovered=-1;clearGroup()}
-        paint.requestPaint()
+        if(oldHover!==hovered||oldGroup!==groupIndex||oldChild!==subHover)paint.requestPaint()
     }
     function hit(){
         if(subHover>=0&&subHover<childrenOfGroup.length)return childrenOfGroup[subHover]
@@ -100,8 +101,8 @@ Window {
     onStageChanged:{
         face=0;hovered=-1;groupIndex=-1;subHover=-1;groupDelay.stop();hadFocus=false;enteredDisk=false;mainHot=false
         leave.stop()
-        if(stage===2){appearance.restart();Qt.callLater(()=>{ring.face=(ring.meta.initialFace||ring.frontCount===0)?1:0;paint.requestPaint();converter.mask(ring);if(clickMode){ring.requestActivate();body.forceActiveFocus()}})}
-        else if(stage>0)Qt.callLater(()=>converter.mask(ring))
+        if(stage===2){ringReveal.flash(.36);Qt.callLater(()=>{ring.face=(ring.meta.initialFace||ring.frontCount===0)?1:0;paint.requestPaint();converter.mask(ring);if(clickMode){ring.requestActivate();body.forceActiveFocus()}})}
+        else {ringReveal.stop();ringReveal.amount=1;if(stage>0)Qt.callLater(()=>converter.mask(ring))}
         paint.requestPaint();progressPaint.requestPaint()
     }
     onActiveChanged:{
@@ -127,13 +128,18 @@ Window {
             else if([Qt.Key_Left,Qt.Key_Up,Qt.Key_Right,Qt.Key_Down].includes(e.key)){keyboardMove(e.key===Qt.Key_Left||e.key===Qt.Key_Up?-1:1);e.accepted=true}
             else if(e.key===Qt.Key_Return||e.key===Qt.Key_Enter){chooseClick();e.accepted=true}
         }
+        Accessible.role:Accessible.Pane
+        Accessible.name:"格式转换环形菜单 "+(ring.meta.title||"")+" "+(ring.face?"背面":"正面")
+        Accessible.description:"方向键选择扇区，回车确认，Esc取消"
         Item{
             id:art;anchors.fill:parent
-            property real reveal:1
-            opacity:reveal
-            scale:.88+.12*reveal
-            NumberAnimation{id:appearance;target:art;property:"reveal";from:.35;to:1;duration:Theme.motion?155:1;easing.type:Easing.OutCubic}
-            NumberAnimation{id:faceFade;target:art;property:"reveal";from:.6;to:1;duration:Theme.motion?130:1;easing.type:Easing.OutCubic}
+            // The visual sector geometry exactly matches the OLE and mouse
+            // hit regions, even on the very first frame or a rapid page flip.
+            opacity:ringReveal.amount
+            RevealMotion{
+                id:ringReveal;enterTime:Theme.ringTime
+                function flash(floor){if(!running)amount=floor;else amount=Math.max(floor,amount);play(true)}
+            }
             Canvas{
                 id:paint;anchors.fill:parent;antialiasing:true
                 function arc(ctx,cx,cy,outer,inner,a,b,fill,border){
@@ -148,15 +154,26 @@ Window {
                     shadow.addColorStop(0,Theme.shade);shadow.addColorStop(1,"transparent")
                     c.beginPath();c.arc(cx,cy,R+12,0,Math.PI*2);c.fillStyle=shadow;c.fill()
                     let foundation=c.createRadialGradient(cx,cy,0,cx,cy,R)
-                    foundation.addColorStop(0,Theme.ground);foundation.addColorStop(.75,Theme.card);foundation.addColorStop(1,Theme.mist)
+                    foundation.addColorStop(0,Theme.ground);foundation.addColorStop(.60,Theme.mist);foundation.addColorStop(.90,Theme.card);foundation.addColorStop(1,Theme.ceramicEdge)
                     c.beginPath();c.arc(cx,cy,R,0,2*Math.PI);c.fillStyle=foundation;c.fill()
                     let d=2*Math.PI/n
                     for(let i=0;i<n;i++){
                         let a=ring.angleFor(i),hot=ring.hovered===i||ring.groupIndex===i
-                        let outer=R-(hot?0:3)
-                        let g=c.createLinearGradient(cx,cy-outer,cx,cy+outer)
-                        g.addColorStop(0,hot?Theme.highlight:Theme.card);g.addColorStop(1,hot?Theme.button:Theme.sheet)
-                        arc(c,cx,cy,outer,H+4,a-d/2+.025,a+d/2-.025,g,hot?Theme.ring:Theme.stroke)
+                        let outer=R-2
+                        let g=c.createRadialGradient(cx,cy,H+3,cx,cy,outer)
+                        g.addColorStop(0,hot?Theme.button:Theme.sheet)
+                        g.addColorStop(.46,hot?Theme.highlight:Theme.card)
+                        g.addColorStop(.88,hot?Theme.mist:Theme.ceramicEdge)
+                        g.addColorStop(1,hot?Theme.highlight:Theme.sheet)
+                        arc(c,cx,cy,outer,H+4,a-d/2+.028,a+d/2-.028,g,hot?Theme.ring:Theme.outline)
+                        // A narrow optical lip and reflected glint, drawn only
+                        // when selection/theme changes, not on an idle clock.
+                        if(backend.tools.prefs.glass){
+                            c.beginPath();c.arc(cx,cy,outer-2,a-d/2+.05,a+d/2-.05)
+                            c.strokeStyle=Theme.dark?"#699bc6da":"#dbffffff";c.lineWidth=1.25;c.stroke()
+                            c.beginPath();c.arc(cx,cy,H+6,a-d/2+.055,a+d/2-.055)
+                            c.strokeStyle=hot?Theme.ring:Theme.stroke;c.lineWidth=1;c.stroke()
+                        }
                     }
                     if(ring.groupIndex>=0&&ring.childrenOfGroup.length){
                         let step=ring.spread/ring.childrenOfGroup.length
@@ -166,8 +183,11 @@ Window {
                                 ring.subHover===i?Theme.selected:Theme.sheet,ring.subHover===i?Theme.ring:Theme.outline)
                         }
                     }
-                    c.beginPath();c.arc(cx,cy,H,0,2*Math.PI);c.fillStyle=Theme.ground;c.fill()
+                    let hub=c.createLinearGradient(cx,cy-H,cx,cy+H)
+                    hub.addColorStop(0,Theme.sheet);hub.addColorStop(1,Theme.ground)
+                    c.beginPath();c.arc(cx,cy,H,0,2*Math.PI);c.fillStyle=hub;c.fill()
                     c.strokeStyle=Theme.outline;c.lineWidth=1.1;c.stroke()
+                    c.beginPath();c.arc(cx,cy,H-2,Math.PI,2*Math.PI);c.strokeStyle=Theme.stroke;c.lineWidth=1.1;c.stroke()
                 }
                 Connections{target:Theme;function onDarkChanged(){paint.requestPaint()}function onToneChanged(){paint.requestPaint()}}
             }
@@ -180,8 +200,8 @@ Window {
                     width:82;spacing:1
                     x:ring.width/2+Math.cos(a)*(ring.baseR*.69+shift)-width/2
                     y:ring.height/2+Math.sin(a)*(ring.baseR*.69+shift)-height/2
-                    Behavior on x{enabled:Theme.motion;NumberAnimation{duration:100}}
-                    Behavior on y{enabled:Theme.motion;NumberAnimation{duration:100}}
+                    Behavior on x{enabled:Theme.motion;NumberAnimation{duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+                    Behavior on y{enabled:Theme.motion;NumberAnimation{duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
                     Label{width:parent.width;text:modelData.label;font.pixelSize:modelData.label.length>5?13:17;font.bold:true;horizontalAlignment:Text.AlignHCenter;color:ring.hovered===index||ring.groupIndex===index?Theme.accent:Theme.ink;elide:Text.ElideRight}
                     Label{width:parent.width;text:modelData.group_only?"展开 ›":modelData.children.length?"预设 ›":modelData.hint;font.pixelSize:10;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;color:Theme.secondary}
                 }
@@ -252,7 +272,8 @@ Window {
         }
         Column{
             anchors.centerIn:parent;spacing:7
-            Label{anchors.horizontalCenter:parent.horizontalCenter;text:ring.progress.done?(ring.progress.ok?"✓":"!"):String(ring.progress.percent||0)+"%";font.pixelSize:24;font.bold:true;color:ring.progress.done&&!ring.progress.ok?Theme.warning:Theme.accent}
+            RollingNumber{anchors.horizontalCenter:parent.horizontalCenter;visible:!ring.progress.done;value:ring.progress.percent||0;pixelSize:24;bold:true;ink:Theme.accent}
+            Label{anchors.horizontalCenter:parent.horizontalCenter;visible:ring.progress.done;text:ring.progress.ok?"✓":"!";font.pixelSize:24;font.bold:true;color:ring.progress.ok?Theme.success:Theme.warning}
             Label{anchors.horizontalCenter:parent.horizontalCenter;text:ring.progress.done?(ring.progress.ok?"转换完成":"查看结果"):"本机转换中";font.pixelSize:12;color:Theme.ink}
             Row{
                 anchors.horizontalCenter:parent.horizontalCenter;spacing:4

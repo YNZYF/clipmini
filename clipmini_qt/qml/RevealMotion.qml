@@ -27,9 +27,9 @@ NumberAnimation {
             arrived(shown)
             return
         }
-        duration = Math.max(Theme.minimumTime, Math.round((shown ? enterTime : exitTime) * Math.sqrt(Math.abs(to-from))))
-        easing.type = shown ? (elastic ? Easing.OutBack : Easing.OutCubic) : Easing.InCubic
-        if(elastic)easing.overshoot=Theme.islandSpring
+        duration=Theme.travelTime(Math.abs(to-from),shown?enterTime:exitTime)
+        easing.type=Easing.BezierSpline
+        easing.bezierCurve=shown?(elastic?Theme.settleCurve:Theme.enterCurve):Theme.exitCurve
         start()
     }
 }

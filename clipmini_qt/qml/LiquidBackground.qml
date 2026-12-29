@@ -103,8 +103,9 @@ Item {
         id:water;objectName:"liquidShader";anchors.fill:parent
         visible:root.gpu && root.displayed>=0
         // Limit fragment cost on high-DPI monitors without scaling text or controls.
-        readonly property real ratio:Math.min(1,Math.sqrt(390000/Math.max(1,width*height)))
-        layer.enabled:root.gpu && root.displayed>=5 && ratio<1
+        readonly property real screenScale:Math.max(1,Screen.devicePixelRatio)
+        readonly property real ratio:Theme.textureScale(width,height,screenScale,390000)
+        layer.enabled:root.gpu && root.visible && root.host && root.host.visible && root.displayed>=5 && ratio<screenScale
         layer.textureSize:Qt.size(Math.max(1,Math.round(width*ratio)),Math.max(1,Math.round(height*ratio)))
         layer.smooth:true
         opacity:Math.pow(Math.abs(2*root.fade-1),.65)

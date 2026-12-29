@@ -16,6 +16,21 @@ import productivity as prod
 import search_center
 from .displays import Displays, nearest, resolve, dock_target
 
+def system_motion_enabled():
+    """Read the OS preference, without modifying it or saving it to user data."""
+    import sys
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+        enabled = wintypes.BOOL()
+        return bool(enabled.value) if ctypes.windll.user32.SystemParametersInfoW(
+            0x1042, 0, ctypes.byref(enabled), 0) else True  # SPI_GETCLIENTAREAANIMATION
+    except (AttributeError, OSError):
+        return True
+
+
 DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", mini_leave_ms=120, opacity=100, glass=True, desktop=False, strength=16,
                 nag_minutes=0, sensitive_filter=True, tab_opacity=100, dock_face="cloud", dock_size=100, journal_size=17, journal_gap=158, mini_size=15, mini_gap=138,
@@ -221,11 +236,26 @@ class Features(QObject):
         return ok
 
     prefsChanged = Signal()
+    systemMotionChanged = Signal()
+
+    @Property(bool, notify=systemMotionChanged)
+    def systemMotion(self):
+        return self._system_motion
+
+    @Slot()
+    def refreshSystemMotion(self):
+        enabled=system_motion_enabled()
+        if enabled!=self._system_motion:
+            self._system_motion=enabled
+            self.systemMotionChanged.emit()
+
     message = Signal(str)
     topologyChanged = Signal()
     def __init__(self, host):
         super().__init__(host)
         self.host = host
+        self._system_motion=system_motion_enabled()
+        QGuiApplication.instance().applicationStateChanged.connect(self.refreshSystemMotion)
         host.work.store.db.execute("CREATE TABLE IF NOT EXISTS sheet_bounds(page TEXT PRIMARY KEY,x INTEGER,y INTEGER,w INTEGER,h INTEGER)")
         host.work.store.db.execute("CREATE TABLE IF NOT EXISTS local_placement(scope TEXT PRIMARY KEY, layout TEXT NOT NULL)")
         self._section_zooms=normalized_zoom(self.readPlacement(ZOOM_SCOPE))

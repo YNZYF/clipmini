@@ -60,6 +60,13 @@ Item {
             let distance=owner.grid?Math.hypot(cx-r.x-r.w/2,cy-r.y-r.h/2):Math.abs(cy-r.y-r.h/2)
             if(distance<best){best=distance;goal=i}
         }
+        // Keep a small dead band between neighbouring slots so a shaky
+        // pointer at the midpoint cannot make cards alternate every frame.
+        const current=slotsData[targetIndex]
+        if(goal!==targetIndex&&current){
+            const old=owner.grid?Math.hypot(cx-current.x-current.w/2,cy-current.y-current.h/2):Math.abs(cy-current.y-current.h/2)
+            if(old-best<5)return
+        }
         targetIndex=goal
     }
     function displacement(i){
@@ -77,8 +84,18 @@ Item {
         let a=slotsData[source],b=slotsData[targetIndex]
         dx=b.x-a.x
         dy=b.y-a.y+(targetIndex>source?b.h-a.h:0)
-        complete.restart()
+        if(Theme.motion)complete.restart()
+        else commitDrop()
     }
+    function commitDrop(){
+        let rail=owner,i=targetIndex,from=source
+        reset()
+        if(rail&&rail.rowIndex===from&&i!==from&&i>=0&&i<host.count)rail.dropped(i)
+    }
+    function cancel(){if(owner)reset()}
+    Shortcut{sequence:"Escape";enabled:!!board.owner;onActivated:board.cancel()}
+    Connections{target:Theme;function onMotionChanged(){if(!Theme.motion&&board.settling)board.commitDrop()}}
+
     function reset(){
         complete.stop()
         let previous=owner
@@ -92,11 +109,7 @@ Item {
         function onVisibleChanged(){if(!board.host.visible)board.reset()}
     }
     Timer{
-        id:complete;interval:Theme.motion?155:1
-        onTriggered:{
-            let rail=board.owner,i=board.targetIndex,from=board.source
-            board.reset()
-            if(rail&&rail.rowIndex===from&&i!==from&&i>=0&&i<board.host.count)rail.dropped(i)
-        }
+        id:complete;interval:Theme.reorderTime+10
+        onTriggered:board.commitDrop()
     }
 }

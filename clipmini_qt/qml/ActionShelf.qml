@@ -47,8 +47,7 @@ GlassButton {
         function dismiss(){tray.close()}
         background:SheetSurface{radius:17}
         enter:Transition{
-            NumberAnimation{property:"opacity";from:.4;to:1;duration:Theme.motion?100:0}
-            NumberAnimation{property:"scale";from:.96;to:1;duration:Theme.motion?145:0;easing.type:Easing.OutCubic}
+            NumberAnimation{property:"opacity";from:.4;to:1;duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}
         }
         contentItem:Flickable{
             clip:true;contentHeight:group.implicitHeight

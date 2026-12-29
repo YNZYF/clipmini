@@ -11,7 +11,7 @@ CheckBox{
         color:control.checked?Theme.selected:Theme.button
         Behavior on color {enabled:Theme.motion; ColorAnimation{duration:Theme.duration}}
         scale:control.down ? Theme.checkPress : 1
-        Behavior on scale {enabled:Theme.motion && !control.down;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
+        Behavior on scale {enabled:Theme.motion && !control.down;NumberAnimation{duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.settleCurve}}
         TickStroke{anchors.fill:parent;marked:control.checked}
     }
     contentItem:Text{

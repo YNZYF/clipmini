@@ -23,7 +23,7 @@ Button {
     leftPadding:glyph?42:padding
     Canvas{
         antialiasing:true
-        visible:!!control.glyph;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
+        visible:!!control.glyph&&!control.confirmed;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
         width:20;height:20
         property color ink:control.accent?"white":Theme.accent
         onInkChanged:requestPaint()
@@ -52,27 +52,31 @@ Button {
     readonly property real artScale: 1 - pressure * (1 - Theme.press)
     readonly property bool animated: Theme.motion && visible && enabled
     onAnimatedChanged: if (!animated) { recoil.stop(); pressure = 0 }
-    onDownChanged: {
+    function pointerFeedback(held) {
         recoil.stop()
         if (!animated) { pressure = 0; return }
-        if (down) pressure = 1
+        if (held) pressure=1
         else recoil.start()
     }
+    onDownChanged:pointerFeedback(down)
     NumberAnimation {
         id: recoil; target: control; property: "pressure"; to: 0
-        duration: Theme.feedback; easing.type: Easing.OutBack; easing.overshoot:Theme.islandSpring
+        duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.settleCurve
     }
     property bool confirmed:false
     function confirm(){
         confirmed=true
         resetFeedback.restart()
-        pop.restart()
+        if(Theme.motion){pop.stop();pop.from=tick.visible&&tick.scale<1?Math.max(Theme.markScale,tick.scale):Theme.markScale;pop.start()}
+        else {pop.stop();tick.scale=1}
     }
+    Accessible.description:confirmed?"操作成功":""
+    Connections{target:Theme;function onMotionChanged(){if(!Theme.motion){pop.stop();tick.scale=1}}}
     Timer{id:resetFeedback;interval:Theme.confirmMs;onTriggered:control.confirmed=false}
     Text{
         id:tick;anchors.centerIn:parent;text:"✓";color:"white";visible:control.confirmed
         font.pixelSize:17;font.bold:true
-        NumberAnimation{id:pop;target:tick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
+        NumberAnimation{id:pop;target:tick;property:"scale";to:1;duration:Theme.bounce;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.settleCurve}
     }
     implicitHeight: quiet?28:33
     padding: quiet?4:9

@@ -31,7 +31,8 @@ Item {
         anchors.margins:8;width:140;height:34;radius:12
         RowLayout{
             anchors.fill:parent;anchors.margins:3;spacing:3
-            Label{Layout.fillWidth:true;text:pane.percent+"%";horizontalAlignment:Text.AlignHCenter;color:Theme.accent;font.bold:true}
+            Item{Layout.fillWidth:true;implicitHeight:28
+                RollingNumber{objectName:"zoomRollingNumber";anchors.centerIn:parent;value:pane.percent;ink:Theme.accent;bold:true}}
             GlassButton{text:"重置";quiet:true;implicitHeight:27;onClicked:{backend.tools.setSectionZoom(pane.section,100);feedback.restart()}}
         }
     }

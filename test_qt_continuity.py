@@ -33,6 +33,10 @@ class Continuity(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.folder=Path(self.tmp.name)
         self.store=Store(self.folder/"store.sqlite",self.folder/"none")
+        # Deterministically exercise the opt-in animations; OS preference
+        # integration is tested separately by test_qt_motion.
+        motion_setting=patch("clipmini_qt.features.system_motion_enabled",return_value=True)
+        motion_setting.start();self.addCleanup(motion_setting.stop)
         self.b=Controller(Workspace(self.store),self.folder,configure(self.folder))
         self.b.cloud.pair=None
         self.b.poll.stop()

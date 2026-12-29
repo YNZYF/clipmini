@@ -11,10 +11,15 @@ Rectangle {
     radius:8;z:25
     visible:permitted&&rail.visible&&(rail.reveal===0||mouse.pressed)
     color:mouse.pressed?Theme.highlight:mouse.containsMouse?Theme.hoverTint:Theme.button
-    border.color:mouse.containsMouse||mouse.pressed?Theme.ring:Theme.stroke
+    border.color:activeFocus||mouse.containsMouse||mouse.pressed?Theme.ring:Theme.stroke
+    border.width:activeFocus?2:1
     Accessible.role:Accessible.Button
     Accessible.name:"行操作"
     Accessible.onPressAction:if(visible)rail.open()
+    activeFocusOnTab:visible
+    Keys.onReturnPressed:e=>{rail.open();e.accepted=true}
+    Keys.onSpacePressed:e=>{rail.open();e.accepted=true}
+    Keys.onEscapePressed:e=>{rail.close();e.accepted=true}
     ToolTip.visible:mouse.containsMouse&&!mouse.pressed
     ToolTip.delay:420
     ToolTip.text:"按住向左滑 · 点击操作"

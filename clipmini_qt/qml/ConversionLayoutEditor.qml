@@ -91,9 +91,12 @@ Item{
                     slots:editor.slots;capacity:editor.cap;caption:editor.profileName;selected:editor.selectedSlot
                     onSelectSlot:index=>editor.selectedSlot=index
                     onReceiveFunction:(index,action)=>editor.assign(index,action)
+                    onMoveSlot:(fromIndex,toIndex)=>{
+                        if(converter.moveProfileSlot(editor.profileName,editor.faceName,fromIndex,toIndex))editor.selectedSlot=toIndex
+                    }
                 }
                 Label{
-                    Layout.fillWidth:true;text:editor.chosen?"已选： "+editor.chosen.label:"点一个扇区，再从右侧添加功能"
+                    Layout.fillWidth:true;text:editor.chosen?"已选： "+editor.chosen.label:"点选或拖动已有扇区排序，从右侧添加功能"
                     color:Theme.accent;font.pixelSize:12;wrapMode:Text.Wrap
                 }
                 Flow{

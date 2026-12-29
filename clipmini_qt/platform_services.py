@@ -28,6 +28,8 @@ class Keys(QAbstractNativeEventFilter):
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
+        if msg.message==0x1A:  # WM_SETTINGCHANGE, including OS animation accessibility
+            QTimer.singleShot(0,self.services.host.tools.refreshSystemMotion)
         if msg.message==0x21 and msg.hWnd and self.services.clipHandle:
             from .clip_target import panel_root
             if panel_root(msg.hWnd)==self.services.clipHandle:
@@ -611,7 +613,7 @@ class Services(QObject):
         self.label="检查中…"
         self.changed.emit()
         def run():
-            result=check_release("3.0.42",EXE if FROZEN else None,self.progress.emit,self.host.log)
+            result=check_release("3.0.43",EXE if FROZEN else None,self.progress.emit,self.host.log)
             self.ready.emit(result)
         threading.Thread(target=run,daemon=True).start()
 

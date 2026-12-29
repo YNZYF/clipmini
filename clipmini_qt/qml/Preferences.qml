@@ -125,7 +125,7 @@ ScrollView {
                 Label{text:sectionCard.title;leftPadding:10;font.pixelSize:15;font.bold:true;color:Theme.ink}
                 Label{text:sectionCard.hint;Layout.fillWidth:true;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
                 Label{text:"›";font.pixelSize:23;color:Theme.accent;rotation:sectionCard.unfolded?90:0;Layout.rightMargin:12
-                    Behavior on rotation{NumberAnimation{duration:Theme.motion?140:0}}}
+                    Behavior on rotation{NumberAnimation{duration:Theme.duration;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}}
             }
             onClicked:{
                 root.expandedGroup=sectionCard.unfolded?"":sectionCard.title
@@ -243,7 +243,7 @@ ScrollView {
             Label{text:Math.round(veil.value)+"%"}
         }
         RowLayout {
-            Label{text:"减少动效";Layout.fillWidth:true}
+            Label{text:backend.tools.systemMotion?"减少动效":"减少动效 · Windows 已关闭系统动画";Layout.fillWidth:true;wrapMode:Text.Wrap}
             GlassSwitch {checked:root.prefs.reduce_motion;onClicked:backend.tools.configure({reduce_motion:checked})}
         }
         }
@@ -302,7 +302,7 @@ ScrollView {
                         topPadding:5
                         Item {
                             width:parent.width;height:38
-                            DockFace {anchors.centerIn:parent;visible:option.modelData!=="text";kind:option.modelData;happy:option.hovered;motion:!root.prefs.reduce_motion;idle:false}
+                            DockFace {anchors.centerIn:parent;visible:option.modelData!=="text";kind:option.modelData;happy:option.hovered;motion:Theme.motion;idle:false}
                             Rectangle {
                                 visible:option.modelData==="text"
                                 anchors.centerIn:parent;width:54;height:29;radius:15
@@ -347,7 +347,7 @@ ScrollView {
                             kind:root.prefs.dock_face
                             sizeFactor:dockSizeSlider.value/100
                             happy:previewHover.hovered
-                            motion:!root.prefs.reduce_motion
+                            motion:Theme.motion
                             idle:false
                             HoverHandler{id:previewHover}
                         }

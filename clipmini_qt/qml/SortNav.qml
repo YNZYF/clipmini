@@ -28,5 +28,6 @@ Item {
         moving=""
         if(dest!==i)backend.tools.configure(horizontal?{quick_order:next}:{sidebar_order:next})
     }
+    Shortcut{sequence:"Escape";enabled:!!nav.moving;onActivated:{nav.moving="";nav.delta=0;nav.dest=-1}}
     onVisibleChanged:if(!visible)moving=""
 }

@@ -12,7 +12,7 @@ Item {
     property string more:""
     property string tag:""
     property real reveal:0
-    Behavior on reveal {enabled:Theme.motion&&!rail.swiping;NumberAnimation{duration:135;easing.type:Easing.OutCubic}}
+    Behavior on reveal {enabled:Theme.motion&&!rail.swiping;NumberAnimation{duration:Theme.duration;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
     property bool armed:false
     property bool swiping:false
     property bool handleHeld:false

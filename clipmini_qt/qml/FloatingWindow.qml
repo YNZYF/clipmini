@@ -163,10 +163,8 @@ Window {
         morph.stop()
         morph.from=progress
         morph.to=expanded?1:0
-        morph.duration=Math.round((expanded?Theme.island:Theme.slide)*Math.min(1,Math.sqrt(Math.abs(morph.to-progress))))
-        morph.easing.bezierCurve=expanded
-            ? [.18,.65,.38,1.024,.64,1.024, .79,1.024,.84,1,1,1]
-            : [.32,0,.24,1,1,1]
+        morph.duration=Theme.travelTime(Math.abs(morph.to-progress),expanded?Theme.island:Theme.slide)
+        morph.easing.bezierCurve=expanded?Theme.dockCurve:Theme.exitCurve
         morph.start()
     }
     Connections {target:Theme; function onMotionChanged(){if(!Theme.motion){floating.completeMini();floating.settle()}}}
@@ -219,11 +217,9 @@ Window {
         if(!Theme.motion || distance<.001){completeMini();return}
         miniSpring.from=miniPhase
         miniSpring.to=opening?1:0
-        miniSpring.duration=Math.max(65,Math.round((opening?285:165)*Math.sqrt(distance)))
-        // Settle from inside the frame so the native rounded mask never clips the bounce.
-        miniSpring.easing.bezierCurve=opening
-            ? [.16,.63,.30,1,.49,1, .58,1,.62,.944,.72,.944, .83,.944,.88,1,1,1]
-            : [.29,.02,.46,.30,.70,.74, .84,.94,.93,1,1,1]
+        miniSpring.duration=Theme.travelTime(distance,opening?Theme.island:Theme.ringTime)
+        // Settle from inside the frame; only the decorative lens transforms.
+        miniSpring.easing.bezierCurve=opening?Theme.miniCurve:Theme.exitCurve
         miniSpring.start()
     }
     onQuickModeChanged:if(!quickMode)resetMini()
@@ -263,7 +259,7 @@ Window {
         showQuick.restart()
     }
     Shortcut{sequence:"Ctrl+J";enabled:floating.active && !floating.busy;onActivated:floating.openQuickMenu()}
-    Timer{id:showQuick;interval:floating.prefs.reduce_motion?16:270
+    Timer{id:showQuick;interval:Theme.motion?270:16
         onTriggered:if(floating.visible && floating.expanded)aiQuick.open()}
     Popup{
         id:aiQuick;objectName:"aiQuickMenu"
@@ -385,7 +381,16 @@ Window {
     Rectangle {
         anchors.fill:parent; clip:true; color:"transparent"
         opacity:floating.quickMode ? Math.min(1,floating.miniPhase*1.32) : .42+.58*arrival.amount
-        transform:Scale {
+        // Leave controls, IME caret and resize handles at stable hit geometry.
+        // The lens alone has a small pivoted glass-surface bounce.
+        Lens {
+            opacity: floating.textTab ? 1 : Math.min(1, floating.progress * 3)
+            id:lens;surface:"floating";tracking:floating.expanded && !floating.dragging
+            allowRefraction:floating.expanded && floating.progress===1
+            underlay:allowRefraction ? backend.desktop.source : ""
+            anchors.fill:parent
+            readonly property real swell:floating.quickMode && floating.expanded ? arrival.amount : 1
+            transform:Scale {
             // Pivot at the dock tab, even when clamped to a screen corner.
             origin.x:floating.free?floating.width/2:floating.vertical
                 ? (floating.edge==="right"?floating.width:0)
@@ -393,25 +398,8 @@ Window {
             origin.y:floating.free?floating.height/2:!floating.vertical
                 ? (floating.edge==="bottom"?floating.height:0)
                 : Math.min(floating.height,Math.max(0,floating.area.y+floating.area.offset+18-floating.y))
-            xScale:.91+.09*floating.miniPhase
-            yScale:.91+.09*floating.miniPhase
-        }
-        scale:floating.quickMode ? 1 : Theme.panelScale+(1-Theme.panelScale)*arrival.amount
-        transformOrigin:floating.free ? Item.Center : floating.vertical
-            ? (floating.edge==="right" ? Item.Right : Item.Left)
-            : (floating.edge==="bottom" ? Item.Bottom : Item.Top)
-        Lens {
-            opacity: floating.textTab ? 1 : Math.min(1, floating.progress * 3)
-            id:lens;surface:"floating";tracking:floating.expanded && !floating.dragging
-            allowRefraction:floating.expanded && floating.progress===1
-            underlay:allowRefraction ? backend.desktop.source : ""
-            anchors.fill:parent
-            // Animate the decorative surface only, never the window or hit targets.
-            readonly property real swell:floating.quickMode && floating.expanded ? arrival.amount : 1
-            transform:Scale {
-                origin.x:floating.edge==="right"?lens.width:floating.edge==="left"?0:lens.width/2
-                origin.y:floating.edge==="bottom"?lens.height:0
-                xScale:1-.035*(1-lens.swell);yScale:1-.055*(1-lens.swell)
+                xScale:(floating.quickMode?(1-.045*(1-floating.miniPhase)):1)*(1-.025*(1-lens.swell))
+                yScale:(floating.quickMode?(1-.06*(1-floating.miniPhase)):1)*(1-.04*(1-lens.swell))
             }
             radius:Math.min(parent.height/2,floating.dockHeight/2+(Theme.miniCorner-floating.dockHeight/2)*floating.progress*swell)
         }
@@ -441,7 +429,7 @@ Window {
                 if(!hovered && floating.quickMode)floating.finishArrival()
             }
         }
-        TapHandler { onPressedChanged:if(pressed){floating.passive=false;floating.engaged=true;floating.resetMini();floating.finishArrival()} }
+        TapHandler { onPressedChanged:if(pressed){floating.passive=false;floating.engaged=true;if(floating.miniClosing)floating.animateMini(true);floating.finishArrival()} }
         MouseArea {
             id:tab; anchors.fill:parent
             opacity:Math.max(0,1-floating.progress*3)
@@ -464,7 +452,7 @@ Window {
                 kind: floating.prefs.dock_face
                 sizeFactor: floating.dockScale
                 happy: tab.containsMouse
-                motion: !floating.prefs.reduce_motion && tab.enabled
+                motion: Theme.motion && tab.enabled
                 scale: tab.pressed && motion ? 0.92 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.feedback; easing.type: Easing.OutQuad } }
             }

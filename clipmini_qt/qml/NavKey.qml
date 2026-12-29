@@ -9,9 +9,9 @@ GlassButton {
     width:nav.horizontal?nav.stride-nav.gap:nav.width
     height:nav.cell
     z:raised?8:1
-    scale:raised?1.025:1
-    Behavior on x{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:150;easing.type:Easing.OutCubic}}
-    Behavior on y{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:150;easing.type:Easing.OutCubic}}
+    scale:1 // keep the clickable rectangle fixed while its neighbours move
+    Behavior on x{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+    Behavior on y{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
     ToolTip.visible:move.containsMouse&&!move.pressed
     ToolTip.delay:700
     ToolTip.text:"拖动可调整顺序"
@@ -23,7 +23,7 @@ GlassButton {
             let p=mapToItem(key.nav,x,y)
             return key.nav.horizontal?p.x:p.y
         }
-        onPressed:e=>origin=coord(e.x,e.y)
+        onPressed:e=>{origin=coord(e.x,e.y);key.pointerFeedback(true)}
         onPositionChanged:e=>{
             if(!pressed)return
             let n=key.nav,d=coord(e.x,e.y)-origin
@@ -33,8 +33,9 @@ GlassButton {
             n.delta=Math.max(-i*n.stride,Math.min((n.keys.length-1-i)*n.stride,d))
             n.dest=i+Math.round(n.delta/n.stride)
         }
-        onCanceled:key.nav.moving=""
+        onCanceled:{key.pointerFeedback(false);key.nav.moving=""}
         onReleased:e=>{
+            key.pointerFeedback(false)
             if(key.raised)key.nav.finish()
             else if(containsMouse)key.clicked()
         }

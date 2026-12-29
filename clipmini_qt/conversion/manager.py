@@ -630,9 +630,11 @@ class ConversionManager(QObject):
     def openFolder(self,path):
         p=Path(path).parent
         if p.is_dir():QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
-    @Slot(str)
+    @Slot(str,result=bool)
     def copyPath(self,path):
-        if local_file(path) or Path(path).is_dir():self.host.writeClipboard(path)
+        if not (local_file(path) or Path(path).is_dir()):return False
+        self.host.writeClipboard(path)
+        return self.host.clipboard.text()==path
     def stop(self):
         if self.key_registered:
             import ctypes

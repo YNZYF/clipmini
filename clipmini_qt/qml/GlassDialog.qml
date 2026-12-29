@@ -5,8 +5,7 @@ Dialog{
     padding:18
     background:SheetSurface{}
     enter:Transition{
-        NumberAnimation{property:"opacity";from:.5;to:1;duration:Theme.motion?100:0}
-        NumberAnimation{property:"scale";from:.97;to:1;duration:Theme.motion?150:0;easing.type:Easing.OutCubic}
+        NumberAnimation{property:"opacity";from:.5;to:1;duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}
     }
     palette.windowText:Theme.ink
     palette.text:Theme.ink

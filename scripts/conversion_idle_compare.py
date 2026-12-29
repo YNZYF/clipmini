@@ -35,13 +35,20 @@ def cycle(exe,v):
         finally:
             sp.run(["taskkill","/F","/T","/PID",str(p.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL);time.sleep(2)
 if __name__=="__main__":
-    a,b=[Path(p).resolve() for p in sys.argv[1:]]
-    old=[];new=[]
-    for k in range(2):
-        if not k:old.append(cycle(a,"3.0.38"));new.append(cycle(b,"3.0.42"))
-        else:new.append(cycle(b,"3.0.42"));old.append(cycle(a,"3.0.38"))
-    delta=S.median(x["private_ws_mib"] for x in new)-S.median(x["private_ws_mib"] for x in old)
-    startup_delta=S.median(x["startup_s"] for x in new)-S.median(x["startup_s"] for x in old)
-    result={"baseline":old,"candidate":new,"delta_private_ws_mib":delta,"delta_startup_s":startup_delta}
+    paths=[Path(p).resolve() for p in sys.argv[1:]]
+    if len(paths)==3: versions=["3.0.38","3.0.42","3.0.43"]
+    else: versions=["3.0.38",(Path(__file__).resolve().parents[1]/"VERSION").read_text().strip()]
+    assert len(paths)==len(versions)
+    samples={v:[] for v in versions}
+    for order in (range(len(paths)),reversed(range(len(paths)))):
+        for i in order:samples[versions[i]].append(cycle(paths[i],versions[i]))
+    def median_for(v,field):return S.median(x[field] for x in samples[v])
+    newest=versions[-1];oldest=versions[0];previous=versions[-2]
+    delta=median_for(newest,"private_ws_mib")-median_for(oldest,"private_ws_mib")
+    incremental=median_for(newest,"private_ws_mib")-median_for(previous,"private_ws_mib")
+    startup_delta=median_for(newest,"startup_s")-median_for(previous,"startup_s")
+    result={"versions":samples,"delta_private_ws_mib_vs_3_0_38":delta,
+            "incremental_private_ws_mib":incremental,"incremental_startup_s":startup_delta}
     print(json.dumps(result),flush=True);Path("idle-comparison.json").write_text(json.dumps(result,indent=2))
-    assert delta<=10,("Private working set grew by more than 10 MiB",delta)
+    assert delta<=10,("Private working set grew by more than original 10 MiB budget",delta)
+    if len(paths)==3:assert incremental<=3,("Motion private memory increment above 3 MiB target",incremental)

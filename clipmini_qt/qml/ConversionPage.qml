@@ -278,10 +278,10 @@ Item {
                                     Label{Layout.fillWidth:true;text:modelData.name;elide:Text.ElideRight;color:Theme.ink;font.pixelSize:13}
                                     Rectangle{
                                         Layout.fillWidth:true;implicitHeight:5;radius:3;color:Theme.button
-                                        Rectangle{height:parent.height;width:parent.width*Math.max(0,Math.min(1,modelData.percent/100));radius:3;color:Theme.accent;Behavior on width{NumberAnimation{duration:Theme.motion?180:1}}}
+                                        Rectangle{height:parent.height;width:parent.width*Math.max(0,Math.min(1,modelData.percent/100));radius:3;color:Theme.accent;Behavior on width{enabled:Theme.motion;NumberAnimation{duration:Theme.numberTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}}
                                     }
                                 }
-                                SmallLabel{text:modelData.percent+"%"}
+                                RollingNumber{value:modelData.percent;pixelSize:12;ink:Theme.secondary}
                                 GlassButton{text:"取消";quiet:true;onClicked:converter.cancel(modelData.id)}
                             }
                         }
@@ -306,7 +306,7 @@ Item {
                                     visible:modelData.ok;Layout.fillWidth:true
                                     GlassButton{text:"打开文件";quiet:true;onClicked:converter.openFile(modelData.path)}
                                     GlassButton{text:"打开目录";quiet:true;onClicked:converter.openFolder(modelData.path)}
-                                    GlassButton{text:"复制路径";quiet:true;onClicked:converter.copyPath(modelData.path)}
+                                    GlassButton{text:"复制路径";quiet:true;onClicked:if(converter.copyPath(modelData.path))confirm()}
                                 }
                             }
                         }

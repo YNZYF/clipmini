@@ -43,16 +43,19 @@ Rectangle{
     radius:14
     color:"transparent"
     HoverHandler{id:over}
-    scale:over.hovered ? Theme.lift : 1
-    Behavior on scale{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
+    // Move only the background artwork on hover, not text or row hit targets.
     Rectangle{
         anchors.fill:parent;anchors.topMargin:4;anchors.bottomMargin:-3;radius:row.radius;z:-2
-        color:Theme.shade;opacity:over.hovered?1:0
+        color:Theme.shade;opacity:row.sorting?0.90:over.hovered?1:0
+        scale:row.sorting?Theme.dragLift:1
+        Behavior on scale{enabled:Theme.motion;NumberAnimation{duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.settleCurve}}
         Behavior on opacity{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
     }
     Rectangle{
         anchors.fill:parent;radius:row.radius;z:-1
         color:Theme.sheet;opacity:row.sorting?1:over.hovered?.94:0
+        scale:row.sorting?Theme.dragLift:1
+        Behavior on scale{enabled:Theme.motion;NumberAnimation{duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.settleCurve}}
         Behavior on opacity{NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
     }
     property real arrival:1

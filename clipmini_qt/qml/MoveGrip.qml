@@ -13,6 +13,17 @@ Rectangle {
     color:taking?Theme.hoverTint:mouse.containsMouse?Theme.mist:"transparent"
     Accessible.role:Accessible.Button
     Accessible.name:"拖动排序"
+    Accessible.description:"聚焦后按上、下方向键移动，Esc取消"
+    activeFocusOnTab:visible
+    border.width:activeFocus?2:0;border.color:Theme.ring
+    function step(delta){
+        if(!board||board.owner||rail.rowIndex<0)return
+        let dest=rail.rowIndex+delta
+        if(dest>=0&&dest<board.host.count)rail.dropped(dest)
+    }
+    Keys.onUpPressed:e=>{step(-1);e.accepted=true}
+    Keys.onDownPressed:e=>{step(1);e.accepted=true}
+    Keys.onEscapePressed:e=>{if(board&&board.owner===rail){board.cancel();taking=false;e.accepted=true}}
     ToolTip.visible:mouse.containsMouse&&!mouse.pressed
     ToolTip.delay:420
     ToolTip.text:"按住拖动排序"
@@ -36,6 +47,8 @@ Rectangle {
         onPressed:e=>{
             if(!grip.board||grip.board.owner){e.accepted=false;return}
             origin=mapToItem(grip.board.host,e.x,e.y)
+            // Keep the existing editor focus on mouse press; keyboard access
+            // remains available through Tab without stealing typed text.
             grip.board.begin(grip.rail,origin.y,true)
             grip.taking=grip.board.owner===grip.rail
         }

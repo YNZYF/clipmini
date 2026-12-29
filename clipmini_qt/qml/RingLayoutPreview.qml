@@ -9,6 +9,26 @@ Item{
     required property int selected
     signal selectSlot(int index)
     signal receiveFunction(int index,string action)
+    signal moveSlot(int fromIndex,int toIndex)
+    property int dragFrom:-1
+    property int dragTo:-1
+    property point dragPoint:Qt.point(0,0)
+    property bool dragging:false
+    activeFocusOnTab:true
+    Accessible.description:"方向键选择，Ctrl 加方向键移动扇区，拖动已有扇区以调整排序"
+    function cancelMove(){dragging=false;dragFrom=-1;dragTo=-1;paint.requestPaint()}
+    function step(delta,reorder){
+        const at=Math.max(0,selected),to=Math.max(0,Math.min(reorder?slots.length-1:Math.min(slots.length,capacity-1),at+delta))
+        if(reorder&&at<slots.length&&to>=0&&to!==at)moveSlot(at,to)
+        else if(!reorder)selectSlot(to)
+    }
+    Keys.onPressed:e=>{
+        if(e.key===Qt.Key_Escape&&dragging){cancelMove();e.accepted=true}
+        else if([Qt.Key_Left,Qt.Key_Up,Qt.Key_Right,Qt.Key_Down].includes(e.key)){
+            step(e.key===Qt.Key_Left||e.key===Qt.Key_Up?-1:1,!!(e.modifiers&Qt.ControlModifier));e.accepted=true
+        }
+    }
+    onVisibleChanged:if(!visible)cancelMove()
     readonly property real outerRadius:Math.max(40,Math.min(width,height)/2-13)
     readonly property real holeRadius:outerRadius*.35
     function angle(i){return -Math.PI/2+i*2*Math.PI/capacity}
@@ -18,7 +38,7 @@ Item{
         return Math.floor(((Math.atan2(dy,dx)+Math.PI/2+2*Math.PI+Math.PI/capacity)%(Math.PI*2))/(Math.PI*2/capacity))
     }
     function selectAt(x,y){let i=indexAt(x,y);selectSlot(i<0?-1:Math.min(i,slots.length))}
-    onSlotsChanged:paint.requestPaint()
+    onSlotsChanged:{if(dragging)cancelMove();paint.requestPaint()}
     onCapacityChanged:paint.requestPaint()
     onSelectedChanged:paint.requestPaint()
     Canvas{
@@ -31,10 +51,15 @@ Item{
             c.beginPath();c.arc(x,y,R+11,0,Math.PI*2);c.fillStyle=shadow;c.fill()
             c.beginPath();c.arc(x,y,R,0,Math.PI*2);c.fillStyle=Theme.mist;c.fill()
             for(let i=0;i<n;i++){
-                let a=preview.angle(i),lo=a-d/2+.035,hi=a+d/2-.035,filled=i<preview.slots.length,hot=preview.selected===i
+                let a=preview.angle(i),lo=a-d/2+.035,hi=a+d/2-.035,filled=i<preview.slots.length,hot=preview.dragging?preview.dragTo===i:preview.selected===i
                 c.beginPath();c.arc(x,y,R-2,lo,hi);c.arc(x,y,H+4,hi,lo,true);c.closePath()
-                c.fillStyle=hot?Theme.highlight:filled?Theme.card:Theme.button;c.fill()
+                let g=c.createRadialGradient(x,y,H+3,x,y,R)
+                g.addColorStop(0,hot?Theme.button:Theme.sheet)
+                g.addColorStop(.65,hot?Theme.highlight:filled?Theme.card:Theme.button)
+                g.addColorStop(1,hot?Theme.mist:Theme.ceramicEdge)
+                c.fillStyle=g;c.fill()
                 c.strokeStyle=hot?Theme.ring:Theme.stroke;c.lineWidth=hot?2:1;c.stroke()
+                if(backend.tools.prefs.glass){c.beginPath();c.arc(x,y,R-4,lo+.012,hi-.012);c.strokeStyle=Theme.dark?"#779cd0de":"#d9ffffff";c.lineWidth=1;c.stroke()}
             }
             c.beginPath();c.arc(x,y,H,0,Math.PI*2);c.fillStyle=Theme.sheet;c.fill();c.strokeStyle=Theme.outline;c.lineWidth=1;c.stroke()
         }
@@ -45,6 +70,7 @@ Item{
         delegate:Column{
             required property int index
             width:Math.max(47,preview.outerRadius*.64);spacing:1
+            opacity:preview.dragging&&preview.dragFrom===index?.36:1
             readonly property bool occupied:index<preview.slots.length
             readonly property var slotData:occupied?preview.slots[index]:null
             x:preview.width/2+Math.cos(preview.angle(index))*preview.outerRadius*.68-width/2
@@ -66,9 +92,37 @@ Item{
         Label{width:parent.width;text:preview.slots.length+"/"+preview.capacity;horizontalAlignment:Text.AlignHCenter;font.pixelSize:11;color:Theme.accent}
         Label{width:parent.width;text:"选择槽位";horizontalAlignment:Text.AlignHCenter;font.pixelSize:9;color:Theme.secondary}
     }
+    Rectangle{
+        visible:preview.dragging&&preview.dragFrom>=0&&preview.dragFrom<preview.slots.length
+        z:6;width:76;height:34;radius:11
+        x:preview.dragPoint.x-width/2;y:preview.dragPoint.y-height/2
+        color:Theme.selected;border.color:Theme.stroke;scale:Theme.dragLift
+        Label{anchors.fill:parent;anchors.margins:4;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+            text:parent.visible?preview.slots[preview.dragFrom].label:"";color:"white";font.bold:true;elide:Text.ElideRight}
+    }
     MouseArea{
-        anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor
-        onClicked:e=>preview.selectAt(e.x,e.y)
+        anchors.fill:parent;hoverEnabled:true;preventStealing:true
+        cursorShape:preview.dragging?Qt.ClosedHandCursor:Qt.PointingHandCursor
+        property point origin
+        onPressed:e=>{
+            preview.forceActiveFocus()
+            origin=Qt.point(e.x,e.y);preview.dragFrom=preview.indexAt(e.x,e.y)
+            preview.dragging=false;preview.dragTo=-1
+        }
+        onPositionChanged:e=>{
+            if(!pressed||preview.dragFrom<0||preview.dragFrom>=preview.slots.length)return
+            if(!preview.dragging&&Math.hypot(e.x-origin.x,e.y-origin.y)<8)return
+            preview.dragging=true;preview.dragPoint=Qt.point(e.x,e.y)
+            const to=preview.indexAt(e.x,e.y)
+            if(preview.dragTo!==to){preview.dragTo=to;paint.requestPaint()}
+        }
+        onReleased:e=>{
+            const from=preview.dragFrom,to=preview.indexAt(e.x,e.y),moving=preview.dragging
+            preview.cancelMove()
+            if(moving){if(to>=0&&to<preview.slots.length&&from!==to)preview.moveSlot(from,to)}
+            else preview.selectAt(e.x,e.y)
+        }
+        onCanceled:preview.cancelMove()
     }
     DropArea{
         anchors.fill:parent;keys:["qingyan-profile-action"]

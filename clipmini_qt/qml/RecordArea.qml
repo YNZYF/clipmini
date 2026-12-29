@@ -349,7 +349,7 @@ TextArea{
                 property real offset:lifted?field.liftY:shift
                 Behavior on offset{
                     enabled:Theme.motion&&(!copyRow.lifted||field.landing)
-                    NumberAnimation{duration:145;easing.type:Easing.OutCubic}
+                    NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}
                 }
                 width:field.width;height:modelData.span
                 y:modelData.top+offset

@@ -1,5 +1,4 @@
 """Offline FFmpeg audio/video conversions via a separately invoked local engine."""
-from pathlib import Path
 import subprocess as sp
 from .tools import find_tool,run_program
 AUDIO={"mp3":["-c:a","libmp3lame"],"wav":["-c:a","pcm_s16le"],"flac":["-c:a","flac"],
@@ -24,12 +23,12 @@ def convert(path,action,out,settings,cancel,progress):
         run_program(args+tail,cancel,progress,duration=duration);return []
     if action=="video_gif":
         fps=max(6,min(30,int(settings.get("gif_fps",12))));width=max(160,min(1920,int(settings.get("gif_width",640))))
-        palette=Path(out).with_name(Path(out).name+".palette.png")
+        # Per-frame palette shares a bounded graph, avoiding a PNG intermediate and
+        # unbounded buffering of the entire video until a global palette is ready.
+        # The pinned LGPL minimal build intentionally has no PNG/zlib encoder.
         vf=f"fps={fps},scale=min(iw\\,{width}):-2:flags=lanczos"
-        try:
-            run_program(start+["-vf",vf+",palettegen=max_colors=256","-frames:v","1",str(palette)],cancel,lambda p:progress(p//3),duration=duration)
-            run_program(start+["-i",str(palette),"-filter_complex","[0:v]"+vf+"[v];[v][1:v]paletteuse=dither=sierra2_4a","-loop","0"]+tail,cancel,lambda p:progress(33+p*67//100),duration=duration)
-        finally:palette.unlink(missing_ok=True)
+        graph=f"[0:v]{vf},split[pixels][stats];[stats]palettegen=max_colors=256:stats_mode=single[pal];[pixels][pal]paletteuse=new=1:dither=sierra2_4a[gif]"
+        run_program(start+["-filter_complex",graph,"-map","[gif]","-an","-loop","0"]+tail,cancel,progress,duration=duration)
         return []
     if action not in VIDEO:raise ValueError("未知媒体格式")
     vbit=max(200,min(50000,int(settings.get("video_bitrate",4000))))

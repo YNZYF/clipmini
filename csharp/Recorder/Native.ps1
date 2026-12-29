@@ -34,6 +34,13 @@ $resume=$record.IndexOf('m_AudioManager->ResumeCapture();',$record.IndexOf('void
 if($pause -lt 0 -or $resume -lt $pause){throw 'Unexpected session code'}
 $record=$record.Insert($resume,"m_AudioManager->ClearRecordedBytes(); ").Insert($pause,"if (m_AudioManager) m_AudioManager->PauseCapture(); ")
 [IO.File]::WriteAllText($manager,$record)
+# MF sink Flush discards pending encoded samples; only submit outstanding D3D work on idle frames.
+# ResetDevice/teardown still use their genuine destructive MF flush at device-reset boundaries.
+$record=[IO.File]::ReadAllText($manager)
+$old='m_OutputManager->FlushSinkWriter();'
+if(([regex]::Matches($record,[regex]::Escape($old))).Count -ne 1){throw 'Unexpected idle encoder handling in pinned source'}
+$record=$record.Replace($old,'m_DxResources.Context->Flush();')
+[IO.File]::WriteAllText($manager,$record)
 python Recorder/ClockSync.py $src
 if($LASTEXITCODE){throw 'Audio timestamp patch failed'}
 python Recorder/QueueGuard.py $src

@@ -353,7 +353,7 @@ partial class Run:Form {
   double span=v.last-v.first;
   double fps=span>0?(v.frames-1)*1000.0/span:0;
 #if HOSTED
-  Report("decoded="+v.width+"x"+v.height+" seconds="+(span/1000.0)+" fps="+fps);
+  Report("decoded="+v.width+"x"+v.height+" seconds="+(span/1000.0)+" fps="+fps+" maximum frame interval ms="+v.maxGap);
 #endif
   if(v.width!=w||v.height!=h||span<1800000||fps<29.5||fps>30.5)return 'F';
   a.marks.RemoveAll(ms=>ms<750);

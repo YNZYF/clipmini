@@ -26,7 +26,7 @@ internal static class Decode {
  static void Free(IntPtr p){if(p!=IntPtr.Zero)Marshal.Release(p);}
  public sealed class Track{
   public int[] levels=new int[4];
-  public int width,height,frames;public double first,last;public int min=256,max=0,peak;
+  public int width,height,frames;public double first,last,maxGap;public int min=256,max=0,peak;
   public List<double> marks=new List<double>();
   public bool rising;
   public void Mark(double t,bool on){
@@ -69,7 +69,7 @@ internal static class Decode {
      if((flags&2)!=0)break;
      if(s==IntPtr.Zero)continue;
      double t=time/10000.0;
-     if(track.frames++==0)track.first=t;
+     if(track.frames++==0)track.first=t; else track.maxGap=Math.Max(track.maxGap,t-track.last);
      track.last=t;
      Ok(Fn<Buffer>(s,41)(s,out b));
      IntPtr data;int cap,n;Ok(Fn<Lock>(b,3)(b,out data,out cap,out n));
@@ -84,7 +84,8 @@ internal static class Decode {
        }
       }else{
        byte* p=(byte*)data;
-       int k=corner?(int)(height*.88)*width+(int)(width*.88):Math.Min(n/4,Math.Max(1,width*height/2+width/2));
+       // Sample an interior pixel of the actual decoded NV12 luma plane, not the left border.
+       int k=corner?(int)(track.height*.88)*track.width+(int)(track.width*.88):(track.height/2)*track.width+track.width/2;
        if(k<0||k+8>=n)throw new InvalidDataException();
        int v=0;for(int j=0;j<8;j++)v+=p[k+j];v/=8;
        track.min=Math.Min(track.min,v);track.max=Math.Max(track.max,v);track.Mark(t,v>195);

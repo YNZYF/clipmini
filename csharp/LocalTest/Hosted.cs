@@ -8,6 +8,7 @@ partial class Run {
  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
  static void Report(string s){File.AppendAllText(Path.Combine(home,"metrics.txt"),s+Environment.NewLine);}
  async Task Sample(){
+  tile.ClientSize=new Size(1920,1080); SetWindowPos(tile.Handle,IntPtr.Zero,0,0,1920,1080,0x0040|0x0400|0x0004);
   var cfg=Window();cfg["sys"]="1";cfg["mic"]="1";
   string path=NewFile();int last=-1;bool white=false,pause=false,resume=false;
   tile.BackColor=Color.FromArgb(34,34,34);
@@ -28,8 +29,9 @@ partial class Run {
     if(on!=white){white=on;tile.BackColor=white?Color.White:Color.FromArgb(34,34,34);tile.Refresh();}
    });
   }
-  var v=await Task.Run(()=>Decode.Scan(path,false,480,320));
+  var v=await Task.Run(()=>Decode.Scan(path,false,1920,1080));
   var a=await Task.Run(()=>Decode.Scan(path,true));
+  Report("short Full HD seconds="+((v.last-v.first)/1000.0)+" fps="+(v.frames-1)*1000.0/(v.last-v.first)+" maximum frame interval ms="+v.maxGap);
   Report("short video "+string.Join(",",v.marks)+" audio "+string.Join(",",a.marks));
  }
  static int Hosted(){

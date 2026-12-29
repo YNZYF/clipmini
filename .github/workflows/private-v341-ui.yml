@@ -5,6 +5,9 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: qingyan-filee-verify-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   regression:
     runs-on: windows-2025
@@ -78,6 +81,7 @@ jobs:
           if failed:
               raise SystemExit("Failed: " + ", ".join(failed))
   desktop:
+    needs: native-source
     runs-on: windows-2025
     timeout-minutes: 45
     env:

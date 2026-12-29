@@ -73,7 +73,8 @@ class DragGesture(QObject):
                         self.flip_wheel=settings["flip_wheel"];self.flip_tab=settings["flip_tab"];self.wheels=0
                         if not settings["enabled"] or not(held(self.modifier) or self.late):
                             return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
-                        if self.timer.isActive() and self.shown:QTimer.singleShot(0,self.owner.end_drag)
+                        if held(self.modifier):self.owner.prepare_drag_press()
+                        elif self.timer.isActive() and self.shown:QTimer.singleShot(0,self.owner.end_drag)
                         self.timer.stop()
                         p=C.cast(param,C.POINTER(Mouse)).contents.point
                         self.origin=(p.x,p.y);self.point=self.origin;self.last=time.monotonic()

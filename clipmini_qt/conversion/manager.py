@@ -271,6 +271,12 @@ class ConversionManager(QObject):
         types=sorted({extension(p).upper() for p in valid})
         title=(types[0] if len(types)==1 else "混合文件" if types else "本地文件")
         return {"title":title,"files":len(valid),"skipped":len(skipped),"preview":preview}
+    def prepare_drag_press(self):
+        # The old progress/result overlay cannot be allowed to take the next real Explorer press.
+        # This is a single modifier-qualified press, not work done on every low-level mouse move.
+        self._drag_active=True
+        if self._stage:self.close_ring()
+        self.ringChanged.emit()
     def open_probe(self,p):
         if self._stage:self.close_ring()
         self._drag_active=True;self._click_mode=False;self._preview=False
@@ -326,14 +332,14 @@ class ConversionManager(QObject):
         self.ringChanged.emit()
     def _start_ring_job(self,paths,action,quality):
         before={j["id"] for j in self.active}|{j["id"] for j in self._conflicts}
-        geometry=dict(self._geometry)
+        # Anchor progress at the actual drop point, away from the Explorer item where the
+        # next drag will likely start, rather than covering that item's original position.
+        release=QCursor.pos()
         self.close_ring()
         if not self.enqueue(paths,action,quality):return False
         self._ring_jobs=({j["id"] for j in self.active}|{j["id"] for j in self._conflicts})-before
         if self._ring_jobs and not any(j["id"] in self._ring_jobs for j in self._conflicts):
-            from PySide6.QtCore import QPoint
-            center=QPoint(geometry["x"]+geometry["w"]//2,geometry["y"]+geometry["h"]//2)
-            self._geometry=self.geometry(center,160,160);self._stage=3;self.ringChanged.emit();self.changed.emit()
+            self._geometry=self.geometry(release,144,144);self._stage=3;self.ringChanged.emit();self.changed.emit()
             self._ring_timer.start()
         return True
     @Slot()

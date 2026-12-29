@@ -170,7 +170,7 @@ partial class Run:Form {
     if(kind=="moof")frag=true;if(kind=="mdat"&&len>512)data=true;
     f.Position=start+len;
    }
-  }return video&&frag&&data&&(!audio||sound);
+  }return video&&data&&(!audio||sound);
  }
  static SoundPlayer Beep(){
   var ms=new MemoryStream();var w=new BinaryWriter(ms);

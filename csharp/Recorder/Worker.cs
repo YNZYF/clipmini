@@ -80,7 +80,7 @@ class Worker {
   opt.SourceOptions=new SourceOptions{RecordingSources=sources};
   opt.OutputOptions=new OutputOptions{RecorderMode=RecorderMode.Video,OutputFrameSize=new ScreenSize(w,h),Stretch=StretchMode.Uniform,IsVideoFramePreviewEnabled=true,VideoFramePreviewSize=new ScreenSize(48,28)};
   int fps=N("fps",30);
-  opt.VideoEncoderOptions=new VideoEncoderOptions{Framerate=fps,Bitrate=(int)Math.Min(95000000,Math.Max(500000,(double)w*h*fps*N("quality",12)/100)),IsFixedFramerate=true,IsHardwareEncodingEnabled=!Flag("soft"),IsFragmentedMp4Enabled=true,IsMp4FastStartEnabled=false,Encoder=new H264VideoEncoder{BitrateMode=H264BitrateControlMode.CBR,EncoderProfile=H264Profile.High}};
+  opt.VideoEncoderOptions=new VideoEncoderOptions{Framerate=fps,Bitrate=(int)Math.Min(95000000,Math.Max(500000,(double)w*h*fps*N("quality",12)/100)),IsFixedFramerate=!Flag("vfr"),IsHardwareEncodingEnabled=!Flag("soft"),IsFragmentedMp4Enabled=!Flag("flat"),IsMp4FastStartEnabled=false,Encoder=new H264VideoEncoder{BitrateMode=H264BitrateControlMode.CBR,EncoderProfile=H264Profile.High}};
   opt.MouseOptions=new MouseOptions{IsMousePointerEnabled=cursor,IsMouseClicksDetected=Flag("click"),MouseLeftClickDetectionColor="#39AAFF",MouseRightClickDetectionColor="#FF732C",MouseClickDetectionRadius=N("radius",24),MouseClickDetectionDuration=280};
   var audio=new List<AudioSourceBase>();
   AudioSourceBase sys=null,mic=null;

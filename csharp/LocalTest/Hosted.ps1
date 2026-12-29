@@ -52,8 +52,9 @@ if(!(Test-Path $desktopPath)){New-Item -Path $desktopPath | Out-Null}
 if(!(Get-Item -LiteralPath $desktopPath).GetValue("Value")){ New-ItemProperty -Path $desktopPath -Name Value -Value Allow -PropertyType String | Out-Null }
 $virtual | Select-Object FriendlyName | Format-List
 Write-Host 'Virtual render and capture available'
+python -m pip install imageio-ffmpeg==0.6.0
+$env:FFMPEG_EXE=python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
 $test=Start-Process ./out/Hosted.exe -ArgumentList '--hosted' -PassThru
-Start-Sleep 72
-if(Test-Path out/metrics.txt){Get-Content out/metrics.txt}
-if($test.HasExited){throw 'Short test did not reach long recording'}
-$test.Id|Set-Content out/audio-pid
+while(!$test.WaitForExit(30000)){Get-Content out/metrics.txt|Select -Last 1}
+Get-Content out/metrics.txt
+if($test.ExitCode){throw 'diagnostic failed'}

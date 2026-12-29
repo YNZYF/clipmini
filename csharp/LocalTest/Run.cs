@@ -176,7 +176,11 @@ partial class Run:Form {
   var ms=new MemoryStream();var w=new BinaryWriter(ms);
   Action<string> tag=t=>w.Write(Encoding.ASCII.GetBytes(t));
   tag("RIFF");w.Write(36+38400);tag("WAVEfmt ");w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(48000);w.Write(96000);w.Write((short)2);w.Write((short)16);tag("data");w.Write(38400);
-  for(int i=0;i<19200;i++)w.Write((short)(4600*Math.Sin(i*2*Math.PI*880/48000)));
+  // Sweep across frequencies. A delayed virtual loopback can null a single continuous tone.
+  for(int i=0;i<19200;i++){
+   double t=i/48000.0;
+   w.Write((short)(4600*Math.Sin(2*Math.PI*(490*t+1250*t*t))));
+  }
   ms.Position=0;var player=new SoundPlayer(ms);player.Load();return player;
  }
  static bool Gpu(int pid){

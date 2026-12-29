@@ -53,7 +53,7 @@ if(!(Get-Item -LiteralPath $desktopPath).GetValue("Value")){ New-ItemProperty -P
 $virtual | Select-Object FriendlyName | Format-List
 Write-Host 'Virtual render and capture available'
 $test=Start-Process ./out/Hosted.exe -ArgumentList '--hosted' -PassThru
-Start-Sleep 40
+Start-Sleep 72
 if(Test-Path out/metrics.txt){Get-Content out/metrics.txt}
 if($test.HasExited){throw 'Short test did not reach long recording'}
 $test.Id|Set-Content out/audio-pid

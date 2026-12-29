@@ -6,6 +6,30 @@ using System.Threading.Tasks;
 using Qingyan;
 partial class Run {
  static void Report(string s){File.AppendAllText(Path.Combine(home,"metrics.txt"),s+Environment.NewLine);}
+ async Task Sample(){
+  var cfg=Window();cfg["sys"]="1";cfg["mic"]="1";
+  string path=NewFile();int last=-1;bool white=false,pause=false,resume=false;
+  tile.BackColor=Color.FromArgb(34,34,34);
+  using(var tone=Beep()){
+   await Record(cfg,path,33,(proc,t)=>{
+    if(!pause&&t>=15){proc.StandardInput.WriteLine("pause");pause=true;}
+    if(pause&&!resume&&t>=17){proc.StandardInput.WriteLine("resume");resume=true;}
+    if(pause&&!resume)return;
+    if(resume)t-=2;
+    int i=(int)(t/5);
+    if(i!=last){
+     last=i;
+     proc.StandardInput.WriteLine("mic "+(i%3==0?"0":"100"));
+     proc.StandardInput.WriteLine("sys "+(i%3==1?"0":"100"));
+    }
+    bool on=t%5>=2.5&&t%5<2.9;
+    if(on!=white){white=on;tile.BackColor=white?Color.White:Color.FromArgb(34,34,34);tile.Refresh();if(on)tone.Play();}
+   });
+  }
+  var v=await Task.Run(()=>Decode.Scan(path,false,480,320));
+  var a=await Task.Run(()=>Decode.Scan(path,true));
+  Report("short video "+string.Join(",",v.marks)+" audio "+string.Join(",",a.marks));
+ }
  static int Hosted(){
   if(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted")return 9;
   bin=Path.Combine(home,"engine");engine=Path.Combine(bin,"Engine.exe");
@@ -22,6 +46,7 @@ partial class Run {
      if(!form.dual)return;
      await Task.Delay(1500);char mic='F',mix='F';try{mic=await form.Audio(false);}catch(Exception e1){Report(e1.ToString());}try{mix=await form.Audio(true);}catch(Exception e2){Report(e2.ToString());}
      Report("mic="+mic+" mix="+mix);
+     await form.Sample();
      char sync;try{sync=await form.Long();}catch(Exception first){Report(first.ToString());form.dual=false;sync=await form.Long();}
      Report("long="+sync+" "+form.metrics);
      if(mic=='P'&&mix=='P'&&sync=='P')rc=0;

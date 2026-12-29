@@ -38,9 +38,9 @@ def scroll_to(hwnd,name,kind=50000,right=False):
     l,t,r,b=rect(hwnd)
     for _ in range(10):
         if shown_control(hwnd,name,kind,right):return
-        U.SetCursorPos(l+min(215,(r-l)//3),t+(b-t)//2)
+        U.SetCursorPos(l+int((r-l)*.70),t+(b-t)//2)
         U.mouse_event(0x800,0,0,-360,0);time.sleep(.2)
-    raise RuntimeError("Native scroll did not reveal "+name)
+    snap(hwnd,"99-scroll-failure.png");raise RuntimeError("Native scroll did not reveal "+name)
 def stored_settings(path):
     conn=sqlite3.connect(Path(path).as_uri()+"?mode=ro",uri=True,timeout=4)
     try:

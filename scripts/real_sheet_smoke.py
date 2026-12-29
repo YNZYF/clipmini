@@ -93,8 +93,8 @@ def read_ods(file):
             vals.append(names)
         return vals
     except (OSError,zipfile.BadZipFile,ET.ParseError):return []
-def browser_test(root):
-    page=root/"grid.html"; profile=root/"browser-profile"
+def browser_test(root,browser,label):
+    page=root/("grid-"+label+".html"); profile=root/("browser-"+label)
     # Real normal-browser window, canvas-rendered cells and a visibly separate
     # native keyboard target. No Feishu account, network, SDK or private data.
     page.write_text(r"""<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
@@ -116,24 +116,44 @@ def browser_test(root):
       rows.forEach((row,r)=>row.forEach((v,c)=>{if(c<2&&r<2)cells[1+r][1+c]=v;}));
       good=good&&cells[0][0]==='KEEP'&&cells[1][0]==='A2'&&cells[2][0]==='A3'&&(count===0?cells[1][1]==='轻延-青花瓷-2701'&&cells[1][2]==='C2':cells[1][1]==='甲'&&cells[1][2]==='乙'&&cells[2][1]==='丙'&&cells[2][2]==='丁');
       draw();document.title=(good?'QY_GRID_OK_':'QY_GRID_BAD_')+(++count);key=false;
-    },true);draw();</script>""",encoding="utf-8")
-    browser=pathlib.Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
-    if not browser.exists():browser=pathlib.Path(os.environ["ProgramFiles(x86)"])/"Microsoft/Edge/Application/msedge.exe"
-    p=sp.Popen([str(browser),"--user-data-dir="+str(profile),"--no-first-run","--disable-sync","--disable-background-networking","--no-default-browser-check","--new-window",page.as_uri()])
+    },true);draw();document.title='QY_GRID_READY_SCRIPT';</script>""",encoding="utf-8")
+    p=sp.Popen([str(browser),"--user-data-dir="+str(profile),"--no-first-run","--disable-sync","--disable-background-networking","--no-default-browser-check","--force-renderer-accessibility","--new-window","--start-maximized",page.as_uri()])
     try:
-        h=until(lambda:window("QY_GRID_READY"),30,"isolated real Chromium grid")
+        h=until(lambda:window("QY_GRID_READY_SCRIPT"),30,label+" web fixture script running")
         own(h);time.sleep(.4)
-        scale=U.GetDpiForWindow(W.HWND(h))/96.0
-        click(h,int(245*scale),int(220*scale))
-        until(lambda:"QY_GRID_READY_FOCUSED" in title(h),5,"real selected canvas cell and focused keyboard receiver")
+        # Actual rendered HTML canvas bounds via Windows accessibility, never a
+        # synthetic DOM event or a guessed screen position.
+        from clipmini_qt.selection import automation
+        client,api=automation();element=client.ElementFromHandle(h)
+        condition=client.CreatePropertyCondition(30005,"Synthetic test grid")
+        def canvas():
+            found=element.FindFirst(4,condition)
+            if not found:return None
+            q=found.CurrentBoundingRectangle
+            return q if q.right-q.left>150 and q.bottom-q.top>100 else None
+        q=until(canvas,10,label+" actual visible Canvas")
+        print(label,"canvas physical bounds",q.left,q.top,q.right,q.bottom,"window",rect(h).left,rect(h).top,rect(h).right,rect(h).bottom,flush=True)
+        # Pointer clicks into the real B2 rectangle. The selected cell and
+        # receiver focus acknowledgement must be visible before opening panel.
+        r=rect(h)
+        click(h,int(q.left+(q.right-q.left)*.44-r.left),int(q.top+(q.bottom-q.top)*.44-r.top))
+        until(lambda:"QY_GRID_READY_FOCUSED" in title(h),5,label+" real selected canvas cell and focused keyboard receiver")
         pick(h,0)
         until(lambda:"QY_GRID_OK_1" in title(h),5,"actual single-cell output")
-        print("PACKAGED: actual ordinary Chromium tab selected canvas cell received one and only one native Unicode paste",flush=True)
+        print("PACKAGED:",label,"actual ordinary tab selected canvas cell received one and only one native Unicode paste",flush=True)
         pick(h,1)
         until(lambda:"QY_GRID_OK_2" in title(h),6,"actual 2x2 TSV cells")
         time.sleep(.4)
         assert "QY_GRID_OK_2" in title(h)
-        print("PACKAGED: actual Chromium canvas-backed 2x2 selected grid received original tabs/newlines in exactly one paste; neighboring cells unchanged",flush=True)
+        print("PACKAGED:",label,"canvas-backed 2x2 selected grid received original tabs/newlines in exactly one paste; neighboring cells unchanged",flush=True)
+    except Exception:
+        # Screenshots of only the isolated synthetic test browser and panel.
+        from PIL import ImageGrab
+        where=pathlib.Path(os.environ.get("QY_UI_PREVIEW","sheet-preview"))
+        where.mkdir(parents=True,exist_ok=True)
+        ImageGrab.grab().save(where/(label+"-failure.png"))
+        print("Synthetic browser state:",title(h) if "h" in locals() else "not found",flush=True)
+        raise
     finally:terminate(p)
 def calc_test(root):
     file=root/"QY_Only_Synthetic_Sheet.ods";make_ods(file)
@@ -161,7 +181,13 @@ def main():
         p=sp.Popen([str(exe),"--data-dir",str(data)])
         try:
             until(lambda:window("轻延 · 3.0.41"),35,"packaged app main window")
-            browser_test(root)
-            calc_test(root)
+            if "--calc-only" not in sys.argv:
+                chrome=pathlib.Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
+                edge=pathlib.Path(os.environ["ProgramFiles(x86)"])/"Microsoft/Edge/Application/msedge.exe"
+                for browser,label in [(chrome,"Chrome"),(edge,"Edge")]:
+                    if "--chrome-only" in sys.argv and label!="Chrome" or "--edge-only" in sys.argv and label!="Edge":continue
+                    if not browser.exists():raise RuntimeError(label+" fixture browser not available")
+                    browser_test(root,browser,label)
+            if "--browser-only" not in sys.argv:calc_test(root)
         finally:terminate(p)
 if __name__=="__main__":main()

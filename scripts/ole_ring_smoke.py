@@ -136,8 +136,11 @@ def main():
                 slide(a,dest,40)
                 assert U.GetAsyncKeyState(17)&0x8000
                 U.mouse_event(4,0,0,0,0);copy=target_dir/src.name
-                until(lambda:copy.exists() and copy.stat().st_size>0,20,"normal Explorer Ctrl-drag copy outside donut")
-                assert hash(copy)==original and hash(src)==original
+                def copied():
+                    try:return copy.is_file() and hash(copy)==original
+                    except OSError:return False  # Explorer may still hold its write handle.
+                until(copied,20,"normal Explorer Ctrl-drag complete, readable, identical destination")
+                assert hash(src)==original
             finally:finish()
             assert {q.name for q in source.iterdir()}=={src.name}
             print("PASS ordinary Explorer Ctrl-drag copying outside donut; original byte-identical",flush=True)

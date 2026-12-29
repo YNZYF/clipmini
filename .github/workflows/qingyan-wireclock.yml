@@ -1,12 +1,12 @@
-name: Qingyan independent source-clock diagnosis on generated video and VB cable
+name: Qingyan 31-minute sealed binary with independently time-verified simultaneous source events
 on:
   push:
-    branches: ['verify/qy410-wireclock-*']
+    branches: ['verify/qy410-simultaneous-*']
 permissions: {contents: read, actions: read}
 jobs:
   measure:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 60
     env: {QY_PACKAGED_ENGINE: '1'}
     steps:
       - uses: actions/checkout@v4
@@ -31,3 +31,6 @@ jobs:
           if($m.commit -ne '3232adcddba73534358e79e7e9e0aa73af26c794'){throw 'Unexpected candidate'}
           $env:GITHUB_SHA=$m.commit
           ./LocalTest/WireCheck.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: fullhd-independent-metrics, path: csharp/out/metrics.txt, retention-days: 5}

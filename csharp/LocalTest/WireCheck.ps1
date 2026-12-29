@@ -53,6 +53,8 @@ if(!(Get-Item -LiteralPath $desktopPath).GetValue("Value")){ New-ItemProperty -P
 $virtual | Select-Object FriendlyName | Format-List
 Write-Host 'Virtual render and capture available'
 $test=Start-Process ./out/Hosted.exe -ArgumentList '--hosted' -PassThru
-if(!$test.WaitForExit(330000)){$test.Kill();throw 'Independent clock measurement timed out'}
+Start-Sleep 40
+if(Test-Path out/metrics.txt){Get-Content out/metrics.txt}
+if(!$test.WaitForExit(2700000)){$test.Kill();throw 'Independent clock measurement timed out'}
 Get-Content out/metrics.txt
 if($test.ExitCode){throw 'No acceptable independent clock observation'}

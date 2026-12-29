@@ -49,7 +49,7 @@ partial class Run {
      form.dual=InterruptionGuard.Endpoint(0)!=""&&InterruptionGuard.Endpoint(1)!="";
      Report("dual="+form.dual);
      if(!form.dual)return;
-     await Task.Delay(1500);await form.DiagnoseWire();rc=0;
+     await Task.Delay(1500);await form.SourceSynchronousGate();rc=0;
     }catch(Exception ex){Report(ex.ToString());}
     finally{form.done=true;form.tile?.Dispose();form.Close();}
    };

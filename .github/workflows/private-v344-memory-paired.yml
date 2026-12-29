@@ -1,0 +1,100 @@
+name: Qingyan v3.0.44 exact optimized binary independent paired memory confirmation
+on:
+  push:
+    branches: ['verify/qy44-memory-paired-20261229']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [a,b]
+        mode: [cold,warm]
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+      QY_UI_PREVIEW: warm-report
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Windows-conversion-build
+          path: dist
+          run-id: 52573886712
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Windows-conversion-build
+          path: baseline43
+          run-id: 52547120472
+          github-token: ${{ github.token }}
+      - name: Pin all three exact binary versions
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force baseline | Out-Null
+          curl.exe --fail --location --retry 2 --max-time 120 "https://github.com/YNZYF/clipmini/releases/download/v3.0.38/clipmini.exe" -o baseline/clipmini.exe
+          if ($LASTEXITCODE) { throw 'Original baseline unavailable' }
+          if ((Get-FileHash baseline/clipmini.exe).Hash.ToLower() -ne '55352cf22485be84a7ea36e9a621667d05469c03515c60827201c1b11cd78380') { throw 'Wrong original baseline' }
+          if ((Get-FileHash baseline43/clipmini.exe).Hash.ToLower() -ne 'eb8d12b4fd62430fc3b1372efa09507d1bea4606697a145e3549ed3e2a8d73dc') { throw 'Wrong previously accepted baseline' }
+          if ((Get-FileHash dist/clipmini.exe).Hash.ToLower() -ne 'da6486d31a257430c03ebce4fbafe384c97b90a8943d97a33dee047036640376') { throw 'Wrong optimized artifact' }
+      - if: matrix.mode == 'cold'
+        run: python -m scripts.conversion_idle_compare baseline/clipmini.exe baseline43/clipmini.exe dist/clipmini.exe
+      - if: matrix.mode == 'warm'
+        run: python -m scripts.warm_idle_diagnostic baseline/clipmini.exe baseline43/clipmini.exe dist/clipmini.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: report-${{ matrix.mode }}-${{ matrix.host }}
+          path: |
+            idle-comparison.json
+            warm-report/warm-idle.json
+          if-no-files-found: error
+  summarize:
+    needs: paired
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: report-*
+          path: reports
+      - name: Predetermined median of three independent paired hosts, including first failed result
+        shell: python
+        run: |
+          import json,statistics
+          from pathlib import Path
+          all_results={
+              "cold":[{"host":"initial","vs38":-0.6376953125,"vs43":3.1025390625}],
+              "warm":[{"host":"initial","vs38":8.216796875,"vs43":3.294921875}]
+          }
+          for mode in ("cold","warm"):
+              for host in ("a","b"):
+                  files=list((Path("reports")/f"report-{mode}-{host}").rglob("*.json"))
+                  assert len(files)==1,(mode,host,files)
+                  q=json.loads(files[0].read_text())
+                  if mode=="cold":
+                      assert set(q["versions"])=={"3.0.38","3.0.43","3.0.44"} and all(len(x)==2 for x in q["versions"].values())
+                      original=q["delta_private_ws_mib_vs_3_0_38"];increment=q["incremental_private_ws_mib"]
+                  else:
+                      assert set(q["samples"])=={"3.0.38","3.0.43","3.0.44"} and all(len(x)==2 for x in q["samples"].values())
+                      original=q["after_settings_delta_vs_38"];increment=q["after_settings_delta_vs_43"]
+                  all_results[mode].append({"host":host,"vs38":original,"vs43":increment})
+          summary={}
+          for mode,r in all_results.items():
+              summary[mode]={"paired_hosts":r,"median_vs38":statistics.median(x["vs38"] for x in r),"median_vs43":statistics.median(x["vs43"] for x in r),"original_budget_all_pass":all(x["vs38"]<=10 for x in r)}
+          print(json.dumps(summary),flush=True)
+          Path("paired-memory.json").write_text(json.dumps(summary,indent=2))
+          assert all(v["original_budget_all_pass"] and v["median_vs43"]<=3 for v in summary.values()),("No relaxed thresholds",summary)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy44-exact-paired-memory-summary, path: paired-memory.json, if-no-files-found: warn}

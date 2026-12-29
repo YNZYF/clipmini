@@ -1,0 +1,17 @@
+name: Qingyan lock notification and missing camera checks
+on:
+  push:
+    branches: ['verify/qy410-session-*']
+permissions: { contents: read }
+jobs:
+  isolated:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - name: Test a stale camera selection and real lock on the disposable synthetic desktop
+        working-directory: csharp
+        run: ./LocalTest/TestSession.ps1

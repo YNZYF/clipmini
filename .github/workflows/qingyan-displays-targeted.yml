@@ -16,11 +16,16 @@ jobs:
         working-directory: csharp
         run: ./LocalTest/DisplayDriver.ps1
       - name: Wait for immutable release candidate payload
-        env: {GH_TOKEN: ${{ github.token }}}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           for($i=0; $i -lt 15; $i++){ $n=(gh api 'repos/YNZYF/clipmini/actions/runs/52438486324/artifacts' --jq '[.artifacts[] | select(.name=="verified-engine")] | length'); if($n -eq '1'){exit 0}; Start-Sleep 45 }; throw 'Verified candidate recorder did not become available'
       - uses: actions/download-artifact@v4
-        with: {github-token: ${{ github.token }}, run-id: 52438486324, name: verified-engine, path: csharp/out/candidate}
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52438486324
+          name: verified-engine
+          path: csharp/out/candidate
       - name: Decode the same color-changing test window across all screens and check actual per-window DPI
         working-directory: csharp
         run: |

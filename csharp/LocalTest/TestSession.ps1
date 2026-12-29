@@ -2,7 +2,9 @@ $ErrorActionPreference='Stop'
 if($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:CI -ne 'true'){throw 'Disposable CI host only'}
 ./Recorder/Build.ps1
 $devices=& ./out/engine/Engine.exe devices
-if($LASTEXITCODE -ne 0 -or ($devices -match '^CAM ')){throw 'Camera-free disposable VM is required'}
+if($LASTEXITCODE -ne 0){throw 'Device enumeration failed even without a default audio device'}
+if($devices -match '^CAM '){throw 'Camera-free disposable VM is required'}
+Write-Host "Device enumeration exited normally. Audio output found: $([bool]($devices -match '^SYS ')). No camera present."
 $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
 $sdk=Split-Path (Get-Command dotnet).Source
 dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:exe -main:SessionEntry -out:out/SessionCheck.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/SessionCheck.cs Desktop/InterruptionGuard.cs

@@ -7,8 +7,10 @@ from copy import deepcopy
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import tempfile
-from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl
+from PySide6.QtCore import QObject, Property, Signal, Slot, QUrl, QEvent, Qt
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QCursor
+from PySide6.QtQuick import QQuickItem, QQuickWindow
+from shiboken6 import isValid
 import journal
 import productivity as prod
 import search_center
@@ -23,9 +25,88 @@ DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="
                 mini_hotkey="Ctrl+Alt+M", display_mode=0, hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 
+ZOOM_SECTIONS = frozenset(("notes", "tasks", "clips", "review", "search", "spark", "memo",
+                           "recovery", "conversion", "reports", "snippets", "mini-notes",
+                           "mini-tasks", "mini-memo", "mini-clips", "detached-notes", "detached-tasks"))
+ZOOM_MIN, ZOOM_MAX = 70, 150
+ZOOM_SCOPE = "ui:section-zoom"
+
+
+def normalized_zoom(raw):
+    if not isinstance(raw,dict):return {}
+    return {k:max(ZOOM_MIN,min(ZOOM_MAX,v)) for k,v in raw.items()
+            if k in ZOOM_SECTIONS and type(v) is int and v!=100}
+
+
 class Features(QObject):
     changed = Signal()
+    zoomChanged = Signal()
+
+    @Property("QVariantMap", notify=zoomChanged)
+    def sectionZooms(self):
+        return dict(self._section_zooms)
+
+    @Slot(str,int,result=int)
+    def setSectionZoom(self,section,percent):
+        # Local UI scaling never edits/flushes the note document or schedules a
+        # cloud sync. Existing local-placement table is backward compatible.
+        if section not in ZOOM_SECTIONS:return 100
+        percent=max(ZOOM_MIN,min(ZOOM_MAX,int(percent)))
+        previous=self._section_zooms.get(section,100)
+        if percent==previous:return previous
+        values=dict(self._section_zooms)
+        if percent==100:values.pop(section,None)
+        else:values[section]=percent
+        if not self.storePlacement(ZOOM_SCOPE,values):return previous
+        self._section_zooms=values
+        self.zoomChanged.emit()
+        return percent
     orderChanged = Signal()
+
+    @Slot(QObject)
+    def registerZoomPane(self,pane):
+        if not isinstance(pane,QQuickItem):return
+        key=id(pane)
+        if key in self._zoom_panes:return
+        self._zoom_panes[key]=pane
+        self._zoom_scroll[key]=("",0)
+        def remove(*_):
+            self._zoom_panes.pop(key,None)
+            self._zoom_scroll.pop(key,None)
+        def attach(*_):
+            if isValid(pane) and pane.window():pane.window().installEventFilter(self)
+        pane.destroyed.connect(remove)
+        pane.windowChanged.connect(attach)
+        attach()
+
+    def eventFilter(self,watched,event):
+        # Only wheel events delivered to one of our own windows are intercepted.
+        # A nested Flickable would otherwise consume Ctrl+wheel before an
+        # ancestor WheelHandler. Plain wheel, other modifiers, and other apps
+        # take their original paths unchanged.
+        if event.type()!=QEvent.Type.Wheel or event.modifiers()!=Qt.ControlModifier or not isinstance(watched,QQuickWindow):
+            return False
+        focus=watched.activeFocusItem()
+        while focus:
+            if "PopupItem" in focus.metaObject().className():return False
+            focus=focus.parentItem()
+        angle=event.angleDelta().y()
+        delta=angle or event.pixelDelta().y()*4
+        if not delta:return False
+        for key,pane in tuple(self._zoom_panes.items()):
+            if not isValid(pane) or pane.window()!=watched or not pane.isVisible():continue
+            section=pane.property("section")
+            if section not in ZOOM_SECTIONS:continue
+            where=pane.mapFromScene(event.position())
+            if not (0<=where.x()<pane.width() and 0<=where.y()<pane.height()):continue
+            old,acc=self._zoom_scroll.get(key,("",0))
+            acc=(acc if old==section else 0)+delta
+            steps=int(acc/120)
+            self._zoom_scroll[key]=(section,acc-120*steps)
+            if steps:self.setSectionZoom(section,self._section_zooms.get(section,100)+10*steps)
+            event.accept()
+            return True
+        return False
 
     @Slot(str,result=str)
     def layoutId(self,value):
@@ -147,6 +228,9 @@ class Features(QObject):
         self.host = host
         host.work.store.db.execute("CREATE TABLE IF NOT EXISTS sheet_bounds(page TEXT PRIMARY KEY,x INTEGER,y INTEGER,w INTEGER,h INTEGER)")
         host.work.store.db.execute("CREATE TABLE IF NOT EXISTS local_placement(scope TEXT PRIMARY KEY, layout TEXT NOT NULL)")
+        self._section_zooms=normalized_zoom(self.readPlacement(ZOOM_SCOPE))
+        self._zoom_panes={}
+        self._zoom_scroll={}
         self.displays = Displays(self)
         self.displays.changed.connect(self.topologyChanged)
         self.folder = host.folder/"lenny-backups"/"qt"

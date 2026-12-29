@@ -40,7 +40,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
-    title: "轻延 · 3.0.41"
+    title: "轻延 · 3.0.42"
     color:"transparent"
     WindowCorners{host:main;radius:Theme.mainCorner}
     function openPanel(){
@@ -214,20 +214,27 @@ ApplicationWindow {
                 }
             }
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
-            Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
-            Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
-            Loader{visible:main.section==="格式转换";active:visible;Layout.fillWidth:true;Layout.fillHeight:true
-                sourceComponent:Component{ConversionPage{}}}
-            Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
-            Daily {
-                id:dayPage
-                onSummary:value=>desk.launch(value,false,1)
-                visible:main.section==="每日回顾";Layout.fillWidth:true;Layout.fillHeight:true
-                onJump:(kind,key)=>{backend.tools.jump(kind,key);main.section="workspace";main.focusEditor(kind,key)}
+            ZoomPane{
+                id:contentZoom;objectName:"mainSectionZoom"
+                Layout.fillWidth:true;Layout.fillHeight:true
+                section:main.section==="workspace"?(backend.kind==="notes"?"notes":"tasks"):
+                    ({"clips":"clips","每日回顾":"review","全局搜索":"search","灵机一动":"spark","备忘录":"memo",
+                      "恢复中心":"recovery","格式转换":"conversion","工作报表":"reports","常用语":"snippets"}[main.section]||"")
+                Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
+                Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
+                Loader{visible:main.section==="格式转换";active:visible;Layout.fillWidth:true;Layout.fillHeight:true
+                    sourceComponent:Component{ConversionPage{}}}
+                Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
+                Daily {
+                    id:dayPage
+                    onSummary:value=>desk.launch(value,false,1)
+                    visible:main.section==="每日回顾";Layout.fillWidth:true;Layout.fillHeight:true
+                    onJump:(kind,key)=>{backend.tools.jump(kind,key);main.section="workspace";main.focusEditor(kind,key)}
+                }
+                Recovery { id:recoveryPage;visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
+                PaperDesk{id:papers;host:main;visible:main.section==="灵机一动"||main.section==="备忘录";Layout.fillWidth:true;Layout.fillHeight:true}
+                Organizer { id:searchPage;section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             }
-            Recovery { id:recoveryPage;visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
-            PaperDesk{id:papers;host:main;visible:main.section==="灵机一动"||main.section==="备忘录";Layout.fillWidth:true;Layout.fillHeight:true}
-            Organizer { id:searchPage;section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
             RowLayout {
                 Layout.fillWidth:true
                 GlassButton{visible:main.section==="工作报表";text:"返回今日记录";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}

@@ -105,6 +105,7 @@ ColumnLayout {
                     Label {Layout.fillWidth:true;text:modelData.title;wrapMode:Text.Wrap;maximumLineCount:root.library?1:3;lineHeight:1.16;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
                     Label {Layout.fillWidth:true;text:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):(modelData.detail||"");textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:13;visible:!!text}
                 }
+                ActionGrip{rail:searchActions;objectName:"searchActionGrip"+resultRow.index}
                 MoveGrip{rail:searchActions;objectName:"searchMove"+resultRow.index}
                 GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {

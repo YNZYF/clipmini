@@ -204,6 +204,7 @@ Window {
                         onVisibleChanged:if(visible)pop.restart()
                         NumberAnimation{id:pop;target:pastedTick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
                     }
+                    ActionGrip{id:actionHandle;rail:row.sortingRail;objectName:"quickActionGrip"+row.index;Layout.preferredWidth:26}
                     MoveGrip{id:clipHandle;rail:row.sortingRail;objectName:"quickMove"+row.index;Layout.preferredWidth:26}
                     PinDrag{id:desktopPin;visible:panel.width>=435;pinKind:"clip";key:row.modelData.text;Layout.preferredWidth:30;objectName:"quickDesktopPin"+row.index}
                     KeepButton{id:keep;quiet:true;implicitHeight:30;Layout.preferredWidth:30;font.pixelSize:17;value:row.modelData.text;compact:true
@@ -211,7 +212,7 @@ Window {
                     
                 }
                 MouseArea{
-                    id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-clipHandle.x+2
+                    id:hit;anchors.fill:parent;anchors.rightMargin:row.width-contents.x-actionHandle.x+2
                     enabled:!row.picture || (!panel.joining && !!row.modelData.image)
                     hoverEnabled:true;cursorShape:Qt.PointingHandCursor
                     onClicked:if(!row.sorting&&!row.opened)panel.pick(row.modelData.text)

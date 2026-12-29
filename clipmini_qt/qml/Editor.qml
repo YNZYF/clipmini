@@ -471,6 +471,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                     }
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
+                ActionGrip{rail:taskRail;objectName:(view.compact?"miniTaskActionGrip":"taskActionGrip")+tile.modelData.id;Layout.preferredWidth:26}
                 MoveGrip{rail:taskRail;objectName:(view.compact?"miniTaskGrip":"taskGrip")+tile.modelData.id;Layout.preferredWidth:30}
 
             }

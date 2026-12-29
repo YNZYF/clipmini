@@ -129,36 +129,41 @@ ActionShelf{label:"窗口操作"
             GlassButton{text:"关闭";onClicked:sheet.close()}
         }
         Label{visible:!sheet.tasks;text:sheet.day+(sheet.dirty?" · 待保存":" · 已保存");color:Theme.secondary}
-        ScrollView{id:entryScroll;
-            visible:!sheet.tasks;Layout.fillHeight:true;Layout.fillWidth:true;clip:true
-            RecordArea{viewport:entryScroll.contentItem;
-                snippets:true
-                id:note;objectName:"separateEditor";color:Theme.ink;textFormat:TextEdit.PlainText
-                selectByMouse:true;padding:12;wrapMode:TextEdit.Wrap;font.pixelSize:16
-                background:Rectangle{color:Theme.paper;radius:15}
-                onTextChanged:if(sheet.ready && !sheet.loading && !sheet.tasks){sheet.dirty=true;delay.restart()}
-                onInputMethodComposingChanged:if(!inputMethodComposing && sheet.dirty)delay.restart()
+        ZoomPane{
+            id:detachedZoom;objectName:"detachedSectionZoom"
+            Layout.fillWidth:true;Layout.fillHeight:true
+            section:sheet.tasks?"detached-tasks":"detached-notes"
+            ScrollView{id:entryScroll;
+                visible:!sheet.tasks;Layout.fillHeight:true;Layout.fillWidth:true;clip:true
+                RecordArea{viewport:entryScroll.contentItem;
+                    snippets:true
+                    id:note;objectName:"separateEditor";color:Theme.ink;textFormat:TextEdit.PlainText
+                    selectByMouse:true;padding:12;wrapMode:TextEdit.Wrap;font.pixelSize:16
+                    background:Rectangle{color:Theme.paper;radius:15}
+                    onTextChanged:if(sheet.ready && !sheet.loading && !sheet.tasks){sheet.dirty=true;delay.restart()}
+                    onInputMethodComposingChanged:if(!inputMethodComposing && sheet.dirty)delay.restart()
+                }
             }
-        }
-        GlassField{
-            id:quick
-            Keys.onPressed:event=>Snippets.expand(quick,event,false)
-            visible:sheet.tasks;Layout.fillWidth:true;placeholderText:"输入待办，回车添加";maximumLength:500
-            onAccepted:if(backend.tools.sheetTask(sheet.pageKey,text))clear()
-        }
-        ListView{
-            visible:sheet.tasks;Layout.fillHeight:true;Layout.fillWidth:true;clip:true;model:sheet.row.rows||[]
-            delegate:Item{
-                required property var modelData
-                height:Math.max(43,line.implicitHeight+10)
-                width:ListView.view.width
-                EntryRule{}
-                RowLayout{
-                id:line;anchors.fill:parent;anchors.bottomMargin:4
-                GlassCheck{checked:!!modelData.completed;onClicked:backend.toggleTask(modelData.id)}
-                Label{text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;color:Theme.ink;font.strikeout:!!modelData.completed}
-                Label{text:modelData.due;color:Theme.secondary}
-                PinDrag{pinKind:"task";key:modelData.id;Layout.preferredWidth:30}
+            GlassField{
+                id:quick
+                Keys.onPressed:event=>Snippets.expand(quick,event,false)
+                visible:sheet.tasks;Layout.fillWidth:true;placeholderText:"输入待办，回车添加";maximumLength:500
+                onAccepted:if(backend.tools.sheetTask(sheet.pageKey,text))clear()
+            }
+            ListView{
+                visible:sheet.tasks;Layout.fillHeight:true;Layout.fillWidth:true;clip:true;model:sheet.row.rows||[]
+                delegate:Item{
+                    required property var modelData
+                    height:Math.max(43,line.implicitHeight+10)
+                    width:ListView.view.width
+                    EntryRule{}
+                    RowLayout{
+                    id:line;anchors.fill:parent;anchors.bottomMargin:4
+                    GlassCheck{checked:!!modelData.completed;onClicked:backend.toggleTask(modelData.id)}
+                    Label{text:modelData.text;textFormat:Text.PlainText;wrapMode:Text.Wrap;Layout.fillWidth:true;color:Theme.ink;font.strikeout:!!modelData.completed}
+                    Label{text:modelData.due;color:Theme.secondary}
+                    PinDrag{pinKind:"task";key:modelData.id;Layout.preferredWidth:30}
+                    }
                 }
             }
         }

@@ -580,10 +580,15 @@ Window {
             }
             PageBar {onDetach:key=>floating.mainWindow.detachPage(key);visible:!floating.displayMode;onQuickMenu:floating.openQuickMenu();onRequestAssistant:editor.openAssistant();id:bar;Layout.fillWidth:true}
             PageTabs{id:tabs;visible:!floating.displayMode && count>2;Layout.fillWidth:true;Layout.preferredHeight:32}
-            PaperDesk{id:miniDesk;host:floating.mainWindow;small:true;visible:floating.writing;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
-            Loader{id:miniClips;active:floating.showingClips;visible:active;sourceComponent:Component{Clips{compact:true}}
-                Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
-            Editor {id:editor;visible:!floating.writing&&!floating.showingClips;onQuickEdited:{if(miniWater.item)miniWater.item.react();if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
+            ZoomPane{
+                id:miniZoom;objectName:"miniSectionZoom"
+                Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0
+                section:floating.writing?"mini-memo":floating.showingClips?"mini-clips":backend.kind==="notes"?"mini-notes":"mini-tasks"
+                PaperDesk{id:miniDesk;host:floating.mainWindow;small:true;visible:floating.writing;Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
+                Loader{id:miniClips;active:floating.showingClips;visible:active;sourceComponent:Component{Clips{compact:true}}
+                    Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0;Layout.minimumHeight:0}
+                Editor {id:editor;visible:!floating.writing&&!floating.showingClips;onQuickEdited:{if(miniWater.item)miniWater.item.react();if(floating.miniClosing)floating.animateMini(true);floating.engaged=true;floating.passive=false} compact:true;minimal:floating.displayMode!==0;Layout.fillWidth:true;Layout.fillHeight:true}
+            }
             RowLayout {
                 visible:!floating.displayMode
                 Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}

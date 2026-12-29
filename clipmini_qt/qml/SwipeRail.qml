@@ -12,8 +12,10 @@ Item {
     property string more:""
     property string tag:""
     property real reveal:0
+    Behavior on reveal {enabled:Theme.motion&&!rail.swiping;NumberAnimation{duration:135;easing.type:Easing.OutCubic}}
     property bool armed:false
-    readonly property bool swiping:swipe.active
+    property bool swiping:false
+    property bool handleHeld:false
     property var orderBoard:null
     property int rowIndex:-1
     readonly property bool direct:!!orderBoard&&orderBoard.directRail===rail
@@ -53,25 +55,12 @@ Item {
     readonly property real extent:Math.min(width,shown.length*54+6)
     z:20
     clip:true
-    function close(){reveal=0;armed=false;timeout.stop();if(group&&group.activeRail===rail)group.activeRail=null}
+    function close(){reveal=0;armed=false;timeout.stop();if(overflowMenu&&overflowMenu.opened)overflowMenu.close();if(group&&group.activeRail===rail)group.activeRail=null}
     function open(){claim();prepare();reveal=extent;timeout.restart()}
     function slide(dx){if(dx<0)claim();reveal=Math.max(0,Math.min(extent,start-dx))}
     function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
     onVisibleChanged:if(!visible)close()
     Timer{id:timeout;interval:5500;onTriggered:rail.close()}
-    DragHandler{
-        id:swipe
-        parent:rail.surface
-        enabled:rail.bodySwipe && rail.visible && !rail.moving
-        target:null
-        yAxis.enabled:false
-        dragThreshold:10
-        onActiveChanged:{
-            if(active){rail.claim();rail.start=rail.reveal;timeout.stop()}
-            else rail.settle()
-        }
-        onActiveTranslationChanged:if(active)rail.slide(activeTranslation.x)
-    }
     PointHandler{
         id:hold
         parent:rail.surface
@@ -80,7 +69,7 @@ Item {
         acceptedModifiers:Qt.NoModifier
         onActiveChanged:{
             if(active){
-                if(!rail.reveal&&!rail.orderBoard.owner){rail.orderBoard.dismiss();delay.restart()}
+                if(!rail.handleHeld&&!rail.reveal&&!rail.orderBoard.owner){rail.orderBoard.dismiss();delay.restart()}
             }else{
                 delay.stop()
                 if(rail.moving&&!rail.direct)rail.orderBoard.finish()
@@ -97,7 +86,7 @@ Item {
     }
     Timer{
         id:delay;interval:340
-        onTriggered:if(hold.active&&!rail.swiping&&rail.orderBoard&&!rail.orderBoard.owner)rail.orderBoard.begin(rail,rail.orderBoard.host.mapFromItem(rail.surface,hold.point.position.x,hold.point.position.y).y)
+        onTriggered:if(hold.active&&!rail.handleHeld&&!rail.swiping&&rail.orderBoard&&!rail.orderBoard.owner)rail.orderBoard.begin(rail,rail.orderBoard.host.mapFromItem(rail.surface,hold.point.position.x,hold.point.position.y).y)
     }
     TapHandler{
         parent:rail.surface
@@ -118,13 +107,13 @@ Item {
             }
         }
     }
-    Rectangle{
+    SheetSurface{
         id:tray;objectName:rail.tag+"Tray"
         width:rail.caption?rail.width:rail.extent
         height:Math.min(parent.height,rail.caption?36:38);anchors.verticalCenter:parent.verticalCenter
         x:parent.width-width+Math.max(0,rail.extent-rail.reveal)
         visible:rail.reveal>0
-        color:Theme.dark?"#202e40":"#f1f5fb";radius:Math.min(10,height/3)
+        radius:Math.min(12,height/3)
         MouseArea{anchors.fill:parent;onClicked:rail.close()}
         Text{
             visible:!!rail.caption
@@ -138,24 +127,16 @@ Item {
             Repeater{
                 id:actions
                 model:rail.reveal>0?rail.shown:[]
-                delegate:Button{
+                delegate:GlassButton{
                     required property string modelData
                     required property int index
                     readonly property bool danger:modelData==="删除"
                     objectName:danger||rail.restore?rail.tag+"Remove":rail.tag+"Action"+index
                     width:(parent.width-3*(actions.count-1))/actions.count;height:parent.height;padding:0
+                    accent:(!danger&&index===0)||(danger&&rail.armed);destructive:danger&&!rail.armed
+                    text:danger&&rail.armed?"确认删除":modelData
+                    font.pixelSize:12
                     Accessible.name:danger&&rail.armed?"确认删除":modelData
-                    background:Rectangle{
-                        radius:Math.min(8,height/3)
-                        color:parent.danger?(rail.armed?"#ba3344":Theme.dark?"#542e3a":"#ffe1e4"):index===0?Theme.selected:Theme.dark?"#36485f":"#dfe8f6"
-                        opacity:parent.down ? .72 : parent.hovered ? .88 : 1
-                    }
-                    contentItem:Text{
-                        text:danger&&rail.armed?"确认删除":modelData
-                        color:danger?(rail.armed?"white":Theme.dark?"#ffb4bc":"#a72637"):index===0?"white":Theme.ink
-                        font.pixelSize:12;minimumPixelSize:8;fontSizeMode:Text.Fit
-                        horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
-                    }
                     onClicked:rail.invoke(modelData)
                 }
             }

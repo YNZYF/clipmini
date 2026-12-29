@@ -111,13 +111,14 @@ ActionShelf{label:"回顾操作"
                 width:ListView.view.width-8;height:Math.max(78,body.implicitHeight+26)
                 radius:12;color:hover.hovered?Theme.hoverTint:"transparent"
                 readonly property color tone:modelData.kind==="已完成"?Theme.success:modelData.kind==="待办"?Theme.warning:Theme.accent
-                MoveGrip{rail:dayRail;objectName:"dailyMove"+eventRow.index;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter}
+                MoveGrip{id:dayMove;rail:dayRail;objectName:"dailyMove"+eventRow.index;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter}
+                ActionGrip{rail:dayRail;objectName:"dailyActionGrip"+eventRow.index;anchors.right:dayMove.left;anchors.rightMargin:3;anchors.verticalCenter:parent.verticalCenter}
                 HoverHandler{id:hover;cursorShape:Qt.PointingHandCursor}
                 Label{x:9;y:15;text:eventRow.modelData.clock||"—";font.pixelSize:13;color:Theme.secondary}
                 Rectangle{x:66;y:eventRow.index===0?23:0;width:1;height:(eventRow.index===timeline.count-1?23:parent.height)-y;color:Theme.divider}
                 Rectangle{x:62;y:19;width:9;height:9;radius:5;color:eventRow.tone}
                 ColumnLayout{
-                    id:body;x:86;y:12;width:parent.width-125;spacing:5
+                    id:body;x:86;y:12;width:Math.max(30,parent.width-155);spacing:5
                     RowLayout{
                         Label{text:eventRow.modelData.kind;font.pixelSize:12;font.weight:Font.DemiBold;color:eventRow.tone}
                         Label{Layout.fillWidth:true;text:eventRow.modelData.page||"";elide:Text.ElideRight;textFormat:Text.PlainText;font.pixelSize:12;color:Theme.secondary}

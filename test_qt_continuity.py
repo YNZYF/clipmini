@@ -11,9 +11,9 @@ os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND","software")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE","Basic")
 
-from PySide6.QtCore import Qt, QUrl, QObject, QMetaObject, QPoint
+from PySide6.QtCore import Qt, QUrl, QObject, QMetaObject, QPoint, QPointF, QCoreApplication
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QImage, QColor
+from PySide6.QtGui import QImage, QColor, QWheelEvent
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
@@ -912,13 +912,15 @@ class Continuity(unittest.TestCase):
         marks=editor.property("marks").toVariant()
         for i,row in enumerate(marks):
             middle=int(row["top"]+row["span"]/2)
-            a=editor.mapToScene(QPoint(184,middle)).toPoint()
+            center=editor.mapToScene(QPoint(184,middle)).toPoint()
+            grip=self.visual(self.main,"noteActionGrip%d"%(i+1))
+            a=grip.mapToScene(QPoint(int(grip.width()/2),int(grip.height()/2))).toPoint()
             QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,a)
             for dx in (12,35,60,78):QTest.mouseMove(self.main,a-QPoint(dx,0),delay=20)
             QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,a-QPoint(78,0))
-            QTest.qWait(80)
+            QTest.qWait(110)
             tray=self.visual(self.main,"note%dTray"%(i+1))
-            self.assertAlmostEqual(tray.mapToScene(QPoint(2,int(tray.height()/2))).y(),a.y(),delta=2)
+            self.assertAlmostEqual(tray.mapToScene(QPoint(2,int(tray.height()/2))).y(),center.y(),delta=2)
             if i:self.assertFalse(previous.isVisible())
             previous=tray
         self.assertEqual(len(marks),3)
@@ -927,6 +929,73 @@ class Continuity(unittest.TestCase):
         QTest.qWait(100)
         self.assertEqual(self.b.clipboard.text(),"第三条")
         self.assertEqual(self.b.noteText,"第一条\n第二条\n第三条")
+
+    def test_section_zoom_and_right_click(self):
+        content="长文本用于检查缩放后实际可视行和换行 "*20+"\n"+"\n".join(f"第{i}条缩放测试内容" for i in range(60))
+        self.b.editNote(content);self.b.flush()
+        self.b.tools.configure(dict(reduce_motion=True,display_mode=1,pinned=True))
+        self.load();self.main.show();QTest.qWait(200)
+        def wheel(window,point,delta,ctrl=True):
+            event=QWheelEvent(QPointF(point),QPointF(window.mapToGlobal(point)),QPoint(),QPoint(0,delta),
+                              Qt.NoButton,Qt.ControlModifier if ctrl else Qt.NoModifier,Qt.ScrollPhase.NoScrollPhase,False)
+            QCoreApplication.sendEvent(window,event);QTest.qWait(90)
+        def point(pane):
+            return pane.mapToScene(QPoint(int(pane.width()*.45),int(pane.height()*.52))).toPoint()
+        pane=self.visual(self.main,"mainSectionZoom")
+        maineditor=self.visual(self.main,"mainEditor")
+        self.assertGreater(pane.height(),150)
+        self.assertEqual(pane.property("percent"),100)
+        basewidth=maineditor.width()
+        firstmarks=maineditor.property("marks").toVariant()
+        wheel(self.main,point(pane),-120)
+        self.assertEqual(pane.property("percent"),90)
+        self.assertGreater(maineditor.width(),basewidth)
+        self.assertEqual(self.b.tools.sectionZooms.get("notes"),90)
+        self.assertEqual(self.b.noteText,content)
+        # Plain scrolling still changes the inner scroll position, not scale.
+        view=maineditor.property("viewport")
+        y0=view.property("contentY")
+        wheel(self.main,point(pane),-120,False);QTest.qWait(150)
+        self.assertGreater(view.property("contentY"),y0)
+        self.assertEqual(pane.property("percent"),90)
+        view.setProperty("contentY",0);QTest.qWait(100)
+        mark=maineditor.property("marks").toVariant()[0]
+        pos=maineditor.mapToScene(QPoint(126,int(mark["top"]+min(10,mark["h"]/2)))).toPoint()
+        QTest.mouseClick(self.main,Qt.RightButton,Qt.NoModifier,pos);QTest.qWait(100)
+        self.assertTrue(self.visual(self.main,"note1Tray").isVisible())
+        self.assertEqual(self.b.noteText,content)
+        # Arbitrary section scale is independent and survives switching.
+        self.main.setProperty("section","clips");QTest.qWait(150)
+        self.assertEqual(pane.property("percent"),100)
+        wheel(self.main,point(pane),120)
+        self.assertEqual(pane.property("percent"),110)
+        self.main.setProperty("section","workspace");QTest.qWait(150)
+        self.assertEqual(pane.property("percent"),90)
+        self.main.openPanel();QTest.qWait(180)
+        mini=self.visual(self.panel,"miniSectionZoom")
+        meditor=self.visual(self.panel,"floatingEditor")
+        width=meditor.width()
+        self.assertEqual(mini.property("percent"),100)
+        for _ in range(4):wheel(self.panel,point(mini),-120)
+        self.assertEqual(mini.property("percent"),70)
+        self.assertGreater(meditor.width(),width)
+        self.assertEqual(self.b.tools.sectionZooms["mini-notes"],70)
+        self.assertEqual(self.b.tools.sectionZooms["notes"],90)
+        self.assertEqual(self.b.tools.sectionZooms["clips"],110)
+        self.assertEqual(self.b.noteText,content)
+        self.assertEqual(self.b.tools.setSectionZoom("mini-notes",500),150)
+        self.assertEqual(self.b.tools.setSectionZoom("mini-notes",70),70)
+        reopened=Store(self.folder/"store.sqlite",self.folder/"none")
+        try:
+            data=reopened.db.execute("SELECT layout FROM local_placement WHERE scope=?",(self.b.tools.layoutId("ui:section-zoom"),)).fetchone()
+            self.assertEqual(json.loads(data[0]),{"notes":90,"clips":110,"mini-notes":70})
+        finally:reopened.close()
+        self.assertEqual(self.b.noteText,content)
+        if os.environ.get("QY_UI_PREVIEW"):
+            out=Path(os.environ["QY_UI_PREVIEW"]);out.mkdir(parents=True,exist_ok=True)
+            self.panel.grabWindow().save(str(out/"mini-70-percent.png"))
+            self.main.restoreMain();QTest.qWait(180)
+            self.main.grabWindow().save(str(out/"main-90-percent.png"))
 
     def test_focus_resume_and_break(self):
         from clipmini_qt.focus import Focus
@@ -1915,7 +1984,7 @@ class Continuity(unittest.TestCase):
         self.assertEqual(self.b.tasks[0]["id"],second)
 
     def test_full_record_swipe_and_lift(self):
-        body="整条记录支持从正文左滑打开操作"*3+"\n第二条\n第三条"
+        body="整条记录支持正文选择和独立操作把手"*3+"\n第二条\n第三条"
         self.b.editNote(body)
         self.b.flush()
         self.b.tools.configure(dict(display_mode=1,pinned=True,mini_numbers=False))
@@ -1932,10 +2001,18 @@ class Continuity(unittest.TestCase):
         for dx in (10,28,54,87):
             QTest.mouseMove(w,start-QPoint(dx,0),delay=18)
         QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,start-QPoint(87,0))
+        QTest.qWait(220)
+        self.assertIsNone(editor.property("activeRail"),"body drag must not reveal row actions")
+        self.assertTrue(editor.property("selectedText"),"normal long-text selection is preserved")
+        grip=self.visual(w,"noteActionGrip1")
+        at=grip.mapToScene(QPoint(int(grip.width()/2),int(grip.height()/2))).toPoint()
+        QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,at)
+        for dx in (15,38,62,88):QTest.mouseMove(w,at-QPoint(dx,0),delay=20)
+        QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,at-QPoint(88,0))
         QTest.qWait(300)
         self.assertTrue(self.visual(w,"note1Remove").isVisible())
         self.assertEqual(self.b.noteText,body)
-        p=editor.mapToScene(QPoint(44,int(b["top"]+8))).toPoint()
+        p=editor.mapToScene(QPoint(10,int(b["top"]+8))).toPoint()
         dest=p-QPoint(0,int(b["top"]-a["top"]))
         QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,p)
         QTest.qWait(430)

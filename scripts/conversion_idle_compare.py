@@ -38,8 +38,8 @@ if __name__=="__main__":
     a,b=[Path(p).resolve() for p in sys.argv[1:]]
     old=[];new=[]
     for k in range(2):
-        if not k:old.append(cycle(a,"3.0.38"));new.append(cycle(b,"3.0.41"))
-        else:new.append(cycle(b,"3.0.41"));old.append(cycle(a,"3.0.38"))
+        if not k:old.append(cycle(a,"3.0.38"));new.append(cycle(b,"3.0.42"))
+        else:new.append(cycle(b,"3.0.42"));old.append(cycle(a,"3.0.38"))
     delta=S.median(x["private_ws_mib"] for x in new)-S.median(x["private_ws_mib"] for x in old)
     startup_delta=S.median(x["startup_s"] for x in new)-S.median(x["startup_s"] for x in old)
     result={"baseline":old,"candidate":new,"delta_private_ws_mib":delta,"delta_startup_s":startup_delta}

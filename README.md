@@ -11,7 +11,7 @@ Windows 本地效率工具：剪贴板悬浮板、表格直贴、记忆窗格、
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.41](docs/format-conversion.md)** · 格式转换工作台体验候选（未正式发布）；下方 v3.0.40 仍是正式下载版本。
+**[v3.0.42](docs/format-conversion.md)** · 格式转换工作台体验候选（未正式发布）；下方 v3.0.40 仍是正式下载版本。
 <!-- /stable -->
 
 </div>
@@ -69,7 +69,7 @@ Windows 本地效率工具：剪贴板悬浮板、表格直贴、记忆窗格、
 
 当前桌面程序使用 PySide6 和 Qt Quick，入口为 `python -m clipmini_qt`。日常开发以 `main` 为准。`v3-qml` 保留给旧更新服务读取正式版清单。
 
-## 本地格式转换（工作台 v3.0.41 体验候选）
+## 本地格式转换（工作台 v3.0.42 体验候选）
 
 全量可见的 8 类 / 53 项操作、分类选择、快速参数、任务和历史、同格式图片优化；Filee 式直接 OLE 环形菜单（无额外入口、正背面、外侧预设、原地进度）、可配置修饰键/尺寸、Filee 式三栏正背面编辑、实际格式和自定义预设或分组及独立源旁输出，导航及设置全部与现有主题同步。新增 APNG / TGA / PPM / QOI、TSV / JSONL、TAR.GZ、SRT / VTT / ASS / SSA。
 

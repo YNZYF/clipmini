@@ -28,8 +28,8 @@ TextArea{
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
     Component.onCompleted:spaceDelay.restart()
     onLineCountChanged:spaceDelay.restart()
-    leftPadding:!showNumbers?(snippets?Math.max(15,rightPadding):rightPadding):compactPage?25:slim?32:46
-    rightPadding:compactPage?8:slim?12:22
+    leftPadding:!showNumbers?(snippets?20:rightPadding):compactPage?25:slim?32:46
+    rightPadding:snippets?34:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
     color:Theme.ink
@@ -170,27 +170,23 @@ TextArea{
         enabled:field.snippets&&!field.inputMethodComposing&&!field.landing
         acceptedButtons:Qt.LeftButton
         acceptedModifiers:Qt.NoModifier
-        property bool tracking:false
-        property real initial:0
         property var pressedRow:null
         property bool holding:false
         onCanceled:{holdDelay.stop();holding=false;field.cancelDrag();field.slidingRail=null}
 
         onActiveChanged:{
             if(active){
-                tracking=false
                 let p=point.pressPosition
 
                 let i=field.marks.findIndex(r=>p.y>=r.top-field.entrySpace/2&&p.y<r.top+r.span+field.entrySpace/2)
                 let item=i>=0?rows.itemAt(i):null
                 if(field.activeRail&&(!item||field.activeRail!==item.actions))field.activeRail.close()
-                if(!item)return
+                if(!item||p.x>=field.leftPadding)return
                 let rail=item.actions
                 if(rail.reveal>0)return
                 field.slidingRail=rail
-                initial=rail.reveal
                 pressedRow=item.modelData
-                if(!initial)holdDelay.restart()
+                holdDelay.restart()
             }else{
                 holdDelay.stop()
                 if(holding){
@@ -198,11 +194,7 @@ TextArea{
                     field.deselect()
                     field.dropRow()
                 }
-                if(tracking&&field.slidingRail){
-                    field.slidingRail.settle()
-                    field.deselect()
-                }
-                field.slidingRail=null;tracking=false
+                field.slidingRail=null
             }
         }
         onPointChanged:{
@@ -214,28 +206,19 @@ TextArea{
                 return
             }
             if(Math.hypot(dx,dy)>7)holdDelay.stop()
-            if(!tracking){
-                if(Math.abs(dy)>5&&Math.abs(dy)>Math.abs(dx)&&point.pressPosition.x<field.leftPadding){
-                    holdDelay.stop()
-                    field.deselect()
-                    field.follow(pressedRow,dy)
-                    holding=field.arranging
-                    return
-                }
-                if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)||dx>10&&!initial){field.slidingRail=null;return}
-                if(Math.abs(dx)<16||Math.abs(dx)<1.6*Math.abs(dy))return
-                tracking=true
-                field.slidingRail.start=initial
-            }
-            field.slidingRail.slide(dx)
-            field.deselect()
+            if(Math.abs(dy)>5&&Math.abs(dy)>Math.abs(dx)){
+                holdDelay.stop()
+                field.deselect()
+                field.follow(pressedRow,dy)
+                holding=field.arranging
+            }else if(Math.abs(dx)>10){field.slidingRail=null;holdDelay.stop()}
         }
     }
     Timer{
         id:holdDelay;interval:340
         onTriggered:{
             if(field.activeRail)field.activeRail.close()
-            if(!observe.active||!field.slidingRail||observe.tracking||!field.visible)return
+            if(!observe.active||!field.slidingRail||!field.visible)return
             field.deselect()
             field.follow(observe.pressedRow,0)
             observe.holding=field.arranging
@@ -295,6 +278,13 @@ TextArea{
                 }
                 onPin:if(key)backend.tools.arrangeRow(key,"","pin")
                 onRemove:if(key)backend.tools.arrangeRow(key,"","remove")
+                ActionGrip{
+                    rail:toolsRail
+                    objectName:"noteActionGrip"+mark.modelData.num
+                    anchors.right:parent.right;anchors.rightMargin:2
+                    y:field.entrySpace/2+Math.max(0,(mark.modelData.h-height)/2)
+                    height:Math.max(20,Math.min(28,toolsRail.height-2))
+                }
             }
             HoverHandler{id:gutterHover;enabled:field.snippets;cursorShape:Qt.OpenHandCursor}
             ToolTip.visible:gutterHover.hovered&&!field.arranging

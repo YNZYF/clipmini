@@ -1,8 +1,14 @@
 # 开发与正式发布
 
+## v3.0.40 起：完整包手动发布边界
+
+格式转换第一次引入必须与应用同目录的 conversion_deps 和 conversion_tools。v3.0.40 正式 GitHub Release 提供完整安装 EXE、安装 ZIP、便携 ZIP、第三方开源引擎对应源码与 SHA-256 校验清单。旧单 EXE 更新器不能部署完整依赖，因此 release-channel.json 明确记录手动安装版本及旧自动更新版本；GitHub Latest、v3-qml、cloud/current.json 与线上 Cloudflare 继续指向 v3.0.38，不提供新的裸 clipmini.exe 或 update.json。
+
+发布新版本前需要单独实现并验收安装包/文件树更新、清单完整校验、旧数据保护与失败回滚，然后再解除旧单文件发布门槛。不要直接运行下方旧单 EXE 发布工作流替代完整包发布。
+
 ## 从源码启动
 
-在 Windows x64 上安装 Python 3.12，从仓库根目录执行以下命令。使用单独的测试目录，不要导入私人配对文件。
+在 Windows x64 上安装 Python 3.12，从仓库根目录执行以下命令。使用单独的测试目录，不要导入私人配对文件。格式转换开发还需要安装 requirements-conversion-win.lock 并按固定引擎构建脚本准备本机 conversion_tools。
 
 ```powershell
 py -3.12 -m venv .venv
@@ -26,7 +32,7 @@ python scripts/release.py check
 python -m unittest discover -s scripts -p test_release.py
 ```
 
-## 发布一次新版本
+## 历史流程：旧单 EXE 正式更新渠道（手动包边界后禁止直接使用）
 
 1. 合并到 main，确认 Windows 回归通过。打开 [Publish Windows stable](https://github.com/YNZYF/clipmini/actions/workflows/release.yml)，点击 **Run workflow**，选择 main。
 2. 填入高于当前版本的三段数字版本号和中文更新摘要。无需手改 VERSION 或先创建标签。

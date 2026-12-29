@@ -12,6 +12,18 @@ import updater
 URL = f"https://github.com/{updater.REPO}/releases"
 SERVICE = "clipmini_qt/platform_services.py"
 WINDOW = "clipmini_qt/qml/Main.qml"
+CHANNEL = "release-channel.json"
+
+
+def manual_channel():
+    path = ROOT / CHANNEL
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def legacy_only():
+    require(manual_channel() is None, "manual installer channel: legacy single-EXE publishing is disabled until a complete-package updater is verified")
 
 
 def read(path):
@@ -30,7 +42,16 @@ def require(condition, message):
 def check():
     current = read("VERSION").strip()
     release = updater.parse(json.loads(read("cloud/current.json")), "0.0.0")
-    require(release and release.tag == "v" + current and release.chunks, "manifest mismatch")
+    require(release and release.chunks, "manifest mismatch")
+    channel = manual_channel()
+    if channel is None:
+        require(release.tag == "v" + current, "manifest mismatch")
+    else:
+        require(isinstance(channel, dict) and channel.get("mode") == "manual-installer"
+                and channel.get("version") == current
+                and release.tag == "v" + str(channel.get("legacy_auto_version", ""))
+                and updater.version(current) > updater.version(release.tag.removeprefix("v")),
+                "manual / automatic release channel mismatch")
     for path, marker in [(SERVICE, f'check_release("{current}"'),
                          (WINDOW, f'轻延 · {current}"'),
                          ("README.md", f'<!-- stable -->\n**[v{current}]'),
@@ -45,6 +66,7 @@ def download_url(version):
 
 def prepare(version, notes):
     old = check()
+    legacy_only()
     numbers = updater.version(version)
     require(numbers > updater.version(old) and version == ".".join(map(str, numbers)),
             "expected a newer X.Y.Z version")
@@ -74,6 +96,7 @@ def prepare(version, notes):
 
 
 def manifest(binary, expected):
+    legacy_only()
     version = read("VERSION").strip()
     tag = "v" + version
     digest = hashlib.sha256()

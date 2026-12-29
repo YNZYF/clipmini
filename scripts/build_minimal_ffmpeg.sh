@@ -42,7 +42,7 @@ export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
    --disable-network --disable-autodetect --disable-avdevice \
    --disable-everything --disable-programs --enable-ffmpeg --enable-ffprobe \
    --enable-shared --disable-static --enable-avcodec --enable-avformat --enable-avfilter \
-   --enable-swscale --enable-swresample --enable-mediafoundation --enable-libvpx --enable-libopus --enable-libmp3lame \
+   --enable-swscale --enable-swresample --enable-mediafoundation --enable-d3d11va --enable-dxva2 --enable-libvpx --enable-libopus --enable-libmp3lame \
    --enable-protocol=file,pipe --enable-demuxers --enable-decoders --enable-parsers \
    --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,mpeg4_unpack_bframes,vp9_superframe \
    --enable-muxer=mp3,wav,flac,adts,ogg,ipod,mp4,mov,matroska,webm,avi,gif,image2,null \

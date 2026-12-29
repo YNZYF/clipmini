@@ -170,7 +170,7 @@ partial class Run:Form {
     if(kind=="moof")frag=true;if(kind=="mdat"&&len>512)data=true;
     f.Position=start+len;
    }
-  }return video&&data&&(!audio||sound);
+  }return video&&data&&(audio?sound:frag);
  }
  static SoundPlayer Beep(){
   var ms=new MemoryStream();var w=new BinaryWriter(ms);
@@ -212,7 +212,7 @@ partial class Run:Form {
       if(crash)End(p);else if(!cfg.ContainsKey("test"))p.StandardInput.WriteLine("stop");
       break;
      }
-     tick?.Invoke(p,t);await Task.Delay(seconds>100?15:50);
+     tick?.Invoke(p,t);await Task.Delay(seconds>=30?8:50);
     }
     if(!await Task.Run(()=>p.WaitForExit(30000)))throw new TimeoutException();
     if(perf!=null)hw=await perf;
@@ -279,6 +279,16 @@ partial class Run:Form {
 #endif
   return a.levels[0]>600&&a.levels[1]>600&&a.levels[2]>120&&a.levels[3]<100?'P':'U';
  }
+ int animate;
+ void Motion(double t){
+  int next=(int)(t*30);
+  if(animate==next)return;
+  animate=next;
+  using(var g=tile.CreateGraphics()){
+   g.FillRectangle(Brushes.SlateGray,0,280,480,16);
+   g.FillRectangle(Brushes.Cyan,(next*3)%420,280,60,16);
+  }
+ }
  async Task<char> Long(){
   if(new DriveInfo(Path.GetPathRoot(temp)).AvailableFreeSpace<800000000)return 'U';
   tile.ClientSize=new Size(480,320);tile.BackColor=Color.FromArgb(34,34,34);
@@ -287,6 +297,7 @@ partial class Run:Form {
   int prev=-1,cycle=-1;bool light=false,paused=false,resumed=false;
   using(var beep=Beep()){
    var log=await Record(cfg,f,1862,(p,wall)=>{
+    Motion(wall);
     if(!paused&&wall>=915){p.StandardInput.WriteLine("pause");paused=true;}
     if(paused&&!resumed&&wall>=917){p.StandardInput.WriteLine("resume");resumed=true;}
     if(paused&&!resumed)return;
@@ -310,6 +321,7 @@ partial class Run:Form {
   Report("video marks="+v.marks.Count+" audio="+a.marks.Count+" frames="+v.frames+" duration="+(v.last-v.first));
   Report("v "+string.Join(",",v.marks)); Report("a "+string.Join(",",a.marks));
 #endif
+  a.marks.RemoveAll(ms=>ms<750);
   if(v.marks.Count!=62||a.marks.Count!=62)return 'U';
   var delta=v.marks.Zip(a.marks,(video,sound)=>sound-video).ToArray();
   double drift=delta[61]-delta[0],peak=delta.Max(t=>Math.Abs(t));

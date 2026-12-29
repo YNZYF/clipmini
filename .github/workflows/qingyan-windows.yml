@@ -1,10 +1,119 @@
-name: Qingyan isolated timing comparison
+name: Qingyan Windows validation
 on:
   push:
     branches: ['ci/qingyan-4-windows-*']
 permissions:
   contents: read
 jobs:
+  native-recording:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+      - working-directory: csharp
+        run: |
+          ./Recorder/Build.ps1
+          ./Recorder/Test.ps1
+          ./LocalTest/Build.ps1
+          ./Recorder/Probe.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-video
+          path: |
+            csharp/out/synthetic.partial.mp4
+            csharp/out/LocalTest.exe
+            csharp/out/windows-device-probe.json
+          retention-days: 2
+  windows:
+    if: github.repository == 'YNZYF/clipmini'
+    runs-on: windows-2025
+    timeout-minutes: 24
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: csharp
+    env:
+      PYTHONUTF8: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+      - name: Prepare isolated runner
+        run: |
+          dotnet --version
+          $env:RUNNER_ENVIRONMENT | Write-Host
+          $dir=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'
+          if(!(Test-Path "$dir/ISCC.exe")){throw 'Inno missing'}
+          $dir >> $env:GITHUB_PATH
+      - name: Build standalone offline audit utility
+        run: |
+          dotnet publish OfflineAudit -c Release -o out/audit -warnaserror
+          if($LASTEXITCODE){throw 'audit build'}
+          python Checks/OfflineAudit.py out/audit/Qingyan-Offline-Audit.exe
+          if($LASTEXITCODE){throw 'offline validation'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-audit
+          retention-days: 5
+          path: csharp/out/audit/Qingyan-Offline-Audit.exe
+      - name: Build and exercise WPF, DPAPI, SQLite and rollback
+        run: ./Validate-Windows.ps1
+      - name: Verify Chinese Inno installation and removal
+        run: ./Check-Inno.ps1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Legacy interoperability
+        run: |
+          python -m pip install cryptography
+          python Checks/Interop.py Checks/bin/Release/net10.0/Checks.dll --worker
+          if($LASTEXITCODE){throw 'interop'}
+          python Checks/LargeLegacy.py Checks/bin/Release/net10.0/Checks.dll
+          if($LASTEXITCODE){throw 'legacy'}
+          node --test Checks/Legacy/cloud/test.mjs
+      - name: Measure desktop startup and idle memory on an empty profile
+        run: ./Compare.ps1
+      - name: Collect isolated diagnostics
+        if: always()
+        run: |
+          $root=Join-Path $env:LOCALAPPDATA 'Qingyan/Preview4-P1'
+          New-Item -ItemType Directory -Force out/diagnostics | Out-Null
+          foreach($f in @('Diagnostics/*.png','Diagnostics/Recording.json','Reports/Windows-*.json','UI-check.log')){
+            Copy-Item "$root/$f" out/diagnostics -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem out/diagnostics
+          Get-Content out/diagnostics/UI-check.log -ErrorAction SilentlyContinue
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-checks
+          retention-days: 5
+          path: |
+            csharp/out/diagnostics
+            csharp/out/*.json
+            csharp/out/Inno-test.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-setup
+          retention-days: 5
+          compression-level: 0
+          path: csharp/out/Qingyan-v4.1.0-Setup-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-portable
+          retention-days: 5
+          compression-level: 0
+          path: csharp/out/self
   long-audio:
     runs-on: windows-2025
     timeout-minutes: 48
@@ -23,3 +132,10 @@ jobs:
           name: audio-preflight
           path: csharp/out/metrics.txt
           retention-days: 1
+      - working-directory: csharp
+        run: |
+          $id=[int](Get-Content out/audio-pid)
+          Wait-Process -Id $id -Timeout 2460 -ErrorAction SilentlyContinue
+          $result=Get-Content out/metrics.txt
+          $result
+          if(!($result -match '^long=P ') -or !($result -match '^mic=P mix=P')){throw 'Media validation failed'}

@@ -121,8 +121,10 @@ internal sealed partial class RecordingPanel{
         var folder=Field(files,"保存目录",Folder);reads.Add(()=>cfg["folder"]=folder.Text.Trim());
         files.Children.Add(Button("选择目录",()=>{var d=new OpenFolderDialog();if(d.ShowDialog(this)==true)folder.Text=d.FolderName;}));
         Input(files,"文件名  ·  {时间}、{窗口}","template","轻延-{时间}-{窗口}");
+        Toggle(files,"有声录制也使用分片保护（优先异常恢复）","audioFragments");
+        files.Children.Add(Label("有声录制默认优先保持音画时间戳，需要正常结束才能保存。分片模式在掉帧时可能不同步。无声录制始终使用分片。"));
         Toggle(files,"完成后复制路径","copy",true);
-        Option(files,"保存格式","format",["MP4 · 分片保护","MKV · 需要 FFmpeg"]);
+        Option(files,"保存格式","format",["MP4 · 本机编码","MKV · 需要 FFmpeg"]);
         var ff=Field(files,"本机 FFmpeg 路径  ·  GIF、MKV 与裁剪使用",Get("ff"));
         reads.Add(()=>cfg["ff"]=ff.Text.Trim());
         files.Children.Add(Button("选择可信的 ffmpeg.exe",()=>{var d=new OpenFileDialog{Filter="FFmpeg|ffmpeg.exe"};if(d.ShowDialog(this)==true)ff.Text=d.FileName;}));

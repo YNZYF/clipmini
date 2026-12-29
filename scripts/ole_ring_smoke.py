@@ -50,9 +50,11 @@ def slide(a,b,steps=22):
         U.SetCursorPos(round(a[0]+(b[0]-a[0])*i/steps),round(a[1]+(b[1]-a[1])*i/steps))
         time.sleep(.016)
 def start(point):
-    move(point);U.keybd_event(17,29,0,0);time.sleep(.05);U.mouse_event(2,0,0,0,0);time.sleep(.07)
+    move(point);U.keybd_event(17,29,0,0)
+    until(lambda:bool(U.GetAsyncKeyState(17)&0x8000),3,"Ctrl held before actual mouse-down")
+    U.mouse_event(2,0,0,0,0);time.sleep(.10)
 def finish():
-    U.mouse_event(4,0,0,0,0);time.sleep(.1);U.keybd_event(17,29,2,0)
+    U.mouse_event(4,0,0,0,0);time.sleep(.45);U.keybd_event(17,29,2,0)
 def escape():
     U.keybd_event(27,1,0,0);U.keybd_event(27,1,2,0);finish()
 def hash(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -83,10 +85,19 @@ def main():
             l,t,r,b=rect(dh);dest=(l+int((r-l)*.72),t+int((b-t)*.68))
             # Ordinary Ctrl-drag: never enter our explicitly offered target.
             start(a)
-            try:slide(a,dest,30)
+            try:
+                slide(a,dest,30)
+                assert U.GetAsyncKeyState(17)&0x8000, "Ctrl unexpectedly released during drag"
+                U.mouse_event(4,0,0,0,0)
+                # Do not release the modifier until Explorer has consumed the real OLE drop.
+                # A fixed 100ms delay on a busy runner may cause Explorer to treat it as a move.
+                copy=target/src.name
+                until(lambda:copy.exists() and copy.stat().st_size>0,20,"normal Explorer Ctrl-drag copy")
+                time.sleep(.45)
+                assert U.GetAsyncKeyState(17)&0x8000, "Ctrl unexpectedly released during copy"
+                assert src.is_file(), "Ordinary Ctrl-drag moved the original"
+                assert hash(copy)==original and hash(src)==original
             finally:finish()
-            copy=target/src.name;until(lambda:copy.exists(),12,"normal Explorer Ctrl-drag copy")
-            assert hash(copy)==original and hash(src)==original
             assert not (source/(src.stem+".jpg")).exists()
             print("PASS native Explorer Ctrl+drag copied the original; conversion did not trigger",flush=True)
             activate(sh)

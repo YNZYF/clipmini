@@ -1,0 +1,50 @@
+name: Qingyan packaged offline export, recovery and trim integration
+on:
+  push:
+    branches: ['verify/qy410-post-*']
+permissions: {contents: read, actions: read}
+jobs:
+  actual-file-actions:
+    runs-on: windows-2025
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52438486324
+          name: windows-x64-portable
+          path: csharp/out/binary
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52438486324
+          name: verified-engine
+          path: csharp/out/proof
+      - name: Use or install checksum-verified FFmpeg tooling on this disposable host
+        run: |
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe.exe -ErrorAction SilentlyContinue)){
+            choco install ffmpeg --version=7.1.1 -y --require-checksums --no-progress
+            if($LASTEXITCODE){throw 'Trusted converter unavailable'}
+          }
+          "FFMPEG_EXE=$((Get-Command ffmpeg.exe).Source)" >> $env:GITHUB_ENV
+          "FFPROBE_EXE=$((Get-Command ffprobe.exe).Source)" >> $env:GITHUB_ENV
+      - name: Use only locally generated input and the exact packaged application
+        working-directory: csharp
+        run: |
+          $m=Get-Content -Raw out/proof/build.json|ConvertFrom-Json
+          $file=(Resolve-Path out/binary/Qingyan-Preview.exe).Path
+          if($m.commit -ne '462375990155b09187becf3844b4edd3d5bd652c' -or (Get-FileHash $file).Hash -ne $m.portable){throw 'Different binary'}
+          python LocalTest/ExportsOracle.py create
+          if($LASTEXITCODE){throw 'Synthetic input creation failed'}
+          $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
+          $sdk=Split-Path (Get-Command dotnet).Source
+          dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -platform:x64 -out:out/FilesFixture.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,UIAutomationClient.dll,UIAutomationTypes.dll,WindowsBase.dll LocalTest/FilesFixture.cs
+          if($LASTEXITCODE){throw 'UI harness compile failed'}
+          ./out/FilesFixture.exe $file (Resolve-Path out/media-only).Path
+          if($LASTEXITCODE){throw 'UI export not verified'}
+          python LocalTest/ExportsOracle.py verify
+          if($LASTEXITCODE){throw 'Independent media check failed'}

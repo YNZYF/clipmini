@@ -34,6 +34,9 @@ partial class Run:Form {
   if((e.Reason==SessionSwitchReason.SessionLock&&!expectedLock)||e.Reason==SessionSwitchReason.ConsoleDisconnect||e.Reason==SessionSwitchReason.RemoteDisconnect)cancel=true;
  }
  [STAThread] static int Main(string[] args){
+#if HOSTED
+  if(args.Length==1&&args[0]=="--hosted")return Hosted();
+#endif
   if(args.Length==2&&args[0]=="--self"&&Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")=="github-hosted"){try{
    var x=Decode.Scan(Path.GetFullPath(args[1]),false,1920,1080);
    var a=Enumerable.Range(0,62).Select(i=>i*30000.0).ToArray();
@@ -255,6 +258,9 @@ partial class Run:Form {
   }
   var a=await Task.Run(()=>Decode.Scan(f,true));
   if(!mixed)return a.peak>120?'P':'U';
+#if HOSTED
+  Report("levels "+string.Join(",",a.levels));
+#endif
   return a.levels[0]>600&&a.levels[1]>600&&a.levels[2]>120&&a.levels[3]<100?'P':'U';
  }
  async Task<char> Long(){
@@ -284,6 +290,10 @@ partial class Run:Form {
   info.Text="正在本机解码，核对 62 对画面和声音标记…";
   var v=await Task.Run(()=>Decode.Scan(f,false,480,320));Check();
   var a=await Task.Run(()=>Decode.Scan(f,true));
+#if HOSTED
+  Report("video marks="+v.marks.Count+" audio="+a.marks.Count+" frames="+v.frames+" duration="+(v.last-v.first));
+  Report("v "+string.Join(",",v.marks)); Report("a "+string.Join(",",a.marks));
+#endif
   if(v.marks.Count!=62||a.marks.Count!=62)return 'U';
   var delta=v.marks.Zip(a.marks,(video,sound)=>sound-video).ToArray();
   double drift=delta[61]-delta[0],peak=delta.Max(t=>Math.Abs(t));

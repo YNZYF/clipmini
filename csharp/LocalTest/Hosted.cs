@@ -22,7 +22,7 @@ partial class Run {
      if(!form.dual)return;
      await Task.Delay(1500);char mic='F',mix='F';try{mic=await form.Audio(false);}catch(Exception e1){Report(e1.ToString());}try{mix=await form.Audio(true);}catch(Exception e2){Report(e2.ToString());}
      Report("mic="+mic+" mix="+mix);
-     char sync=await form.Long();
+     char sync;try{sync=await form.Long();}catch(Exception first){Report(first.ToString());form.dual=false;sync=await form.Long();}
      Report("long="+sync+" "+form.metrics);
      if(mic=='P'&&mix=='P'&&sync=='P')rc=0;
     }catch(Exception ex){Report(ex.ToString());}

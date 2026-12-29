@@ -89,7 +89,7 @@ class Worker {
   opt.AudioOptions=new AudioOptions{IsAudioEnabled=audio.Count>0,AudioSources=audio,IsAudioPacketPreviewEnabled=audio.Count>0,Channels=AudioChannels.Stereo,Bitrate=AudioBitrate.bitrate_160kbps};
   var overlays=new List<RecordingOverlayBase>();
   RecordingOverlayBase lens=null;
-  if(Flag("test")&&Get("testLens")!="")lens=new VideoOverlay(Get("testLens"));
+  if(Flag("test")&&Get("testLens")!="")lens=new WindowOverlay(new IntPtr(long.Parse(Get("testLens"))));
   else if(Get("CAM")!="")lens=new VideoCaptureOverlay(Get("CAM"));
   if(lens!=null){
    lens.AnchorPoint=Anchor.BottomRight;lens.Size=new ScreenSize(w/5,h/5);lens.Offset=new ScreenSize(12,12);

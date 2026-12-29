@@ -33,9 +33,14 @@ for($i=0;$i -lt 30;$i++){
 }
 Get-PnpDevice -PresentOnly -Class Media -ErrorAction SilentlyContinue | Select-Object Status,FriendlyName
 Restart-Service Audiosrv -Force
+foreach($name in "camsvc","MMCSS"){if(Get-Service $name -ErrorAction SilentlyContinue){Start-Service $name -ErrorAction Continue}}
+Get-Service Audiosrv,AudioEndpointBuilder,camsvc -ErrorAction SilentlyContinue | Select-Object Status,Name
+foreach($key in "HKCU:","HKLM:"){Get-ItemPropertyValue "$key\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone" -Name Value -ErrorAction SilentlyContinue}
 Start-Sleep 5
 $d= & ./out/engine/Engine.exe devices
 if(!($d -match '^SYS ') -or !($d -match '^MIC ')){throw 'Virtual endpoints unavailable'}
+if(@($d|Where-Object {$_ -match "^(SYS|MIC) "}).Count -ne 2){throw "Only isolated virtual endpoints allowed"}
+foreach($endpoint in ($d | Where-Object {$_ -match "^(SYS|MIC) "})){if([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($endpoint.Split(" ")[1])) -notmatch "CABLE"){throw "Unexpected device"}}
 Write-Host 'Virtual render and capture available'
 $test=Start-Process ./out/Hosted.exe -ArgumentList '--hosted' -PassThru
 while(!$test.WaitForExit(30000)){if(Test-Path out/metrics.txt){Get-Content out/metrics.txt|Select-Object -Last 1}}

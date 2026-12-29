@@ -62,7 +62,7 @@ partial class Run:Form {
        var video=await Task.Run(()=>Decode.Scan(f,false,480,320));
        if(video.max-video.min<60)throw new Exception("Color sequence not decoded");
        string lens=NewFile();
-       await form.Record(new Dictionary<string,string>{{"test","1"},{"testLens",f},{"image",Path.Combine(temp,"source.png")},{"fps","30"},{"soft","1"}},lens,18);
+       await form.Record(new Dictionary<string,string>{{"test","1"},{"testLens",form.tile.Handle.ToInt64().ToString()},{"image",Path.Combine(temp,"source.png")},{"fps","30"},{"soft","1"}},lens,18,(child,t)=>form.tile.BackColor=t%2<1?Color.Orange:Color.Navy);
        var pip=await Task.Run(()=>Decode.Scan(lens,false,1920,1080,true));
        var background=await Task.Run(()=>Decode.Scan(lens,false,1920,1080));
        if(pip.max-pip.min<50||background.max-background.min>15||background.min<70)throw new Exception("Generated video overlay not in lower right "+pip.max+" "+pip.min+" "+background.min);
@@ -191,6 +191,10 @@ partial class Run:Form {
  bool hw;string metrics="";bool dual;
  async Task<string> Record(Dictionary<string,string> cfg,string path,int seconds,Action<Process,double> tick=null,bool crash=false){
   cfg["path"]=path;cfg["quality"]="12";
+#if HOSTED
+  if(cfg.ContainsKey("sys"))cfg["SYS"]=Qingyan.InterruptionGuard.Endpoint(0);
+  if(cfg.ContainsKey("mic"))cfg["MIC"]=Qingyan.InterruptionGuard.Endpoint(1);
+#endif
   using(var p=Launch(engine)){
    var read=p.StandardOutput.ReadToEndAsync();
    try{

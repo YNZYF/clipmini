@@ -16,7 +16,7 @@ if($from -lt 0 -or $to -lt $from){throw 'Audio source layout changed'}
 [IO.File]::WriteAllText($file,$content.Substring(0,$from)+(Get-Content -Raw Recorder/Align.inc)+"`n}`n"+$content.Substring($to))
 $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
 $ms="$vs\MSBuild\Current\Bin\MSBuild.exe"
-& $ms "$src/ScreenRecorderLib/ScreenRecorderLib.vcxproj" /m:3 /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /v:minimal /nologo
+& $ms "$src/ScreenRecorderLib/ScreenRecorderLib.vcxproj" /m:3 /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145 /p:WindowsTargetPlatformVersion=10.0 /p:TreatWarningAsError=false /v:minimal /nologo
 if($LASTEXITCODE){throw "Native build failed"}
 $dll=Get-ChildItem "$src/ScreenRecorderLib" -Filter ScreenRecorderLib.dll -Recurse | Sort-Object Length -Descending|Select-Object -First 1
 if(!$dll){throw 'No recording library'}

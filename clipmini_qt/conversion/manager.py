@@ -14,12 +14,15 @@ from .gesture import DragGesture,MODS
 DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",parallel=2,quality=80,max_size=0,gray=False,strip=True,
               pinned=[],hidden=[],presets=[],context_menu=False,dpi=144,pages="",sheet="",audio_bitrate=192,video_bitrate=4000,
               gif_fps=12,gif_width=640,hardware=True,ffmpeg_path="",order=[],hidden_groups=[],template="{name}",
-              clipboard_output="path",hotkey="Ctrl+Alt+Y",prefer_system=True)
+              clipboard_output="path",hotkey="Ctrl+Alt+Y",prefer_system=True,late_modifier=True,ring_size=460,
+              clipboard_ring=True,flip_wheel=True,flip_tab=True)
 class ConversionManager(QObject):
     changed=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
-        self._stage=0;self._geometry={"x":0,"y":0,"w":180,"h":55};self._entered=None;self._status=""
+        self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status=""
+        self._drag_active=False;self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set()
+        self._ring_timer=QTimer(self,interval=4500,singleShot=True);self._ring_timer.timeout.connect(self.close_ring)
         self.gesture=DragGesture(self);self.key_registered=False;self.key_id=0;self._waiting=[];self._running={}
         history=host.work.data.get("conversion_history",[])
         self._results=[r for r in history[:100] if isinstance(r,dict) and isinstance(r.get("name"),str)] if isinstance(history,list) else []
@@ -46,7 +49,7 @@ class ConversionManager(QObject):
         self.key_id=ident;self.key_registered=True;return True
     @Slot()
     def requestPanel(self):
-        self._from_clipboard(False)
+        if self._from_clipboard(False) and self.settings["clipboard_ring"] and self.showSelectionRing():return
         self.panelRequested.emit()
     @Slot()
     def fromClipboard(self):self._from_clipboard(True)
@@ -63,15 +66,16 @@ class ConversionManager(QObject):
             paths=[u.toLocalFile() for u in mime.urls() if u.isLocalFile()]
             valid,_,_=self.get_options(paths,menu=False)
             if valid:
-                self._selected=list(valid);self._clipboard_source={str(p):sequence for p in valid};self.selectionChanged.emit();self.message(f"已从剪贴板选择 {len(valid)} 个文件");return
+                self._selected=list(valid);self._clipboard_source={str(p):sequence for p in valid};self.selectionChanged.emit();self.message(f"已从剪贴板选择 {len(valid)} 个文件");return True
         elif mime.hasImage():
             image=self.host.clipboard.image()
             if image.isNull() or image.width()*image.height()>80_000_000:self.message("剪贴板图片过大");return
             if self._clipboard_temp is None:self._clipboard_temp=tempfile.TemporaryDirectory(prefix="QY-clipboard-image-")
             p=Path(self._clipboard_temp.name)/("剪贴板图片-"+uuid.uuid4().hex[:8]+".png")
             if image.save(str(p),"PNG"):
-                self._selected=[str(p)];self._clipboard_source={str(p):sequence};self.selectionChanged.emit();self.message("已读取剪贴板图片");return
+                self._selected=[str(p)];self._clipboard_source={str(p):sequence};self.selectionChanged.emit();self.message("已读取剪贴板图片");return True
         if report:self.message("剪贴板没有本地文件或图片")
+        return False
 
     @Property("QVariantMap",notify=changed)
     def settings(self):
@@ -82,8 +86,10 @@ class ConversionManager(QObject):
         for k in ("order","pinned","hidden","hidden_groups","presets"):
             if not isinstance(v[k],list):v[k]=[]
         if not isinstance(v["hotkey"],str):v["hotkey"]="Ctrl+Alt+Y"
-        try:v["parallel"]=max(1,min(4,int(v["parallel"])))
-        except (TypeError,ValueError):v["parallel"]=2
+        try:
+            v["parallel"]=max(1,min(4,int(v["parallel"])))
+            v["ring_size"]=max(380,min(560,int(v["ring_size"])))
+        except (TypeError,ValueError):v["parallel"]=2;v["ring_size"]=460
         return v
     @Slot(str,result=bool)
     def setDirectoryUrl(self,url):
@@ -96,11 +102,13 @@ class ConversionManager(QObject):
     @Slot("QVariantMap",result=bool)
     def configure(self,values):
         v=self.settings;v.update({k:x for k,x in values.items() if k in DEFAULTS})
+        if not(v["flip_tab"] or v["flip_wheel"]):self.notice.emit("至少保留一种环形菜单翻页方式");return False
         if v["modifier"] not in MODS or v["collision"] not in ("rename","ask") or v["clipboard_output"] not in ("path","image","none"):return False
         if not isinstance(v.get("template"),str) or len(v["template"])>80:return False
         trial=v["template"].replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
         if not trial.strip() or any(c in trial for c in '<>:"/\\|?*{}') or trial.endswith((" ",".")):return False
         try:
+            v["ring_size"]=max(380,min(560,int(v["ring_size"])))
             v["parallel"]=max(1,min(4,int(v["parallel"])));v["quality"]=max(1,min(100,int(v["quality"])));v["max_size"]=max(0,min(16000,int(v["max_size"])))
             for key,lo,hi in [("dpi",72,600),("audio_bitrate",32,512),("video_bitrate",200,50000),("gif_fps",6,30),("gif_width",160,1920)]:
                 v[key]=max(lo,min(hi,int(v[key])))
@@ -205,10 +213,29 @@ class ConversionManager(QObject):
             self._clipboard_source.pop(self._selected.pop(index),None);self.selectionChanged.emit();self.changed.emit()
     @Property(int,notify=ringChanged)
     def ringStage(self):return self._stage
+    @Property(bool,notify=ringChanged)
+    def dragActive(self):return self._drag_active
+    @Property(bool,notify=ringChanged)
+    def ringClickMode(self):return self._click_mode
+    @Property(bool,notify=ringChanged)
+    def ringPreview(self):return self._preview
     @Property("QVariantMap",notify=ringChanged)
     def ringGeometry(self):return self._geometry
     @Property("QVariantList",notify=ringChanged)
     def ringOptions(self):return self._ring_options
+    @Property("QVariantMap",notify=ringChanged)
+    def ringMeta(self):return self._ring_meta
+    @Property("QVariantMap",notify=changed)
+    def ringProgress(self):
+        ids=self._ring_jobs
+        active=[j for j in self.active if j["id"] in ids]
+        finished=[j for j in self._results if j.get("id") in ids]
+        conflicts=[j for j in self._conflicts if j["id"] in ids]
+        count=len(ids);done=len(finished)
+        percent=(sum(j["percent"] for j in active)+100*done)//max(1,count)
+        return {"percent":percent,"count":count,"done":done==count and count>0,
+                "ok":done==count and count>0 and all(j.get("ok") for j in finished),
+                "conflicts":len(conflicts),"active":len(active)}
     def geometry(self,point,w,h,gate=False):
         screen=QGuiApplication.screenAt(point) or QGuiApplication.primaryScreen()
         if not screen:return {"x":point.x(),"y":point.y(),"w":w,"h":h}
@@ -217,43 +244,125 @@ class ConversionManager(QObject):
         if gate and x+w>area.right():x=point.x()-w-24
         if gate and y+h>area.bottom():y=point.y()-h-20
         return dict(x=max(area.left(),min(x,area.right()-w+1)),y=max(area.top(),min(y,area.bottom()-h+1)),w=w,h=h)
-    def open_gate(self,p):
-        if self._stage:return
-        self._stage=1;self._geometry=self.geometry(p,176,52,True);self.ringChanged.emit()
+    def _ring_rows(self,rows):
+        """Each face shows compatible real actions. Group overflow and archives into outward fans."""
+        result=[]
+        for row in rows:
+            a=dict(row);children=[]
+            if a["quality"]:
+                children += [{"action":a["action"],"quality":k,"label":k,"hint":str(v)+"%"} for k,v in QUALITY.items()]
+            for p in self.settings["presets"]:
+                if not isinstance(p,dict) or p.get("group")!=group_for(a["action"]) or not isinstance(p.get("id"),str):continue
+                if len(children)>=7:break
+                children.append({"action":a["action"],"quality":"preset:"+p["id"],"label":str(p.get("name","预设"))[:10],"hint":"已保存预设"})
+            a["children"]=children;a["group_only"]=False
+            result.append(a)
+        def group(label,hint,items):
+            return {"action":"","label":label,"hint":hint,"group_only":True,"quality":False,
+                    "children":[child for r in items for child in (r["children"] if r["group_only"] else [{"action":r["action"],"label":r["label"],"hint":r["hint"],"quality":"默认"}])]}
+        arc=[r for r in result if r["action"] in ARCHIVES]
+        if len(result)>6 and len(arc)>1 and len(arc)<len(result):
+            first=result.index(arc[0]);result=[r for r in result if r not in arc]
+            result.insert(min(first,len(result)),group("打包","展开归档格式",arc))
+        if len(result)>14:
+            result=result[:13]+[group("更多","展开其余兼容目标",result[13:])]
+        return result
+    def _menu_meta(self,valid,skipped,preview=False):
+        types=sorted({extension(p).upper() for p in valid})
+        title=(types[0] if len(types)==1 else "混合文件" if types else "本地文件")
+        return {"title":title,"files":len(valid),"skipped":len(skipped),"preview":preview}
+    def open_probe(self,p):
+        if self._stage:self.close_ring()
+        self._drag_active=True;self._click_mode=False;self._preview=False
+        self._stage=1;size=self.settings["ring_size"];self._geometry=self.geometry(p,size,size);self.ringChanged.emit()
     @Slot(QObject)
     def mask(self,window):
         if not window:return
-        if self._stage==2:window.setMask(QRegion(QRect(0,0,window.width(),window.height()),QRegion.Ellipse))
+        area=QRect(0,0,window.width(),window.height());disk=QRegion(area,QRegion.Ellipse)
+        local=window.mapFromGlobal(QCursor.pos())
+        if self._stage==3 or self._stage==2 and (self._click_mode or disk.contains(local)):window.setMask(disk)
         else:window.setMask(QRegion())
     @Slot("QVariantList",result=bool)
     def enterRing(self,urls):
-        if self._stage not in (1,2) or not self.gesture.valid_drop():return False
+        if self._stage not in (1,2) or self._click_mode or not self.gesture.valid_drop():return False
         paths=self.from_urls(urls);valid,skipped,rows=self.get_options(paths)
         if self._stage==2:return valid==self._ring_paths
         if not rows:
-            self.message("当前拖入文件没有共同支持的格式");self.close_ring();return False
-        self._ring_paths=valid;self._ring_options=rows;self._entered=QCursor.pos()
-        self._stage=2;self._geometry=self.geometry(self._entered,416,416);self.ringChanged.emit()
+            self.close_ring();return False
+        self._ring_paths=valid;self._ring_options=self._ring_rows(rows);self._ring_meta=self._menu_meta(valid,skipped)
+        self._entered=QCursor.pos();self._stage=2;self.ringChanged.emit()
         return True
+    def _show_click(self,valid,rows,skipped=(),preview=False):
+        if not rows:return False
+        self.close_ring();self._preview=preview;self._click_mode=True;self._ring_paths=list(valid)
+        size=self.settings["ring_size"];self._geometry=self.geometry(QCursor.pos(),size,size)
+        self._ring_options=self._ring_rows(rows);self._ring_meta=self._menu_meta(valid,skipped,preview)
+        self._stage=2;self.ringChanged.emit();return True
+    @Slot(result=bool)
+    def showSelectionRing(self):
+        valid,skipped,rows=self.get_options(self._selected)
+        if not rows:self.message("没有共同支持的环形菜单目标");return False
+        return self._show_click(valid,rows,skipped)
+    @Slot(str,result=bool)
+    def previewRing(self,group):
+        sample={"图片":"png","PDF":"pdf","文字":"md","数据":"csv","音频":"wav","视频":"mp4","压缩包":"zip","字幕":"srt"}.get(group)
+        if not sample:return False
+        p="布局预览."+sample
+        choices=targets(p)-{"pdf_merge"}
+        hidden=self.settings["hidden"];order=self.settings["order"];pinned=self.settings["pinned"];groups=self.settings["hidden_groups"]
+        rows=[{"action":a,"label":k[0],"hint":k[1],"quality":a in ("jpg","webp","avif")} for a,k in LABELS.items()
+              if a in choices and a not in hidden and group_for(a) not in groups]
+        rows.sort(key=lambda r:(0 if r["action"] in pinned else 1,order.index(r["action"]) if r["action"] in order else len(order)))
+        if not rows:self.message("此类别没有已启用格式");return False
+        return self._show_click([p],rows,preview=True)
     @Slot()
     def close_ring(self):
         if self._stage:
-            self._stage=0;self._ring_paths=[];self._ring_options=[];self._entered=None;self.ringChanged.emit()
+            self._ring_timer.stop();self._stage=0;self._ring_paths=[];self._ring_options=[];self._entered=None
+            self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set();self.ringChanged.emit()
+    def end_drag(self):
+        self._drag_active=False
+        if self._stage in (1,2) and not self._click_mode:self.close_ring()
+        self.ringChanged.emit()
+    def _start_ring_job(self,paths,action,quality):
+        before={j["id"] for j in self.active}|{j["id"] for j in self._conflicts}
+        geometry=dict(self._geometry)
+        self.close_ring()
+        if not self.enqueue(paths,action,quality):return False
+        self._ring_jobs=({j["id"] for j in self.active}|{j["id"] for j in self._conflicts})-before
+        if self._ring_jobs and not any(j["id"] in self._ring_jobs for j in self._conflicts):
+            from PySide6.QtCore import QPoint
+            center=QPoint(geometry["x"]+geometry["w"]//2,geometry["y"]+geometry["h"]//2)
+            self._geometry=self.geometry(center,160,160);self._stage=3;self.ringChanged.emit();self.changed.emit()
+            self._ring_timer.start()
+        return True
+    @Slot()
+    def cancelRingProgress(self):
+        for key in list(self._ring_jobs):self.cancel(key)
+        self.close_ring()
+    @Slot(str,str,result=bool)
+    def clickRing(self,action,quality):
+        if self._stage!=2 or not self._click_mode:return False
+        if self._preview:
+            self.message("环形菜单布局预览，不会生成文件");self.close_ring();return True
+        valid,_,rows=self.get_options(self._ring_paths)
+        if not valid or valid!=self._ring_paths or action not in [r["action"] for r in rows]:self.close_ring();return False
+        return self._start_ring_job(valid,action,quality)
     @Slot(str,str,"QVariantList",result=bool)
     def dropRing(self,action,quality,urls):
         valid,_,rows=self.get_options(self.from_urls(urls))
-        if (self._stage!=2 or not self.gesture.valid_drop() or valid!=self._ring_paths or
+        if (self._stage!=2 or self._click_mode or not self.gesture.valid_drop() or valid!=self._ring_paths or
                 action not in [r["action"] for r in rows] or not self._entered or
                 (QCursor.pos()-self._entered).manhattanLength()<15):
             self.close_ring();return False
-        paths=list(self._ring_paths);self.close_ring()
-        return self.enqueue(paths,action,quality)
+        return self._start_ring_job(valid,action,quality)
     @Slot(str,str,result=bool)
     def convert(self,action,quality="默认"):
         return self.enqueue(self._selected,action,quality)
     def shell_request(self,paths,action):
         valid,skipped,rows=self.get_options(paths,menu=False)
         if not valid:return False
+        if action=="ring":return self._show_click(valid,self.get_options(valid)[2],skipped)
         if action!="panel" and action in [r["action"] for r in rows]:return self.enqueue(valid,action,"默认")
         self._selected=list(valid);self._clipboard_source={};self.selectionChanged.emit()
         self.message("已选择文件，请选择共同支持的目标格式")
@@ -263,6 +372,17 @@ class ConversionManager(QObject):
         if action not in [r["action"] for r in rows]:self.message("没有可转换为该格式的文件");return False
         settings=dict(self.settings)
         if quality in QUALITY:settings["quality"]=QUALITY[quality]
+        elif quality.startswith("preset:"):
+            preset=next((p for p in settings["presets"] if isinstance(p,dict) and p.get("id")==quality[7:] and p.get("group")==group_for(action)),None)
+            if not preset:self.message("此预设已更新或不存在");return False
+            attrs=("directory","collision","quality","max_size","gray","strip","dpi","pages","sheet","audio_bitrate","video_bitrate","gif_fps","gif_width","hardware","template")
+            settings.update({k:v for k,v in preset.get("values",{}).items() if k in attrs})
+            directory=settings["directory"]
+            trial=str(settings["template"]).replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
+            if not trial.strip() or any(ch in trial for ch in '<>:"/\\|?*{}') or trial.endswith((" ",".")) or settings["collision"] not in ("ask","rename"):
+                self.message("预设命名或冲突策略已失效");return False
+            if directory and (not Path(directory).is_absolute() or str(directory).startswith(("\\","//")) or not Path(directory).is_dir()):
+                self.message("预设输出文件夹已失效");return False
         batches=[valid] if action in GROUP_ACTIONS else [[p] for p in valid]
         from datetime import date
         for paths in batches:
@@ -331,7 +451,7 @@ class ConversionManager(QObject):
         self.changed.emit()
     def _record(self,j,ok,message,path=""):
         name=Path(j["paths"][0]).name
-        self._results.insert(0,dict(name=name,path=path,ok=ok,message=message))
+        self._results.insert(0,dict(id=j["id"],name=name,path=path,ok=ok,message=message))
         self._results=self._results[:100]
         try:
             data=dict(self.host.work.data);data["conversion_history"]=self._results;self.host.work.store.commit(data)
@@ -401,7 +521,7 @@ class ConversionManager(QObject):
             import ctypes
             ctypes.windll.user32.UnregisterHotKey(None,self.key_id)
             self.key_registered=False;self.key_id=0
-        self._shutting_down=True
+        self._shutting_down=True;self._ring_timer.stop()
         if self._server:self._server.close()
         self.gesture.stop();self.timer.stop();self._waiting.clear()
         for j in self._conflicts:self._record(j,False,"已取消")

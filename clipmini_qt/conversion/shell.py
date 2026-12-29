@@ -8,7 +8,7 @@ import sys
 import time
 
 KEY=r"Software\Classes\*\shell\QingyanConvert"
-ACTIONS={"panel":"打开格式转换工作台…","jpg":"转换为 JPG","png":"转换为 PNG","pdf":"转换为 PDF","mp3":"转换为 MP3","mp4":"转换为 MP4","zip":"打包 ZIP","7z":"打包 7Z","extract":"解压压缩包"}
+ACTIONS={"ring":"打开环形转换菜单…","panel":"打开格式转换工作台…","jpg":"转换为 JPG","png":"转换为 PNG","pdf":"转换为 PDF","mp3":"转换为 MP3","mp4":"转换为 MP4","zip":"打包 ZIP","7z":"打包 7Z","extract":"解压压缩包"}
 
 def pipe_name(folder):
     return "Qingyan.convert."+hashlib.sha256(os.path.normcase(str(Path(folder).resolve())).encode()).hexdigest()[:30]

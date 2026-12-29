@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND","software")
-from PySide6.QtCore import QObject,QPoint,QPointF,QUrl,Qt
+from PySide6.QtCore import QObject,QPoint,QPointF,QUrl,Qt,QMetaObject
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
@@ -50,7 +50,9 @@ class Workbench(unittest.TestCase):
             e.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parent/"clipmini_qt/qml/Main.qml")))
             try:
                 self.assertTrue(e.rootObjects())
-                main=e.rootObjects()[0];main.setWidth(1040);main.setHeight(760);main.show();main.setProperty("section","格式转换");QTest.qWait(300)
+                main=e.rootObjects()[0];main.setWidth(1040);main.setHeight(760);main.show();QTest.qWait(220)
+                nav=item(main,"sideNav8");self.assertIsNotNone(nav);self.assertEqual(nav.property("glyph"),"convert")
+                tap(main,"sideNav8");QTest.qWait(100)
                 page=item(main,"conversionPage");self.assertIsNotNone(page)
                 catalog=b.conversion.catalog
                 self.assertEqual(len(catalog),8)
@@ -87,11 +89,21 @@ class Workbench(unittest.TestCase):
                 # Previous-result windows must yield to the next real drag's gate/ring.
                 progress=item(main,"conversionProgress");self.assertIsNotNone(progress)
                 self.assertTrue(progress.property("visible"))
-                b.conversion.open_gate(QPoint(230,230));QTest.qWait(100)
+                b.conversion.open_probe(QPoint(230,230));QTest.qWait(100)
                 self.assertEqual(b.conversion.ringStage,1)
                 self.assertFalse(progress.property("visible"))
-                b.conversion.close_ring();QTest.qWait(100)
+                b.conversion.end_drag();QTest.qWait(100)
                 self.assertTrue(progress.property("visible"))
+                # Click-mode ring is the same menu as OLE drag, including a real conversion.
+                self.assertTrue(b.conversion.showSelectionRing());QTest.qWait(200)
+                ring=item(main,"conversionRing");self.assertEqual(b.conversion.ringStage,2)
+                self.assertTrue(b.conversion.ringClickMode)
+                top=QPoint(round(ring.width()/2),round(ring.height()/2-ring.property("baseR")*.70))
+                QTest.mouseMove(ring,top);QTest.qWait(80);QTest.mouseClick(ring,Qt.LeftButton,Qt.NoModifier,top)
+                wait_result(b.conversion)
+                self.assertEqual(b.conversion.ringStage,3)
+                self.assertTrue((root/"sample.jpg").is_file())
+                b.conversion.close_ring();QTest.qWait(120)
                 tap(main,"formatClear");self.assertFalse(b.conversion.files)
                 tap(main,"formatCategory-subtitle");tap(main,"formatTarget-vtt")
                 sub=root/"dialog.srt";sub.write_text("1\n00:00:01,000 --> 00:00:02,500\nSynthetic dialogue\n",encoding="utf-8")
@@ -100,6 +112,23 @@ class Workbench(unittest.TestCase):
                 tap(main,"formatStart");wait_result(b.conversion)
                 self.assertIn("00:00:01.000 --> 00:00:02.500",(root/"dialog.vtt").read_text())
                 tap(main,"formatClear");tap(main,"formatCategory-all")
+                # Settings actual dynamic labels and live no-file layout preview.
+                main.setProperty("section","settings");QTest.qWait(140)
+                header=item(main,"group格式转换");self.assertIsNotNone(header);QMetaObject.invokeMethod(header,"clicked");QTest.qWait(180)
+                trigger=item(main,"conversionTriggerLabel");hint=item(main,"conversionTriggerHint");self.assertIsNotNone(trigger)
+                self.assertIn("Ctrl",trigger.property("text"))
+                self.assertTrue(b.conversion.configure({"modifier":"Alt"}));QTest.qWait(120)
+                self.assertIn("Alt",trigger.property("text"));self.assertIn("Alt",hint.property("text"));self.assertNotIn("Ctrl",hint.property("text"))
+                if preview:assert main.grabWindow().save(str(out/"06-dynamic-settings-alt.png"))
+                self.assertTrue(b.conversion.previewRing("图片"));QTest.qWait(120);self.assertTrue(b.conversion.ringPreview)
+                if preview:
+                    live=item(main,"conversionRing")
+                    assert live.grabWindow().save(str(out/"07-live-ring-preview.png"))
+                    pt=QPoint(round(live.width()/2),round(live.height()/2-live.property("baseR")*.70))
+                    QTest.mouseMove(live,pt);QTest.qWait(380)
+                    assert live.grabWindow().save(str(out/"08-live-external-preset-fan.png"))
+                b.conversion.close_ring();QTest.qWait(60)
+                main.setProperty("section","格式转换");QTest.qWait(160)
                 if preview:
                     # Use the actual application's existing themes, not a separate visual mockup.
                     b.tools.configure({"appearance":"深色"});QTest.qWait(300)

@@ -41,6 +41,7 @@ Button {
             case "chat":box(2,3,16,12);line(6,15,6,18);c.lineTo(10,15);line(6,9,14,9);break
             case "report":line(3,17,17,17);line(5,13,5,9);line(10,13,10,4);line(15,13,15,7);break
             case "settings":line(3,6,17,6);line(3,14,17,14);line(7,3,7,9);line(13,11,13,17);break
+            case "convert":line(3,6,16,6);line(12,2,16,6);c.lineTo(12,10);line(17,14,4,14);line(8,10,4,14);c.lineTo(8,18);break
             case "note":box(3,2,14,16);line(6,7,14,7);line(6,11,12,11);break
             }
             c.stroke()

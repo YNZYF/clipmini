@@ -177,6 +177,7 @@ Item {
                         GlassButton{text:"×";quiet:true;implicitWidth:26;implicitHeight:26;onClicked:converter.remove(index);Accessible.name:"移除 "+modelData.name}
                     }
                 }
+                GlassButton{text:"环形选择";glyph:"convert";onClicked:converter.showSelectionRing()}
                 GlassButton{text:"清空";objectName:"formatClear";quiet:true;onClicked:converter.clear()}
             }
         }

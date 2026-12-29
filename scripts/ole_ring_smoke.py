@@ -2,7 +2,7 @@
 import ctypes as C
 from ctypes import wintypes as W
 from pathlib import Path
-import hashlib,os,sys,time,tempfile,subprocess as sp
+import hashlib,math,os,sys,time,tempfile,subprocess as sp
 from PIL import Image,ImageGrab
 from clipmini_qt.store import Store
 from clipmini_qt.selection import automation
@@ -49,14 +49,19 @@ def slide(a,b,steps=22):
     for i in range(1,steps+1):
         U.SetCursorPos(round(a[0]+(b[0]-a[0])*i/steps),round(a[1]+(b[1]-a[1])*i/steps))
         time.sleep(.016)
-def start(point):
-    move(point);U.keybd_event(17,29,0,0)
-    until(lambda:bool(U.GetAsyncKeyState(17)&0x8000),3,"Ctrl held before actual mouse-down")
-    U.mouse_event(2,0,0,0,0);time.sleep(.10)
-def finish():
-    U.mouse_event(4,0,0,0,0);time.sleep(.45);U.keybd_event(17,29,2,0)
-def escape():
-    U.keybd_event(27,1,0,0);U.keybd_event(27,1,2,0);finish()
+def key(mod,down=True):
+    scans={17:29,18:56,16:42,9:15,27:1}
+    if mod:U.keybd_event(mod,scans.get(mod,0),0 if down else 2,0)
+def start(point,mod=17):
+    move(point);key(mod)
+    if mod:until(lambda:bool(U.GetAsyncKeyState(mod)&0x8000),3,"configured modifier held")
+    U.mouse_event(2,0,0,0,0);time.sleep(.08)
+def finish(mod=17):
+    U.mouse_event(4,0,0,0,0);time.sleep(.45);key(mod,False)
+def escape(mod=17):
+    key(27);time.sleep(.10);key(27,False);finish(mod)
+def cursor():
+    p=W.POINT();U.GetCursorPos(C.byref(p));return p.x,p.y
 def hash(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def snap(h,name):
     where=os.environ.get("QY_UI_PREVIEW")
@@ -64,135 +69,143 @@ def snap(h,name):
         path=Path(where);path.mkdir(parents=True,exist_ok=True)
         ImageGrab.grab(bbox=rect(h)).save(path/name)
 def flip_tab():
-    U.keybd_event(9,15,0,0);time.sleep(.18);U.keybd_event(9,15,2,0);time.sleep(.20)
+    key(9);time.sleep(.15);key(9,False);time.sleep(.17)
 def flip_wheel():
     U.mouse_event(0x800,0,0,120,0);time.sleep(.25)
-
+def begin_direct(a,mod=17,late=False):
+    # No waiting for a visible gate, nor a second movement to an entry: cross the drag threshold once.
+    start(a,0 if late else mod)
+    t=time.monotonic()
+    b=(a[0]+32,a[1]+22)
+    slide(a,b,6)
+    if late:
+        key(mod);time.sleep(.08);slide(b,(b[0]+10,b[1]+7),4)
+    # Continue the same small movement while Windows resolves the newly shown OLE target.
+    deadline=time.monotonic()+5
+    while not (h:=win("轻延 · 格式转换")) and time.monotonic()<deadline:
+        x,y=cursor();U.SetCursorPos(x+1,y);time.sleep(.045)
+    assert h,"direct donut did not open on genuine OLE file DragEnter"
+    assert not win("轻延 · 拖拽识别"),"the invisible probe must have become the actual donut"
+    print("PASS direct real OLE donut",round(time.monotonic()-t,3),"seconds after movement",flush=True)
+    return h
+def polar(h,radius,angle):
+    x,y=center(h);return round(x+math.cos(angle)*radius),round(y+math.sin(angle)*radius)
+def target(h,index=0,count=6,radius=None):
+    l,t,r,b=rect(h);R=min(r-l,b-t)*.325
+    return polar(h,R*.70 if radius is None else radius,-math.pi/2+index*2*math.pi/count)
+def next_output(src,ext,previous):
+    after=[p for p in src.parent.glob("*."+ext) if p.name not in previous]
+    return after[0] if after and after[0].stat().st_size>0 else None
+def converted(src,ext,previous):
+    p=until(lambda:next_output(src,ext,previous),30,"the selected real format must be published: "+ext)
+    with Image.open(p) as im:assert im.size==(41,27)
+    return p
 def main():
     with tempfile.TemporaryDirectory(prefix="QY-OLE-",ignore_cleanup_errors=True) as x:
         root=Path(x);data=root/"fresh";data.mkdir()
-        source=root/"QY_OLE_SOURCE";target=root/"QY_OLE_TARGET";source.mkdir();target.mkdir()
+        source=root/"QY_OLE_SOURCE";target_dir=root/"QY_OLE_TARGET";source.mkdir();target_dir.mkdir()
         src=source/"QY_Only_Generated_Shape.png";Image.new("RGBA",(41,27),(30,140,210,150)).save(src);original=hash(src)
         db=Store(data/"clipmini-v3.sqlite",data/"unused.json")
         doc=dict(db.data);doc["privacy_mode"]="offline";doc["auto_update"]=False
         doc["floating"]={**doc.get("floating",{}),"reduce_motion":True,"translation_key":False}
         db.commit(doc);db.close()
-        if len(sys.argv)>1:cmd=[sys.argv[1],"--data-dir",str(data)]
-        else:cmd=[sys.executable,str(Path("run_qt.py").resolve()),"--data-dir",str(data)]
-        p=sp.Popen(cmd,env={**os.environ,"QY_OLE_DIAGNOSTIC":"1"})
-        sh=dh=0
+        cmd=[sys.argv[1],"--data-dir",str(data)] if len(sys.argv)>1 else [sys.executable,str(Path("run_qt.py").resolve()),"--data-dir",str(data)]
+        def launch():return sp.Popen(cmd,env={**os.environ,"QY_OLE_DIAGNOSTIC":"1"})
+        def stop(proc):
+            if proc.poll() is None:sp.run(["taskkill","/F","/T","/PID",str(proc.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+        p=launch();sh=dh=0;mod=17
+        def source_point():
+            activate(sh);return until(lambda:item(sh,src.name),15,"actual synthetic source file in Explorer")
+        def begin(modifier=17,late=False):
+            try:return begin_direct(source_point(),modifier,late)
+            except Exception:escape(modifier);raise
         try:
-            until(lambda:win("轻延 · 3.0."),35,"application startup")
-            sp.Popen(["explorer.exe","/n,"+str(target)]);dh=until(lambda:win(target.name),20,"target Explorer")
+            until(lambda:win("轻延 · 3.0."),45,"application startup")
+            sp.Popen(["explorer.exe","/n,"+str(target_dir)]);dh=until(lambda:win(target_dir.name),20,"target Explorer")
             sp.Popen(["explorer.exe","/n,/select,"+str(src)]);sh=until(lambda:win(source.name),20,"source Explorer")
             sw,shgt=U.GetSystemMetrics(0),U.GetSystemMetrics(1)
             U.ShowWindow(W.HWND(sh),9);U.ShowWindow(W.HWND(dh),9)
             U.MoveWindow(W.HWND(sh),0,15,sw//2,shgt-70,True)
             U.MoveWindow(W.HWND(dh),sw//2,15,sw-sw//2,shgt-70,True)
-            activate(sh)
-            a=until(lambda:item(sh,src.name),20,"actual selected source file item")
-            l,t,r,b=rect(dh);dest=(l+int((r-l)*.72),t+int((b-t)*.68))
-            # Ordinary Ctrl-drag: never enter our explicitly offered target.
+            # Ordinary Ctrl drag may encounter a donut near its origin; leaving it must
+            # release the true shell's destination, preserve COPY and never publish a conversion.
+            a=source_point();l,t,r,b=rect(dh);dest=(l+int((r-l)*.72),t+int((b-t)*.68))
             start(a)
             try:
-                slide(a,dest,30)
-                assert U.GetAsyncKeyState(17)&0x8000, "Ctrl unexpectedly released during drag"
-                U.mouse_event(4,0,0,0,0)
-                # Do not release the modifier until Explorer has consumed the real OLE drop.
-                # A fixed 100ms delay on a busy runner may cause Explorer to treat it as a move.
-                copy=target/src.name
-                until(lambda:copy.exists() and copy.stat().st_size>0,20,"normal Explorer Ctrl-drag copy")
-                time.sleep(.45)
-                assert U.GetAsyncKeyState(17)&0x8000, "Ctrl unexpectedly released during copy"
-                assert src.is_file(), "Ordinary Ctrl-drag moved the original"
+                slide(a,dest,40)
+                assert U.GetAsyncKeyState(17)&0x8000
+                U.mouse_event(4,0,0,0,0);copy=target_dir/src.name
+                until(lambda:copy.exists() and copy.stat().st_size>0,20,"normal Explorer Ctrl-drag copy outside donut")
                 assert hash(copy)==original and hash(src)==original
             finally:finish()
-            assert not (source/(src.stem+".jpg")).exists()
-            print("PASS native Explorer Ctrl+drag copied the original; conversion did not trigger",flush=True)
-            activate(sh)
-            # Enlarge / position source near center so the gate and ring fit entirely on the screen.
-            U.MoveWindow(W.HWND(sh),sw//6,20,(sw*2)//3,shgt-60,True);time.sleep(.2)
-            a=until(lambda:item(sh,src.name),15,"selected source after moving")
-            middle=(sw//2,shgt//2-30)
-            start(a)
+            assert {q.name for q in source.iterdir()}=={src.name}
+            print("PASS ordinary Explorer Ctrl-drag copying outside donut; original byte-identical",flush=True)
+            U.MoveWindow(W.HWND(sh),sw//6,20,(sw*2)//3,shgt-60,True);time.sleep(.25)
+            prev={q.name for q in source.iterdir()}
+            h=begin()
             try:
-                slide(a,middle);time.sleep(.42)
-                gate=until(lambda:win("轻延 · 格式转换"),7,"real global Ctrl-drag gate")
-                l,t,r,b=rect(gate);assert r-l<300
-                slide(middle,center(gate),12)
-                ring=until(lambda:h if (h:=win("轻延 · 格式转换")) and rect(h)[2]-rect(h)[0]>300 else 0,8,"real OLE DragEnter expanded the ring")
-                l,t,r,b=rect(ring);x=(l+r)//2;y=(t+b)//2
-                snap(ring,"06-native-donut.png")
-                # PNG input excludes PNG, first meaningful sector is JPG at 12 o'clock.
-                dest=(x,y-int((b-t)*.39))
-                slide(center(ring),dest,15);time.sleep(.10)
+                snap(h,"01-direct-native-donut.png")
+                slide(cursor(),target(h),15);time.sleep(.06)
             except Exception:escape();raise
             finish()
-            out=source/(src.stem+".jpg")
-            until(lambda:out.exists() and out.stat().st_size>0,22,"native OLE ring drop generated local JPG")
-            with Image.open(out) as im:assert im.size==(41,27) and im.format=="JPEG"
-            assert hash(src)==original
-            print("PASS actual Explorer OLE CF_HDROP entered the themed ring and produced a 41x27 JPG; original hash unchanged",flush=True)
-            # Native page switch via Tab and wheel, then target on the second face.
-            for turn,flip,filename in ((1,flip_tab,"07-native-donut-tab.png"),(2,flip_wheel,"08-native-donut-wheel.png")):
-                activate(sh);a=until(lambda:item(sh,src.name),12,"selected file for page switch")
-                start(a)
+            out=converted(src,"jpg",prev)
+            assert out.suffix.lower()==".jpg" and hash(src)==original
+            progress=until(lambda:win("轻延 · 转换环进度"),3,"in-place progress ring after OLE drop")
+            snap(progress,"02-native-progress-ring.png")
+            print("PASS direct donut one-motion JPG conversion and in-place progress",flush=True)
+            # Tab and wheel both present the back face without a gate. First back action is AVIF
+            # with the default six-item front face for a PNG source.
+            for flip,name in ((flip_tab,"03-native-back-tab.png"),(flip_wheel,"04-native-back-wheel.png")):
+                prev={q.name for q in source.iterdir()};h=begin()
                 try:
-                    slide(a,middle);time.sleep(.42)
-                    gate=until(lambda:win("轻延 · 格式转换"),7,"page switch gate")
-                    slide(middle,center(gate),12)
-                    ring=until(lambda:h if (h:=win("轻延 · 格式转换")) and rect(h)[2]-rect(h)[0]>300 else 0,8,"page switch ring")
-                    snap(ring,"before-"+filename);flip();snap(ring,filename)
-                    assert win("轻延 · 格式转换"),"The ring disappeared during a page switch"
-                    l,t,r,b=rect(ring);x=(l+r)//2;y=(t+b)//2
-                    # APNG is the eighth image action: 12 o'clock on face two.
-                    slide(center(ring),(x,y-int((b-t)*.39)),15);time.sleep(.10)
+                    flip();assert win("轻延 · 格式转换"),"the donut disappeared during face switch"
+                    snap(h,name)
+                    slide(cursor(),target(h,count=8),15);time.sleep(.08)
                 except Exception:escape();raise
-                finish()
-                out=source/(src.stem+(" (2)" if turn==2 else "")+".apng")
-                until(lambda:out.exists() and out.stat().st_size>0,24,"native page switch -> real APNG; present: "+str([p.name for p in source.iterdir()]))
-                with Image.open(out) as im:assert im.size==(41,27)
-                assert hash(src)==original
-                print("PASS native page switch",filename,"produced APNG",flush=True)
-            # Hover the JPG sector to expand the second quality ring, then drop on the original-quality preset.
-            activate(sh);a=until(lambda:item(sh,src.name),12,"source for quality submenu")
-            start(a)
+                finish();converted(src,"avif",prev)
+                print("PASS native face switch generated AVIF",name,flush=True)
+            # The preset fan grows outside the original slice; follow it radially, then pick 原画.
+            prev={q.name for q in source.iterdir()};h=begin()
             try:
-                slide(a,middle);time.sleep(.42)
-                gate=until(lambda:win("轻延 · 格式转换"),7,"quality gate")
-                slide(middle,center(gate),12)
-                ring=until(lambda:h if (h:=win("轻延 · 格式转换")) and rect(h)[2]-rect(h)[0]>300 else 0,8,"quality ring")
-                l,t,r,b=rect(ring);x=(l+r)//2;y=(t+b)//2
-                outer=(x,y-int((b-t)*.39));inner=(x,y-int((b-t)*.19))
-                slide(center(ring),outer,15);time.sleep(.72)
-                snap(ring,"09-native-donut-quality.png")
-                slide(outer,inner,10);time.sleep(.1)
+                main=target(h);slide(cursor(),main,12);time.sleep(.36)
+                snap(h,"05-native-outward-preset-fan.png")
+                l,t,r,b=rect(h);D=min(r-l,b-t);R=D*.325;fan=R+(D/2-7-R)*.57
+                top=polar(h,fan,-math.pi/2);slide(main,top,10)
+                first=polar(h,fan,-math.pi/2-4*.52/2+.52/2);slide(top,first,10);time.sleep(.10)
             except Exception:escape();raise
-            finish()
-            out=source/(src.stem+" (2).jpg")
-            until(lambda:out.exists() and out.stat().st_size>0,24,"nested quality choice produced another JPG")
-            with Image.open(out) as im:assert im.size==(41,27) and im.quantization[0][0]<=3
+            finish();out=converted(src,"jpg",prev)
+            with Image.open(out) as im:assert im.quantization[0][0]<=3
+            print("PASS outer preset fan applied original 95% quality, JPEG quantization verified",flush=True)
+            # Real late modifier while the native drag is already underway.
+            prev={q.name for q in source.iterdir()};h=begin(late=True)
+            try:slide(cursor(),target(h),15);time.sleep(.06)
+            except Exception:escape();raise
+            finish();converted(src,"jpg",prev)
+            print("PASS modifier pressed after drag began",flush=True)
+            before={q.name for q in source.iterdir()};h=begin()
+            slide(cursor(),center(h),10);finish()
+            until(lambda:not win("轻延 · 格式转换"),5,"center cancelled")
+            assert before=={q.name for q in source.iterdir()} and hash(src)==original
+            print("PASS cancel in center leaves original files",flush=True)
+            h=begin()
+            key(17,False);until(lambda:not win("轻延 · 格式转换"),5,"modifier release cancels ring")
+            escape(0);assert before=={q.name for q in source.iterdir()}
+            print("PASS dropping modifier closes without conversion",flush=True)
+            # A different configured modifier works natively, not merely in the settings label.
+            stop(p);time.sleep(.6)
+            db=Store(data/"clipmini-v3.sqlite",data/"unused.json");doc=dict(db.data)
+            doc["conversion_settings"]={**doc.get("conversion_settings",{}),"modifier":"Alt"}
+            db.commit(doc);db.close();p=launch();mod=18
+            until(lambda:win("轻延 · 3.0."),45,"Alt profile startup")
+            prev={q.name for q in source.iterdir()};h=begin(modifier=18)
+            try:snap(h,"06-native-alt-donut.png");slide(cursor(),target(h),15);time.sleep(.06)
+            except Exception:escape(18);raise
+            finish(18);converted(src,"jpg",prev)
             assert hash(src)==original
-            print("PASS native inner ring applied 95% quality as verified by JPEG quantization",flush=True)
-            # A second real drag entering the center must cancel without publishing a file.
-            activate(sh)
-            a=until(lambda:item(sh,src.name),12,"source for cancel")
-            before=set(p.name for p in source.iterdir())
-            start(a)
-            try:
-                slide(a,middle);time.sleep(.42)
-                gate=until(lambda:win("轻延 · 格式转换"),7,"cancel gate")
-                slide(middle,center(gate),12)
-                ring=until(lambda:h if (h:=win("轻延 · 格式转换")) and rect(h)[2]-rect(h)[0]>300 else 0,8,"cancel ring")
-                move(center(ring));finish()
-            except Exception:escape();raise
-            until(lambda:not win("轻延 · 格式转换"),5,"center dismissed the ring")
-            time.sleep(.45);assert before==set(p.name for p in source.iterdir()) and hash(src)==original
-            print("PASS real OLE drag back into center cancelled without file or source changes",flush=True)
+            print("PASS actually configured Alt drag converts; all original bytes retained",flush=True)
         finally:
-            # An interrupted test must never leave injected control keys held.
-            escape()
+            escape(mod)
             if sh:U.PostMessageW(W.HWND(sh),0x10,0,0)
             if dh:U.PostMessageW(W.HWND(dh),0x10,0,0)
-            if p.poll() is None:sp.run(["taskkill","/F","/T","/PID",str(p.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+            stop(p)
 if __name__=="__main__":main()

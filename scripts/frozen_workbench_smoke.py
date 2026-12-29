@@ -4,15 +4,24 @@ from pathlib import Path
 from PIL import Image,ImageGrab
 from clipmini_qt.store import Store
 from clipmini_qt.selection import automation
-from scripts.ole_ring_smoke import U,win,until,activate,rect,hash
+from scripts.ole_ring_smoke import U,win,until,activate,rect,hash,target,key
+
+def find_control(hwnd,name,kind=50000,right=False):
+    client,api=automation();root=client.ElementFromHandle(hwnd)
+    name_cond=client.CreatePropertyCondition(30005,name)
+    cond=client.CreateAndCondition(name_cond,client.CreatePropertyCondition(30003,kind)) if kind else name_cond
+    hits=root.FindAll(4,cond)
+    l,t,r,b=rect(hwnd)
+    for i in range(hits.Length):
+        e=hits.GetElement(i);q=e.CurrentBoundingRectangle
+        if not right or (q.left+q.right)/2>l+(r-l)*.45:return e
+    return None
 
 def find_button(hwnd,name):
-    client,api=automation();root=client.ElementFromHandle(hwnd)
-    cond=client.CreateAndCondition(client.CreatePropertyCondition(30005,name),client.CreatePropertyCondition(30003,50000))
-    return root.FindFirst(4,cond)
+    return find_control(hwnd,name)
 
-def click(hwnd,name):
-    node=until(lambda:find_button(hwnd,name),8,"Native UI button missing: "+name)
+def click(hwnd,name,kind=50000,right=False):
+    node=until(lambda:find_control(hwnd,name,kind,right),8,"Native UI control missing: "+name)
     assert node.CurrentIsEnabled,("Disabled native control",name)
     r=node.CurrentBoundingRectangle
     assert r.right>r.left+2 and r.bottom>r.top+2,("No real click rectangle",name)
@@ -57,6 +66,20 @@ def main():
             with Image.open(out) as im:assert im.size==(160,92)
             assert hash(a)==before
             snap(h,"13-windows-conversion-history.png")
+            click(h,"环形选择")
+            donut=until(lambda:win("轻延 · 格式转换"),8,"native clickable donut from selected files")
+            snap(donut,"14-windows-click-donut.png")
+            U.SetCursorPos(*target(donut));time.sleep(.12);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
+            jpg=root/"Filee-inspired-generated.jpg"
+            until(lambda:jpg.is_file() and jpg.stat().st_size>0,40,"actual click-mode JPG")
+            with Image.open(jpg) as im:assert im.size==(160,92)
+            activate(h);click(h,"设置");click(h,"格式转换",right=True)
+            click(h,"触发修饰键",kind=0,right=True)
+            key(40);time.sleep(.09);key(40,False);key(13);time.sleep(.09);key(13,False)
+            until(lambda:find_control(h,"按住 Alt 拖拽打开环形菜单",kind=0),7,"real Alt dynamic settings label")
+            snap(h,"15-windows-dynamic-alt-settings.png")
+            assert hash(a)==before
+            print("PASS native click-mode conversion, navigation, actual settings changed to Alt and UI label follows",flush=True)
             print("PASS exact frozen Windows native workbench: catalog tabs, no-file capability, shell selection, incompatible targets, real button click converted WebP",flush=True)
         finally:
             if p.poll() is None:sp.run(["taskkill","/F","/T","/PID",str(p.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL)

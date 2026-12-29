@@ -21,7 +21,8 @@ def held(mod):
     if sys.platform!="win32":return False
     keys=MODS.get(mod,MODS["Ctrl"])
     u=C.windll.user32
-    return all(u.GetAsyncKeyState(k)&0x8000 for k in keys)
+    active={k for k in (16,17,18) if u.GetAsyncKeyState(k)&0x8000}
+    return active==set(keys) and not any(u.GetAsyncKeyState(k)&0x8000 for k in (91,92))
 
 def shell_at(x,y):
     """Only local Windows Explorer/desktop window classes and their actual explorer.exe process."""
@@ -50,7 +51,8 @@ class DragGesture(QObject):
     def __init__(self,owner):
         super().__init__(owner);self.owner=owner;self.hook=0;self.callback=None
         self.origin=None;self.point=None;self.moved=0.;self.last=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
-        self.timer=QTimer(self,interval=32);self.timer.timeout.connect(self.tick)
+        self.modifier="Ctrl";self.late=False;self.flip_wheel=True;self.flip_tab=True;self.wheels=0;self.opened_at=0.
+        self.timer=QTimer(self,interval=16);self.timer.timeout.connect(self.tick)
     def install(self):
         if self.hook or sys.platform!="win32" or QGuiApplication.platformName()!="windows":return
         u=C.windll.user32;k=C.windll.kernel32
@@ -65,32 +67,43 @@ class DragGesture(QObject):
         def callback(code,message,param):
             try:
                 if code>=0:
-                    if message==0x201:trace("button down; modifier="+str(held(self.owner.settings["modifier"])))
-                    if message==0x201 and self.owner.settings["enabled"] and held(self.owner.settings["modifier"]):
+                    if message==0x201:
+                        settings=self.owner.settings
+                        self.modifier=settings["modifier"];self.late=settings["late_modifier"]
+                        self.flip_wheel=settings["flip_wheel"];self.flip_tab=settings["flip_tab"];self.wheels=0
+                        if not settings["enabled"] or not(held(self.modifier) or self.late):
+                            return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
+                        if self.timer.isActive() and self.shown:QTimer.singleShot(0,self.owner.end_drag)
+                        self.timer.stop()
                         p=C.cast(param,C.POINTER(Mouse)).contents.point
                         self.origin=(p.x,p.y);self.point=self.origin;self.last=time.monotonic()
                         self.moved=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
-                        self.timer.start()
+                        if held(self.modifier):self.timer.start()
                     elif self.origin:
                         if message==0x200:
                             p=C.cast(param,C.POINTER(Mouse)).contents.point
                             q=(p.x,p.y)
                             if math.dist(q,self.point)>=3:self.last=time.monotonic();self.point=q
                             self.moved=max(self.moved,math.dist(q,self.origin))
-                        elif message==0x202:self.released=time.monotonic()
-                        elif message==0x20a and self.owner.ringStage==2:self.owner.flip.emit()
+                            if not self.timer.isActive() and self.late and held(self.modifier):self.timer.start()
+                        elif message==0x202:
+                            if self.timer.isActive():self.released=time.monotonic()
+                            else:
+                                self.origin=None
+                                if self.owner.dragActive:QTimer.singleShot(0,self.owner.end_drag)
+                        elif message==0x20a and self.shown and self.flip_wheel:self.wheels+=1
             except Exception as exc:trace("hook exception "+type(exc).__name__)
             return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
         self.callback=callback
         self.hook=u.SetWindowsHookExW(14,self.callback,k.GetModuleHandleW(None),0) or 0
         trace("hook installed="+str(bool(self.hook))+" error="+str(k.GetLastError()))
     def valid_drop(self):
-        return bool(self.origin and self.shown and self.shell and held(self.owner.settings["modifier"])
+        return bool(self.origin and self.shown and self.shell and held(self.modifier)
                     and not (C.windll.user32.GetAsyncKeyState(27)&0x8000))
     def tick(self):
         if not self.origin:return self.reset()
         now=time.monotonic();u=C.windll.user32
-        if not held(self.owner.settings["modifier"]) or u.GetAsyncKeyState(27)&0x8000:
+        if not held(self.modifier) or u.GetAsyncKeyState(27)&0x8000:
             trace("cancelled modifier/Esc");return self.reset()
         if self.released:
             # Let OLE finish processing WM_LBUTTONUP before destroying its target.
@@ -108,14 +121,20 @@ class DragGesture(QObject):
             if math.dist(q,self.point)>=3:self.last=now;self.point=q
             self.moved=max(self.moved,math.dist(q,self.origin))
         dpi=max(96,u.GetDpiForWindow(W.HWND(self.shell)))
-        if not self.shown and self.moved>=12*dpi/96 and now-self.last>=.25:
-            self.shown=True;trace('qualified gate shown');self.owner.open_gate(QCursor.pos())
+        threshold=max(4,u.GetSystemMetricsForDpi(68,dpi),u.GetSystemMetricsForDpi(69,dpi))
+        if not self.shown and self.moved>=threshold:
+            self.shown=True;self.opened_at=now;trace("qualified drag probe");self.owner.open_probe(QCursor.pos())
+        # A transparent probe without an actual OLE file list must not linger.
+        if self.owner.ringStage==1 and now-self.opened_at>2.0:self.owner.close_ring()
         tab=bool(u.GetAsyncKeyState(9)&0x8000)
-        if tab and not self.tab and self.owner.ringStage==2:self.owner.flip.emit()
+        if tab and not self.tab and self.owner.ringStage==2 and self.flip_tab:self.owner.flip.emit()
+        if self.wheels:
+            if self.owner.ringStage==2 and self.wheels%2:self.owner.flip.emit()
+            self.wheels=0
         self.tab=tab
     def reset(self):
         self.timer.stop();self.origin=None;self.shell=None;self.shown=False;self.released=0.
-        self.owner.close_ring()
+        self.owner.end_drag()
     def stop(self):
         self.reset()
         if self.hook:C.windll.user32.UnhookWindowsHookEx(W.HANDLE(self.hook))

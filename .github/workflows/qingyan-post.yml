@@ -6,22 +6,27 @@ permissions: {contents: read, actions: read}
 jobs:
   actual-file-actions:
     runs-on: windows-2025
-    timeout-minutes: 16
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '10.0.405'}
+      - name: Wait for the frozen release candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for($i=0;$i -lt 25;$i++){ $n=(gh api 'repos/YNZYF/clipmini/actions/runs/52440685785/artifacts' --jq '[.artifacts[] | select(.name=="windows-x64-portable")] | length');if($n -eq '1'){exit 0};Start-Sleep 30 };throw 'Frozen candidate artifacts unavailable'
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 52438486324
+          run-id: 52440685785
           name: windows-x64-portable
           path: csharp/out/binary
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 52438486324
+          run-id: 52440685785
           name: verified-engine
           path: csharp/out/proof
       - name: Use or install checksum-verified FFmpeg tooling on this disposable host
@@ -37,7 +42,7 @@ jobs:
         run: |
           $m=Get-Content -Raw out/proof/build.json|ConvertFrom-Json
           $file=(Resolve-Path out/binary/Qingyan-Preview.exe).Path
-          if($m.commit -ne '462375990155b09187becf3844b4edd3d5bd652c' -or (Get-FileHash $file).Hash -ne $m.portable){throw 'Different binary'}
+          if($m.commit -ne 'a700170749b61368fbd954204270764dc7c5d9fa' -or (Get-FileHash $file).Hash -ne $m.portable){throw 'Different binary'}
           python LocalTest/ExportsOracle.py create
           if($LASTEXITCODE){throw 'Synthetic input creation failed'}
           $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"

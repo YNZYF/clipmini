@@ -51,6 +51,7 @@ partial class Run {
       }
       if(!sent&&Volatile.Read(ref cause)!=""){p.StandardInput.WriteLine("stop");sent=true;}
      });
+     Console.WriteLine("event stop="+sent+" observed="+cause+" notifications="+notifications+" requested="+requested+" disconnected="+absent);
      if(!sent||cause!=kind||notifications!=1||!requested)return 'U';
      if(!log.Contains("STATUS Finishing")||!log.Contains("STATUS Idle"))return 'F';
     }

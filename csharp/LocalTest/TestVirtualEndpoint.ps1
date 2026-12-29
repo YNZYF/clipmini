@@ -46,6 +46,25 @@ $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFra
 $sdk=Split-Path (Get-Command dotnet).Source
 dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:exe -main:EndpointEntry -out:out/EndpointCheck.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/Endpoint.cs Desktop/InterruptionGuard.cs
 if($LASTEXITCODE){throw 'Test compile failed'}
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class VirtualPlaybackState{
+ [ComImport,Guid("f8679f50-850a-41cf-9c72-430f290290c8"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+ interface IPolicy{
+  void S0();void S1();void S2();void S3();void S4();void S5();void S6();void S7();void S8();void S9();
+  [PreserveSig]int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)]string id,int role);
+  [PreserveSig]int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)]string id,int enabled);
+ }
+ public static void Set(string id,bool enable){
+  if(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted"||!id.StartsWith("{0.0.0."))throw new InvalidOperationException();
+  var o=Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")));
+  try{var api=(IPolicy)o;Marshal.ThrowExceptionForHR(api.SetEndpointVisibility(id,enable?1:0));if(enable){Marshal.ThrowExceptionForHR(api.SetDefaultEndpoint(id,0));Marshal.ThrowExceptionForHR(api.SetDefaultEndpoint(id,1));}}
+  finally{Marshal.FinalReleaseComObject(o);}
+ }
+}
+'@
+
 $env:QY_GENERATED_SESSION_TEST='1'
 function Wait-Case($kind){
  Remove-Item out/endpoint-ready.txt -ErrorAction SilentlyContinue
@@ -61,12 +80,12 @@ function Wait-Case($kind){
    $render=@(Get-PnpDevice -PresentOnly -Class AudioEndpoint | Where-Object { $_.InstanceId -eq ('SWD\MMDEVAPI\'+$selected) -and $_.FriendlyName -like '*CABLE*' })
    if($render.Count -ne 1){throw 'Unique synthetic playback endpoint required'}
    $epid=$render[0].InstanceId
-   Disable-PnpDevice -InstanceId $epid -Confirm:$false -ErrorAction Stop
+   [VirtualPlaybackState]::Set($selected,$false)
   }else{Stop-Service AudioEndpointBuilder -Force -ErrorAction Stop}
   $requested=$true;Start-Sleep 9
  }catch{Write-Host "Windows could not perform $kind transition: $($_.Exception.Message)";Start-Sleep 3}
  finally{
-  if($kind -eq 'endpoint' -and $epid){Enable-PnpDevice -InstanceId $epid -Confirm:$false -ErrorAction Continue}
+  if($kind -eq 'endpoint' -and $epid){[VirtualPlaybackState]::Set($selected,$true)}
   if($kind -eq 'service'){Start-Service AudioEndpointBuilder;Start-Service Audiosrv}
  }
  if(!$p.WaitForExit(125000)){Stop-Process -Id $p.Id;Write-Host "$kind timed out";return $false}

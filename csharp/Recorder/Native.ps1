@@ -8,6 +8,18 @@ if(!(Test-Path "$src/.git")){
 }
 git -C $src checkout --detach -f $rev
 if((git -C $src rev-parse HEAD) -ne $rev){throw "Unexpected media source revision"}
+# A missing default endpoint is normal on a new PC or after unplugging the last device.
+# The pinned SDK treats S_FALSE as a usable COM pointer. Keep active non-default devices.
+$corePath="$src/ScreenRecorderLibNative/CoreAudio.util.cpp"
+$core=[IO.File]::ReadAllText($corePath)
+foreach($rule in @(
+ @{before='defaultDevice->GetId(&defaultDeviceId);';after='if (defaultDevice) defaultDevice->GetId(&defaultDeviceId);'},
+ @{before='bool isDefaultDevice = std::wstring(deviceID) == std::wstring(defaultDeviceId);';after='CoTaskMemFreeOnExit releaseDeviceId(deviceID); bool isDefaultDevice = defaultDeviceId && std::wstring(deviceID) == defaultDeviceId;'}
+)){
+ if(!$core.Contains($rule.before)){throw 'Unexpected pinned audio enumeration source'}
+ $core=$core.Replace($rule.before,$rule.after)
+}
+[IO.File]::WriteAllText($corePath,$core)
 $file="$src/ScreenRecorderLibNative/AudioManager.cpp"
 $content=[IO.File]::ReadAllText($file)
 $from=$content.IndexOf("UINT64 requestedDuration100Nanos = GetNextAudioSampleDuration();")

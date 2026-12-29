@@ -14,7 +14,7 @@ partial class Run {
     try{
      f.tile=new Form{FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(480,320),BackColor=Color.Orange};f.tile.Show();
      if(Qingyan.InterruptionGuard.Endpoint(0)=="")throw new Exception("No synthetic endpoint");
-     File.WriteAllText(Path.Combine(home,"endpoint-ready.txt"),"ready");
+     File.WriteAllText(Path.Combine(home,"endpoint-ready.txt"),Qingyan.InterruptionGuard.Endpoint(0));
      var v=await f.EventTest("output",false);Console.WriteLine("Virtual endpoint disconnect/reconnect: "+v);
      rc=v=='P'?0:2;
     }catch(Exception ex){Console.WriteLine(ex.GetType().Name+": "+ex.Message);}

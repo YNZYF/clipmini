@@ -90,7 +90,12 @@ class Worker {
   var overlays=new List<RecordingOverlayBase>();
   RecordingOverlayBase lens=null;
   if(Flag("test")&&Get("testLens")!="")lens=new WindowOverlay(new IntPtr(long.Parse(Get("testLens"))));
-  else if(Get("CAM")!="")lens=new VideoCaptureOverlay(Get("CAM"));
+  else if(Get("CAM")!=""){
+   string id=Get("CAM");
+   if(!Recorder.GetSystemVideoCaptureDevices().Any(d=>string.Equals(d.DeviceName,id,StringComparison.OrdinalIgnoreCase)))
+    throw new InvalidOperationException("所选摄像头已断开或不可用。请重新选择摄像头，或关闭画中画后录制。");
+   lens=new VideoCaptureOverlay(id);
+  }
   if(lens!=null){
    lens.AnchorPoint=Anchor.BottomRight;lens.Size=new ScreenSize(w/5,h/5);lens.Offset=new ScreenSize(12,12);
    overlays.Add(lens);

@@ -22,6 +22,7 @@ try{
   $probe=[Diagnostics.Process]::Start($info)
   $dev=$probe.StandardOutput.ReadToEndAsync()
   if(!$probe.WaitForExit(15000)){$probe.Kill();throw 'Device timeout'}
+  if($probe.ExitCode -ne 0){throw "Device enumeration failed on this audio-free runner ($($probe.ExitCode))"}
   $report.audioEndpoint=[bool]($dev.Result -match '(?m)^SYS ')
   $report.display=[bool]($dev.Result -match '(?m)^DISPLAY ')
   $info.Arguments=''

@@ -217,6 +217,7 @@ partial class Run:Form {
     if(!await Task.Run(()=>p.WaitForExit(30000)))throw new TimeoutException();
     if(perf!=null)hw=await perf;
     var log=await read;
+    if(Environment.GetEnvironmentVariable("QY_GENERATED_SESSION_TEST")=="1")Console.WriteLine("engine exit="+p.ExitCode+" states="+string.Join(" | ",log.Split('\n').Where(line=>line.StartsWith("STATUS ")||line.StartsWith("ERROR ")||line.StartsWith("SIZE ")).Take(16)));
 #if HOSTED
     Report("exit="+p.ExitCode+" "+string.Join(" ",log.Split('\n').Where(t=>!t.StartsWith("LEVEL ")).Take(18)));
 #endif

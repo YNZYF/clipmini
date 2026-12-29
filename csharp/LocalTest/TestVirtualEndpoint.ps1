@@ -46,6 +46,7 @@ $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFra
 $sdk=Split-Path (Get-Command dotnet).Source
 dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:exe -main:EndpointEntry -out:out/EndpointCheck.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/Endpoint.cs Desktop/InterruptionGuard.cs
 if($LASTEXITCODE){throw 'Test compile failed'}
+$env:QY_GENERATED_SESSION_TEST='1'
 function Wait-Case($kind){
  Remove-Item out/endpoint-ready.txt -ErrorAction SilentlyContinue
  $log="out/case-$kind.log"
@@ -56,7 +57,8 @@ function Wait-Case($kind){
  $requested=$false
  try{
   if($kind -eq 'endpoint'){
-   $render=@(Get-PnpDevice -PresentOnly -Class AudioEndpoint | Where-Object { $_.InstanceId -like 'SWD\MMDEVAPI\{0.0.0.*' -and $_.FriendlyName -like '*CABLE*' })
+   $selected=(Get-Content -Raw 'out/endpoint-ready.txt').Trim()
+   $render=@(Get-PnpDevice -PresentOnly -Class AudioEndpoint | Where-Object { $_.InstanceId -eq ('SWD\MMDEVAPI\'+$selected) -and $_.FriendlyName -like '*CABLE*' })
    if($render.Count -ne 1){throw 'Unique synthetic playback endpoint required'}
    $epid=$render[0].InstanceId
    Disable-PnpDevice -InstanceId $epid -Confirm:$false -ErrorAction Stop

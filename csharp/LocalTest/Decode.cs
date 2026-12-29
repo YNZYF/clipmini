@@ -25,7 +25,7 @@ internal static class Decode {
  static void Free(IntPtr p){if(p!=IntPtr.Zero)Marshal.Release(p);}
  public sealed class Track{
   public int[] levels=new int[4];
-  public int frames;public double first,last;public int min=256,max=0,peak;
+  public int cameraDiff,frames;public double first,last;public int min=256,max=0,peak;
   public List<double> marks=new List<double>();
   public bool rising;
   public void Mark(double t,bool on){
@@ -80,6 +80,12 @@ internal static class Decode {
        byte* p=(byte*)data;
        int k=corner?(int)(height*.88)*width+(int)(width*.88):Math.Min(n/4,Math.Max(1,width*height/2+width/2));
        if(k<0||k+8>=n)throw new InvalidDataException();
+       if(width==480 && height==320 && n>=width*height){
+        int mid=p[160*width+200], different=0;
+        for(int yy=242;yy<295;yy+=5)for(int xx=390;xx<460;xx+=7)
+         if(Math.Abs((int)p[yy*width+xx]-mid)>24)different++;
+        if(different>=15)track.cameraDiff++;
+       }
        int v=0;for(int j=0;j<8;j++)v+=p[k+j];v/=8;
        track.min=Math.Min(track.min,v);track.max=Math.Max(track.max,v);track.Mark(t,v>195);
       }

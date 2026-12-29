@@ -1,0 +1,24 @@
+name: Qingyan synthetic camera acceptance
+on:
+  push:
+    branches: ['verify/qy410-camera-*']
+permissions: { contents: read }
+jobs:
+  camera:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/Windows-Camera
+          ref: 626f8b19c5f367602f2e89c6b314573d3776c9df
+          path: ms-camera
+          persist-credentials: false
+          sparse-checkout: Samples/VirtualCamera
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - name: Build recorder and exercise only a generated Media Foundation camera
+        working-directory: csharp
+        run: ./LocalTest/TestSyntheticCamera.ps1

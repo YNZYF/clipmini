@@ -14,6 +14,14 @@ $from=$content.IndexOf("UINT64 requestedDuration100Nanos = GetNextAudioSampleDur
 $to=$content.IndexOf("FRAME_AUDIO_DATA *audioData = MixAudioSamples",$from)
 if($from -lt 0 -or $to -lt $from){throw 'Audio source layout changed'}
 [IO.File]::WriteAllText($file,$content.Substring(0,$from)+(Get-Content -Raw Recorder/Align.inc)+"`n}`n"+$content.Substring($to))
+# Stop the microphone as well as the clock during a pause. Discard any queued samples before resume.
+$manager="$src/ScreenRecorderLibNative/RecordingManager.cpp"
+$record=[IO.File]::ReadAllText($manager)
+$pause=$record.IndexOf('m_TimelineManager->PauseMediaClock();',$record.IndexOf('void RecordingManager::PauseRecording()'))
+$resume=$record.IndexOf('m_AudioManager->ResumeCapture();',$record.IndexOf('void RecordingManager::ResumeRecording()'))
+if($pause -lt 0 -or $resume -lt $pause){throw 'Unexpected session code'}
+$record=$record.Insert($resume,"m_AudioManager->ClearRecordedBytes(); ").Insert($pause,"if (m_AudioManager) m_AudioManager->PauseCapture(); ")
+[IO.File]::WriteAllText($manager,$record)
 $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
 $ms="$vs\MSBuild\Current\Bin\MSBuild.exe"
 $env:CL="/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS"

@@ -11,7 +11,13 @@ const auto count = static_cast<size_t>(wanted);
 const INT64 span = (wanted * 10000000LL + rate/2) / rate;
 for (auto* source : m_AudioCaptures) {
     if (!source->IsCapturing()) continue;
-    const INT64 extra = source->GetQueuedDuration100Nanos() - span - 100000LL;
+    INT64 extra = source->GetQueuedDuration100Nanos() - span - 100000LL;
+    // After a discontinuity, don't replay stale audio into the current picture.
+    if (extra > 250000LL) {
+        UINT64 staleStamp = 0;
+        source->GetRecordedBytesByDuration(extra, &staleStamp);
+        extra = 0;
+    }
     const INT64 correction = extra > 0 ? (std::min)(extra, span/100) : 0;
     UINT64 stamp = 0;
     auto bytes = source->GetRecordedBytesByDuration(span + correction, &stamp);

@@ -5,10 +5,14 @@ MenuItem{
     implicitHeight:38
     topInset:2;bottomInset:2
     horizontalPadding:12
+    readonly property bool shared:!!menu&&menu.slidingHighlight===true
+    readonly property real rowPhase:shared?Math.max(0,Math.min(1,menu.entrance*1.9-Math.min(7,menu.rowNumber(actionRow))*.105)):1
     contentItem:Text{
         text:actionRow.text;textFormat:Text.PlainText
-        color:actionRow.highlighted?"white":actionRow.enabled?Theme.ink:Theme.hint
+        color:actionRow.highlighted?(!actionRow.shared||Math.abs(menu.highlightY-(menu.padding+actionRow.y-(menu.contentItem.contentY||0)+2))<actionRow.height*.52?"white":Theme.accent):actionRow.enabled?Theme.ink:Theme.hint
+        opacity:.46+.54*actionRow.rowPhase
+        transform:Translate{x:Theme.motion?10*(1-actionRow.rowPhase):0}
         verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight;font.pixelSize:14
     }
-    background:Rectangle{radius:10;color:actionRow.highlighted?Theme.selected:actionRow.enabled?Theme.button:Theme.disabledButton}
+    background:Rectangle{radius:10;color:actionRow.highlighted?(actionRow.shared?"transparent":Theme.selected):actionRow.shared?"transparent":actionRow.enabled?Theme.button:Theme.disabledButton}
 }

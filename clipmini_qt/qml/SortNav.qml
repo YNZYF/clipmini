@@ -2,6 +2,48 @@ import QtQuick
 Item {
     id:nav
     property bool horizontal:false
+    property string selection:""
+    readonly property real selectedPos:horizontal?pill.x:pill.y
+    readonly property bool hasSelection:order.includes(selection)
+    function coverage(key,position){return hasSelection?Math.max(0,1-Math.abs(position-selectedPos)/Math.max(1,horizontal?stride-gap:cell)):0}
+    Rectangle{
+        id:pill;objectName:"sharedNavPill"
+        visible:nav.hasSelection
+        x:nav.horizontal?nav.positionOf(nav.selection):0
+        y:nav.horizontal?0:nav.positionOf(nav.selection)
+        width:nav.horizontal?nav.stride-nav.gap:nav.width
+        height:nav.cell;radius:Math.min(height*.46,14)
+        antialiasing:true;z:0
+        color:Theme.selected; border.width:1;border.color:Theme.dark?"#f7d5a1":"#83b7f4"
+        gradient:Gradient{
+            GradientStop{position:0;color:Qt.lighter(Theme.selected,Theme.dark?1.28:1.35)}
+            GradientStop{position:.56;color:Theme.selected}
+            GradientStop{position:1;color:Qt.darker(Theme.selected,1.14)}
+        }
+        Behavior on x{enabled:Theme.motion&&nav.visible&&!nav.moving;SpringAnimation{spring:4.4;damping:.32;epsilon:.25}}
+        Behavior on y{enabled:Theme.motion&&nav.visible&&!nav.moving;SpringAnimation{spring:4.4;damping:.32;epsilon:.25}}
+        Rectangle{
+            anchors.fill:parent;anchors.margins:2;radius:Math.max(0,parent.radius-2)
+            color:"transparent";border.color:"#45ffffff";border.width:1
+        }
+        Loader{
+            id:sweep;anchors.fill:parent;active:nav.sweepRunning
+            sourceComponent:Component{MotionCue{mode:"shine";radius:pill.radius;ink:"#eaffffff";onEnded:nav.sweepRunning=false}}
+            onLoaded:item.play()
+        }
+    }
+    property bool sweepRunning:false
+    onSelectionChanged:if(Theme.motion&&visible&&hasSelection){sweepRunning=true;if(sweep.item)sweep.item.play()}
+    Rectangle{
+        id:targetWell;objectName:"navDropWell";visible:!!nav.moving
+        x:nav.horizontal?nav.dest*nav.stride:0
+        y:nav.horizontal?0:nav.dest*nav.stride
+        width:nav.horizontal?nav.stride-nav.gap:nav.width;height:nav.cell
+        radius:12;color:Theme.hoverTint;border.width:2;border.color:Theme.accent;z:0
+        Behavior on x{enabled:Theme.motion;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+        Behavior on y{enabled:Theme.motion;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+    }
+    Connections{target:Theme;function onMotionChanged(){if(!Theme.motion)nav.sweepRunning=false}}
     required property var keys
     property int gap:horizontal?2:6
     property int cell:horizontal?height:34

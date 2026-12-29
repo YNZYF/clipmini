@@ -22,15 +22,15 @@ def cycle(exe,v,k):
         finally:stop(p);time.sleep(2)
 def main():
     paths=[Path(x).resolve() for x in sys.argv[1:]]
-    versions=["3.0.38","3.0.42","3.0.43"]
+    versions=["3.0.38","3.0.43","3.0.44"]
     m={v:[] for v in versions}
     for k,order in enumerate((range(3),reversed(range(3)))):
         for i in order:m[versions[i]].append(cycle(paths[i],versions[i],k))
     s={v:S.median(values) for v,values in m.items()}
-    report=dict(samples=m,median=s,after_settings_delta_vs_38=s[versions[-1]]-s[versions[0]],after_settings_delta_vs_42=s[versions[-1]]-s[versions[1]])
+    report=dict(samples=m,median=s,after_settings_delta_vs_38=s[versions[-1]]-s[versions[0]],after_settings_delta_vs_43=s[versions[-1]]-s[versions[1]])
     o=Path(os.environ["QY_UI_PREVIEW"]);o.mkdir(exist_ok=True)
     (o/"warm-idle.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report),flush=True)
     assert report['after_settings_delta_vs_38']<=10,('Warm cumulative idle memory exceeds original 10 MiB budget',report)
-    assert report['after_settings_delta_vs_42']<=3,('Warm incremental idle memory exceeds 3 MiB target',report)
+    assert report['after_settings_delta_vs_43']<=3,('Warm incremental idle memory exceeds 3 MiB target',report)
 if __name__=="__main__":main()

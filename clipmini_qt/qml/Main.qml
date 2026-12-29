@@ -40,7 +40,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
-    title: "轻延 · 3.0.43"
+    title: "轻延 · 3.0.44"
     color:"transparent"
     WindowCorners{host:main;radius:Theme.mainCorner}
     function openPanel(){
@@ -84,6 +84,7 @@ ApplicationWindow {
         layer.enabled:GraphicsInfo.api!==GraphicsInfo.Software
     }
     background: Rectangle {
+        id:appBackdrop
         // Radius alone does not clip wallpaper, animated water or decorations.
         layer.enabled:wallMask.layer.enabled
         layer.effect:MultiEffect {maskEnabled:true;maskSource:wallMask;maskThresholdMin:0.5;maskSpreadAtMin:1;autoPaddingEnabled:false}
@@ -143,6 +144,7 @@ ApplicationWindow {
             Layout.preferredWidth: main.narrow?112:190
             Layout.fillHeight: true
             radius: 24
+            backdropSource:appBackdrop
 
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: main.narrow?7:12; spacing: main.height<640?4:8
@@ -152,6 +154,7 @@ ApplicationWindow {
                 SortNav{
                     id:sideNav;Layout.fillWidth:true;cell:main.height<640?31:35;gap:main.height<640?4:7
                     keys:["今日记录","待办事项","剪贴板","每日回顾","全局搜索","灵机一动","备忘录","恢复中心","格式转换"]
+                    selection:main.section==="workspace"?(backend.kind==="notes"?"今日记录":"待办事项"):main.section==="clips"?"剪贴板":main.section
                     NavKey{objectName:"sideNav0";text:"今日记录";glyph:main.narrow?"":"note";accent:main.section==="workspace"&&backend.kind==="notes";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
                     NavKey{objectName:"sideNav1";text:"待办事项";glyph:main.narrow?"":"check";accent:main.section==="workspace"&&backend.kind==="tasks";onClicked:if(backend.tools.switchSpace(backend.tools.space,"tasks"))main.section="workspace"}
                     NavKey{objectName:"sideNav2";text:"剪贴板";glyph:main.narrow?"":"clip";accent:main.section==="clips";onClicked:if(backend.flush())main.section="clips"}
@@ -177,11 +180,11 @@ ApplicationWindow {
             }
         }
         ColumnLayout {
-            id:workspace
+            id:workspace;objectName:"mainWorkspaceMotion"
             readonly property string currentSection:main.section
             onCurrentSectionChanged:if(main.visible && pageMotion)pageMotion.play(true,true)
             RevealMotion{id:pageMotion;enterTime:Theme.pageTime}
-            opacity:.93+.07*pageMotion.amount
+            opacity:.46+.54*Math.min(1,pageMotion.amount)
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: main.height<620?8:14
             RowLayout {
                 Layout.fillWidth: true
@@ -252,7 +255,11 @@ ApplicationWindow {
                 GlassButton{visible:main.section==="常用语";text:"返回灵机一动";onClicked:main.section="灵机一动"}
                 Label { Layout.maximumWidth:240;elide:Text.ElideRight;text:backend.status; color:Theme.secondary; font.pixelSize:12 }
                 Item { Layout.fillWidth:true }
-                Label { visible:main.section==="workspace" && backend.kind==="notes"; text:backend.noteText.length+" 字"; color:Theme.secondary; font.pixelSize:12 }
+                Loader {
+                    visible:main.section==="workspace" && backend.kind==="notes"
+                    active:visible
+                    sourceComponent:Component{RollingNumber{objectName:"noteWordFlow";digitPrefix:"wordFlow-";value:backend.noteText.length;digits:Math.max(3,String(value).length);suffix:" 字";ink:Theme.secondary}}
+                }
             }
         }
     }

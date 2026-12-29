@@ -23,7 +23,7 @@ def main():
         print("Actual Windows system animations",system_motion_enabled(),flush=True)
         p=sp.Popen([str(exe),"--data-dir",str(data)],env={**os.environ,"QT_ACCESSIBILITY":"1"})
         try:
-            h=until(lambda:win("轻延 · 3.0.43"),45,"actual frozen main")
+            h=until(lambda:win("轻延 · 3.0.44"),45,"actual frozen main")
             activate(h);pid=own_pid(h)
             # The window can appear before the startup routine registers hotkeys.
             # Wait for a real UI Automation response and the event loop, not

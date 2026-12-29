@@ -72,7 +72,7 @@ def main():
         def launch():return sp.Popen([str(exe),"--data-dir",str(data)],env=env)
         p=launch()
         try:
-            h=until(lambda:win("轻延 · 3.0.43"),45,"native main window")
+            h=until(lambda:win("轻延 · 3.0.44"),45,"native main window")
             activate(h);sw,sh=U.GetSystemMetrics(0),U.GetSystemMetrics(1)
             U.MoveWindow(W.HWND(h),10,10,min(sw-25,980),min(sh-35,680),True);time.sleep(.30)
             g=first_grip(h);x,y=midpoint(g);body=(x-150,y)
@@ -119,7 +119,7 @@ def main():
             assert read_zoom(db)=={"notes":90,"clips":110,"mini-notes":70}
             print("PASS real Ctrl+wheel main 90%, clipboard 110%, mini 70%, ordinary wheel preserves zoom; independent local values",flush=True)
             stop(p);p=launch()
-            h=until(lambda:win("轻延 · 3.0.43"),45,"restart main")
+            h=until(lambda:win("轻延 · 3.0.44"),45,"restart main")
             activate(h);wheel(h,120)
             until(lambda:"notes" not in read_zoom(db),5,"restart loaded persisted 90%; one step restores default")
             assert read_zoom(db).get("mini-notes")==70 and read_zoom(db).get("clips")==110

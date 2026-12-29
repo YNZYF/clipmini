@@ -5,6 +5,9 @@ Item {
     property bool tracking:true
     property string surface:"main"
     property string underlay:""
+    property Item backdropSource:null
+    readonly property bool appRefraction:!!backdropSource && !secondary
+    readonly property point sampleOrigin:{const a=x+y+(parent?parent.x+parent.y:0);return appRefraction?mapToItem(backdropSource,0,0):Qt.point(0,0)}
     readonly property bool compiled:!!opticalLayer.item&&opticalLayer.item.compiled
     property real radius: 26
     property bool allowRefraction:true
@@ -58,6 +61,7 @@ Item {
         id: backdrop;antialiasing:true
         anchors.fill:parent
         radius:lens.radius
+        visible:!lens.appRefraction || !lens.active || !lens.compiled
         gradient:Gradient {
             GradientStop {position:0;color:lens.sky}
             GradientStop {position:.48;color:lens.mist}
@@ -105,8 +109,9 @@ Item {
         id:texture;objectName:"lensTexture"
         // When collapsed/disconnected, remove the captured texture and
         // release the large target. Shader compilation itself remains cached.
-        sourceItem:lens.active?backdrop:null
-        hideSource:lens.active&&shader.compiled
+        sourceItem:lens.active?(lens.appRefraction?lens.backdropSource:backdrop):null
+        sourceRect:lens.appRefraction?Qt.rect(lens.sampleOrigin.x,lens.sampleOrigin.y,lens.width,lens.height):Qt.rect(0,0,lens.width,lens.height)
+        hideSource:lens.active&&shader.compiled&&!lens.appRefraction
         visible:false;live:lens.active
         // Bounded physical-pixel buffer on scaled displays. Foreground text
         // is never included in the lens texture or refracted.
@@ -125,7 +130,7 @@ Item {
 
         property real tone:lens.night?-1:0
         property real corner:lens.radius
-        property real desktopMix:liveImage.visible?1:0
+        property real desktopMix:lens.appRefraction?2:liveImage.visible?1:0
         property real power:backend.tools.prefs.strength
         fragmentShader:backend.tools.lensShader(lens.surface)
     }

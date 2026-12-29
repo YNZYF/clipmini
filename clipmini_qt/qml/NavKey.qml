@@ -9,9 +9,13 @@ GlassButton {
     width:nav.horizontal?nav.stride-nav.gap:nav.width
     height:nav.cell
     z:raised?8:1
+    navSurface:true
+    dragArtwork:raised
+    actionEffects:false
+    navInk:nav.coverage(text,nav.horizontal?x:y)>.56?"white":accent?Theme.accent:Theme.ink
     scale:1 // keep the clickable rectangle fixed while its neighbours move
-    Behavior on x{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
-    Behavior on y{enabled:Theme.motion&&!key.raised;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+    Behavior on x{enabled:Theme.motion&&!key.raised;SpringAnimation{spring:4.4;damping:.36;epsilon:.3}}
+    Behavior on y{enabled:Theme.motion&&!key.raised;SpringAnimation{spring:4.4;damping:.36;epsilon:.3}}
     ToolTip.visible:move.containsMouse&&!move.pressed
     ToolTip.delay:700
     ToolTip.text:"拖动可调整顺序"

@@ -5,14 +5,31 @@ Button {
     id: control
     property bool quiet:false
     property bool accent: false
+    property bool navSurface:false
+    property bool dragArtwork:false
+    property color navInk:Theme.ink
+    property bool actionEffects:true
+    property string cue:""
+    function effect(kind){
+        if(!animated||!actionEffects||destructive)return
+        cue=kind
+        if(cueLoader.item){cueLoader.item.mode=kind;cueLoader.item.play()}
+    }
+    onHoveredChanged:if(hovered&&accent&&!quiet)effect("shine")
+    onClicked:if(accent&&!quiet)effect("spark")
+    Loader{
+        id:cueLoader;z:20;anchors.fill:parent;active:control.cue!==""
+        sourceComponent:Component{MotionCue{mode:control.cue;radius:Math.min(height/2,control.quiet?8:12);ink:control.accent?"#eaffffff":Theme.accent;hotspot:control.hovered?pointerHover.point.position:Qt.point(width/2,height/2);onEnded:control.cue=""}}
+        onLoaded:item.play()
+    }
     enum Tone { Neutral, Save, Pin, Post }
     property int tone: GlassButton.Neutral
-    readonly property color fill: quiet ? (accent ? Theme.hoverTint : "transparent") : !enabled ? Theme.disabledButton
+    readonly property color fill: navSurface?(dragArtwork?Theme.selected:(accent?"transparent":Qt.rgba(Theme.button.r,Theme.button.g,Theme.button.b,.25))):quiet ? (accent ? Theme.hoverTint : "transparent") : !enabled ? Theme.disabledButton
         : accent ? (tone === GlassButton.Pin ? "#10705d" : Theme.selected) : destructive ? Theme.dangerButton
         : tone === GlassButton.Save ? Theme.saveButton
         : tone === GlassButton.Pin ? Theme.pinButton
         : tone === GlassButton.Post ? Theme.postButton : Theme.button
-    readonly property color labelInk: quiet ? (accent || (tone===GlassButton.Save && !enabled) ? Theme.accent : hovered?Theme.ink:Theme.secondary) : !enabled ? Theme.secondary
+    readonly property color labelInk: navSurface?(dragArtwork?"white":navInk):quiet ? (accent || (tone===GlassButton.Save && !enabled) ? Theme.accent : hovered?Theme.ink:Theme.secondary) : !enabled ? Theme.secondary
         : accent ? "white" : destructive ? Theme.warning
         : tone === GlassButton.Save ? Theme.saveInk
         : tone === GlassButton.Pin ? Theme.success
@@ -23,9 +40,9 @@ Button {
     leftPadding:glyph?42:padding
     Canvas{
         antialiasing:true
-        visible:!!control.glyph&&!control.confirmed;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
+        scale:control.artScale;visible:!!control.glyph&&!control.confirmed;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
         width:20;height:20
-        property color ink:control.accent?"white":Theme.accent
+        property color ink:control.navSurface?control.labelInk:control.accent?"white":Theme.accent
         onInkChanged:requestPaint()
         onPaint:{
             let c=getContext("2d")
@@ -49,9 +66,9 @@ Button {
     }
     // Animate the artwork, keeping the hit rectangle stable at its edges.
     property real pressure: 0
-    readonly property real artScale: 1 - pressure * (1 - Theme.press)
+    readonly property real artScale: dragArtwork?Theme.dragLift:1 - pressure * (1 - Theme.press)
     readonly property bool animated: Theme.motion && visible && enabled
-    onAnimatedChanged: if (!animated) { recoil.stop(); pressure = 0 }
+    onAnimatedChanged: if (!animated) { recoil.stop(); pressure = 0; cue="" }
     function pointerFeedback(held) {
         recoil.stop()
         if (!animated) { pressure = 0; return }
@@ -66,6 +83,7 @@ Button {
     property bool confirmed:false
     function confirm(){
         confirmed=true
+        effect("spark")
         resetFeedback.restart()
         if(Theme.motion){pop.stop();pop.from=tick.visible&&tick.scale<1?Math.max(Theme.markScale,tick.scale):Theme.markScale;pop.start()}
         else {pop.stop();tick.scale=1}
@@ -81,7 +99,7 @@ Button {
     implicitHeight: quiet?28:33
     padding: quiet?4:9
     font.weight: Font.Medium
-    HoverHandler{cursorShape:Qt.PointingHandCursor}
+    HoverHandler{id:pointerHover;cursorShape:Qt.PointingHandCursor}
     font.pixelSize: quiet?12:13
     contentItem: Text {
         scale: control.artScale
@@ -98,20 +116,20 @@ Button {
         scale: control.artScale
         radius: Math.min(height/2,control.quiet?8:12)
         antialiasing:true
-        color: control.confirmed ? Theme.confirmed : control.quiet && control.down ? Theme.highlight : control.down ? Qt.darker(control.fill, 1.14)
+        color: control.navSurface ? (control.dragArtwork?Theme.selected:control.hovered?Theme.hoverTint:control.fill) : control.confirmed ? Theme.confirmed : control.quiet && control.down ? Theme.highlight : control.down ? Qt.darker(control.fill, 1.14)
             : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.hoverTint)
             : !control.quiet&&!control.accent&&control.enabled?Qt.tint(control.fill,Theme.dark?"#08ffffff":"#42ffffff"):control.fill
         Rectangle{
             anchors.fill:parent;anchors.margins:1;radius:Math.max(0,parent.radius-1)
-            visible:control.enabled&&!control.quiet&&!control.down
+            visible:control.enabled&&!control.quiet&&!control.down&&!control.navSurface
             gradient:Gradient{
                 GradientStop{position:0;color:control.accent?"#1effffff":Theme.dark?"#0fffffff":"#55ffffff"}
                 GradientStop{position:1;color:"transparent"}
             }
         }
-        border.color: control.quiet && !control.visualFocus ? "transparent" : control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
+        border.color: control.navSurface?(control.dragArtwork?Theme.ring:control.visualFocus?Theme.ring:"transparent"):control.quiet && !control.visualFocus ? "transparent" : control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
             : control.accent && control.enabled ? control.fill : Qt.rgba(Theme.outline.r,Theme.outline.g,Theme.outline.b,Theme.dark?.22:.13)
-        border.width:control.visualFocus?2:1
+        border.width:control.visualFocus||control.dragArtwork?2:1
         Behavior on color { enabled:control.animated && !control.down && !control.accent; ColorAnimation { duration: Theme.feedback } }
     }
 }

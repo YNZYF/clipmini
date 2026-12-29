@@ -13,7 +13,8 @@ ComboBox {
         contentItem:ListView{
             clip:true;implicitHeight:contentHeight;model:control.popup.visible?control.delegateModel:null
             currentIndex:control.highlightedIndex
-            highlightMoveDuration:0
+            highlightMoveDuration:Theme.motion?200:0
+            highlight:Rectangle{color:Theme.selected;radius:9;antialiasing:true}
             ScrollBar.vertical:ScrollBar{}
         }
     }
@@ -31,7 +32,7 @@ ComboBox {
             textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
             color:option.highlighted?"white":control.currentIndex===option.index?Theme.accent:Theme.ink
         }
-        background:Rectangle{radius:9;color:option.highlighted?Theme.selected:Theme.button}
+        background:Rectangle{radius:9;color:"transparent"}
     }
     background:Rectangle {
         radius:Theme.radius

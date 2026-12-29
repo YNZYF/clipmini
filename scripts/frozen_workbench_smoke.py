@@ -82,7 +82,7 @@ def main():
         a=root/"Filee-inspired-generated.png";Image.new("RGBA",(160,92),(90,140,218,145)).save(a);before=hash(a)
         p=sp.Popen([str(exe),"--data-dir",str(data)],env={**os.environ,"QT_ACCESSIBILITY":"1"})
         try:
-            h=until(lambda:win("轻延 · 3.0.43"),45,"native v3.0.43 main window")
+            h=until(lambda:win("轻延 · 3.0.44"),45,"native v3.0.44 main window")
             activate(h)
             w,hgt=U.GetSystemMetrics(0),U.GetSystemMetrics(1)
             U.MoveWindow(h,10,10,min(w-20,1040),min(hgt-36,760),True)

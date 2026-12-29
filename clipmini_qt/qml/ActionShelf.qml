@@ -34,6 +34,7 @@ GlassButton {
         width:Math.min(parent.width-12,20+trigger.columns*(trigger.cell+5)-5)
         height:Math.min(parent.height-12,20+group.implicitHeight)
         onAboutToShow:{
+            opening=Theme.motion?0:1;fan.restart()
             let p=trigger.mapToItem(parent,trigger.width,trigger.height)
             x=Math.max(6,Math.min(parent.width-width-6,p.x-width))
             y=p.y+height+10<=parent.height?p.y+5:Math.max(6,p.y-trigger.height-height-5)
@@ -44,6 +45,9 @@ GlassButton {
                 }
             }
         }
+        property real opening:1
+        onOpened:if(!Theme.motion)opening=1
+        NumberAnimation{id:fan;target:tray;property:"opening";from:0;to:1;duration:Theme.motion?360:0;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.menuCurve}
         function dismiss(){tray.close()}
         background:SheetSurface{radius:17}
         enter:Transition{
@@ -55,7 +59,8 @@ GlassButton {
             GridLayout{
                 id:group;enabled:trigger.enabled;width:parent.width;columns:trigger.columns
                 columnSpacing:5;rowSpacing:5;
-                onChildrenChanged:{for(let action of children)if(action.clicked)action.Layout.fillWidth=true}
+                onChildrenChanged:{for(let action of children)if(action.clicked){action.Layout.fillWidth=true}}
+                opacity:.45+.55*tray.opening
             }
             ScrollBar.vertical:ScrollBar{}
         }

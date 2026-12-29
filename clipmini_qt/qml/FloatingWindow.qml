@@ -398,8 +398,8 @@ Window {
             origin.y:floating.free?floating.height/2:!floating.vertical
                 ? (floating.edge==="bottom"?floating.height:0)
                 : Math.min(floating.height,Math.max(0,floating.area.y+floating.area.offset+18-floating.y))
-                xScale:(floating.quickMode?(1-.045*(1-floating.miniPhase)):1)*(1-.025*(1-lens.swell))
-                yScale:(floating.quickMode?(1-.06*(1-floating.miniPhase)):1)*(1-.04*(1-lens.swell))
+                xScale:(floating.quickMode?(1-.16*(1-floating.miniPhase)):1)*(1-.10*(1-lens.swell))
+                yScale:(floating.quickMode?(1-.20*(1-floating.miniPhase)):1)*(1-.14*(1-lens.swell))
             }
             radius:Math.min(parent.height/2,floating.dockHeight/2+(Theme.miniCorner-floating.dockHeight/2)*floating.progress*swell)
         }
@@ -559,7 +559,7 @@ Window {
                 visible:floating.displayMode===1 && !editor.taskFormOpen
                 Layout.fillWidth:true;spacing:2
                 Rectangle{Layout.fillWidth:true;implicitHeight:32;radius:15;color:Theme.hoverTint
-                SortNav{anchors.fill:parent;anchors.margins:3;horizontal:true;keys:["今日记录","待办事项","备忘录","剪贴板"]
+                SortNav{anchors.fill:parent;anchors.margins:3;horizontal:true;keys:["今日记录","待办事项","备忘录","剪贴板"];selection:floating.writing?"备忘录":floating.showingClips?"剪贴板":backend.kind==="notes"?"今日记录":"待办事项"
                     NavKey{objectName:"miniNotes";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"今日记录";accent:!floating.writing&&!floating.showingClips&&backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
                     NavKey{objectName:"miniTasks";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"待办事项";accent:!floating.writing&&!floating.showingClips&&backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
                     NavKey{objectName:"miniMemo";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"备忘录";accent:floating.writing;onClicked:if(!editor.composing&&(!floating.writing||miniDesk.save())&&backend.flush()){floating.miniClipboard=false;floating.miniBook=true;floating.engaged=true}}

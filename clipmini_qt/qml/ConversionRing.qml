@@ -30,6 +30,19 @@ Window {
     property int face:0
     readonly property var sectors:face?choices.slice(frontCount):choices.slice(0,frontCount)
     property int hovered:-1
+    property real glowAngle:-Math.PI/2
+    property real glowLevel:0
+    readonly property real glowTarget:angleFor(hovered>=0?hovered:0)
+    onHoveredChanged: {
+        if(hovered>=0){
+            glowAngle+=normalize(glowTarget-glowAngle)
+            glowLevel=1
+        }else glowLevel=0
+    }
+    Behavior on glowAngle {enabled:Theme.motion&&ring.visible;NumberAnimation{duration:230;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+    Behavior on glowLevel {enabled:Theme.motion&&ring.visible;NumberAnimation{duration:180;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+    onGlowAngleChanged:paint.requestPaint()
+    onGlowLevelChanged:paint.requestPaint()
     property int groupIndex:-1
     property int subHover:-1
     readonly property var childrenOfGroup:groupIndex>=0&&groupIndex<sectors.length?sectors[groupIndex].children:[]
@@ -163,16 +176,22 @@ Window {
                         let a=ring.angleFor(i),hot=ring.hovered===i||ring.groupIndex===i
                         let outer=R-2
                         let g=c.createRadialGradient(cx,cy,H+3,cx,cy,outer)
-                        g.addColorStop(0,hot?Theme.button:Theme.sheet)
-                        g.addColorStop(.46,hot?Theme.highlight:Theme.card)
-                        g.addColorStop(.88,hot?Theme.mist:Theme.ceramicEdge)
-                        g.addColorStop(1,hot?Theme.highlight:Theme.sheet)
+                        const energy=ring.glowLevel*Math.pow(Math.max(0,Math.cos(ring.normalize(a-ring.glowAngle))),5)
+                        g.addColorStop(0,Theme.sheet)
+                        g.addColorStop(.30,Qt.tint(Theme.card,Qt.rgba(Theme.selected.r,Theme.selected.g,Theme.selected.b,.20*energy)))
+                        g.addColorStop(.75,Qt.tint(Theme.ceramicEdge,Qt.rgba(Theme.selected.r,Theme.selected.g,Theme.selected.b,.45*energy)))
+                        g.addColorStop(.93,Qt.tint(Theme.mist,Qt.rgba(Theme.accent.r,Theme.accent.g,Theme.accent.b,.66*energy)))
+                        g.addColorStop(1,Theme.sheet)
                         arc(c,cx,cy,outer,H+4,a-d/2+.028,a+d/2-.028,g,hot?Theme.ring:Theme.outline)
                         // A narrow optical lip and reflected glint, drawn only
                         // when selection/theme changes, not on an idle clock.
                         if(backend.tools.prefs.glass){
                             c.beginPath();c.arc(cx,cy,outer-2,a-d/2+.05,a+d/2-.05)
-                            c.strokeStyle=Theme.dark?"#699bc6da":"#dbffffff";c.lineWidth=1.25;c.stroke()
+                            c.strokeStyle=energy>.08?Qt.rgba(1,1,1,.55+.42*energy):Theme.dark?"#699bc6da":"#dbffffff";c.lineWidth=1.25+2*energy;c.stroke()
+                            if(energy>.03){
+                                c.beginPath();c.arc(cx,cy,outer-6,a-d/2+.068,a+d/2-.068)
+                                c.strokeStyle=Qt.rgba(Theme.accent.r,Theme.accent.g,Theme.accent.b,.44*energy);c.lineWidth=3.2;c.stroke()
+                            }
                             c.beginPath();c.arc(cx,cy,H+6,a-d/2+.055,a+d/2-.055)
                             c.strokeStyle=hot?Theme.ring:Theme.stroke;c.lineWidth=1;c.stroke()
                         }

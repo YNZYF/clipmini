@@ -1,0 +1,183 @@
+name: Publish verified v3.0.43 preview installer for Cloudflare pinned download
+on:
+  push:
+    branches: ["publish/v3.0.43-preview-download-20261229"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qingyan-v343-preview-only
+  cancel-in-progress: false
+env:
+  TARGET: e55dd1c8485349e8e79ceb78a1833d6bea1000cf
+  TAG: v3.0.43
+  MAIN_BEFORE: 4f566b13c8c6acb2537d88d58367005d5628b846
+  LEGACY: c93251dc32a3f842075f3039c90801edd1d97af5
+  SETUP_SHA: 458d7018308cd97e358d317322ea8ce92a5c5babb6b5f188056b4d668b72f398
+  EXE_SHA: eb8d12b4fd62430fc3b1372efa09507d1bea4606697a145e3549ed3e2a8d73dc
+  GH_REPO: YNZYF/clipmini
+  CF_BASE: https://clipmini-updates.amberlynnlester058.workers.dev
+jobs:
+  prepare:
+    if: github.repository == 'YNZYF/clipmini' && github.ref == 'refs/heads/publish/v3.0.43-preview-download-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.TARGET }}
+          persist-credentials: false
+      - name: Verify existing acceptance, pinned artifact and unchanged channels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json,os,subprocess as s
+          from pathlib import Path
+          def api(p):return json.loads(s.check_output(["gh","api","repos/YNZYF/clipmini/"+p],text=True))
+          assert api("branches/main")["commit"]["sha"]==os.environ["MAIN_BEFORE"]
+          assert api("branches/v3-qml")["commit"]["sha"]==os.environ["LEGACY"]
+          assert api("releases/latest")["tag_name"]=="v3.0.38"
+          assert Path("VERSION").read_text().strip()=="3.0.43"
+          a=api("actions/artifacts/18154154398")
+          assert a["digest"]=="sha256:f5a74bb8113ccc78fc418c0a056fbabb06c6fbdf3a06733214f19d839a6feab3" and a["workflow_run"]["head_sha"]==os.environ["TARGET"] and not a["expired"]
+          run=api("actions/runs/52547120472")
+          assert run["head_sha"]==os.environ["TARGET"]
+          jobs={j["name"]:j for j in api("actions/runs/52547120472/jobs?per_page=100")["jobs"]}
+          needed=("motion-native","regression","dpi (1)","dpi (1.5)","dpi (2)","desktop","packaged (image-doc)","packaged (media-archive)","packaged-clipboard (calc)","packaged-clipboard (edge)","packaged-clipboard (chrome)","native-interactions","idle-after-settings","idle","packaged-real-motion","native-ui")
+          assert all(jobs[n]["conclusion"]=="success" for n in needed)
+          retry=api("actions/runs/52547711022")
+          assert retry["conclusion"]=="success" and retry["head_sha"]=="f4bc57142c6bb0adf51d4a4b45239c7b0feabc6c"
+          compare=api("compare/"+os.environ["TARGET"]+"..."+retry["head_sha"])
+          assert {f["filename"] for f in compare["files"]}=={".github/workflows/private-v343-ole-final-qa.yml","scripts/ole_ring_smoke.py"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Windows-conversion-build
+          github-token: ${{ github.token }}
+          run-id: 52547120472
+          path: candidate
+      - name: Verify original installer and same corresponding engines; package only approved preview files
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/YNZYF/clipmini/releases/download/v3.0.40/Qingyan-v3.0.40-ThirdParty-Source.zip -o previous-source.zip
+          curl -fsSL --retry 3 https://github.com/YNZYF/clipmini/releases/download/v3.0.40/Qingyan-v3.0.40-Windows-x64.zip -o previous-portable.zip
+          echo '43ca098cf26ad27e9517a6e57ae66003e27517640287d85eb79ce9cb73231cac  previous-source.zip' | sha256sum --check
+          echo 'e2ad968a8d454f87ee054381765f8a944191d26d9757deb5f62a471d94d4e957  previous-portable.zip' | sha256sum --check
+          echo "$SETUP_SHA  candidate/Qingyan-v3.0.43-Setup.exe" | sha256sum --check
+          echo "$EXE_SHA  candidate/clipmini.exe" | sha256sum --check
+          test "$(stat -c %s candidate/Qingyan-v3.0.43-Setup.exe)" = 109405718
+          mkdir release-assets
+          cp candidate/Qingyan-v3.0.43-Setup.exe release-assets/
+          python3 - <<'PY'
+          import hashlib,json,zipfile
+          from pathlib import Path
+          def h(b):return hashlib.sha256(b).hexdigest()
+          candidate=Path("candidate")
+          native={p.relative_to(candidate).as_posix():h(p.read_bytes()) for p in (candidate/"conversion_tools").rglob("*") if p.is_file()}
+          with zipfile.ZipFile("previous-portable.zip") as z:
+              prev={n:h(z.read(n)) for n in z.namelist() if n.startswith("conversion_tools/") and not n.endswith("/")}
+          assert native==prev, "Native engine or license files changed; do not publish old corresponding source"
+          assert native and any("license" in n.lower() or "copying" in n.lower() for n in native)
+          for p in (candidate/"conversion_deps").rglob("*.dist-info"):
+              assert p.is_dir()
+          expected=json.loads(Path("docs/releases/v3.0.40.json").read_text())["source_assets"]
+          with zipfile.ZipFile("previous-source.zip") as old,zipfile.ZipFile("release-assets/Qingyan-v3.0.43-ThirdParty-Source.zip","w",zipfile.ZIP_STORED) as z:
+              assert old.testzip() is None
+              for name,d in expected.items():
+                  b=old.read(name)
+                  assert h(b)==d
+                  z.writestr(name,b)
+              z.writestr("SHA256SUMS.txt","".join(d+"  "+n+"\n" for n,d in sorted(expected.items())))
+              z.writestr("README.md",old.read("README.md").replace(b"v3.0.40",b"v3.0.43"))
+          with zipfile.ZipFile("release-assets/Qingyan-v3.0.43-ThirdParty-Source.zip") as z:
+              assert z.testzip() is None
+          print("Verified identical native engines and corresponding source",len(native),len(expected))
+          PY
+          (cd release-assets && sha256sum Qingyan-v3.0.43-Setup.exe Qingyan-v3.0.43-ThirdParty-Source.zip > SHA256SUMS.txt)
+      - name: Scan exact approved build locally, without transmitting the files
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --stdout || sudo freshclam --stdout
+          clamscan --version
+          clamscan --recursive --infected --max-filesize=256M --max-scansize=1G candidate/clipmini.exe candidate/conversion_deps candidate/conversion_tools release-assets/Qingyan-v3.0.43-Setup.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Qingyan-v3.0.43-verified-preview-download
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  publish-preview:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Qingyan-v3.0.43-verified-preview-download
+          path: release-assets
+      - name: Upload preview assets to draft, verify, then publish only as prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/branches/main --jq .commit.sha)" = "$MAIN_BEFORE"
+          test "$(gh api repos/$GH_REPO/branches/v3-qml --jq .commit.sha)" = "$LEGACY"
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v3.0.38
+          test "$(curl -fsSL "$CF_BASE/latest" | jq -r .tag_name)" = v3.0.38
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then echo 'Release exists; will not modify'; exit 1; fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then echo 'Tag exists; will not modify'; exit 1; fi
+          (cd release-assets && sha256sum --check SHA256SUMS.txt)
+          echo "$SETUP_SHA  release-assets/Qingyan-v3.0.43-Setup.exe" | sha256sum --check
+          cat > notes.md <<'EOF'
+          # 轻延 v3.0.43 体验版（手动安装）
+          本版本用于体验新版原生动效、拖拽排序、迷你速记、玻璃与 DPI 优化。不是正式稳定发布，不推送软件内更新。
+          使用合成数据的 Windows 成品自动化验收已完成：60 项实际格式转换、旧数据迁移、原生资源管理器、100/150/200% DPI、浏览器及 Calc 表格。真实飞书在线表格、实体显卡与物理多显示器尚未实机验收。
+          请退出旧版并备份数据后手动安装；保留当前正式 v3.0.40 与旧 v3.0.38 自动更新频道。安装包未签名，请勿关闭安全保护。
+          验收构建：https://github.com/YNZYF/clipmini/actions/runs/52547120472
+          同源原生拖拽复测：https://github.com/YNZYF/clipmini/actions/runs/52547711022
+          与原生引擎匹配的第三方源码及许可证、安装包 SHA-256 随附。
+          EOF
+          gh release create "$TAG" release-assets/* --repo "$GH_REPO" --draft --prerelease --latest=false --target "$TARGET" --title "轻延 v3.0.43 体验版（完整手动安装）" --notes-file notes.md
+          gh api repos/$GH_REPO/releases --paginate --jq 'map(select(.tag_name=="v3.0.43"))|.[0]' > draft.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          p=pathlib.Path("release-assets")
+          r=json.loads(pathlib.Path("draft.json").read_text())
+          assert r["draft"] and r["prerelease"] and r["tag_name"]=="v3.0.43"
+          a={x["name"]:x for x in r["assets"]}
+          assert set(a)=={x.name for x in p.iterdir()}
+          for f in p.iterdir():
+              with f.open("rb") as s: h=hashlib.file_digest(s,"sha256").hexdigest()
+              assert a[f.name]["state"]=="uploaded" and a[f.name]["size"]==f.stat().st_size and a[f.name]["digest"]=="sha256:"+h
+              print("Verified draft asset",f.name,f.stat().st_size,h)
+          PY
+          test "$(gh api repos/$GH_REPO/branches/main --jq .commit.sha)" = "$MAIN_BEFORE"
+          test "$(gh api repos/$GH_REPO/branches/v3-qml --jq .commit.sha)" = "$LEGACY"
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v3.0.38
+          gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$TARGET" >/dev/null
+          gh release edit "$TAG" --repo "$GH_REPO" --draft=false --prerelease=true --latest=false --target "$TARGET"
+          test "$(gh api repos/$GH_REPO/git/ref/tags/$TAG --jq .object.sha)" = "$TARGET"
+          test "$(gh release view "$TAG" --repo "$GH_REPO" --json isDraft,isPrerelease --jq '(.isDraft==false and .isPrerelease==true)')" = true
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v3.0.38
+          test "$(gh api repos/$GH_REPO/branches/main --jq .commit.sha)" = "$MAIN_BEFORE"
+          test "$(gh api repos/$GH_REPO/branches/v3-qml --jq .commit.sha)" = "$LEGACY"
+      - name: Download actual full Cloudflare installer and verify byte count and SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 4 --max-time 180 "$CF_BASE/$TAG/setup.exe" -o cloudflare-setup.exe
+          test "$(stat -c %s cloudflare-setup.exe)" = 109405718
+          echo "$SETUP_SHA  cloudflare-setup.exe" | sha256sum --check
+          test "$(curl -fsSL "$CF_BASE/latest" | jq -r .tag_name)" = v3.0.38
+          echo "Cloudflare exact package verified: $CF_BASE/$TAG/setup.exe"
+          echo "Cloudflare pinned install (109405718 bytes, SHA256 $SETUP_SHA): $CF_BASE/$TAG/setup.exe" >> "$GITHUB_STEP_SUMMARY"

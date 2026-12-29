@@ -61,6 +61,11 @@ partial class Run:Form {
        await form.Record(form.Window(),f,7,(child,t)=>form.tile.BackColor=t%2<1?Color.Orange:Color.Navy);
        var video=await Task.Run(()=>Decode.Scan(f,false,480,320));
        if(video.max-video.min<60)throw new Exception("Color sequence not decoded");
+       string lens=NewFile();
+       await form.Record(new Dictionary<string,string>{{"test","1"},{"testLens",f},{"image",Path.Combine(temp,"source.png")},{"fps","30"},{"soft","1"}},lens,18);
+       var pip=await Task.Run(()=>Decode.Scan(lens,false,1920,1080,true));
+       var background=await Task.Run(()=>Decode.Scan(lens,false,1920,1080));
+       if(pip.max-pip.min<50||background.max-background.min>15||background.min<70)throw new Exception("Generated video overlay not in lower right "+pip.max+" "+pip.min+" "+background.min);
        if(await form.EventTest("lock",true)!='P'||await form.EventTest("output",true)!='P')throw new Exception("Interruption handling failed");
       }catch(Exception err){failure=err;}finally{form.done=true;form.tile?.Dispose();form.Close();}
      };
@@ -204,6 +209,9 @@ partial class Run:Form {
     if(!await Task.Run(()=>p.WaitForExit(30000)))throw new TimeoutException();
     if(perf!=null)hw=await perf;
     var log=await read;
+#if HOSTED
+    Report("exit="+p.ExitCode+" "+string.Join(" ",log.Split('\n').Where(t=>!t.StartsWith("LEVEL ")).Take(18)));
+#endif
     if((!crash&&p.ExitCode!=0)||!log.Contains("STATUS Recording")||(!crash&&!log.Contains("STATUS Idle"))||!Boxes(path,cfg.ContainsKey("sys")||cfg.ContainsKey("mic")))throw new InvalidDataException();
     return log;
    }finally{End(p);}

@@ -11,7 +11,7 @@ public static class Deployment
         for(var d=new DirectoryInfo(folder);d!=null;d=d.Parent)Migration.Plain(d.FullName);
         if(!Directory.Exists(folder))return;
         if(new[]{"clipmini-v3.sqlite","clipmini.json","clipmini.exe","unins000.exe","clipmini-v3.lock"}.Any(s=>File.Exists(Path.Combine(folder,s))))
-            throw new InvalidDataException("请选择独立的预览版目录，避开原程序和数据目录");
+            throw new InvalidDataException("请选择独立的轻延安装目录，避开原程序和数据目录");
         if(!Directory.EnumerateFileSystemEntries(folder).Any())return;
         var path=Path.Combine(folder,Receipt);var exe=Path.Combine(folder,Exe);
         Migration.Plain(path);Migration.Plain(exe);

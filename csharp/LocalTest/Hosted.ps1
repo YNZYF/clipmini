@@ -3,7 +3,7 @@ if($env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw 'Disposable host only'}
 ./Recorder/Build.ps1
 $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
 $root=Split-Path (Get-Command dotnet).Source
-dotnet "$root/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -define:HOSTED -target:winexe -out:out/Hosted.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/Hosted.cs Desktop/InterruptionGuard.cs
+dotnet "$root/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -define:HOSTED -debug:portable -target:winexe -out:out/Hosted.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/Hosted.cs Desktop/InterruptionGuard.cs
 if($LASTEXITCODE){throw 'Compile error'}
 # Only on the disposable Windows machine. No driver files in the product or artifacts.
 $dir="$env:RUNNER_TEMP\cable"

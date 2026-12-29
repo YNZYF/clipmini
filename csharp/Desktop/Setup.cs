@@ -38,7 +38,12 @@ internal sealed partial class Program
         if(File.Exists(SetupState))return File.ReadAllText(SetupState).Trim();
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","QingyanPreview");
     }
-    static string Shortcut(bool desktop)=>Path.Combine(Environment.GetFolderPath(desktop?Environment.SpecialFolder.DesktopDirectory:Environment.SpecialFolder.Programs),"轻延 4 预览版.lnk");
+    static string Shortcut(bool desktop){
+        var folder=Environment.GetFolderPath(desktop?Environment.SpecialFolder.DesktopDirectory:Environment.SpecialFolder.Programs);
+        var legacy=Path.Combine(folder,"轻延 4 预览版.lnk");
+        var current=Path.Combine(folder,"轻延 4.1.lnk");
+        return File.Exists(legacy)&&!File.Exists(current)?legacy:current;
+    }
     static void Link(string exe,bool desktop,bool remove=false){
         string path=Shortcut(desktop);
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true)!)!;
@@ -78,7 +83,7 @@ internal sealed partial class Program
         string active=File.Exists(Vault.Marker)?File.ReadAllText(Vault.Marker).Trim():"";
         if(active=="")return;
         var p=Vault.At(active);Directory.CreateDirectory(folder);
-        if(File.Exists(Path.Combine(p.Root,"clipmini-v3.lock")))throw new InvalidDataException("预览资料库正在使用");
+        if(File.Exists(Path.Combine(p.Root,"clipmini-v3.lock")))throw new InvalidDataException("轻延资料库正在使用");
         Migration.Backup(p,Path.Combine(folder,"before-upgrade.qybackup"));
     }
     bool InUse(){

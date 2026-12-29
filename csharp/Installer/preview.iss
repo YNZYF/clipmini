@@ -44,7 +44,7 @@ begin
  if CurPageID = wpSelectDir then begin
    dir := AddBackslash(WizardDirValue());
    if FileExists(dir + 'clipmini-v3.sqlite') or FileExists(dir + 'clipmini.json') or FileExists(dir + 'clipmini.exe') then begin
-     MsgBox('请使用单独的预览版目录。启动后在工作台导入旧版资料。', mbError, MB_OK);
+     MsgBox('请使用单独的安装目录。启动后在工作台导入旧版资料。', mbError, MB_OK);
      Result := False;
    end;
  end;

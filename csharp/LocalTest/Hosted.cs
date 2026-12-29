@@ -20,12 +20,12 @@ partial class Run {
      form.dual=InterruptionGuard.Endpoint(0)!=""&&InterruptionGuard.Endpoint(1)!="";
      Report("dual="+form.dual);
      if(!form.dual)return;
-     char mic=await form.Audio(false),mix=await form.Audio(true);
+     await Task.Delay(1500);char mic='F',mix='F';try{mic=await form.Audio(false);}catch(Exception e1){Report(e1.ToString());}try{mix=await form.Audio(true);}catch(Exception e2){Report(e2.ToString());}
      Report("mic="+mic+" mix="+mix);
      char sync=await form.Long();
      Report("long="+sync+" "+form.metrics);
      if(mic=='P'&&mix=='P'&&sync=='P')rc=0;
-    }catch(Exception ex){Report(ex.GetType().Name+" "+ex.HResult);}
+    }catch(Exception ex){Report(ex.ToString());}
     finally{form.done=true;form.tile?.Dispose();form.Close();}
    };
    Application.Run(form);

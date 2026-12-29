@@ -46,3 +46,30 @@ jobs:
           if(!$p.WaitForExit(95000)){$p.Kill();throw 'UI check timed out'}
           Get-Content out/legacy-results.txt
           if($p.ExitCode){throw 'Legacy UI integration not verified'}
+  supplemental-media:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    env:
+      QY_PACKAGED_ENGINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52438486324
+          name: verified-engine
+          path: csharp/out/candidate
+      - name: Validate the immutable engine; record and decode generated 1080p60 and moving video overlay
+        working-directory: csharp
+        run: |
+          $m=Get-Content -Raw out/candidate/build.json|ConvertFrom-Json
+          if($m.commit -ne '462375990155b09187becf3844b4edd3d5bd652c'){throw 'Unexpected candidate'}
+          $env:GITHUB_SHA=$m.commit
+          ./LocalTest/ExactEngine.ps1
+          ./Recorder/Test.ps1
+          ./LocalTest/Build.ps1
+          ./Recorder/Probe.ps1
+          ./LocalTest/ExtraMedia.ps1

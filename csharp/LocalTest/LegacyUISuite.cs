@@ -26,10 +26,10 @@ class MatrixFixture:Form{
  Task Delay(int ms)=>Task.Delay(ms);
  static void Click(double x,double y){SetCursorPos((int)x,(int)y);mouse_event(2,0,0,0,UIntPtr.Zero);mouse_event(4,0,0,0,UIntPtr.Zero);}
  static string Title(IntPtr h){var b=new StringBuilder(320);GetWindowText(h,b,b.Capacity);return b.ToString();}
- static IntPtr ByTitle(string title){IntPtr found=IntPtr.Zero;EnumWindows((h,s)=>{if(Title(h)==title){found=h;return false;}return true;},IntPtr.Zero);return found;}
+ static IntPtr ByTitle(string title){IntPtr found=IntPtr.Zero;EnumWindows((h,s)=>{if(Title(h).StartsWith(title,StringComparison.Ordinal)){found=h;return false;}return true;},IntPtr.Zero);return found;}
  static void Put(object o){Clipboard.SetDataObject(o,true,12,60);}
  async Task SendTo(IntPtr target){
-  if(GetForegroundWindow()!=target)throw new InvalidOperationException("Synthetic target is not foreground");
+  for(int n=0;n<8 && GetForegroundWindow()!=target;n++){if(target==Handle){Show();BringToFront();Activate();native.Focus();}SetForegroundWindow(target);RECT b;if(GetWindowRect(target,out b))Click(b.left+(b.right-b.left)/2,b.top+(b.bottom-b.top)/2);await Delay(150);}if(GetForegroundWindow()!=target)throw new InvalidOperationException("Synthetic target is not foreground");
   SendKeys.SendWait("%v");await Delay(450);
  }
  AutomationElement Rows(){
@@ -66,7 +66,7 @@ class MatrixFixture:Form{
    string profile=Path.Combine(dir,"empty-browser-profile");web=Process.Start(new ProcessStartInfo(edge,"--no-first-run --disable-sync --disable-background-networking --user-data-dir=\""+profile+"\" --app=\""+new Uri(html).AbsoluteUri+"\""){UseShellExecute=false});
    IntPtr target=IntPtr.Zero;for(int n=0;n<75 && target==IntPtr.Zero;n++){await Delay(200);target=ByTitle("QY synthetic sheet waiting");}if(target==IntPtr.Zero)throw new InvalidOperationException("Generated local browser fixture not available");
    SetForegroundWindow(target);RECT wr;if(!GetWindowRect(target,out wr))throw new Exception("No local browser rect");Click((wr.left+wr.right)/2,(wr.top+wr.bottom)/2);await Delay(300);await SendTo(target);rows=await GetRows();await Choose(rows,B);
-   bool pasted=false;for(int i=0;i<30;i++){if(Title(target)=="QY synthetic sheet passed"){pasted=true;break;}await Delay(175);}if(!pasted)throw new InvalidOperationException("Generated local web cell did not receive the value");
+   bool pasted=false;for(int i=0;i<30;i++){if(Title(target).StartsWith("QY synthetic sheet passed",StringComparison.Ordinal)){pasted=true;break;}await Delay(175);}if(!pasted)throw new InvalidOperationException("Generated local web cell did not receive the value");
    Log("PASS direct paste into a real browser's offline contenteditable cell; not a live Feishu/Tencent/Excel account test");rc=0;
   }catch(Exception ex){Log("NOT PASSED: "+ex.GetType().Name+" "+ex.Message);}
   finally{try{if(web!=null&&!web.HasExited)web.CloseMainWindow();}catch{}try{if(app!=null&&!app.HasExited){app.CloseMainWindow();if(!app.WaitForExit(2000))app.Kill();}}catch{}Close();}

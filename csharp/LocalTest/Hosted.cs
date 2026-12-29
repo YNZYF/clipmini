@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using Qingyan;
 partial class Run {
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
  static void Report(string s){File.AppendAllText(Path.Combine(home,"metrics.txt"),s+Environment.NewLine);}
  async Task Sample(){
   var cfg=Window();cfg["sys"]="1";cfg["mic"]="1";
@@ -34,6 +35,7 @@ partial class Run {
  static int Hosted(){
   if(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT")!="github-hosted")return 9;
   bin=Path.Combine(home,"engine");engine=Path.Combine(bin,"Engine.exe");
+  SetProcessDpiAwarenessContext(new IntPtr(-4));
   Directory.CreateDirectory(temp);
   int rc=1;
   using(var form=new Run()){
@@ -48,7 +50,7 @@ partial class Run {
      await Task.Delay(1500);char mic='F',mix='F';try{mic=await form.Audio(false);}catch(Exception e1){Report(e1.ToString());}try{mix=await form.Audio(true);}catch(Exception e2){Report(e2.ToString());}
      Report("mic="+mic+" mix="+mix);
      await Task.Delay(2200);await form.Sample();await Task.Delay(2000);
-     char sync;try{sync=await form.Long();}catch(Exception first){Report(first.ToString());form.dual=false;sync=await form.Long();}
+     char sync=await form.Long();
      Report("long="+sync+" "+form.metrics);
      if(mic=='P'&&mix=='P'&&sync=='P')rc=0;
     }catch(Exception ex){Report(ex.ToString());}

@@ -1,0 +1,38 @@
+name: Qingyan repaired QPC audio and HD 31-minute acceptance
+on:
+  push:
+    branches: ['verify/qy410-qpc-*']
+permissions:
+  contents: read
+jobs:
+  long-audio:
+    runs-on: windows-2025
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+      - working-directory: csharp
+        run: ./LocalTest/Hosted.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: absolute-audio-preflight
+          path: csharp/out/metrics.txt
+          retention-days: 2
+      - working-directory: csharp
+        run: |
+          $id=[int](Get-Content out/audio-pid)
+          Wait-Process -Id $id -Timeout 3200 -ErrorAction SilentlyContinue
+          $result=Get-Content out/metrics.txt
+          $result
+          if(!($result -match '^long=P ') -or !($result -match '^mic=P mix=P')){throw 'Media validation failed'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullhd-metrics
+          path: csharp/out/metrics.txt
+          retention-days: 5

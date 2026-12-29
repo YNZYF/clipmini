@@ -14,6 +14,7 @@ $sample=Join-Path $folder 'keep-me.txt'
 foreach($round in 1,2){
     Invoke-CheckedProgram $setup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/DIR="'+$folder+'"'))
     if((Get-FileHash $exe).Hash -ne $expected){throw 'Installed file digest mismatch'}
+    if(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -in ".ps1",".cmd" }){throw "Unexpected developer scripts in installer"}
     if($round -eq 1){'untouched' | Set-Content -LiteralPath $sample}
     Invoke-CheckedProgram $exe @('--preview-health')
 }

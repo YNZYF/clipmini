@@ -44,9 +44,12 @@ if($virtual.Count -lt 2 -or ($virtual | Where-Object FriendlyName -notmatch 'CAB
 # Only on a fresh GitHub-hosted disposable runner with exclusively generated sound.
 $privacy="HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
 if(!(Test-Path $privacy)){New-Item -Path $privacy -Force | Out-Null}
-if(!(Get-ItemPropertyValue $privacy -Name Value -ErrorAction SilentlyContinue)){
+if(!(Get-Item -LiteralPath $privacy).GetValue("Value")){
  New-ItemProperty -Path $privacy -Name Value -Value Allow -PropertyType String | Out-Null
 }
+$desktopPath=Join-Path $privacy NonPackaged
+if(!(Test-Path $desktopPath)){New-Item -Path $desktopPath | Out-Null}
+if(!(Get-Item -LiteralPath $desktopPath).GetValue("Value")){ New-ItemProperty -Path $desktopPath -Name Value -Value Allow -PropertyType String | Out-Null }
 $virtual | Select-Object FriendlyName | Format-List
 Write-Host 'Virtual render and capture available'
 $test=Start-Process ./out/Hosted.exe -ArgumentList '--hosted' -PassThru

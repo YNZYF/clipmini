@@ -29,7 +29,6 @@ Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 [Files]
 Source: "..\out\self\Qingyan-Preview.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\Tools\*"; Excludes: "Install.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 [Icons]
 Name: "{group}\轻延 4.1"; Filename: "{app}\Qingyan-Preview.exe"

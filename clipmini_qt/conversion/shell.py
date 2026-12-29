@@ -8,7 +8,7 @@ import sys
 import time
 
 KEY=r"Software\Classes\*\shell\QingyanConvert"
-ACTIONS={"jpg":"转换为 JPG","png":"转换为 PNG","pdf":"转换为 PDF","mp3":"转换为 MP3","mp4":"转换为 MP4","zip":"打包 ZIP","7z":"打包 7Z","extract":"解压压缩包"}
+ACTIONS={"panel":"打开格式转换工作台…","jpg":"转换为 JPG","png":"转换为 PNG","pdf":"转换为 PDF","mp3":"转换为 MP3","mp4":"转换为 MP4","zip":"打包 ZIP","7z":"打包 7Z","extract":"解压压缩包"}
 
 def pipe_name(folder):
     return "Qingyan.convert."+hashlib.sha256(os.path.normcase(str(Path(folder).resolve())).encode()).hexdigest()[:30]
@@ -49,7 +49,7 @@ def server_for(manager,folder):
                 try:
                     q=json.loads(bytes(b).split(b"\n",1)[0]);b.clear();files=q["files"];action=q["action"]
                     ok=action in ACTIONS and isinstance(files,list) and len(files)<=100 and all(isinstance(f,str) for f in files)
-                    if ok:ok=manager.enqueue(files,action,"默认")
+                    if ok:ok=manager.shell_request(files,action)
                     s.write(b"ok\n" if ok else b"error\n");s.flush()
                     # Let the separate client consume its acknowledgement before closing the pipe.
                     QTimer.singleShot(5000,s,lambda:s.disconnectFromServer())

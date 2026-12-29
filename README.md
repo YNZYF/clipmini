@@ -11,11 +11,7 @@ Windows 本地效率工具：剪贴板悬浮板、表格直贴、记忆窗格、
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.40](https://github.com/YNZYF/clipmini/releases/tag/v3.0.40)** · 新增本地离线格式转换第一期完整版，同时修复剪贴板悬浮板点击直贴表格单元格。
-
-**当前完整正式版：v3.0.40（已发布）**。推荐使用上方 Cloudflare 按版本完整安装直链；便携版必须完整解压并保留引擎目录。
-
-**旧单 EXE 自动更新通道：v3.0.38（兼容频道）**。右侧 GitHub Releases 的 Latest 标记及 Cloudflare 默认 `/download`、`/latest` 暂保留旧频道，避免旧更新器漏装 v3.0.40 的转换依赖。当前完整正式版请从上方 [v3.0.40 发布页](https://github.com/YNZYF/clipmini/releases/tag/v3.0.40) 获取，不要将旧版覆盖到新版。
+**[v3.0.41](docs/format-conversion.md)** · 格式转换工作台体验候选（未正式发布）；下方 v3.0.40 仍是正式下载版本。
 <!-- /stable -->
 
 </div>
@@ -73,6 +69,8 @@ Windows 本地效率工具：剪贴板悬浮板、表格直贴、记忆窗格、
 
 当前桌面程序使用 PySide6 和 Qt Quick，入口为 `python -m clipmini_qt`。日常开发以 `main` 为准。`v3-qml` 保留给旧更新服务读取正式版清单。
 
-## 本地格式转换（v3.0.40 正式版）
+## 本地格式转换（工作台 v3.0.41 体验候选）
+
+全量可见的 8 类 / 53 项操作、分类选择、快速参数、任务和历史、同格式图片优化；环形菜单支持隐藏及独立排序。新增 APNG / TGA / PPM / QOI、TSV / JSONL、TAR.GZ、SRT / VTT / ASS / SSA。
 
 [功能、交互、许可证与逐阶段验收清单](docs/format-conversion.md)。[正式手动安装与便携包发布页](https://github.com/YNZYF/clipmini/releases/tag/v3.0.40)。

@@ -32,6 +32,22 @@ def main():
         a=root/"a.png";Image.new("RGBA",(24,18),(100,80,220,150)).save(a)
         b=operation([a],"jpg",".jpg",max_size=12)
         with Image.open(b) as im:assert im.size==(12,9)
+        for fmt in ("apng","tga","ppm","qoi"):
+            out=operation([a],fmt,"."+fmt)
+            with Image.open(out) as im:assert im.size==(24,18)
+            back=operation([out],"png",".png")
+            with Image.open(back) as im:assert im.size==(24,18)
+        out=operation([a],"image_edit",".png",max_size=12,gray=True)
+        with Image.open(out) as im:
+            assert im.size==(12,9)
+            r,g,bv=im.convert("RGB").getpixel((1,1));assert r==g==bv
+        import pysubs2
+        sub=root/"generated.srt"
+        sub.write_text("1\n00:00:01,000 --> 00:00:02,500\nSynthetic subtitle\n",encoding="utf-8")
+        for fmt in ("vtt","ass","ssa"):
+            out=operation([sub],fmt,"."+fmt)
+            q=pysubs2.load(str(out),format_=fmt);assert (q[0].start,q[0].end,q[0].plaintext)==(1000,2500,"Synthetic subtitle")
+            back=operation([out],"srt",".srt");assert "00:00:01,000 --> 00:00:02,500" in back.read_text()
         heic=root/"native.heic";heic.write_bytes(base64.b64decode(Path("tests/fixtures/reader-only-generated.heic.b64").read_text()))
         out=operation([heic],"avif",".avif")
         with Image.open(out) as im:assert im.size==(32,24)
@@ -48,7 +64,7 @@ def main():
         xlsx=operation([csv],"xlsx",".xlsx")
         w=load_workbook(xlsx,read_only=True);assert w.active["A2"].value=="alpha";w.close()
         j=operation([xlsx],"json",".json");assert json.loads(j.read_text(encoding="utf-8"))[0]["name"]=="alpha"
-        for fmt in ("yaml","toml","xml"):
+        for fmt in ("yaml","toml","xml","tsv","jsonl"):
             alt=operation([j],fmt,"."+fmt)
             back=operation([alt],"json",".json");value=json.loads(back.read_text(encoding="utf-8"))
             assert (value["items"] if fmt=="toml" else value)[0]["name"]=="alpha"
@@ -56,8 +72,8 @@ def main():
         html=operation([md],"html",".html");assert "<h1>Heading</h1>" in html.read_text(encoding="utf-8")
         md2=operation([html],"md",".md");assert "Heading" in md2.read_text(encoding="utf-8")
         txt=operation([html],"txt",".txt");assert "Bold text" in txt.read_text(encoding="utf-8")
-        for ext in ("zip","7z","tar"):
-            ar=operation([csv],ext,"."+ext);d=operation([ar],"extract")
+        for ext in ("zip","7z","tar","targz"):
+            ar=operation([csv],ext,".tar.gz" if ext=="targz" else "."+ext);d=operation([ar],"extract")
             assert (d/csv.name).read_bytes()==csv.read_bytes()
         rar=root/"safe.rar";lines=Path("tests/fixtures/safe-rar.uu").read_bytes().splitlines()[1:]
         rar.write_bytes(b"".join(binascii.a2b_uu(x) for x in lines if x not in (b"end",b"`",b" ")))

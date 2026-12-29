@@ -86,7 +86,8 @@ ColumnLayout{
             GlassButton{text:"删除";quiet:true;onClicked:c.deletePreset(modelData.id)}
         }
     }
-    Label{text:"显示类别和优先顺序";font.bold:true;color:Theme.ink}
+    Label{text:"环形菜单 · 显示类别与优先顺序";font.bold:true;color:Theme.ink}
+    Label{Layout.fillWidth:true;text:"这里的隐藏与排序只影响拖拽环形菜单；工作台始终列出全部已支持的格式。";wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:11}
     Flow{Layout.fillWidth:true;spacing:6
         Repeater{model:c.groups;delegate:GlassButton{required property string modelData;text:modelData;accent:!c.settings.hidden_groups.includes(modelData);onClicked:c.toggleGroup(modelData)}}
     }

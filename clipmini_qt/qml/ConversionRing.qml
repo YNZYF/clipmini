@@ -68,7 +68,7 @@ Window{
             Row{
                 anchors.centerIn:parent;spacing:7
                 Label{text:"◉";font.pixelSize:22;color:Theme.accent}
-                Label{text:"拖到这里 · 转换";font.pixelSize:14;font.bold:true;color:Theme.ink;anchors.verticalCenter:parent.verticalCenter}
+                Label{text:"拖入 · 选择目标格式";font.pixelSize:14;font.bold:true;color:Theme.ink;anchors.verticalCenter:parent.verticalCenter}
             }
         }
         Canvas{
@@ -128,8 +128,8 @@ Window{
         Column{
             visible:ring.stage===2;anchors.centerIn:parent;spacing:4
             Label{anchors.horizontalCenter:parent.horizontalCenter;text:ring.primary>=0?"取消":"格式转换";color:Theme.ink;font.pixelSize:ring.primary>=0?14:18;font.bold:true}
-            Label{visible:ring.primary<0;anchors.horizontalCenter:parent.horizontalCenter;text:"拖到扇区后松手";font.pixelSize:11;color:Theme.secondary}
-            Label{visible:ring.primary<0&&ring.options.length>ring.perPage;anchors.horizontalCenter:parent.horizontalCenter;text:"滚轮 / Tab 翻页";font.pixelSize:11;color:Theme.accent}
+            Label{visible:ring.primary<0;anchors.horizontalCenter:parent.horizontalCenter;text:ring.hovered>=0&&ring.sectors[ring.hovered]&&ring.sectors[ring.hovered].quality?"停留展开质量预设":"拖到扇区后松手";font.pixelSize:11;color:Theme.secondary}
+            Label{visible:ring.primary<0&&ring.options.length>ring.perPage;anchors.horizontalCenter:parent.horizontalCenter;text:"第 "+(ring.page+1)+"/"+Math.ceil(ring.options.length/ring.perPage)+" 页  ·  Tab / 滚轮";font.pixelSize:11;color:Theme.accent}
             Label{visible:ring.primary<0;anchors.horizontalCenter:parent.horizontalCenter;text:"中心或 Esc 取消";font.pixelSize:10;color:Theme.secondary}
         }
     }

@@ -31,7 +31,7 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(len(valid),2);self.assertEqual(skip,[str(c)])
             r={x["action"] for x in rows};self.assertNotIn("png",r);self.assertNotIn("webp",r);self.assertIn("jpg",r);self.assertIn("pdf_merge",r)
             c.write_bytes(b"x");_,skip,rows=options([str(a),str(c)])
-            self.assertFalse(skip);self.assertEqual({x["action"] for x in rows},{"zip","7z","tar"})
+            self.assertFalse(skip);self.assertEqual({x["action"] for x in rows},{"zip","7z","tar","targz"})
     def test_alpha_gray_animation_and_metadata(self):
         with TemporaryDirectory() as d:
             a=Path(d)/"a.gif";out=Path(d)/"b.webp"

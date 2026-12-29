@@ -20,7 +20,7 @@ Window{
             let key=panel.result.name+"|"+panel.result.path+"|"+panel.result.message
             if(key!==panel.latest){panel.latest=key;panel.dismissed=false;linger.restart()}
         }}}
-    Rectangle{anchors.fill:parent;radius:22;color:Theme.card;border.color:Theme.ring}
+    FrostPane{anchors.fill:parent;radius:22;border.color:Theme.ring}
     ColumnLayout{anchors.fill:parent;anchors.margins:13;spacing:7
         RowLayout{Layout.fillWidth:true
             Label{Layout.fillWidth:true;text:c.conflicts.length?"同名文件处理":c.active.length?"本机转换中":"转换结果";font.pixelSize:16;font.bold:true;color:Theme.ink}
@@ -40,7 +40,7 @@ Window{
             delegate:RowLayout{
                 required property var modelData;Layout.fillWidth:true
                 Label{Layout.fillWidth:true;text:modelData.name;elide:Text.ElideRight;color:Theme.ink}
-                ProgressBar{Layout.preferredWidth:70;from:0;to:100;value:modelData.percent}
+                Rectangle{Layout.preferredWidth:70;implicitHeight:6;radius:3;color:Theme.button;Rectangle{width:parent.width*Math.max(0,Math.min(1,modelData.percent/100));height:parent.height;radius:3;color:Theme.accent}}
                 Label{text:modelData.percent+"%";color:Theme.secondary;font.pixelSize:11}
                 GlassButton{text:"取消";quiet:true;onClicked:c.cancel(modelData.id)}
             }

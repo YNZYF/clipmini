@@ -4,7 +4,7 @@ import re
 
 MAX_PIXELS=80_000_000
 MAX_TOTAL=400_000_000
-FORMATS={"png":"PNG","jpg":"JPEG","webp":"WEBP","gif":"GIF","bmp":"BMP","tiff":"TIFF","ico":"ICO","avif":"AVIF","pdf":"PDF"}
+FORMATS={"png":"PNG","jpg":"JPEG","webp":"WEBP","gif":"GIF","bmp":"BMP","tiff":"TIFF","ico":"ICO","avif":"AVIF","pdf":"PDF","apng":"PNG","tga":"TGA","ppm":"PPM","qoi":"QOI"}
 
 def read_safe_svg(path):
     data=Path(path).read_bytes()
@@ -64,11 +64,11 @@ def frames(path,settings,all_frames,cancel):
         Image.MAX_IMAGE_PIXELS=MAX_PIXELS
         source=Image.open(path)
     with source:
-        n=int(getattr(source,"n_frames",1))
+        n=1 if ext==".psd" else max(1,int(getattr(source,"n_frames",1)))
         if source.width*source.height>MAX_PIXELS or source.width*source.height*(n if all_frames else 1)>MAX_TOTAL or n>3000 and all_frames:
             raise ValueError("图片像素或总帧数过大，请先分批处理")
         result=[];duration=[]
-        for i,row in enumerate(ImageSequence.Iterator(source)):
+        for i,row in enumerate([source] if ext==".psd" else ImageSequence.Iterator(source)):
             cancel()
             if i and not all_frames:break
             out=ImageOps.exif_transpose(row).copy()
@@ -102,17 +102,17 @@ def convert(paths,action,out,settings,cancel,progress):
             frame,_,_=frames(p,settings,False,cancel);images.append(rgb(frame[0]));progress((n+1)*70//len(paths))
         cancel();images[0].save(out,"PDF",save_all=True,append_images=images[1:]);progress(100);return []
     if len(paths)!=1 or action not in FORMATS:raise ValueError("当前图片格式需要逐个转换")
-    keep=action in ("png","webp","gif","tiff","avif","pdf")
+    keep=action in ("png","webp","gif","tiff","avif","pdf","apng")
     images,durations,n=frames(paths[0],settings,keep,cancel)
-    if action in ("jpg","bmp","pdf"):images=[rgb(x) for x in images]
-    elif action in ("webp","avif","png","ico","gif"):images=[x.convert("RGBA") if x.mode!="RGBA" else x for x in images]
+    if action in ("jpg","bmp","pdf","ppm"):images=[rgb(x) for x in images]
+    elif action in ("webp","avif","png","ico","gif","apng","tga","qoi"):images=[x.convert("RGBA") if x.mode!="RGBA" else x for x in images]
     kwargs={}
     quality=max(1,min(100,int(settings.get("quality",80))))
     if action in ("jpg","webp","avif"):kwargs["quality"]=quality
     if action=="jpg":kwargs.update(optimize=True)
     if action=="ico":
         sizes=[(n,n) for n in (16,32,48,64,128,256) if n<=max(images[0].size)];kwargs["sizes"]=sizes or [(min(images[0].size),)*2]
-    if action in ("gif","webp","avif","png") and len(images)>1:kwargs.update(duration=durations,loop=0)
+    if action in ("gif","webp","avif","png","apng") and len(images)>1:kwargs.update(duration=durations,loop=0)
     if len(images)>1:kwargs.update(save_all=True,append_images=images[1:])
     if not settings.get("strip",True) and action in ("jpg","png","webp","avif","tiff"):
         for key in ("exif","icc_profile"):

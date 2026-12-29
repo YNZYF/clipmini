@@ -67,8 +67,8 @@ def pack(paths,action,out,cancel,progress,settings):
                 with p.open("rb") as src,z.open(n,"w",force_zip64=True) as dst:
                     while chunk:=src.read(256*1024):cancel();dst.write(chunk);update(len(chunk))
                 progress((i+1)*100//len(rows))
-    elif action=="tar":
-        with tarfile.open(out,"w",format=tarfile.PAX_FORMAT) as z:
+    elif action in ("tar","targz"):
+        with tarfile.open(out,"w:gz" if action=="targz" else "w",format=tarfile.PAX_FORMAT) as z:
             for i,(p,n) in enumerate(rows):
                 cancel();with_path=p
                 with p.open("rb") as f:
@@ -107,7 +107,7 @@ def extract(path,out,cancel,progress,settings):
                     dest.parent.mkdir(parents=True,exist_ok=True)
                     with z.open(info) as f:used+=copy_stream(f,dest,cancel,min(info.file_size,MAX_TOTAL-used))
                 progress((i+1)*100//max(1,len(rows)))
-    elif kind=="tar":
+    elif kind in ("tar","targz","tarbz2","tarxz"):
         with tarfile.open(path,"r:*") as z:
             rows=z.getmembers();entries=validate((i.name,i.size,not(i.isreg() or i.isdir())) for i in rows)
             for i,(info,name) in enumerate(zip(rows,entries)):

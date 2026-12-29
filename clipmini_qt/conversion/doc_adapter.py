@@ -195,7 +195,9 @@ def xml_decode(path):
 def data_read(path,settings):
     from .registry import extension
     kind=extension(path);warnings=[]
-    if kind=="csv":
+    if kind=="tsv":
+        result=row_records(csv.reader(io.StringIO(read_text(path),newline=""),delimiter="\t"))
+    elif kind=="csv":
         text=read_text(path)
         try:dialect=csv.Sniffer().sniff(text[:8192],delimiters=",;\t")
         except csv.Error:dialect=csv.excel
@@ -219,6 +221,8 @@ def data_read(path,settings):
         finally:wb.close()
     elif kind=="json":
         result=json.loads(read_text(path),parse_constant=lambda _:(_ for _ in ()).throw(ValueError("非法非有限数值")))
+    elif kind=="jsonl":
+        result=[json.loads(line,parse_constant=lambda _:(_ for _ in ()).throw(ValueError("非法非有限数值"))) for line in read_text(path).splitlines() if line.strip()]
     elif kind=="yaml":
         import yaml
         result=yaml.safe_load(read_text(path))
@@ -242,6 +246,9 @@ def table(data):
 def data_write(data,action,out,settings):
     warnings=[]
     if action=="json":Path(out).write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf-8")
+    elif action=="jsonl":
+        records=data if isinstance(data,list) else [data]
+        Path(out).write_text("".join(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n" for row in records),encoding="utf-8")
     elif action=="yaml":
         import yaml
         Path(out).write_text(yaml.safe_dump(data,allow_unicode=True,sort_keys=False),encoding="utf-8")
@@ -263,14 +270,14 @@ def data_write(data,action,out,settings):
                 node.set("type","null" if v is None else "boolean" if isinstance(v,bool) else "number" if isinstance(v,(int,float)) else "string")
                 if v is not None:node.text=("true" if v else "false") if isinstance(v,bool) else str(v)
         root=Element("qingyan-data");encode(root,data);ElementTree(root).write(out,encoding="utf-8",xml_declaration=True)
-    elif action in ("csv","xlsx"):
+    elif action in ("csv","tsv","xlsx"):
         nested=isinstance(data,dict) and data and all(isinstance(v,list) and all(isinstance(r,dict) for r in v) for v in data.values())
-        if action=="csv":
-            if nested and len(data)>1:raise ValueError("CSV 仅支持一个工作表，请在设置中指定工作表")
+        if action in ("csv","tsv"):
+            if nested and len(data)>1:raise ValueError("CSV/TSV 仅支持一个工作表，请在设置中指定工作表")
             if nested:data=next(iter(data.values()))
             keys,rows=table(data)
             with open(out,"w",encoding="utf-8-sig",newline="") as f:
-                w=csv.writer(f)
+                w=csv.writer(f,delimiter="\t" if action=="tsv" else ",")
                 # Prevent spreadsheet formula execution when a CSV is later opened.
                 def safe(v):
                     if isinstance(v,str) and v.lstrip(" \t\r\n").startswith(("=","+","-","@")):return "'"+v

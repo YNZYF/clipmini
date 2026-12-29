@@ -11,8 +11,8 @@ from clipmini_qt.conversion.shell import send_existing,server_for,menu,KEY
 
 class Receiver(QObject):
     def __init__(self):super().__init__();self.calls=[]
-    def enqueue(self,files,action,quality):
-        self.calls.append((files,action,quality));return True
+    def shell_request(self,files,action):
+        self.calls.append((files,action));return True
 
 class Shell(unittest.TestCase):
     def test_local_second_instance_requests_once(self):
@@ -30,7 +30,7 @@ class Shell(unittest.TestCase):
                 QTest.qWait(50)
             if child.poll() is None:child.kill()
             self.assertEqual(child.wait(),0,receiver.calls)
-            self.assertEqual(receiver.calls,[(['C:/synthetic file.png'],'jpg','默认')])
+            self.assertEqual(receiver.calls,[(['C:/synthetic file.png'],'jpg')])
             server.close()
     @unittest.skipUnless(os.name=="nt" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted","Disposable Windows registry")
     def test_context_menu_is_current_user_and_owned(self):

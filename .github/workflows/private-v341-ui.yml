@@ -1,0 +1,251 @@
+name: Qingyan private v3.0.41 workbench and Filee-inspired formats
+on:
+  push:
+    branches: ['verify/qy41-workbench-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regression:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      QY_MEDIA_TEST: '1'
+      QY_7ZIP_TEST: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-offline-lgpl-media-win64
+          path: conversion_tools/ffmpeg
+          run-id: 52465382925
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-heif-readonly-win64
+          path: conversion_tools/heif
+          run-id: 52465888908
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-official-7zip-engine
+          path: conversion_tools/7zip
+          run-id: 52465485581
+          github-token: ${{ github.token }}
+      - run: python scripts/release.py check
+      - run: python -m unittest discover -s installer -p test_migrate.py
+      - run: python -m unittest discover -s scripts -p test_release.py
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python -m pip check
+      - run: python -c "from clipmini_qt.controller import Controller"
+      - run: python -m unittest -v test_clip_target
+      - run: python -m unittest -v test_qt_store test_qt_ui test_journal test_productivity test_qt_phase2 test_qt_continuity test_updater
+      - run: python -m unittest -v test_conversion test_conversion_formats test_qt_conversion test_conversion_shell test_conversion_extensions test_conversion_batch
+      - run: python -m unittest -v test_qt_conversion_workbench
+        env:
+          QY_UI_PREVIEW: ui-preview
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: qy41-source-preview, path: ui-preview, if-no-files-found: error}
+      - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"
+      - name: Verify lens with Direct3D 11 WARP
+        env:
+          QT_QPA_PLATFORM: windows
+          QT_QUICK_BACKEND: rhi
+          QSG_RHI_BACKEND: d3d11
+          QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+          CHECK_LENS: '1'
+          CHECK_DESKTOP: "1"
+        shell: python
+        run: |
+          import subprocess, sys
+          # Isolate native clipboard ownership and D3D teardown between suites.
+          failed = []
+          for suite in ("test_qt_phase2.PhaseTwo.test_surfaces", "test_qt_desktop"):
+              print("Checking", suite, flush=True)
+              try:
+                  subprocess.run([sys.executable, "-u", "-m", "unittest", "-v", suite],
+                                 check=True, timeout=110)
+              except subprocess.SubprocessError:
+                  failed.append(suite)
+          if failed:
+              raise SystemExit("Failed: " + ", ".join(failed))
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      QY_MEDIA_TEST: '1'
+      QY_7ZIP_TEST: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-offline-lgpl-media-win64
+          path: conversion_tools/ffmpeg
+          run-id: 52465382925
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-heif-readonly-win64
+          path: conversion_tools/heif
+          run-id: 52465888908
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-official-7zip-engine
+          path: conversion_tools/7zip
+          run-id: 52465485581
+          github-token: ${{ github.token }}
+      - run: python scripts/release.py check
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python -m pip check
+      - run: python -c "from clipmini_qt.controller import Controller"
+      - run: python -m unittest -v test_conversion test_conversion_formats test_qt_conversion test_conversion_shell test_conversion_extensions test_conversion_batch
+      - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"
+      - name: Build portable application after regression tests
+        run: |
+          python scripts/prepare_conversion_sidecars.py
+          if ($LASTEXITCODE) { throw 'Conversion sidecar preparation failed' }
+          python scripts/windows_version.py
+          python -m PyInstaller --version-file build/version.txt --clean --noconfirm --onefile --windowed --name clipmini --icon icon.ico --add-data "icon.ico;." --add-data "clipmini_qt/qml;clipmini_qt/qml" --add-data "build/conversion-deps-manifest.json;." --add-data "build/conversion-engine-seal.json;." --hidden-import PySide6.QtSvg --collect-submodules xml.dom --hidden-import html.parser --hidden-import optparse --hidden-import cProfile --hidden-import pstats --exclude-module pypdf --exclude-module pypdfium2 --exclude-module pypdfium2_raw --exclude-module markdown --exclude-module bs4 --exclude-module soupsieve --exclude-module openpyxl --exclude-module et_xmlfile --exclude-module yaml --exclude-module tomli_w --exclude-module markdownify --exclude-module defusedxml --exclude-module pillow_heif --exclude-module pysubs2 --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtQuick --collect-submodules comtypes run_qt.py
+      - name: Check packaged Windows launch and restart
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path dist/clipmini.exe
+          $v = (Get-Content VERSION -Raw).Trim()
+          $info = (Get-Item $exe).VersionInfo
+          if ($info.ProductName -ne '轻延' -or $info.ProductVersion -ne $v) { throw "Wrong product metadata: $info" }
+          $folder = Join-Path $env:RUNNER_TEMP 'qingyan-frozen'
+          $exe = $exe.Path
+          foreach ($i in 1..2) {
+            $p = Start-Process -FilePath $exe -ArgumentList "--smoke --data-dir `"$folder`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Preview exited with code $($p.ExitCode)" }
+            if (!(Test-Path "$folder/clipmini-v3.sqlite")) { throw 'No preview database' }
+          }
+          (Get-FileHash $exe -Algorithm SHA256).Hash
+      - name: Build installer with Inno Setup
+        env:
+          INPUT_VERSION: '3.0.41'
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 not found' }
+          if ($env:INPUT_VERSION) {
+            python -m PyInstaller --paths . --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
+            if ($LASTEXITCODE) { throw 'Helper build failed' }
+            $v = $env:INPUT_VERSION
+            $out = (Resolve-Path dist).Path
+          } else {
+            # 普通 push/PR 只验证安装脚本能编译，不产出正式安装包
+            $v = (Get-Content VERSION -Raw).Trim()
+            New-Item -ItemType Directory -Force dist | Out-Null
+            if (-not (Test-Path dist/clipmini.exe)) { Copy-Item icon.ico dist/clipmini.exe }
+            Copy-Item icon.ico dist/QingyanMigration.exe
+            $out = Join-Path $env:RUNNER_TEMP 'installer-check'
+          }
+          & $iscc "/DMyAppVersion=$v" "/O$out" installer/qingyan.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with code $LASTEXITCODE" }
+          $setup = Join-Path $out "Qingyan-v$v-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Installer not produced: $setup" }
+          (Get-FileHash $setup -Algorithm SHA256).Hash
+      - name: Verify migration on the release installer
+        shell: pwsh
+        run: ./installer/test-install.ps1
+      - run: Get-FileHash dist/clipmini.exe,dist/Qingyan-v3.0.41-Setup.exe -Algorithm SHA256 | Format-List | Out-File -Encoding utf8 dist/build-sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Windows-conversion-build
+          path: |
+            dist/clipmini.exe
+            dist/Qingyan-v*-Setup.exe
+            dist/conversion_deps/**
+            dist/conversion_tools/**
+            dist/build-sha256.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+
+  packaged:
+    needs: desktop
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: Windows-conversion-build, path: dist}
+      - run: python -m scripts.frozen_conversion_smoke dist/clipmini.exe
+  native-ui:
+    needs: desktop
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+      QY_UI_PREVIEW: ui-preview
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: Windows-conversion-build, path: dist}
+      - run: python -m scripts.ole_ring_smoke dist/clipmini.exe
+      - run: python -m scripts.frozen_workbench_smoke dist/clipmini.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy41-native-preview, path: ui-preview, if-no-files-found: error}
+  idle:
+    needs: desktop
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: Windows-conversion-build, path: dist}
+      - name: Fetch exact public v3.0.38 baseline, independently pinned
+        run: |
+          New-Item -ItemType Directory -Force baseline | Out-Null
+          curl.exe --fail --location --retry 2 "https://github.com/YNZYF/clipmini/releases/download/v3.0.38/clipmini.exe" -o baseline/clipmini.exe
+          if ($LASTEXITCODE) { throw 'Baseline not available' }
+          if ((Get-FileHash baseline/clipmini.exe).Hash.ToLower() -ne '55352cf22485be84a7ea36e9a621667d05469c03515c60827201c1b11cd78380') { throw 'Wrong baseline checksum' }
+      - run: python -m scripts.conversion_idle_compare baseline/clipmini.exe dist/clipmini.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy41-conversion-idle-report, path: idle-comparison.json}

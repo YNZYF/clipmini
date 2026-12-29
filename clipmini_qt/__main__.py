@@ -117,7 +117,7 @@ def main():
             if args.convert_shell:
                 from .conversion.shell import ACTIONS
                 if args.convert_shell in ACTIONS:
-                    QTimer.singleShot(0,lambda:backend.conversion.enqueue(args.shell_files,args.convert_shell,"默认"))
+                    QTimer.singleShot(0,lambda:backend.conversion.shell_request(args.shell_files,args.convert_shell))
             acknowledge(ack)
         quit_action=menu.addAction("退出")
         def quit_app():

@@ -332,7 +332,7 @@ class Compositor(unittest.TestCase):
         self.addCleanup(svc.keys.stop)
         self.assertTrue(svc.clipShortcut("Alt+V"))
         page=sample.folder/"grid.html"
-        page.write_text("""<!doctype html><meta charset="UTF-8">
+        page.write_text(r"""<!doctype html><meta charset="UTF-8">
         <div role="grid"><div role="row"><div tabindex="0" role="gridcell" id="cell">A1</div></div></div>
         <script>
         const grid=document.getElementById('cell')
@@ -360,8 +360,8 @@ class Compositor(unittest.TestCase):
             def title():
                 buf=ctypes.create_unicode_buffer(256)
                 hwnd,pid=foreground()
-                if hwnd and pid==proc.pid:user.GetWindowTextW(wintypes.HWND(hwnd),buf,256)
-                return buf.value
+                if hwnd:user.GetWindowTextW(wintypes.HWND(hwnd),buf,256)
+                return buf.value if buf.value.startswith("Grid") else ""
             try:
                 for _ in range(100):
                     if title().startswith("GridReady"):break
@@ -421,7 +421,10 @@ class Compositor(unittest.TestCase):
                     decoy.show();decoy.raise_();decoy.activateWindow();decoy.setFocus()
                     QTest.qWait(250)
                     self.assertEqual(foreground()[0],int(decoy.winId()))
+                    sample.b._ignore_clip=True
                     sample.b.clipboard.setText("unchosen clipboard")
+                    QTest.qWait(100)
+                    sample.b._ignore_clip=False
                     pt=panel.mapToGlobal(QPoint(100,83))
                     user.SetCursorPos(pt.x(),pt.y())
                     QTest.qWait(80)

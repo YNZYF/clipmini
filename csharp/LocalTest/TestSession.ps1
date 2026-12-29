@@ -7,8 +7,10 @@ if($devices -match '^CAM '){throw 'Camera-free disposable VM is required'}
 Write-Host "Device enumeration exited normally. Audio output found: $([bool]($devices -match '^SYS ')). No camera present."
 $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
 $sdk=Split-Path (Get-Command dotnet).Source
-dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:exe -main:SessionEntry -out:out/SessionCheck.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/SessionCheck.cs Desktop/InterruptionGuard.cs
+dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:winexe -main:SessionEntry -out:out/SessionCheck.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/SessionCheck.cs Desktop/InterruptionGuard.cs
 if($LASTEXITCODE){throw 'Test compile failed'}
 $env:QY_GENERATED_SESSION_TEST='1'
-& ./out/SessionCheck.exe
-if($LASTEXITCODE){throw "Missing camera or real lock not verified; see numeric outcomes above"}
+$p=Start-Process (Resolve-Path 'out/SessionCheck.exe') -PassThru
+if(!$p.WaitForExit(90000)){$p.Kill();throw 'Lock check timed out'}
+Get-Content out/session-results.log
+if($p.ExitCode){throw "Missing camera or real lock not verified; see numeric outcomes above"}

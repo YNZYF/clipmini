@@ -6,7 +6,7 @@ Item {
     property var owner:null
     property var directRail:null
     property var activeRail:null
-    function dismiss(){if(activeRail)activeRail.close()}
+    function dismiss(){let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close()}
     property int source:-1
     property int targetIndex:-1
     property real dx:0

@@ -33,7 +33,7 @@ Item {
     readonly property var overflow:full.slice(capacity-2,full.length-1)
     function claim(){
         if(!group)return
-        if(group.activeRail&&group.activeRail!==rail)group.activeRail.close()
+        if(group.activeRail&&group.activeRail!==rail&&typeof group.activeRail.close==="function")group.activeRail.close()
         group.activeRail=rail
     }
     function invoke(label){
@@ -60,6 +60,7 @@ Item {
     function slide(dx){if(dx<0)claim();reveal=Math.max(0,Math.min(extent,start-dx))}
     function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
     onVisibleChanged:if(!visible)close()
+    Component.onDestruction:if(group&&group.activeRail===rail)group.activeRail=null
     Timer{id:timeout;interval:5500;onTriggered:rail.close()}
     PointHandler{
         id:hold

@@ -76,7 +76,7 @@ TextArea{
     }
     // Observe the original editor press without replacing its native IME or click handling.
     property var activeRail:null
-    onMarksChanged:if(activeRail)activeRail.close()
+    onMarksChanged:{let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close()}
     signal noteAction(string command,string value,string key)
     property var slidingRail:null
     property int sortFrom:-1
@@ -180,7 +180,7 @@ TextArea{
 
                 let i=field.marks.findIndex(r=>p.y>=r.top-field.entrySpace/2&&p.y<r.top+r.span+field.entrySpace/2)
                 let item=i>=0?rows.itemAt(i):null
-                if(field.activeRail&&(!item||field.activeRail!==item.actions))field.activeRail.close()
+                if(field.activeRail&&(!item||field.activeRail!==item.actions)&&typeof field.activeRail.close==="function")field.activeRail.close()
                 if(!item||p.x>=field.leftPadding)return
                 let rail=item.actions
                 if(rail.reveal>0)return
@@ -217,7 +217,7 @@ TextArea{
     Timer{
         id:holdDelay;interval:340
         onTriggered:{
-            if(field.activeRail)field.activeRail.close()
+            if(field.activeRail&&typeof field.activeRail.close==="function")field.activeRail.close()
             if(!observe.active||!field.slidingRail||!field.visible)return
             field.deselect()
             field.follow(observe.pressedRow,0)

@@ -997,6 +997,58 @@ class Continuity(unittest.TestCase):
             self.main.restoreMain();QTest.qWait(180)
             self.main.grabWindow().save(str(out/"main-90-percent.png"))
 
+    def test_all_main_section_scales_and_card_handles(self):
+        b=self.b;b.editNote("合成记录");b.flush()
+        b.selectPage("@tasks");self.assertTrue(b.saveTask("","合成待办","","",0));task=b.tasks[0]["id"]
+        b.selectPage("");self.store.capture("合成剪贴板",[])
+        b.tools.configure(dict(reduce_motion=True,clip_pinned=True))
+        self.load();self.main.show();QTest.qWait(180)
+        pane=self.visual(self.main,"mainSectionZoom")
+        def wheel():
+            pos=pane.mapToScene(QPoint(int(pane.width()*.48),int(pane.height()*.50))).toPoint()
+            event=QWheelEvent(QPointF(pos),QPointF(self.main.mapToGlobal(pos)),QPoint(),QPoint(0,120),
+                              Qt.NoButton,Qt.ControlModifier,Qt.ScrollPhase.NoScrollPhase,False)
+            QCoreApplication.sendEvent(self.main,event);QTest.qWait(80)
+        def swipe(w,item):
+            at=item.mapToScene(QPoint(int(item.width()/2),int(item.height()/2))).toPoint()
+            QTest.mousePress(w,Qt.LeftButton,Qt.NoModifier,at)
+            for dx in (16,39,65,90):QTest.mouseMove(w,at-QPoint(dx,0),delay=15)
+            QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,at-QPoint(90,0));QTest.qWait(130)
+        for section,key in (("workspace","notes"),("clips","clips"),("每日回顾","review"),
+                            ("全局搜索","search"),("灵机一动","spark"),("备忘录","memo"),
+                            ("恢复中心","recovery"),("格式转换","conversion")):
+            self.main.setProperty("section",section);QTest.qWait(90)
+            self.assertEqual(pane.property("percent"),100,section)
+            wheel();self.assertEqual(pane.property("percent"),110,section)
+            self.assertEqual(b.tools.sectionZooms[key],110)
+        self.main.setProperty("section","settings");QTest.qWait(90)
+        wheel();self.assertEqual(pane.property("percent"),100)
+        self.main.setProperty("section","workspace");b.selectPage("@tasks");QTest.qWait(150)
+        self.assertEqual(pane.property("percent"),100)
+        wheel();self.assertEqual(b.tools.sectionZooms["tasks"],110)
+        # Task body has no broad swipe; dedicated handle retains action bar.
+        g=self.visual(self.main,"taskActionGrip"+task)
+        at=g.mapToScene(QPoint(10,12)).toPoint()
+        body=at-QPoint(120,0)
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,body)
+        QTest.mouseMove(self.main,body-QPoint(75,0),delay=30)
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,body-QPoint(75,0));QTest.qWait(120)
+        grip=self.visual(self.main,"taskActionGrip"+task)
+        self.assertTrue(grip.isVisible())
+        swipe(self.main,grip);self.assertTrue(self.visual(self.main,"task"+task+"Tray").isVisible())
+        self.assertEqual(b.tasks[0]["text"],"合成待办")
+        b.selectPage("");self.main.setProperty("section","clips");QTest.qWait(130)
+        g=self.visual(self.main,"historyActionGrip0")
+        swipe(self.main,g);self.assertTrue(self.visual(self.main,"clipTray").isVisible())
+        self.assertIn("合成剪贴板",self.store.data["history"])
+        b.services.clipRequested.emit();QTest.qWait(160)
+        panel=self.main.findChild(QObject,"clipPanel")
+        g=self.visual(panel,"quickActionGrip0")
+        swipe(panel,g);self.assertTrue(self.visual(panel,"clipTray").isVisible())
+        self.assertFalse(panel.property("inserting"),"action grip must never paste a clipboard row")
+        panel.hide()
+        self.assertEqual(b.noteText,"合成记录")
+
     def test_focus_resume_and_break(self):
         from clipmini_qt.focus import Focus
         f=self.b.focusClock
@@ -2389,8 +2441,8 @@ class Continuity(unittest.TestCase):
         click("hue3")
         self.assertEqual(Notebook(self.b).rows[0]["hue"],3)
         n=self.visual(self.main,"sparkWall").property("count")
-        hit=self.visual(self.main,"sparkHit")
-        p=hit.mapToScene(QPoint(int(hit.width()*.75),int(hit.height()*.6))).toPoint()
+        grip=self.visual(self.main,"paperActionGrip0")
+        p=grip.mapToScene(QPoint(int(grip.width()/2),int(grip.height()/2))).toPoint()
         QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,p)
         for dx in (18,42,68,94):
             QTest.mouseMove(self.main,p-QPoint(dx,0),delay=25)

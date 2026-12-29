@@ -1,11 +1,11 @@
 """Native clicks against the exact frozen workbench, using UI Automation and real pointer events."""
-import os,sys,subprocess as sp,tempfile,time,json,sqlite3,ctypes as C
+import math,os,sys,subprocess as sp,tempfile,time,json,sqlite3,ctypes as C
 from ctypes import wintypes as W
 from pathlib import Path
 from PIL import Image,ImageGrab
 from clipmini_qt.store import Store
 from clipmini_qt.selection import automation
-from scripts.ole_ring_smoke import U,win,until,activate,rect,hash,target,key
+from scripts.ole_ring_smoke import U,win,until,activate,rect,hash,target,key,slide
 
 def find_control(hwnd,name,kind=50000,right=False):
     client,api=automation();root=client.ElementFromHandle(hwnd)
@@ -125,6 +125,26 @@ def main():
             print("Synthetic stored profiles:",stored_settings(data/"clipmini-v3.sqlite").get("ring_profiles",{}),flush=True)
             # Actual native three-pane function selection must persist to the source profile.
             until(lambda:stored_settings(data/"clipmini-v3.sqlite").get("ring_profiles",{}).get("图片",{}).get("back",[None])[0]=="png",7,"native profile back replacement persisted")
+            # Drag an occupied wedge on the actual Windows three-column editor.
+            scroll_to(h,"环形槽位预览",kind=0)
+            def wedge_point(i):
+                node=until(lambda:shown_control(h,"环形槽位预览",kind=0),6,"visible ring layout")
+                q=node.CurrentBoundingRectangle;angle=-math.pi/2+i*math.pi/4
+                radius=(min(q.right-q.left,q.bottom-q.top)/2-13)*.68
+                return round((q.left+q.right)/2+math.cos(angle)*radius),round((q.top+q.bottom)/2+math.sin(angle)*radius)
+            profile=stored_settings(data/"clipmini-v3.sqlite")["ring_profiles"]["图片"]["back"]
+            assert len(profile)>=2
+            def drag_wedge(a,b):
+                p0,p1=wedge_point(a),wedge_point(b)
+                U.SetCursorPos(*p0);time.sleep(.1);U.mouse_event(2,0,0,0,0)
+                try:slide(p0,p1,16)
+                finally:U.mouse_event(4,0,0,0,0)
+                time.sleep(.25)
+            drag_wedge(0,1)
+            until(lambda:stored_settings(data/"clipmini-v3.sqlite")["ring_profiles"]["图片"]["back"]==[profile[1],profile[0]]+profile[2:],7,"physical wedge reorder persisted")
+            drag_wedge(1,0)
+            until(lambda:stored_settings(data/"clipmini-v3.sqlite")["ring_profiles"]["图片"]["back"]==profile,7,"physical wedge reorder restored")
+            print("PASS exact packaged physical drag rearranged and restored real profile slots",flush=True)
             snap(h,"16-windows-three-pane-profile-editor.png")
             # Using the newly selected back-face target on two files in different folders must
             # produce a result in each source folder, even when workbench saves elsewhere.

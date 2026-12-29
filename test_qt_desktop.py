@@ -451,9 +451,15 @@ class Compositor(unittest.TestCase):
         from PySide6.QtWidgets import QPlainTextEdit
         from PySide6.QtCore import QPoint
         from clipmini_qt.selection import foreground
+        from unittest.mock import patch
+        from clipmini_qt.features import system_motion_enabled
+        print('Actual Windows animation policy:',system_motion_enabled(),flush=True)
         app=QApplication.instance() or QApplication([])
         app.setQuitOnLastWindowClosed(False)
-        with TemporaryDirectory() as tmp:
+        # This test explicitly exercises animated liquid then the clipboard.
+        # The real OS-disabled path has its own dedicated test; do not change
+        # machine settings to make this animation-specific fixture deterministic.
+        with TemporaryDirectory() as tmp, patch('clipmini_qt.features.system_motion_enabled',return_value=True):
             root=Path(tmp)
             store=Store(root/"test.sqlite",root/"none")
             b=Controller(Workspace(store),root,configure(root))
@@ -477,8 +483,11 @@ class Compositor(unittest.TestCase):
                     if liquid.property("compiled"):break
                     QTest.qWait(50)
                 self.assertTrue(liquid.property("compiled"))
-                main.requestActivate()
-                QTest.qWait(180)
+                main.raise_();main.requestActivate()
+                for _ in range(20):
+                    QTest.qWait(100)
+                    if main.isActive() and liquid.property('playing'):break
+                print('Liquid foreground',main.isActive(),'systemMotion',b.tools.systemMotion,'level',liquid.property('level'),'compiled',liquid.property('compiled'),flush=True)
                 self.assertTrue(liquid.property("playing"))
                 b.tools.configure(dict(flow_strength=2,appearance="深色"))
                 QTest.qWait(85)

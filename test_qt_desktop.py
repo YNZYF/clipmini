@@ -133,6 +133,10 @@ class Compositor(unittest.TestCase):
                 self.assertIsNone(b.desktop.affinity.handle)
                 self.assertFalse(b.desktop.timer.isActive())
                 self.assertFalse(b.desktop.source)
+                buffer=panel.findChild(QObject,'lensTexture')
+                self.assertIsNotNone(buffer)
+                self.assertIsNone(buffer.property('sourceItem'))
+                self.assertEqual((buffer.property('textureSize').width(),buffer.property('textureSize').height()),(1,1))
                 for _ in range(6):
                     QMetaObject.invokeMethod(panel,"showPanel")
                     QTest.qWait(480)

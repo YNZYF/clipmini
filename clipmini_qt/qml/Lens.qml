@@ -45,7 +45,12 @@ Item {
     // decorative surface appropriate to the current rendering backend.
     Loader {
         id:opticalLayer;anchors.fill:parent
-        active:!lens.secondary||(lens.refract&&lens.active)
+        property bool used:false
+        // Keep the compiled lens after the first opted-in GPU use; do not
+        // allocate the optical layer for ordinary hidden secondary windows.
+        active:!lens.secondary||(lens.refract&&lens.active)||used
+        visible:!lens.secondary||(lens.refract&&lens.active)
+        onLoaded:used=true
         sourceComponent:Component{
         Item{
             readonly property bool compiled:!!gpuLayer.item&&gpuLayer.item.compiled
@@ -88,17 +93,24 @@ Item {
         }
     }
     Loader{
-        id:gpuLayer;anchors.fill:parent;active:lens.active
+        id:gpuLayer;anchors.fill:parent
+        property bool used:false
+        active:lens.active||used
+        visible:lens.active
+        onLoaded:used=true
         sourceComponent:Component{
         Item{
             readonly property bool compiled:shader.compiled
     ShaderEffectSource{
-        id:texture;sourceItem:backdrop
-        hideSource:shader.compiled
+        id:texture;objectName:"lensTexture"
+        // When collapsed/disconnected, remove the captured texture and
+        // release the large target. Shader compilation itself remains cached.
+        sourceItem:lens.active?backdrop:null
+        hideSource:lens.active&&shader.compiled
         visible:false;live:lens.active
         // Bounded physical-pixel buffer on scaled displays. Foreground text
         // is never included in the lens texture or refracted.
-        textureSize:Qt.size(Math.max(1,Math.ceil(lens.width*lens.textureScale)),Math.max(1,Math.ceil(lens.height*lens.textureScale)))
+        textureSize:lens.active?Qt.size(Math.max(1,Math.ceil(lens.width*lens.textureScale)),Math.max(1,Math.ceil(lens.height*lens.textureScale))):Qt.size(1,1)
     }
     ShaderEffect {
         id:shader

@@ -7,6 +7,10 @@ TextArea{
     id:field
     property bool snippets:false
     textFormat:TextEdit.PlainText
+    // Qt 6.9+ supplies its own default text-edit context menu. Disable it
+    // so a real Windows right click cannot stack a second English menu on
+    // the themed row operations. All edit commands remain available below.
+    ContextMenu.menu:null
     property bool compactPage:false
     property int gapPercent:compactPage?138:158
     onGapPercentChanged:spaceDelay.restart()
@@ -36,7 +40,9 @@ TextArea{
     selectionColor:Theme.selected
     selectedTextColor:"white"
     Keys.onPressed:event=>{
-        if(event.matches(StandardKey.Copy) && selectedText){
+        if(event.key===Qt.Key_Menu||(event.key===Qt.Key_F10&&event.modifiers===Qt.ShiftModifier)){
+            field.contextAt(cursorRectangle.x,cursorRectangle.y);event.accepted=true
+        }else if(event.matches(StandardKey.Copy) && selectedText){
             backend.copyPlain(selectedText)
             event.accepted=true
         }else if(snippets)Snippets.expand(field,event,true)
@@ -73,6 +79,36 @@ TextArea{
                          top:rect.y,h:rect.height,span:end.y-rect.y+end.height})
         }
         return result
+    }
+    function openTextMenu(px,py){
+        editContext.x=Math.max(0,Math.min(width-editContext.width,px))
+        editContext.y=py
+        editContext.open()
+    }
+    function contextAt(px,py){
+        if(snippets){
+            let at=marks.findIndex(r=>py>=r.top-entrySpace/2&&py<r.top+r.span+entrySpace/2)
+            let row=at>=0?rows.itemAt(at):null
+            if(row){row.actions.open();return}
+        }
+        openTextMenu(px,py)
+    }
+    TapHandler{
+        acceptedButtons:Qt.RightButton
+        onTapped:field.contextAt(point.position.x,point.position.y)
+    }
+    GlassMenu{
+        id:editContext;objectName:"recordEditContext"
+        parent:field;popupType:Popup.Item
+        GlassMenuItem{objectName:"recordMenuUndo";text:"撤销";enabled:!field.readOnly&&field.canUndo;onTriggered:field.undo()}
+        GlassMenuItem{text:"重做";enabled:!field.readOnly&&field.canRedo;onTriggered:field.redo()}
+        MenuSeparator{}
+        GlassMenuItem{text:"剪切";enabled:!field.readOnly&&!!field.selectedText;onTriggered:field.cut()}
+        GlassMenuItem{text:"复制所选文字";enabled:!!field.selectedText;onTriggered:backend.copyPlain(field.selectedText)}
+        GlassMenuItem{objectName:"recordMenuPaste";text:"粘贴";enabled:!field.readOnly&&field.canPaste;onTriggered:field.paste()}
+        GlassMenuItem{text:"删除所选文字";enabled:!field.readOnly&&!!field.selectedText;onTriggered:field.remove(field.selectionStart,field.selectionEnd)}
+        MenuSeparator{}
+        GlassMenuItem{objectName:"recordMenuSelectAll";text:"全选";enabled:field.length>0;onTriggered:field.selectAll()}
     }
     // Observe the original editor press without replacing its native IME or click handling.
     property var activeRail:null
@@ -261,10 +297,11 @@ TextArea{
                 height:mark.height+field.entrySpace
                 readonly property string value:field.text.slice(mark.modelData.pos,mark.modelData.end-1)
                 caption:reveal>0?value:""
-                tools:["复制","转待办","专注","AI","贴桌面","关联","选中"]
+                tools:["复制","转待办","专注","AI","贴桌面","关联","选中","文字编辑"]
                 canPin:!!key;canDelete:!!key
                 onAction:label=>{
                     if(label==="选中"){field.forceActiveFocus();field.select(mark.modelData.pos,mark.modelData.end-1)}
+                    else if(label==="文字编辑")field.openTextMenu(field.cursorRectangle.x,mark.y+mark.modelData.h)
                     else field.noteAction(label,value,key)
                 }
                 property string key:""
@@ -290,10 +327,6 @@ TextArea{
             ToolTip.visible:gutterHover.hovered&&!field.arranging
             ToolTip.delay:450;ToolTip.text:"上下拖动排序 · 点击选择整条"
             readonly property alias actions:toolsRail
-            TapHandler{
-                parent:toolsRail;enabled:field.snippets;acceptedButtons:Qt.RightButton
-                onTapped:toolsRail.open()
-            }
             TapHandler{enabled:field.showNumbers&&!field.arranging;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }
     }

@@ -103,6 +103,7 @@ Item {
             model:rail.reveal&&rail.full.length>rail.capacity?rail.overflow:[]
             delegate:GlassMenuItem{
                 required property string modelData
+                objectName:rail.tag+"Overflow-"+modelData
                 text:modelData
                 onTriggered:rail.invoke(modelData)
             }

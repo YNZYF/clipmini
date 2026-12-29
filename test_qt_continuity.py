@@ -997,6 +997,27 @@ class Continuity(unittest.TestCase):
             self.main.restoreMain();QTest.qWait(180)
             self.main.grabWindow().save(str(out/"main-90-percent.png"))
 
+    def test_unified_record_edit_context(self):
+        content="原始文本第一行\n第二行不应改变"
+        self.b.editNote(content);self.b.flush()
+        self.b.tools.configure(dict(reduce_motion=True))
+        self.load();self.main.show();QTest.qWait(160)
+        editor=self.visual(self.main,"mainEditor")
+        at=editor.mapToScene(QPoint(160,int(editor.property("marks").toVariant()[0]["top"]+8))).toPoint()
+        QTest.mouseClick(self.main,Qt.RightButton,Qt.NoModifier,at);QTest.qWait(110)
+        self.assertTrue(self.visual(self.main,"note1Tray").isVisible())
+        more=self.visual(self.main,"note1Action4")
+        QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,more.mapToScene(QPoint(12,10)).toPoint());QTest.qWait(150)
+        action=self.visual(self.main,"note1Overflow-文字编辑")
+        QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,action.mapToScene(QPoint(32,16)).toPoint());QTest.qWait(170)
+        menu=editor.findChild(QObject,"recordEditContext")
+        self.assertTrue(menu.property("opened"))
+        select=self.visual(self.main,"recordMenuSelectAll")
+        QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,select.mapToScene(QPoint(25,15)).toPoint());QTest.qWait(100)
+        self.assertEqual(editor.property("selectedText"),content)
+        self.assertEqual(self.b.noteText,content)
+        self.assertFalse(menu.property("opened"))
+
     def test_all_main_section_scales_and_card_handles(self):
         b=self.b;b.editNote("合成记录");b.flush()
         b.selectPage("@tasks");self.assertTrue(b.saveTask("","合成待办","","",0));task=b.tasks[0]["id"]

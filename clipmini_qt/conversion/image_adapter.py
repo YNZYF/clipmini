@@ -48,12 +48,19 @@ def frames(path,settings,all_frames,cancel):
     ext=Path(path).suffix.lower()
     max_size=int(settings.get("max_size",0))
     if max_size<0 or max_size>16000:raise ValueError("最大边长必须为 0–16000")
-    if ext==".svg":
-        source=svg_image(path,max_size)
+    if ext in (".heic",".heif"):
+        from .heif_reader import decode
+        images,duration,n=decode(path,all_frames,MAX_PIXELS,MAX_TOTAL,cancel)
+        for i,out in enumerate(images):
+            cancel()
+            if max_size and max(out.size)>max_size:out.thumbnail((max_size,max_size),Image.Resampling.LANCZOS)
+            if settings.get("gray"):
+                gray=ImageOps.grayscale(out)
+                out=Image.merge("RGBA",(gray,gray,gray,out.getchannel("A")))
+            images[i]=out
+        return images,duration,n
+    if ext==".svg":source=svg_image(path,max_size)
     else:
-        if ext in (".heic",".heif"):
-            import pillow_heif
-            pillow_heif.register_heif_opener()
         Image.MAX_IMAGE_PIXELS=MAX_PIXELS
         source=Image.open(path)
     with source:

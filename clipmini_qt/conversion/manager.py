@@ -14,7 +14,7 @@ from .gesture import DragGesture,MODS
 DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",parallel=2,quality=80,max_size=0,gray=False,strip=True,
               pinned=[],hidden=[],presets=[],context_menu=False,dpi=144,pages="",sheet="",audio_bitrate=192,video_bitrate=4000,
               gif_fps=12,gif_width=640,hardware=True,ffmpeg_path="",order=[],hidden_groups=[],template="{name}",
-              clipboard_output="path",hotkey="Ctrl+Alt+Y")
+              clipboard_output="path",hotkey="Ctrl+Alt+Y",prefer_system=True)
 GROUPS=["图片","PDF","文字","数据","音频","视频","压缩包"]
 def group_for(action):
     if action in IMAGE or action=="pdf":return "图片"

@@ -65,10 +65,12 @@ ColumnLayout{
     RowLayout{Layout.fillWidth:true;Label{text:"硬件编码优先";color:Theme.ink;Layout.fillWidth:true}
         GlassSwitch{checked:c.settings.hardware;onToggled:c.configure({hardware:checked})}
     }
-    RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;text:c.settings.ffmpeg_path||"自动检查本机 PATH / 内置离线引擎";color:Theme.secondary;wrapMode:Text.Wrap}
+    RowLayout{Layout.fillWidth:true;Label{Layout.fillWidth:true;text:c.settings.ffmpeg_path||(c.settings.prefer_system?"自动检查本机 PATH / 内置离线引擎":"使用已校验的内置引擎");color:Theme.secondary;wrapMode:Text.Wrap}
         GlassButton{text:"选择 FFmpeg";onClicked:ff.open()}
         GlassButton{text:"自动";onClicked:c.configure({ffmpeg_path:""})}
     }
+    RowLayout{Layout.fillWidth:true;Label{text:"优先复用系统已安装 FFmpeg";color:Theme.ink;Layout.fillWidth:true}
+        GlassSwitch{checked:c.settings.prefer_system;onToggled:c.configure({prefer_system:checked})}}
     Label{text:"预设管理";font.bold:true;color:Theme.ink}
     RowLayout{Layout.fillWidth:true
         GlassField{id:presetName;Layout.fillWidth:true;placeholderText:"例如 高清分享"}

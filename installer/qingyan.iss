@@ -90,6 +90,9 @@ Source: "..\dist\QingyanMigration.exe"; Flags: dontcopy
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: replacesameversion
 Source: "安全说明.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "许可说明.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\conversion_deps\*"; DestDir: "{app}\conversion_deps"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+Source: "..\dist\conversion_tools\*"; DestDir: "{app}\conversion_tools"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
+Source: "..\docs\format-conversion.md"; DestDir: "{app}"; DestName: "格式转换说明.md"; Flags: ignoreversion
 
 [INI]
 Filename: "{app}\.qingyan-install"; Section: "Qingyan"; Key: "Version"; String: "{#MyAppVersion}"

@@ -15,10 +15,14 @@
 
 ## 依赖和许可证
 
-Python 依赖锁定在 requirements-conversion-win.lock。Pillow 已存在（MIT-CMU 等）；pillow-heif（BSD 3-Clause，libheif 等依赖各自许可证），QtSvg/QPdfWriter 属现有 Qt LGPL；pypdfium2/PDFium（BSD/Apache 及附属许可）、pypdf（BSD 3-Clause）；Markdown、BeautifulSoup、markdownify、openpyxl、PyYAML、tomli-w、defusedxml 等 MIT/BSD/PSF 许可。媒体使用独立 FFmpeg LGPL 构建，仅本机协议；对应源代码、锁定版本、配置和许可证随引擎另附。7-Zip 采用官方 CLI，LGPL/BSD 和 unRAR 限制；不提供 RAR 压缩。默认保留相应第三方许可说明；如手工选择系统已有 FFmpeg，使用其实际许可与编码支持。
+Python 依赖锁定在 requirements-conversion-win.lock。Pillow 已存在（MIT-CMU 等）；只读 libheif/libde265（LGPL 3.0+，无 GPL x265 编码器；不分发官方 Pillow-HEIF GPL 二进制 wheel），QtSvg/QPdfWriter 属现有 Qt LGPL；pypdfium2/PDFium（BSD/Apache 及附属许可）、pypdf（BSD 3-Clause）；Markdown、BeautifulSoup、markdownify、openpyxl、PyYAML、tomli-w、defusedxml 等 MIT/BSD/PSF 许可。媒体使用独立 FFmpeg LGPL 构建，仅本机协议；对应源代码、锁定版本、配置和许可证随引擎另附。7-Zip 采用官方 CLI，LGPL/BSD 和 unRAR 限制；不提供 RAR 压缩。默认保留相应第三方许可说明；如手工选择系统已有 FFmpeg，使用其实际许可与编码支持。
 
 ## 分期验收清单
 
 第一期-1：真实 Explorer Ctrl 普通复制、OLE 文件进入环形菜单、中心/Esc取消、质量预设、混合格式、源图哈希、透明图/动画、HEIC/AVIF/SVG、原子无覆盖。
 第一期-2：真实 PDF 逐页解码、合并/拆分/压缩、结构化数据往返、表格公式作为文本、危险 XML、真实媒体解码、归档打包解压和拒绝越界路径/链接。
 第一期-3：设置持久化、格式拖排、当前用户右键/单实例、安装与便携、迁移、卸载清理、原软件全部回归、批量与大文件取消、内存和启动速度。真实办公软件账户、多屏不同 DPI、不同物理显卡仍需对应环境验证，不以虚拟机冒充。
+
+## 伴随目录与更新
+
+conversion_deps 与 conversion_tools 必须和程序在同一目录，首次调用转换子进程时才校验并加载。安装版由 Inno 一并部署；便携版请完整解压，不要只复制 EXE。首次公开升级到含伴随目录的版本应通过完整安装包交付，不能仅替换旧版本自动更新所使用的单个 EXE。本任务保留主分支与线上更新入口不动。

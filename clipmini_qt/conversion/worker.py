@@ -1,9 +1,27 @@
 """One explicit conversion operation in an isolated subprocess; all inputs remain local."""
 import json
+import hashlib
 from pathlib import Path
 import sys
 import os
 from .registry import local_file,targets,extension,ARCHIVES,IMAGE,TEXT,DATA,AUDIO,VIDEO,DIR_ACTIONS
+
+def load_extra():
+    """Optional Python/native dependencies are never unpacked or imported by the desktop process."""
+    if not getattr(sys,"frozen",False):return
+    root=Path(sys.executable).resolve().parent/"conversion_deps"
+    try:
+        m=json.loads((Path(sys._MEIPASS)/"conversion-deps-manifest.json").read_text(encoding="utf-8"))
+        actual={p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+        if actual!=set(m):raise ValueError()
+        for rel,expected in m.items():
+            p=root/rel
+            if not p.resolve().is_relative_to(root.resolve()) or p.is_symlink():raise ValueError()
+            with p.open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=expected:raise ValueError()
+    except (OSError,ValueError,AttributeError):raise ValueError("转换依赖文件缺失或校验失败，请使用完整安装包或完整便携文件夹")
+    sys.dont_write_bytecode=True
+    sys.path.insert(0,str(root))
 
 def run(args):
     if len(args)!=1:return 3
@@ -24,6 +42,7 @@ def run(args):
         out=Path(config["out"])
         if not out.is_absolute() or not out.name.startswith(".qingyan-convert-") or out.is_symlink():
             raise ValueError("输出临时文件无效")
+        load_extra()
         settings=config.get("settings",{})
         if action in DIR_ACTIONS and not out.is_dir():raise ValueError("转换输出文件夹无效")
         if action in ARCHIVES or action=="extract":

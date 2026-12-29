@@ -1,0 +1,72 @@
+"""Exercise exact frozen app's conversion-worker dispatch, with all runtime sidecars."""
+import base64,binascii,hashlib,json,math,os,struct,subprocess as sp,sys,tempfile,wave
+from pathlib import Path
+from PIL import Image
+from pypdf import PdfReader
+from openpyxl import load_workbook
+from clipmini_qt.conversion.outputs import staging
+from clipmini_qt.conversion.registry import DIR_ACTIONS
+if os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":raise SystemExit("Disposable Windows only")
+exe=Path(sys.argv[1]).resolve()
+ff=exe.parent/"conversion_tools/ffmpeg/ffmpeg.exe"
+probe=ff.with_name("ffprobe.exe")
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def verify_stream(p,kind):
+    r=sp.run([str(probe),"-v","error","-show_entries","stream=codec_type","-of","csv=p=0",str(p)],capture_output=True,check=True)
+    assert kind.encode() in r.stdout,(p.name,r.stdout)
+def main():
+    with tempfile.TemporaryDirectory(prefix="qy-frozen-conversion-") as tmp:
+        root=Path(tmp)
+        def operation(paths,action,suffix="",**settings):
+            paths=[Path(p).resolve() for p in paths]
+            hashes=[sha(p) for p in paths]
+            j=Path(tempfile.mkdtemp(dir=root));out=staging(root,suffix,action in DIR_ACTIONS)
+            config={"paths":[str(p) for p in paths],"action":action,"out":str(out),"settings":{"prefer_system":False,"hardware":False,**settings}}
+            job=j/"job.json";job.write_text(json.dumps(config),encoding="utf-8")
+            p=sp.run([str(exe),"--conversion-worker",str(job)],timeout=90)
+            res=json.loads((j/"result.json").read_text(encoding="utf-8"))
+            assert p.returncode==0 and res.get("ok"),(action,p.returncode,res)
+            assert all(sha(p)==h for p,h in zip(paths,hashes))
+            print("FROZEN PASS",action,flush=True)
+            return out
+        a=root/"a.png";Image.new("RGBA",(24,18),(100,80,220,150)).save(a)
+        b=operation([a],"jpg",".jpg",max_size=12)
+        with Image.open(b) as im:assert im.size==(12,9)
+        heic=root/"native.heic";heic.write_bytes(base64.b64decode(Path("tests/fixtures/reader-only-generated.heic.b64").read_text()))
+        out=operation([heic],"avif",".avif")
+        with Image.open(out) as im:assert im.size==(32,24)
+        svg=root/"vector.svg";svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="15"><rect width="20" height="15" fill="#0055dd"/></svg>')
+        out=operation([svg],"png",".png")
+        with Image.open(out) as im:assert im.size==(20,15)
+        pdf=operation([a,b],"pdf_merge",".pdf")
+        assert len(PdfReader(pdf).pages)==2
+        raster=operation([pdf],"pdf_png",pages="1",dpi=144)
+        with Image.open(next(raster.glob("*.png"))) as im:assert im.size==(48,36)
+        csv=root/"a.csv";csv.write_text("name,quantity\nalpha,4\nbeta,6\n",encoding="utf-8")
+        xlsx=operation([csv],"xlsx",".xlsx")
+        w=load_workbook(xlsx,read_only=True);assert w.active["A2"].value=="alpha";w.close()
+        j=operation([xlsx],"json",".json");assert json.loads(j.read_text(encoding="utf-8"))[0]["name"]=="alpha"
+        md=root/"a.md";md.write_text("# Heading\n\n**Bold text**",encoding="utf-8")
+        html=operation([md],"html",".html");assert "<h1>Heading</h1>" in html.read_text(encoding="utf-8")
+        for ext in ("zip","7z","tar"):
+            ar=operation([csv],ext,"."+ext);d=operation([ar],"extract")
+            assert (d/csv.name).read_bytes()==csv.read_bytes()
+        rar=root/"safe.rar";lines=Path("tests/fixtures/safe-rar.uu").read_bytes().splitlines()[1:]
+        rar.write_bytes(b"".join(binascii.a2b_uu(x) for x in lines if x not in (b"end",b"`",b" ")))
+        d=operation([rar],"extract");assert (d/"test.txt").read_bytes()==b"test text document\r\n"
+        # Generated basic sine is a diagnostic test signal, not musical content.
+        wav=root/"single.wav"
+        with wave.open(str(wav),"wb") as w:
+            w.setparams((1,2,16000,0,"NONE","not compressed"))
+            w.writeframes(b"".join(struct.pack("<h",int(7000*math.sin(i*.15))) for i in range(16000)))
+        for ext in ("mp3","flac","aac","ogg","m4a"):
+            out=operation([wav],ext,"."+ext);verify_stream(out,"audio")
+        raw=root/"raw.rgb";raw.write_bytes(b"".join(bytes([i*20,100,220])*96*64 for i in range(12)))
+        clip=root/"clip.avi"
+        sp.run([str(ff),"-nostdin","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-video_size","96x64","-framerate","12","-i",str(raw),"-i",str(wav),"-t","1","-c:v","mpeg4","-c:a","libmp3lame",str(clip)],check=True)
+        for ext in ("mp4","mkv","mov","webm","video_gif","extract_mp3","extract_aac"):
+            suffix={"video_gif":"gif","extract_mp3":"mp3","extract_aac":"aac"}.get(ext,ext)
+            out=operation([clip],ext,"."+suffix,max_size=240);verify_stream(out,"audio" if ext.startswith("extract") else "video")
+        avi=operation([operation([clip],"mp4",".mp4")],"avi",".avi");verify_stream(avi,"video")
+        print("Exact frozen worker outputs, source preservation, all categories passed.",flush=True)
+if __name__=="__main__":main()

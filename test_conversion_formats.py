@@ -85,7 +85,7 @@ class Formats(unittest.TestCase):
                 w.writeframes(b"".join(struct.pack("<h",int(7000*math.sin(i*.15))) for i in range(16000)))
             import clipmini_qt.conversion.tools as tools
             before=sha(wav)
-            settings={"hardware":False,"max_size":240}
+            settings={"hardware":False,"max_size":240,"prefer_system":not bool(os.environ.get("QY_MEDIA_TEST"))}
             for ext in ("mp3","flac","aac","ogg","m4a"):
                 p=d/("a."+ext);media.convert(wav,ext,p,settings,no,progress);self.assertGreater(p.stat().st_size,500)
                 probe=tools.find_tool("ffprobe",settings)

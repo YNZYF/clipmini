@@ -37,6 +37,17 @@ Remove-Item "$dest\unrelated.txt"
 Invoke-Wizard $setup "$dir /TASKS=`"desktopicon,startmenuicon,autostart`"" 'install'
 Assert-Privacy $dest 'local' 'empty'
 if ((Get-FileHash $exe).Hash -ne (Get-FileHash dist/clipmini.exe).Hash) { throw 'Payload changed' }
+if (Test-Path "dist/conversion_tools") {
+    foreach ($group in @('conversion_tools','conversion_deps')) {
+        $origin=(Resolve-Path "dist/$group").Path
+        foreach ($file in (Get-ChildItem $origin -Recurse -File)) {
+            $relative=$file.FullName.Substring($origin.Length+1)
+            $installed=Join-Path (Join-Path $dest $group) $relative
+            if (!(Test-Path -LiteralPath $installed) -or ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $installed).Hash)) { throw "Conversion sidecar changed: $group/$relative" }
+        }
+    }
+}
+
 if ((Get-ItemPropertyValue $key LennyQt) -ne "`"$exe`" --data-dir `"$dest`"") { throw 'Startup command mismatch' }
 if (!(Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) '轻延.lnk'))) { throw 'Missing shortcut' }
 if ((Start-Process $exe -ArgumentList "--smoke --data-dir `"$dest`"" -Wait -PassThru).ExitCode) { throw 'Launch failed' }

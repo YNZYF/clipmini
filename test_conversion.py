@@ -43,10 +43,10 @@ class ConversionTests(unittest.TestCase):
             with Image.open(dst) as q:
                 r,g,b,a=q.getpixel((1,1));self.assertEqual(a,128);self.assertLess(max(r,g,b)-min(r,g,b),4)
     def test_heic_and_avif(self):
-        import pillow_heif
         with TemporaryDirectory() as d:
             a=Path(d)/"x.heic";out=Path(d)/"x.avif"
-            pillow_heif.from_pillow(Image.new("RGB",(32,24),"blue")).save(a)
+            import base64
+            a.write_bytes(base64.b64decode((Path(__file__).resolve().parent/"tests/fixtures/reader-only-generated.heic.b64").read_text()))
             convert([str(a)],"avif",out,{},lambda:None,lambda x:None)
             with Image.open(out) as q:self.assertEqual(q.size,(32,24))
     def test_cancel_never_writes(self):

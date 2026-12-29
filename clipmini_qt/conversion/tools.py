@@ -17,24 +17,34 @@ def find_tool(name,settings):
         q=p if name=="ffmpeg" else p.with_name(filename)
         if not local_file(q):raise ValueError("指定 FFmpeg 安装不完整，请选可信的本机程序")
         return str(q)
-    if name in ("ffmpeg","ffprobe"):
+    if name in ("ffmpeg","ffprobe") and settings.get("prefer_system",True):
         # Use only absolute local PATH entries, never the current directory or network share.
         for root in os.environ.get("PATH","").split(os.pathsep):
             p=Path(root.strip('"'))
             if p.is_absolute() and local_file(p/filename):return str(p/filename)
-    base=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[2]))/"conversion_tools"
-    folder=base/("7zip" if name=="7z" else "ffmpeg")
+    folder=verified_folder("7zip" if name=="7z" else "ffmpeg")
     p=folder/filename
     if not local_file(p):raise ValueError(f"本机没有可用的 {name} 引擎")
+    return str(p)
+
+def verified_folder(group):
+    # Large native engines live next to the EXE, not in its one-file startup extraction.
+    root=Path(sys.executable).resolve().parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parents[2]
+    folder=root/"conversion_tools"/group
     try:
-        m=json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
+        manifest=folder/"manifest.json"
+        if getattr(sys,"frozen",False):
+            seal=json.loads((Path(sys._MEIPASS)/"conversion-engine-seal.json").read_text(encoding="utf-8"))
+            if hashlib.sha256(manifest.read_bytes()).hexdigest()!=seal[group]:raise ValueError()
+        m=json.loads(manifest.read_text(encoding="utf-8-sig"))
         for entry,digest in m.items():
             v=folder/entry
             if v.name!=entry or not local_file(v):raise ValueError()
             with v.open("rb") as f:
                 if hashlib.file_digest(f,"sha256").hexdigest()!=digest.lower():raise ValueError()
-    except (OSError,ValueError,AttributeError):raise ValueError("内置转换引擎校验失败")
-    return str(p)
+        if not m or any(p.is_file() and p.name!="manifest.json" and p.name not in m for p in folder.iterdir()):raise ValueError()
+    except (OSError,ValueError,AttributeError,KeyError):raise ValueError("内置转换引擎校验失败或尚未安装")
+    return folder
 
 def process_job(p):
     # Keep owned media/archive descendants in a kill-on-close job where Windows permits nesting.

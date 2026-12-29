@@ -220,6 +220,7 @@ jobs:
         with: {name: Windows-conversion-build, path: dist}
       - run: python -m scripts.ole_ring_smoke dist/clipmini.exe
       - run: python -m scripts.frozen_workbench_smoke dist/clipmini.exe
+        if: always()
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: {name: qy41-native-preview, path: ui-preview, if-no-files-found: error}

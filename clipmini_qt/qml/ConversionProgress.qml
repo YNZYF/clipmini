@@ -4,14 +4,15 @@ import QtQuick.Layouts
 import QtQuick.Window
 
 Window{
-    id:panel;title:"轻延 · 转换进度";transientParent:null
+    id:panel;objectName:"conversionProgress";title:"轻延 · 转换进度";transientParent:null
     flags:Qt.Tool|Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.WindowDoesNotAcceptFocus
     color:"transparent";width:340;height:190
     property var c:backend.conversion
     property string latest:""
     property bool dismissed:false
     readonly property var result:c.results.length?c.results[0]:null
-    visible:!dismissed&&(c.active.length>0||c.conflicts.length>0||linger.running)
+    // A lingering result is not an OLE drop target; it must never obscure a new drag.
+    visible:c.ringStage===0&&!dismissed&&(c.active.length>0||c.conflicts.length>0||linger.running)
     onVisibleChanged:if(visible){let p=c.progressPlacement();x=p.x;y=p.y}
     Timer{id:linger;interval:6500;onTriggered:panel.dismissed=false}
     Connections{target:c;function onChanged(){

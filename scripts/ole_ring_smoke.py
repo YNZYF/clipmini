@@ -142,14 +142,15 @@ def main():
                     gate=until(lambda:win("轻延 · 格式转换"),7,"page switch gate")
                     slide(middle,center(gate),12)
                     ring=until(lambda:h if (h:=win("轻延 · 格式转换")) and rect(h)[2]-rect(h)[0]>300 else 0,8,"page switch ring")
-                    flip();snap(ring,filename)
+                    snap(ring,"before-"+filename);flip();snap(ring,filename)
+                    assert win("轻延 · 格式转换"),"The ring disappeared during a page switch"
                     l,t,r,b=rect(ring);x=(l+r)//2;y=(t+b)//2
                     # APNG is the eighth image action: 12 o'clock on face two.
                     slide(center(ring),(x,y-int((b-t)*.39)),15);time.sleep(.10)
                 except Exception:escape();raise
                 finish()
                 out=source/(src.stem+(" (2)" if turn==2 else "")+".apng")
-                until(lambda:out.exists() and out.stat().st_size>0,24,"native page switch -> real APNG")
+                until(lambda:out.exists() and out.stat().st_size>0,24,"native page switch -> real APNG; present: "+str([p.name for p in source.iterdir()]))
                 with Image.open(out) as im:assert im.size==(41,27)
                 assert hash(src)==original
                 print("PASS native page switch",filename,"produced APNG",flush=True)
@@ -170,7 +171,6 @@ def main():
             finish()
             out=source/(src.stem+" (2).jpg")
             until(lambda:out.exists() and out.stat().st_size>0,24,"nested quality choice produced another JPG")
-            from PIL.JpegImagePlugin import get_sampling
             with Image.open(out) as im:assert im.size==(41,27) and im.quantization[0][0]<=3
             assert hash(src)==original
             print("PASS native inner ring applied 95% quality as verified by JPEG quantization",flush=True)

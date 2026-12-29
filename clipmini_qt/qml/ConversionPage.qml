@@ -84,7 +84,7 @@ Item {
                 Layout.fillWidth:true;spacing:8
                 Rectangle {
                     Layout.preferredWidth:35;Layout.preferredHeight:35;radius:11;color:Theme.button;border.color:Theme.outline
-                    Label{anchors.centerIn:parent;text:({"image":"IMG","pdf":"PDF","text":"DOC","data":"CSV","audio":"♫","video":"▶","archive":"ZIP","subtitle":"CC"})[card.groupData.id];font.pixelSize:12;font.bold:true;color:Theme.accent}
+                    Label{anchors.centerIn:parent;text:({"image":"IMG","pdf":"PDF","text":"DOC","data":"CSV","audio":"AUD","video":"VID","archive":"ZIP","subtitle":"CC"})[card.groupData.id];font.pixelSize:12;font.bold:true;color:Theme.accent}
                 }
                 Label{Layout.fillWidth:true;text:card.groupData.title;font.pixelSize:16;font.weight:Font.DemiBold;color:Theme.ink}
                 SmallLabel{text:root.fileCount?card.groupData.available+" 项可用":card.groupData.actions.length+" 项操作";color:Theme.accent}

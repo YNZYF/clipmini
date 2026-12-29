@@ -46,14 +46,34 @@ $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFra
 $sdk=Split-Path (Get-Command dotnet).Source
 dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:exe -main:EndpointEntry -out:out/EndpointCheck.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/Endpoint.cs Desktop/InterruptionGuard.cs
 if($LASTEXITCODE){throw 'Test compile failed'}
-$p=Start-Process (Resolve-Path 'out/EndpointCheck.exe') -PassThru -RedirectStandardOutput 'out/endpoint.log'
-for($i=0;$i -lt 30 -and !(Test-Path 'out/endpoint-ready.txt') -and !$p.HasExited;$i++){Start-Sleep 1}
-if(!(Test-Path 'out/endpoint-ready.txt')){Get-Content out/endpoint.log;throw 'No start marker'}
-Start-Sleep 7
-try{
- Disable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction Stop
- Start-Sleep 9
-}finally{Enable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction Stop}
-if(!$p.WaitForExit(120000)){throw 'Reconnection check timed out'}
-Get-Content out/endpoint.log
-if($p.ExitCode){throw "Endpoint recording did not finalize, re-open and decode correctly"}
+function Wait-Case($kind){
+ Remove-Item out/endpoint-ready.txt -ErrorAction SilentlyContinue
+ $log="out/case-$kind.log"
+ $p=Start-Process (Resolve-Path 'out/EndpointCheck.exe') -PassThru -RedirectStandardOutput $log
+ for($i=0;$i -lt 40 -and !(Test-Path 'out/endpoint-ready.txt') -and !$p.HasExited;$i++){Start-Sleep 1}
+ if(!(Test-Path 'out/endpoint-ready.txt')){Get-Content $log;throw 'No start marker'}
+ Start-Sleep 7
+ $requested=$false
+ try{
+  if($kind -eq 'endpoint'){
+   $render=@(Get-PnpDevice -PresentOnly -Class AudioEndpoint | Where-Object { $_.InstanceId -like 'SWD\MMDEVAPI\{0.0.0.*' -and $_.FriendlyName -like '*CABLE*' })
+   if($render.Count -ne 1){throw 'Unique synthetic playback endpoint required'}
+   $epid=$render[0].InstanceId
+   Disable-PnpDevice -InstanceId $epid -Confirm:$false -ErrorAction Stop
+  }else{Stop-Service AudioEndpointBuilder -Force -ErrorAction Stop}
+  $requested=$true;Start-Sleep 9
+ }catch{Write-Host "Windows could not perform $kind transition: $($_.Exception.Message)";Start-Sleep 3}
+ finally{
+  if($kind -eq 'endpoint' -and $epid){Enable-PnpDevice -InstanceId $epid -Confirm:$false -ErrorAction Continue}
+  if($kind -eq 'service'){Start-Service AudioEndpointBuilder;Start-Service Audiosrv}
+ }
+ if(!$p.WaitForExit(125000)){Stop-Process -Id $p.Id;Write-Host "$kind timed out";return $false}
+ Get-Content $log | ForEach-Object {Write-Host $_}
+ Write-Host "$kind requested=$requested rc=$($p.ExitCode)"
+ return $requested -and $p.ExitCode -eq 0
+}
+$ep=Wait-Case 'endpoint'
+Start-Sleep 4
+$sub=Wait-Case 'service'
+Write-Host "RESULT playback-endpoint-disable-and-reconnect=$ep audio-service-loss-and-reconnect=$sub"
+if(!$ep -or !$sub){throw 'Not all scenarios passed'}

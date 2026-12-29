@@ -17,7 +17,7 @@ partial class Run {
      File.WriteAllText(Path.Combine(home,"endpoint-ready.txt"),"ready");
      var v=await f.EventTest("output",false);Console.WriteLine("Virtual endpoint disconnect/reconnect: "+v);
      rc=v=='P'?0:2;
-    }catch(Exception ex){Console.WriteLine(ex);}
+    }catch(Exception ex){Console.WriteLine(ex.GetType().Name+": "+ex.Message);}
     finally{f.done=true;f.tile?.Dispose();f.Close();}
    };Application.Run(f);}
   }finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}

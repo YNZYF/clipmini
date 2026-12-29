@@ -12,6 +12,6 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: '10.0.405'}
-      - name: Exercise signed synthetic output endpoint through real disconnect, reattach and a second recording
+      - name: Test Windows playback endpoint disconnect and service loss independently with signed virtual cable
         working-directory: csharp
         run: ./LocalTest/TestVirtualEndpoint.ps1

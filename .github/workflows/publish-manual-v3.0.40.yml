@@ -1,0 +1,163 @@
+name: Publish v3.0.40 verified full manual release
+on:
+  push:
+    branches: ['publish/v3.0.40-manual-20261229']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: clipmini-stable
+  cancel-in-progress: false
+env:
+  TARGET: 407b493f3992c3b747ece390571b230cd6fda2c9
+  BASE: c93251dc32a3f842075f3039c90801edd1d97af5
+  CANDIDATE: 41be76520e422c154ec0242412eca34213915103
+  TAG: v3.0.40
+  GH_REPO: YNZYF/clipmini
+jobs:
+  prepare:
+    if: github.repository == 'YNZYF/clipmini'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.TARGET }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - name: Check release channel, source and prior exact binary acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json,os,subprocess as sp
+          from pathlib import Path
+          def api(path):return json.loads(sp.check_output(["gh","api",path],text=True))
+          repo="repos/YNZYF/clipmini"
+          assert api(repo+"/branches/main")["commit"]["sha"]==os.environ["BASE"]
+          assert api(repo+"/branches/v3-qml")["commit"]["sha"]==os.environ["BASE"]
+          assert api(repo+"/releases/latest")["tag_name"]=="v3.0.38"
+          assert Path("VERSION").read_text().strip()=="3.0.40"
+          assert json.loads(Path("cloud/current.json").read_text())["tag_name"]=="v3.0.38"
+          artifact=api(repo+"/actions/artifacts/18122928422")
+          assert artifact["workflow_run"]["id"]==52469018864 and artifact["name"]=="Windows-conversion-build" and not artifact["expired"]
+          assert artifact["digest"]=="sha256:c84dc3901ef8aad0d0ebf91118ea95ab97b1baac22e022feb8c6f88141910c73"
+          jobs={j["name"]:j for j in api(repo+"/actions/runs/52469018864/jobs")["jobs"]}
+          assert all(jobs[k]["conclusion"]=="success" for k in ("regression","desktop","idle"))
+          assert any(x["name"].startswith("Run python -m scripts.frozen_conversion_smoke") and x["conclusion"]=="success" for x in jobs["packaged"]["steps"])
+          for i in (52470920385,52469097889,52469098313):
+              assert api(repo+f"/actions/runs/{i}")["conclusion"]=="success"
+          for path in ("clipmini_qt/platform_services.py","clipmini_qt/qml/Main.qml"):
+              old=sp.check_output(["git","show",os.environ["CANDIDATE"]+":"+path])
+              assert Path(path).read_bytes()==old.replace(b"3.0.38",b"3.0.40")
+          changed=sp.check_output(["git","diff","--name-only",os.environ["CANDIDATE"],os.environ["TARGET"],"--","clipmini_qt","installer","run_qt.py","requirements-conversion-win.lock","requirements-qt-win.lock"],text=True).splitlines()
+          assert sorted(changed)==sorted(("clipmini_qt/platform_services.py","clipmini_qt/qml/Main.qml")),changed
+      - run: python scripts/release.py check
+      - run: python -m unittest discover -s scripts -p test_release.py
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Windows-conversion-build
+          github-token: ${{ github.token }}
+          run-id: 52469018864
+          path: candidate
+      - name: Fetch pinned corresponding engine sources and upstream license texts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source-material
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/YNZYF/clipmini/actions/artifacts/18122286258/zip -o source-material/media-source.zip
+          curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/YNZYF/clipmini/actions/artifacts/18121726509/zip -o source-material/heif-source.zip
+          curl -fsSL --retry 3 https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.tar.xz -o source-material/7z2606-src.tar.xz
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/mingw-w64/mingw-w64/v11.0.1/mingw-w64-libraries/winpthreads/COPYING -o source-material/winpthreads-COPYING.txt
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-13.2.0/COPYING3 -o source-material/GCC-COPYING3.txt
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-13.2.0/COPYING.RUNTIME -o source-material/GCC-COPYING.RUNTIME.txt
+      - name: Package the exact accepted installer and file tree, verify ZIP contents and source digests
+        run: python scripts/package_manual_release.py --candidate candidate --source-material source-material --out release-assets
+      - name: Existing release gate — local ClamAV scan of the identical runtime and installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --stdout || sudo freshclam --stdout
+          clamscan --version
+          clamscan --recursive --infected --max-filesize=256M --max-scansize=1G candidate/clipmini.exe candidate/conversion_deps candidate/conversion_tools release-assets/Qingyan-v3.0.40-Setup.exe release-assets/Qingyan-v3.0.40-Windows-x64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Qingyan-v3.0.40-verified-release-assets
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.TARGET }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Qingyan-v3.0.40-verified-release-assets
+          path: release-assets
+      - name: Check the prepared asset hashes and server refs before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          git merge-base --is-ancestor "$BASE" "$TARGET"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          test "$(git ls-remote origin refs/heads/v3-qml | cut -f1)" = "$BASE"
+          test -z "$(git ls-remote origin "refs/tags/$TAG")"
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = "v3.0.38"
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then echo "Release already exists; inspect rather than overwrite"; exit 1; fi
+          (cd release-assets && sha256sum --check SHA256SUMS.txt)
+          echo "16990a15dd6ea42cde283eeeadf04cb1c54bc5e1a435f4b939868b00e82e6248  release-assets/Qingyan-v3.0.40-Setup.exe" | sha256sum --check
+      - name: Upload a draft, verify every asset digest and publish atomically without promoting the old updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" release-assets/* --repo "$GH_REPO" --draft --target "$TARGET" --title "轻延 v3.0.40 正式版（完整手动安装）" --notes-file docs/releases/v3.0.40.md
+          gh api repos/$GH_REPO/releases --paginate --jq 'map(select(.tag_name=="v3.0.40"))|.[0]' > draft.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          p=pathlib.Path("release-assets")
+          r=json.loads(pathlib.Path("draft.json").read_text())
+          assert r["draft"] and r["tag_name"]=="v3.0.40"
+          assets={a["name"]:a for a in r["assets"]}
+          assert set(assets)=={x.name for x in p.iterdir() if x.is_file()}
+          for f in p.iterdir():
+              a=assets[f.name]
+              with f.open("rb") as s:h=hashlib.file_digest(s,"sha256").hexdigest()
+              assert a["state"]=="uploaded" and a["size"]==f.stat().st_size and a["digest"]=="sha256:"+h, f.name
+              print("Remote draft verified",f.name,a["size"],h)
+          PY
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$BASE"
+          test "$(git ls-remote origin refs/heads/v3-qml | cut -f1)" = "$BASE"
+          existing="$(git ls-remote origin "refs/tags/$TAG" | cut -f1)"
+          test -z "$existing" || test "$existing" = "$TARGET"
+          gh auth setup-git
+          git tag "$TAG" "$TARGET"
+          git push --atomic origin "$TARGET:refs/heads/main" "refs/tags/$TAG"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$TARGET"
+          test "$(git ls-remote origin "refs/tags/$TAG" | cut -f1)" = "$TARGET"
+          gh release edit "$TAG" --repo "$GH_REPO" --draft=false --prerelease=false --latest=false --target "$TARGET"
+          test "$(gh release view "$TAG" --repo "$GH_REPO" --json isDraft --jq .isDraft)" = false
+          test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = "v3.0.38"
+          test "$(git ls-remote origin refs/heads/v3-qml | cut -f1)" = "$BASE"
+          gh release view "$TAG" --repo "$GH_REPO" --json url,tagName,isDraft,isPrerelease,assets --jq '{url,tagName,isDraft,isPrerelease,assets: [.assets[]|{name,size}]}'

@@ -1,5 +1,6 @@
 """Native clicks against the exact frozen workbench, using UI Automation and real pointer events."""
-import os,sys,subprocess as sp,tempfile,time,json,sqlite3
+import os,sys,subprocess as sp,tempfile,time,json,sqlite3,ctypes as C
+from ctypes import wintypes as W
 from pathlib import Path
 from PIL import Image,ImageGrab
 from clipmini_qt.store import Store
@@ -29,18 +30,36 @@ def shown_control(hwnd,name,kind=50000,right=False):
 def click(hwnd,name,kind=50000,right=False):
     node=until(lambda:shown_control(hwnd,name,kind,right),8,"Native UI control missing: "+name)
     assert node.CurrentIsEnabled,("Disabled native control",name)
-    r=node.CurrentBoundingRectangle
-    assert r.right>r.left+2 and r.bottom>r.top+2,("No real click rectangle",name)
-    U.SetCursorPos((r.left+r.right)//2,(r.top+r.bottom)//2)
-    U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0);time.sleep(.25)
+    U.WindowFromPoint.restype=W.HWND;U.GetAncestor.restype=W.HWND
+    def point():
+        target=shown_control(hwnd,name,kind,right)
+        if not target:return None
+        r=target.CurrentBoundingRectangle
+        x,y=(r.left+r.right)//2,(r.top+r.bottom)//2
+        hit=U.WindowFromPoint(W.POINT(x,y))
+        return (x,y) if hit and (hit==hwnd or U.GetAncestor(W.HWND(hit),2)==hwnd) else None
+    x,y=until(point,6,"Visible native click must hit intended application: "+name)
+    print("Real settings click",name,x,y,flush=True)
+    U.SetCursorPos(x,y);time.sleep(.12)
+    U.mouse_event(2,0,0,0,0);time.sleep(.035);U.mouse_event(4,0,0,0,0);time.sleep(.32)
 
 def scroll_to(hwnd,name,kind=50000,right=False):
     l,t,r,b=rect(hwnd)
-    for _ in range(10):
-        if shown_control(hwnd,name,kind,right):return
-        U.SetCursorPos(l+int((r-l)*.70),t+(b-t)//2)
-        U.mouse_event(0x800,0,0,-360,0);time.sleep(.2)
+    for _ in range(24):
+        node=find_control(hwnd,name,kind,right)
+        if node:
+            q=node.CurrentBoundingRectangle;cy=(q.top+q.bottom)//2
+            # UIA can expose a child rectangle even when the outer Flickable
+            # clips it below its viewport. Aim at a stable central y-band,
+            # not at a just barely visible or covered edge.
+            if q.right>q.left+4 and q.bottom>q.top+4 and t+140<=cy<=b-105 and not node.CurrentIsOffscreen:
+                time.sleep(.18);return
+            delta=120 if cy<t+140 else -120 if cy<b+150 else -240
+        else:delta=-240
+        U.SetCursorPos(l+int((r-l)*.52),t+(b-t)//2)
+        U.mouse_event(0x800,0,0,delta,0);time.sleep(.28)
     snap(hwnd,"99-scroll-failure.png");raise RuntimeError("Native scroll did not reveal "+name)
+
 def stored_settings(path):
     conn=sqlite3.connect(Path(path).as_uri()+"?mode=ro",uri=True,timeout=4)
     try:
@@ -99,8 +118,11 @@ def main():
             click(h,"Alt",kind=0,right=True)
             until(lambda:find_control(h,"当前触发修饰键：Alt",kind=0),7,"real Alt dynamic settings hint")
             snap(h,"15-windows-dynamic-alt-settings.png")
-            scroll_to(h,"编辑背面",right=True);click(h,"编辑背面",right=True)
-            scroll_to(h,"选择 PNG",kind=0,right=True);click(h,"选择 PNG",kind=0,right=True)
+            scroll_to(h,"编辑背面",right=True);snap(h,"15a-settings-before-back.png")
+            click(h,"编辑背面",right=True);snap(h,"15b-settings-selected-back.png")
+            scroll_to(h,"选择 PNG",kind=0,right=True);snap(h,"15c-settings-before-png.png")
+            click(h,"选择 PNG",kind=0,right=True);snap(h,"15d-settings-after-png.png")
+            print("Synthetic stored profiles:",stored_settings(data/"clipmini-v3.sqlite").get("ring_profiles",{}),flush=True)
             # Actual native three-pane function selection must persist to the source profile.
             until(lambda:stored_settings(data/"clipmini-v3.sqlite").get("ring_profiles",{}).get("图片",{}).get("back",[None])[0]=="png",7,"native profile back replacement persisted")
             snap(h,"16-windows-three-pane-profile-editor.png")

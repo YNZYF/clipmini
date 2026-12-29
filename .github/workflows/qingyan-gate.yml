@@ -4,6 +4,9 @@ on:
     branches: ['verify/qy410-gate-*']
 permissions:
   contents: read
+concurrency:
+  group: qy410-gate-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     if: github.repository == 'YNZYF/clipmini'
@@ -117,6 +120,7 @@ jobs:
           ./Recorder/Test.ps1
           ./LocalTest/Build.ps1
           ./Recorder/Probe.ps1
+          ./LocalTest/ExtraMedia.ps1
   lock:
     needs: windows
     runs-on: windows-2025

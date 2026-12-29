@@ -2,14 +2,7 @@ $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try{
   New-Item out/engine -ItemType Directory -Force | Out-Null
-  $pkg="out/recorder.zip"
-  $hash="5032db2821316391fe0322739d658bd8ce4ef059b02542e97b09fa1e47c04e84"
-  if(!(Test-Path $pkg) -or (Get-FileHash $pkg).Hash -ne $hash){
-    Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/screenrecorderlib/7.0.1/screenrecorderlib.7.0.1.nupkg' -OutFile $pkg
-  }
-  if((Get-FileHash $pkg).Hash -ne $hash){throw "Unexpected recorder package"}
-  $z=[IO.Compression.ZipFile]::OpenRead((Resolve-Path $pkg).Path)
-  try{[IO.Compression.ZipFileExtensions]::ExtractToFile($z.GetEntry('build/x64/ScreenRecorderLib.dll'),"$pwd/out/engine/ScreenRecorderLib.dll",$true)}finally{$z.Dispose()}
+  ./Recorder/Native.ps1
   $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
   $sdk=(dotnet --version)
   $root=Split-Path (Get-Command dotnet).Source

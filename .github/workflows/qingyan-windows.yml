@@ -7,7 +7,7 @@ permissions:
 jobs:
   native-recording:
     runs-on: windows-2025
-    timeout-minutes: 6
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

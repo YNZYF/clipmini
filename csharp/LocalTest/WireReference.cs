@@ -10,9 +10,11 @@ using System.Diagnostics;
 using System.Windows.Forms;
 // Only reads the synthetic cable on a fresh hosted Windows runner. Keep event times only, never PCM.
 sealed class WireReference : IDisposable{
- [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class EnumC{}
- [ComImport,Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]interface En{[PreserveSig]int List(int f,uint s,out IntPtr a);[PreserveSig]int Default(int f,int r,out Dev d);}
- [ComImport,Guid("D666063F-1587-4E43-81F1-B948E807363F"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]interface Dev{[PreserveSig]int Activate(ref Guid i,int cls,IntPtr z,out IntPtr client);}
+ [DllImport("ole32.dll")]static extern int CoCreateInstance(ref Guid id,IntPtr outer,uint cls,ref Guid iid,out IntPtr ptr);
+ [DllImport("ole32.dll")]static extern int CoInitializeEx(IntPtr r,uint mode);
+ [DllImport("ole32.dll")]static extern void CoUninitialize();
+ delegate int DefaultDev(IntPtr e,int flow,int role,out IntPtr device);
+ delegate int ActivateDev(IntPtr d,ref Guid iid,int cls,IntPtr props,out IntPtr client);
  delegate int Init(IntPtr p,int mode,uint flags,long buffer,long period,IntPtr fmt,IntPtr group);
  delegate int OutP(IntPtr p,out IntPtr output);delegate int GetSvc(IntPtr p,ref Guid id,out IntPtr s);delegate int Action0(IntPtr p);
  delegate int Lat(IntPtr p,out long l);delegate int Size(IntPtr p,out uint n);
@@ -21,8 +23,8 @@ sealed class WireReference : IDisposable{
  static void Ok(int hr){Marshal.ThrowExceptionForHR(hr);}
  int flow;volatile bool stop;Thread th;public string Error,Spec;public int bad;public List<double> marks=new List<double>();public WireReference(int f){flow=f;th=new Thread(Loop){IsBackground=true};th.SetApartmentState(ApartmentState.MTA);th.Start();}
  unsafe void Loop(){
-  IntPtr client=IntPtr.Zero,cap=IntPtr.Zero,fmt=IntPtr.Zero;En en=null;Dev dev=null;
-  try{en=(En)new EnumC();Ok(en.Default(flow,0,out dev));Guid ci=new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");Ok(dev.Activate(ref ci,23,IntPtr.Zero,out client));Ok(V<OutP>(client,8)(client,out fmt));
+  IntPtr client=IntPtr.Zero,cap=IntPtr.Zero,fmt=IntPtr.Zero;IntPtr en=IntPtr.Zero,dev=IntPtr.Zero;bool initialized=false;
+  try{int startup=CoInitializeEx(IntPtr.Zero,0);Ok(startup);initialized=true;Guid cls=new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"),iid=new Guid("A95664D2-9614-4F35-A746-DE8DB63617E6");Ok(CoCreateInstance(ref cls,IntPtr.Zero,23,ref iid,out en));Ok(V<DefaultDev>(en,4)(en,flow,0,out dev));Guid ci=new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");Ok(V<ActivateDev>(dev,3)(dev,ref ci,23,IntPtr.Zero,out client));Ok(V<OutP>(client,8)(client,out fmt));
    int tag=(ushort)Marshal.ReadInt16(fmt,0),ch=(ushort)Marshal.ReadInt16(fmt,2),rate=Marshal.ReadInt32(fmt,4),stride=(ushort)Marshal.ReadInt16(fmt,12),bits=(ushort)Marshal.ReadInt16(fmt,14);
    if(tag==0xfffe)tag=Marshal.ReadInt32(fmt,24);
    if(!((tag==3&&bits==32)||(tag==1&&(bits==16||bits==24||bits==32))))throw new Exception("Unexpected audio mix format");
@@ -38,7 +40,7 @@ sealed class WireReference : IDisposable{
      }
     }finally{Ok(rel(cap,n));}
    }
-  }catch(Exception ex){Error=ex.GetType().Name+":"+ex.Message;}finally{if(client!=IntPtr.Zero){V<Action0>(client,11)(client);}if(cap!=IntPtr.Zero)Marshal.Release(cap);if(client!=IntPtr.Zero)Marshal.Release(client);if(fmt!=IntPtr.Zero)Marshal.FreeCoTaskMem(fmt);if(dev!=null)Marshal.ReleaseComObject(dev);if(en!=null)Marshal.ReleaseComObject(en);}
+  }catch(Exception ex){Error=ex.GetType().Name+":"+ex.Message;}finally{if(client!=IntPtr.Zero){V<Action0>(client,11)(client);}if(cap!=IntPtr.Zero)Marshal.Release(cap);if(client!=IntPtr.Zero)Marshal.Release(client);if(fmt!=IntPtr.Zero)Marshal.FreeCoTaskMem(fmt);if(dev!=IntPtr.Zero)Marshal.Release(dev);if(en!=IntPtr.Zero)Marshal.Release(en);if(initialized)CoUninitialize();}
  }
  public void Dispose(){stop=true;if(!th.Join(5000))throw new TimeoutException("raw source");}
 }

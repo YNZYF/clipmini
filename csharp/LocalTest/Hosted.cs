@@ -10,13 +10,13 @@ partial class Run {
   var cfg=Window();cfg["sys"]="1";cfg["mic"]="1";
   string path=NewFile();int last=-1;bool white=false,pause=false,resume=false;
   tile.BackColor=Color.FromArgb(34,34,34);
-  using(var tone=Beep()){
+  using(var tone=new PulseClock(5,2.5)){
    await Record(cfg,path,33,(proc,t)=>{
     Motion(t);
-    if(!pause&&t>=15){proc.StandardInput.WriteLine("pause");pause=true;}
-    if(pause&&!resume&&t>=17){proc.StandardInput.WriteLine("resume");resume=true;}
+    if(!pause&&t>=15){tone.Pause();proc.StandardInput.WriteLine("pause");pause=true;}
+    if(pause&&!resume&&t>=17){tone.Resume();proc.StandardInput.WriteLine("resume");resume=true;}
     if(pause&&!resume)return;
-    if(resume)t-=2;
+    t=tone.Position();
     int i=(int)(t/5);
     if(i!=last){
      last=i;
@@ -24,7 +24,7 @@ partial class Run {
      proc.StandardInput.WriteLine("sys "+(i%3==1?"0":"100"));
     }
     bool on=t%5>=2.5&&t%5<2.9;
-    if(on!=white){white=on;tile.BackColor=white?Color.White:Color.FromArgb(34,34,34);tile.Refresh();if(on)tone.Play();}
+    if(on!=white){white=on;tile.BackColor=white?Color.White:Color.FromArgb(34,34,34);tile.Refresh();}
    });
   }
   var v=await Task.Run(()=>Decode.Scan(path,false,480,320));

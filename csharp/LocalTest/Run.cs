@@ -295,13 +295,27 @@ partial class Run:Form {
   string f=NewFile();var cfg=Window();cfg["sys"]="1";
   if(dual)cfg["mic"]="1";
   int prev=-1,cycle=-1;bool light=false,paused=false,resumed=false;
+#if HOSTED
+  using(var generator=new PulseClock(30,5))
+#endif
   using(var beep=Beep()){
    var log=await Record(cfg,f,1862,(p,wall)=>{
     Motion(wall);
-    if(!paused&&wall>=915){p.StandardInput.WriteLine("pause");paused=true;}
-    if(paused&&!resumed&&wall>=917){p.StandardInput.WriteLine("resume");resumed=true;}
+    if(!paused&&wall>=915){
+#if HOSTED
+     generator.Pause();
+#endif
+     p.StandardInput.WriteLine("pause");paused=true;}
+    if(paused&&!resumed&&wall>=917){
+#if HOSTED
+     generator.Resume();
+#endif
+     p.StandardInput.WriteLine("resume");resumed=true;}
     if(paused&&!resumed)return;
     double t=wall-(resumed?2:0);
+#if HOSTED
+    t=generator.Position();
+#endif
     int index=(int)(t/30);
     if(dual&&cycle!=index){
      cycle=index;
@@ -310,7 +324,11 @@ partial class Run:Form {
     }
     if((int)t!=prev){prev=(int)t;info.Text=(dual?"系统声、麦克风与画面":"系统声与画面")+"同步　剩余 "+TimeSpan.FromSeconds(1860-prev).ToString(@"mm\:ss")+"\n请勿播放其他声音。录制完成后将解码核对 62 对标记。";}
     bool on=t%30>=5&&t%30<5.4;
-    if(light!=on){light=on;tile.BackColor=on?Color.White:Color.FromArgb(34,34,34);tile.Refresh();if(on)beep.Play();}
+    if(light!=on){light=on;tile.BackColor=on?Color.White:Color.FromArgb(34,34,34);tile.Refresh();
+#if !HOSTED
+     if(on)beep.Play();
+#endif
+    }
    });
    if(!log.Contains("STATUS Paused")||log.Split(new[]{"STATUS Recording"},StringSplitOptions.None).Length!=3)return 'F';
   }

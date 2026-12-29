@@ -127,12 +127,15 @@ class Worker {
    bool didPause=false,didResume=false;
    string command=null;
    var cmds=new System.Collections.Concurrent.ConcurrentQueue<string>();
-   var reader=new Thread(()=>{try{while((command=Console.ReadLine())!=null)cmds.Enqueue(command);}finally{cmds.Enqueue("stop");}}){IsBackground=true};
+   // Wake immediately for pause, resume, mute and stop, including during static frames.
+   var wake=new AutoResetEvent(false);
+   var signals=new WaitHandle[]{end,wake};
+   var reader=new Thread(()=>{try{while((command=Console.ReadLine())!=null){cmds.Enqueue(command);wake.Set();}}catch(IOException){}finally{cmds.Enqueue("stop");wake.Set();}}){IsBackground=true};
    Emit("SIZE "+w+"×"+h);
    rec.Record(path);if(!Flag("test"))reader.Start();
    var watch=Stopwatch.StartNew();bool stopping=false;
    int last=0,stall=0;
-   while(!end.WaitOne(big?33:keys!=null?50:200)){
+   while(WaitHandle.WaitAny(signals,big?33:keys!=null?50:200)!=0){
     if(stopping){if(watch.Elapsed.TotalSeconds>30)throw new Exception("封装超时");continue;}
     if(rec.Status==RecorderStatus.Recording){
      if(keys!=null){

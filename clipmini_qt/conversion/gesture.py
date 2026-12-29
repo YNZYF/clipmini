@@ -101,6 +101,12 @@ class DragGesture(QObject):
         if self.shell is None:
             self.shell=shell_at(*self.origin)
             if not self.shell:trace("origin is not verified Explorer");return self.reset()
+        # The low-level hook arms the gesture; query actual motion during the drag as well.
+        position=W.POINT()
+        if u.GetCursorPos(C.byref(position)):
+            q=(position.x,position.y)
+            if math.dist(q,self.point)>=3:self.last=now;self.point=q
+            self.moved=max(self.moved,math.dist(q,self.origin))
         dpi=max(96,u.GetDpiForWindow(W.HWND(self.shell)))
         if not self.shown and self.moved>=12*dpi/96 and now-self.last>=.25:
             self.shown=True;trace('qualified gate shown');self.owner.open_gate(QCursor.pos())

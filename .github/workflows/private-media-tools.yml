@@ -1,0 +1,45 @@
+name: Qingyan reproducible LGPL minimal offline media tools
+on:
+  push:
+    branches: ['verify/qy38-media-engine-*']
+permissions: {contents: read}
+jobs:
+  cross-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Install standard cross compiler build prerequisites
+        run: sudo apt-get update -q && sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm yasm pkg-config autoconf automake libtool make
+      - run: bash scripts/build_minimal_ffmpeg.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qy38-offline-lgpl-media-win64
+          path: engine-build/dist
+          compression-level: 6
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qy38-corresponding-lgpl-source
+          path: engine-build/corresponding
+          compression-level: 0
+          retention-days: 14
+  windows-decode:
+    needs: cross-compile
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy38-offline-lgpl-media-win64, path: tools}
+      - name: Verify actual minimal engine codec support and run synthetic encode/decode
+        run: |
+          $m=Get-Content tools/manifest.json -Raw|ConvertFrom-Json
+          foreach($p in $m.PSObject.Properties){if((Get-FileHash (Join-Path tools $p.Name)).Hash -ne $p.Value){throw 'Engine integrity mismatch'}}
+          ./tools/ffmpeg.exe -version
+          if($LASTEXITCODE){throw 'No executable engine'}
+          ./tools/ffmpeg.exe -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 4 -c:v libvpx-vp9 -c:a libopus test.webm
+          if($LASTEXITCODE){throw 'VP9 encode failed'}
+          ./tools/ffmpeg.exe -hide_banner -loglevel error -i test.webm -vn -c:a libmp3lame verify.mp3
+          if($LASTEXITCODE){throw 'MP3 encode failed'}
+          ./tools/ffprobe.exe -v error -show_streams verify.mp3
+          if($LASTEXITCODE){throw 'MP3 decode/probe failed'}

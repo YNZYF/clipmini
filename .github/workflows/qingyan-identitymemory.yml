@@ -1,0 +1,27 @@
+name: Frozen Windows tray memory with verified process parent identity
+on:
+  push:
+    branches: ['verify/qy410-traymeasurement-*']
+permissions: {contents: read, actions: read}
+jobs:
+  checked-process-tree:
+    runs-on: windows-2025
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52442519703
+          name: windows-x64-portable
+          path: csharp/out/binary
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52442519703
+          name: verified-engine
+          path: csharp/out/proof
+      - name: Measure an empty desktop and tray twice with a 20-second warmup
+        working-directory: csharp
+        run: ./LocalTest/FrozenTree.ps1

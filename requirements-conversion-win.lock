@@ -1,0 +1,2 @@
+# Additional packages loaded only by the separate conversion worker. Windows x64, CPython 3.12.
+pillow-heif==1.9.0 --hash=sha256:a5386db4c006163f8b8b1196de9ff0ee7665745cd2c4e195ae23b5b003513f5d

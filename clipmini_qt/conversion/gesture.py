@@ -1,0 +1,106 @@
+"""Observe an Explorer drag without intercepting or consuming shell input."""
+import ctypes as C
+from ctypes import wintypes as W
+import math
+import sys
+import time
+from PySide6.QtCore import QObject,QTimer
+from PySide6.QtGui import QGuiApplication,QCursor
+
+MODS={"Ctrl":(17,),"Alt":(18,),"Shift":(16,),"Ctrl+Shift":(17,16),"Ctrl+Alt":(17,18),"Alt+Shift":(18,16)}
+
+class Mouse(C.Structure):
+    _fields_=[("point",W.POINT),("data",W.DWORD),("flags",W.DWORD),("time",W.DWORD),("extra",C.c_size_t)]
+
+def held(mod):
+    if sys.platform!="win32":return False
+    keys=MODS.get(mod,MODS["Ctrl"])
+    u=C.windll.user32
+    return all(u.GetAsyncKeyState(k)&0x8000 for k in keys)
+
+def shell_at(x,y):
+    """Only local Windows Explorer/desktop window classes and their actual explorer.exe process."""
+    u=C.windll.user32;k=C.windll.kernel32
+    u.WindowFromPoint.restype=W.HWND;u.GetAncestor.restype=W.HWND
+    h=u.WindowFromPoint(W.POINT(x,y))
+    if not h:return 0
+    h=u.GetAncestor(W.HWND(h),2) or h
+    buf=C.create_unicode_buffer(96);u.GetClassNameW(W.HWND(h),buf,len(buf))
+    if buf.value not in ("CabinetWClass","ExploreWClass","Progman","WorkerW"):return 0
+    pid=W.DWORD();u.GetWindowThreadProcessId(W.HWND(h),C.byref(pid))
+    k.OpenProcess.restype=W.HANDLE
+    proc=k.OpenProcess(0x1000,False,pid.value)
+    if not proc:return 0
+    try:
+        size=W.DWORD(32768);text=C.create_unicode_buffer(size.value)
+        if not k.QueryFullProcessImageNameW(W.HANDLE(proc),0,text,C.byref(size)):return 0
+        import os
+        expected=os.path.join(os.environ["SystemRoot"],"explorer.exe")
+        return h if os.path.normcase(text.value)==os.path.normcase(expected) else 0
+    finally:k.CloseHandle(W.HANDLE(proc))
+
+class DragGesture(QObject):
+    def __init__(self,owner):
+        super().__init__(owner);self.owner=owner;self.hook=0;self.callback=None
+        self.origin=None;self.point=None;self.moved=0.;self.last=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
+        self.timer=QTimer(self,interval=32);self.timer.timeout.connect(self.tick)
+    def install(self):
+        if self.hook or sys.platform!="win32" or QGuiApplication.platformName()!="windows":return
+        u=C.windll.user32;k=C.windll.kernel32
+        typ=C.WINFUNCTYPE(C.c_ssize_t,C.c_int,W.WPARAM,W.LPARAM)
+        u.CallNextHookEx.restype=C.c_ssize_t
+        u.CallNextHookEx.argtypes=[W.HANDLE,C.c_int,W.WPARAM,W.LPARAM]
+        u.SetWindowsHookExW.restype=W.HANDLE
+        u.SetWindowsHookExW.argtypes=[C.c_int,typ,W.HINSTANCE,W.DWORD]
+        k.GetModuleHandleW.restype=W.HANDLE
+        # Always return CallNextHookEx, even in the event of an app exception.
+        @typ
+        def callback(code,message,param):
+            try:
+                if code>=0:
+                    if message==0x201 and self.owner.settings["enabled"] and held(self.owner.settings["modifier"]):
+                        p=C.cast(param,C.POINTER(Mouse)).contents.point
+                        self.origin=(p.x,p.y);self.point=self.origin;self.last=time.monotonic()
+                        self.moved=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
+                        self.timer.start()
+                    elif self.origin:
+                        if message==0x200:
+                            p=C.cast(param,C.POINTER(Mouse)).contents.point
+                            q=(p.x,p.y)
+                            if math.dist(q,self.point)>=3:self.last=time.monotonic();self.point=q
+                            self.moved=max(self.moved,math.dist(q,self.origin))
+                        elif message==0x202:self.released=time.monotonic()
+                        elif message==0x20a and self.owner.ringStage==2:self.owner.flip.emit()
+            except Exception:pass
+            return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
+        self.callback=callback
+        self.hook=u.SetWindowsHookExW(14,self.callback,k.GetModuleHandleW(None),0) or 0
+    def valid_drop(self):
+        return bool(self.origin and self.shown and self.shell and held(self.owner.settings["modifier"])
+                    and not (C.windll.user32.GetAsyncKeyState(27)&0x8000))
+    def tick(self):
+        if not self.origin:return self.reset()
+        now=time.monotonic();u=C.windll.user32
+        if not held(self.owner.settings["modifier"]) or u.GetAsyncKeyState(27)&0x8000:return self.reset()
+        if self.released:
+            # Let OLE finish processing WM_LBUTTONUP before destroying its target.
+            if now-self.released>.25:return self.reset()
+            return
+        if not u.GetAsyncKeyState(1)&0x8000:
+            self.released=now;return
+        if self.shell is None:
+            self.shell=shell_at(*self.origin)
+            if not self.shell:return self.reset()
+        dpi=max(96,u.GetDpiForWindow(W.HWND(self.shell)))
+        if not self.shown and self.moved>=12*dpi/96 and now-self.last>=.25:
+            self.shown=True;self.owner.open_gate(QCursor.pos())
+        tab=bool(u.GetAsyncKeyState(9)&0x8000)
+        if tab and not self.tab and self.owner.ringStage==2:self.owner.flip.emit()
+        self.tab=tab
+    def reset(self):
+        self.timer.stop();self.origin=None;self.shell=None;self.shown=False;self.released=0.
+        self.owner.close_ring()
+    def stop(self):
+        self.reset()
+        if self.hook:C.windll.user32.UnhookWindowsHookEx(W.HANDLE(self.hook))
+        self.hook=0;self.callback=None

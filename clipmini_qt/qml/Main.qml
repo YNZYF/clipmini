@@ -161,6 +161,7 @@ ApplicationWindow {
                     NavKey{objectName:"sideNav6";text:"备忘录";glyph:main.narrow?"":"report";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:if(backend.flush())main.section="备忘录"}
                     NavKey{objectName:"sideNav7";text:"恢复中心";glyph:main.narrow?"":"history";accent:main.section==="恢复中心";onClicked:if(backend.flush())main.section="恢复中心"}
                 }
+                GlassButton{Layout.fillWidth:true;text:"格式转换";quiet:main.section!=="格式转换";accent:main.section==="格式转换";onClicked:if(backend.flush())main.section="格式转换"}
                 Item { Layout.fillHeight: true }
                 Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}
                 RowLayout{
@@ -215,6 +216,7 @@ ApplicationWindow {
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
+            ConversionPage{visible:main.section==="格式转换";Layout.fillWidth:true;Layout.fillHeight:true}
             Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
             Daily {
                 id:dayPage
@@ -235,6 +237,9 @@ ApplicationWindow {
             }
         }
     }
+    ConversionRing{}
+    Connections{target:backend.conversion;function onPanelRequested(){main.restoreMain();main.section="格式转换"}
+        function onNotice(value){if(main.visible){toast.text=value;toastTimer.restart()}}}
     LayoutBoard{id:board}
     FocusPanel{id:clockPanel}
     Commands{id:commands;host:main}

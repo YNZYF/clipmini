@@ -36,6 +36,9 @@ class Keys(QAbstractNativeEventFilter):
             if self.services.recording:self.services.recorded.emit(self.services.sparkHotkey)
             else:QTimer.singleShot(0,self.services.host.notebook.start)
             return True,0
+        if msg.message==0x312 and msg.wParam==0x4C31 and getattr(self.services.host.conversion,"key_registered",False):
+            if not self.services.recording:self.services.host.conversion.requestPanel()
+            return True,0
         if msg.message==0x312 and self.clipIdent and msg.wParam==self.clipIdent:
             if self.services.recording:self.services.recorded.emit(self.services.clipHotkey)
             else:self.services.clipRequested.emit()
@@ -87,7 +90,7 @@ class Keys(QAbstractNativeEventFilter):
             key=112+key-Qt.Key_F1.value
         elif not (48<=key<=57 or 65<=key<=90 or key==32):return None
         name=seq.toString(QKeySequence.PortableText)
-        if name in ("Alt+F4","Ctrl+Alt+K","Ctrl+Alt+T","Ctrl+Alt+X","Ctrl+Alt+N"):return None
+        if name in ("Alt+F4","Ctrl+Alt+K","Ctrl+Alt+T","Ctrl+Alt+X","Ctrl+Alt+N","Ctrl+Alt+Y"):return None
         return name,mods,key
 
     def register(self,value,save=None,mini=False,clip=False,screenshot=False,spark=False):

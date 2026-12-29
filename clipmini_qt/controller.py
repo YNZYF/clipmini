@@ -146,6 +146,8 @@ class Controller(QObject):
         from .notebook import Notebook
         self._book=Notebook(self)
         self._services = Services(self)
+        from .conversion.manager import ConversionManager
+        self._conversion=ConversionManager(self)
         self._desktop = DesktopGlass(self)
         self._backup_at = 0
         self._undo = {"tasks": [], "clips": []}
@@ -177,6 +179,9 @@ class Controller(QObject):
         except Exception as exc:
             self.failed("draft.persist",exc)
             return False
+
+    @Property(QObject,constant=True)
+    def conversion(self):return self._conversion
 
     @Property(QObject,constant=True)
     def assistant(self): return self._assistant

@@ -98,6 +98,8 @@ def main():
         commands.triggered.connect(lambda:backend.services.commandRequested.emit())
         chat=menu.addAction("独立 AI 对话")
         chat.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openDesk"))
+        conversion=menu.addAction("格式转换    Ctrl+Alt+Y")
+        conversion.triggered.connect(backend.conversion.requestPanel)
         clips=menu.addAction("剪贴板悬浮板")
         clips.triggered.connect(lambda:backend.services.clipRequested.emit())
         panel=menu.addAction("展开悬浮窗")
@@ -106,6 +108,7 @@ def main():
         app.aboutToQuit.connect(backend.flush)
         if not args.smoke:
             backend.services.start()
+            backend.conversion.start()
             acknowledge(ack)
         quit_action=menu.addAction("退出")
         def quit_app():
@@ -153,6 +156,7 @@ def main():
                 log.warning("Could not remember installation folder")
         result=app.exec()
         stop()
+        backend.conversion.stop()
         backend.services.stop()
         backend.poll.stop()
         log.info("shutdown code=%d",result)

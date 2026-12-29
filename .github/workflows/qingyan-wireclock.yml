@@ -1,0 +1,33 @@
+name: Qingyan independent source-clock diagnosis on generated video and VB cable
+on:
+  push:
+    branches: ['verify/qy410-wireclock-*']
+permissions: {contents: read, actions: read}
+jobs:
+  measure:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env: {QY_PACKAGED_ENGINE: '1'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - name: Wait for identical candidate payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for($i=0;$i -lt 24;$i++){ $n=(gh api 'repos/YNZYF/clipmini/actions/runs/52442519703/artifacts' --jq '[.artifacts[] | select(.name=="verified-engine")] | length');if($n -eq '1'){exit 0};Start-Sleep 25 };throw 'Candidate not ready'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52442519703
+          name: verified-engine
+          path: csharp/out/candidate
+      - name: Measure independent raw WASAPI and compositor timestamps on an empty VM
+        working-directory: csharp
+        run: |
+          $m=Get-Content -Raw out/candidate/build.json|ConvertFrom-Json
+          if($m.commit -ne '3232adcddba73534358e79e7e9e0aa73af26c794'){throw 'Unexpected candidate'}
+          $env:GITHUB_SHA=$m.commit
+          ./LocalTest/WireCheck.ps1

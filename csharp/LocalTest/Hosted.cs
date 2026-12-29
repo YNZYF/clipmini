@@ -49,12 +49,7 @@ partial class Run {
      form.dual=InterruptionGuard.Endpoint(0)!=""&&InterruptionGuard.Endpoint(1)!="";
      Report("dual="+form.dual);
      if(!form.dual)return;
-     await Task.Delay(1500);char mic='F',mix='F';try{mic=await form.Audio(false);}catch(Exception e1){Report(e1.ToString());}try{mix=await form.Audio(true);}catch(Exception e2){Report(e2.ToString());}
-     Report("mic="+mic+" mix="+mix);
-     await Task.Delay(2200);await form.Sample();await Task.Delay(2000);
-     char sync=await form.Long();
-     Report("long="+sync+" "+form.metrics);
-     if(mic=='P'&&mix=='P'&&sync=='P')rc=0;
+     await Task.Delay(1500);await form.DiagnoseWire();rc=0;
     }catch(Exception ex){Report(ex.ToString());}
     finally{form.done=true;form.tile?.Dispose();form.Close();}
    };

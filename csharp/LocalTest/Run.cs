@@ -291,7 +291,14 @@ partial class Run:Form {
  }
  async Task<char> Long(){
   if(new DriveInfo(Path.GetPathRoot(temp)).AvailableFreeSpace<800000000)return 'U';
-  tile.ClientSize=new Size(480,320);tile.BackColor=Color.FromArgb(34,34,34);
+  const int w=1920,h=1080;
+  tile.ClientSize=new Size(w,h);
+#if HOSTED
+  // A CI monitor may be smaller than a real HD window; never substitute a small capture.
+  SetWindowPos(tile.Handle,IntPtr.Zero,0,0,w,h,0x0040|0x0400|0x0004);
+  if(tile.ClientSize.Width!=w||tile.ClientSize.Height!=h)throw new InvalidOperationException("Could not create a Full HD source: "+tile.ClientSize);
+#endif
+  tile.BackColor=Color.FromArgb(34,34,34);
   string f=NewFile();var cfg=Window();cfg["sys"]="1";
   if(dual)cfg["mic"]="1";
   int prev=-1,cycle=-1;bool light=false,paused=false,resumed=false;
@@ -333,12 +340,18 @@ partial class Run:Form {
    if(!log.Contains("STATUS Paused")||log.Split(new[]{"STATUS Recording"},StringSplitOptions.None).Length!=3)return 'F';
   }
   info.Text="正在本机解码，核对 62 对画面和声音标记…";
-  var v=await Task.Run(()=>Decode.Scan(f,false,480,320));Check();
+  var v=await Task.Run(()=>Decode.Scan(f,false,w,h));Check();
   var a=await Task.Run(()=>Decode.Scan(f,true));
 #if HOSTED
   Report("video marks="+v.marks.Count+" audio="+a.marks.Count+" frames="+v.frames+" duration="+(v.last-v.first));
   Report("v "+string.Join(",",v.marks)); Report("a "+string.Join(",",a.marks));
 #endif
+  double span=v.last-v.first;
+  double fps=span>0?(v.frames-1)*1000.0/span:0;
+#if HOSTED
+  Report("decoded="+v.width+"x"+v.height+" seconds="+(span/1000.0)+" fps="+fps);
+#endif
+  if(v.width!=w||v.height!=h||span<1800000||fps<29.5||fps>30.5)return 'F';
   a.marks.RemoveAll(ms=>ms<750);
   if(v.marks.Count!=62||a.marks.Count!=62)return 'U';
   var delta=v.marks.Zip(a.marks,(video,sound)=>sound-video).ToArray();

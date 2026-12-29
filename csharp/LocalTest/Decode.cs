@@ -17,6 +17,7 @@ internal static class Decode {
  delegate int Lock(IntPtr b,out IntPtr data,out int cap,out int count);
  delegate int Unlock(IntPtr b);
  delegate int Current(IntPtr r,int s,out IntPtr type);
+ delegate int GetUInt64(IntPtr a,ref Guid key,out ulong value);
  delegate int GetInt(IntPtr a,ref Guid key,out int value);
  static T Fn<T>(IntPtr p,int n) where T:Delegate => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(p),n*IntPtr.Size));
  static void Ok(int hr){Marshal.ThrowExceptionForHR(hr);}
@@ -25,7 +26,7 @@ internal static class Decode {
  static void Free(IntPtr p){if(p!=IntPtr.Zero)Marshal.Release(p);}
  public sealed class Track{
   public int[] levels=new int[4];
-  public int frames;public double first,last;public int min=256,max=0,peak;
+  public int width,height,frames;public double first,last;public int min=256,max=0,peak;
   public List<double> marks=new List<double>();
   public bool rising;
   public void Mark(double t,bool on){
@@ -53,6 +54,11 @@ internal static class Decode {
     rate=Num(fmt,"5faeeae7-0290-4c31-9e8a-c534f68d9dba");
     channels=Num(fmt,"37e48bf5-645e-4c5b-89de-ada9e29b696a");
     if(Num(fmt,"f2deb57f-40fa-4764-aa33-ed4f2d1ff669")!=16||rate<=0||channels<1)throw new InvalidDataException();
+   }
+   if(!audio){
+    Guid dim=new Guid("1652c33d-d6b2-4012-b834-72030849a37d");
+    ulong packed;Ok(Fn<GetUInt64>(fmt,8)(fmt,ref dim,out packed));
+    track.width=(int)(packed>>32);track.height=(int)(uint)packed;
    }
    var read=Fn<Read>(r,9);
    while(true){

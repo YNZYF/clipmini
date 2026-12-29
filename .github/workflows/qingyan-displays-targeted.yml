@@ -1,0 +1,37 @@
+name: Qingyan signed virtual multi-display acceptance
+on:
+  push:
+    branches: ['verify/qy410-displays-*']
+permissions: { contents: read, actions: read }
+jobs:
+  displays:
+    runs-on: windows-2025
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '10.0.405'}
+      - name: Install only Microsoft-catalog-signed synthetic displays on this disposable desktop
+        working-directory: csharp
+        run: ./LocalTest/DisplayDriver.ps1
+      - name: Wait for immutable release candidate payload
+        env: {GH_TOKEN: ${{ github.token }}}
+        run: |
+          for($i=0; $i -lt 15; $i++){ $n=(gh api 'repos/YNZYF/clipmini/actions/runs/52438486324/artifacts' --jq '[.artifacts[] | select(.name=="verified-engine")] | length'); if($n -eq '1'){exit 0}; Start-Sleep 45 }; throw 'Verified candidate recorder did not become available'
+      - uses: actions/download-artifact@v4
+        with: {github-token: ${{ github.token }}, run-id: 52438486324, name: verified-engine, path: csharp/out/candidate}
+      - name: Decode the same color-changing test window across all screens and check actual per-window DPI
+        working-directory: csharp
+        run: |
+          $m=Get-Content -Raw out/candidate/build.json | ConvertFrom-Json
+          if($m.commit -ne '462375990155b09187becf3844b4edd3d5bd652c' -or (Get-FileHash out/candidate/EnginePayload.zip).Hash -ne $m.payload){throw 'Exact candidate required'}
+          Expand-Archive out/candidate/EnginePayload.zip out/engine
+          $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
+          $sdk=Split-Path (Get-Command dotnet).Source
+          dotnet "$sdk/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -target:winexe -main:TestDisplayEntry -out:out/TestDisplay.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/DisplayHarness.cs Desktop/InterruptionGuard.cs
+          if($LASTEXITCODE){throw 'Harness compilation failed'}
+          $p=Start-Process (Resolve-Path out/TestDisplay.exe) -PassThru
+          if(!$p.WaitForExit(150000)){$p.Kill();throw 'Window test timed out'}
+          Get-Content out/display-check.txt
+          if($p.ExitCode){throw 'Two distinct screens and observed different DPI are both required'}

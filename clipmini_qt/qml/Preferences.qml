@@ -135,7 +135,7 @@ ScrollView {
         property Item stripes:Item{
             parent:sectionCard;width:sectionCard.width;height:sectionCard.height;visible:sectionCard.unfolded;z:0
             Repeater{
-                model:rows.children
+                model:sectionCard.unfolded?rows.children:[]
                 Rectangle{
                     required property var modelData
                     visible:modelData.visible&&modelData.height>0
@@ -302,7 +302,11 @@ ScrollView {
                         topPadding:5
                         Item {
                             width:parent.width;height:38
-                            DockFace {anchors.centerIn:parent;visible:option.modelData!=="text";kind:option.modelData;happy:option.hovered;motion:Theme.motion;idle:false}
+                            Loader{
+                                anchors.centerIn:parent
+                                active:option.visible&&option.modelData!=="text"
+                                sourceComponent:Component{DockFace{kind:option.modelData;happy:option.hovered;motion:Theme.motion;idle:false}}
+                            }
                             Rectangle {
                                 visible:option.modelData==="text"
                                 anchors.centerIn:parent;width:54;height:29;radius:15
@@ -330,7 +334,7 @@ ScrollView {
                     anchors.centerIn:parent
                     spacing:2
                     Item {
-                        width:132;height:76
+                        id:previewArea;width:132;height:76
                         Rectangle {
                             visible:root.prefs.dock_face==="text"
                             anchors.centerIn:parent
@@ -340,16 +344,21 @@ ScrollView {
                             color:Theme.sheet;border.color:Theme.stroke
                             Label {anchors.centerIn:parent;text:"记录";font.bold:true;font.pixelSize:Math.round(13*dockSizeSlider.value/100);color:Theme.ink}
                         }
-                        DockFace {
-                            objectName:"dockSizePreview"
+                        Loader{
                             anchors.centerIn:parent
-                            visible:root.prefs.dock_face!=="text"
-                            kind:root.prefs.dock_face
-                            sizeFactor:dockSizeSlider.value/100
-                            happy:previewHover.hovered
-                            motion:Theme.motion
-                            idle:false
-                            HoverHandler{id:previewHover}
+                            active:previewArea.visible
+                            sourceComponent:Component{
+                                DockFace{
+                                    objectName:"dockSizePreview"
+                                    visible:root.prefs.dock_face!=="text"
+                                    kind:root.prefs.dock_face
+                                    sizeFactor:dockSizeSlider.value/100
+                                    happy:previewHover.hovered
+                                    motion:Theme.motion
+                                    idle:false
+                                    HoverHandler{id:previewHover}
+                                }
+                            }
                         }
                     }
                     Label {anchors.horizontalCenter:parent.horizontalCenter;text:"实时预览";font.pixelSize:11;color:Theme.secondary}

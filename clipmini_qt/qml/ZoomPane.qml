@@ -11,9 +11,19 @@ Item {
     readonly property int percent:backend.tools.sectionZooms[section]||100
     readonly property real factor:percent/100
     property bool ready:false
+    property bool noticeOpen:false
     clip:true
-    onSectionChanged:feedback.stop()
-    onPercentChanged:if(ready&&visible)feedback.restart()
+    function showFeedback(){
+        noticeOpen=true
+        feedback.restart()
+    }
+    function hideFeedback(){
+        noticeOpen=false
+        feedback.stop()
+    }
+    onSectionChanged:hideFeedback()
+    onVisibleChanged:if(!visible)hideFeedback()
+    onPercentChanged:if(ready&&visible)showFeedback()
     Component.onCompleted:{backend.tools.registerZoomPane(pane);ready=true}
     Item {
         id:scaled
@@ -24,9 +34,9 @@ Item {
         transformOrigin:Item.TopLeft
         ColumnLayout{id:layout;anchors.fill:parent;spacing:0}
     }
-    Timer{id:feedback;interval:1900}
+    Timer{id:feedback;interval:1900;onTriggered:pane.noticeOpen=false}
     Loader{
-        id:zoomNotice;z:100;active:pane.visible&&feedback.running
+        id:zoomNotice;z:100;active:pane.visible&&pane.noticeOpen
         anchors.right:parent.right;anchors.bottom:parent.bottom
         anchors.margins:8;width:140;height:34
         sourceComponent:Component{
@@ -36,7 +46,7 @@ Item {
                     anchors.fill:parent;anchors.margins:3;spacing:3
                     Item{Layout.fillWidth:true;implicitHeight:28
                         RollingNumber{objectName:"zoomRollingNumber";anchors.centerIn:parent;value:pane.percent;ink:Theme.accent;bold:true}}
-                    GlassButton{text:"重置";quiet:true;implicitHeight:27;onClicked:{backend.tools.setSectionZoom(pane.section,100);feedback.restart()}}
+                    GlassButton{text:"重置";quiet:true;implicitHeight:27;onClicked:{backend.tools.setSectionZoom(pane.section,100);pane.showFeedback()}}
                 }
             }
         }

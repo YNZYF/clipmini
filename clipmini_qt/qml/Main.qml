@@ -255,10 +255,34 @@ ApplicationWindow {
                 GlassButton{visible:main.section==="常用语";text:"返回灵机一动";onClicked:main.section="灵机一动"}
                 Label { Layout.maximumWidth:240;elide:Text.ElideRight;text:backend.status; color:Theme.secondary; font.pixelSize:12 }
                 Item { Layout.fillWidth:true }
-                Loader {
+                Item {
+                    id:wordCounter
                     visible:main.section==="workspace" && backend.kind==="notes"
-                    active:visible
-                    sourceComponent:Component{RollingNumber{objectName:"noteWordFlow";digitPrefix:"wordFlow-";value:backend.noteText.length;digits:Math.max(3,String(value).length);suffix:" 字";ink:Theme.secondary}}
+                    readonly property int total:backend.noteText.length
+                    property int previous:0
+                    property int startValue:0
+                    property bool ready:false
+                    property bool rolling:false
+                    implicitWidth:Math.max(wordLabel.implicitWidth,wordRoll.item?wordRoll.item.implicitWidth:0)
+                    implicitHeight:Math.max(wordLabel.implicitHeight,wordRoll.item?wordRoll.item.implicitHeight:0)
+                    Component.onCompleted:{previous=total;ready=true}
+                    onTotalChanged:{
+                        if(ready&&visible&&Theme.motion){
+                            if(!rolling){startValue=previous;rolling=true}
+                            else if(wordRoll.item)wordRoll.item.value=total
+                            pauseRoll.restart()
+                        }else rolling=false
+                        previous=total
+                    }
+                    onVisibleChanged:if(!visible)rolling=false
+                    Connections{target:Theme;function onMotionChanged(){if(!Theme.motion)wordCounter.rolling=false}}
+                    Timer{id:pauseRoll;interval:680;onTriggered:wordCounter.rolling=false}
+                    Label{id:wordLabel;anchors.centerIn:parent;visible:!wordCounter.rolling;text:wordCounter.total+" 字";color:Theme.secondary;font.pixelSize:12}
+                    Loader{
+                        id:wordRoll;active:wordCounter.rolling;anchors.centerIn:parent
+                        sourceComponent:Component{RollingNumber{objectName:"noteWordFlow";digitPrefix:"wordFlow-";value:wordCounter.startValue;digits:Math.max(3,String(value).length);suffix:" 字";ink:Theme.secondary}}
+                        onLoaded:Qt.callLater(()=>{if(item)item.value=wordCounter.total})
+                    }
                 }
             }
         }

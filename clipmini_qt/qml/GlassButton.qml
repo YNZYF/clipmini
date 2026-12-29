@@ -9,19 +9,28 @@ Button {
     property bool dragArtwork:false
     property color navInk:Theme.ink
     property bool actionEffects:true
-    property string cue:""
+    property var cueItem:null
+    function stopCue(){
+        if(cueItem){let previous=cueItem;cueItem=null;previous.destroy()}
+    }
     function effect(kind){
         if(!animated||!actionEffects||destructive)return
-        cue=kind
-        if(cueLoader.item){cueLoader.item.mode=kind;cueLoader.item.play()}
+        // Capture the real click/hover origin once. A subsequently moving
+        // pointer cannot drag an already emitted spark along with it.
+        let point=hovered?pointerHover.point.position:Qt.point(width/2,height/2)
+        if(!cueItem){
+            cueItem=Theme.newCue(control,{mode:kind,radius:Math.min(height/2,quiet?8:12),
+                ink:accent?"#eaffffff":Theme.accent,hotspot:point,z:20})
+            if(!cueItem)return
+            cueItem.anchors.fill=control
+            cueItem.ended.connect(control.stopCue)
+        }else{
+            cueItem.mode=kind;cueItem.hotspot=point
+        }
+        cueItem.play()
     }
     onHoveredChanged:if(hovered&&accent&&!quiet)effect("shine")
     onClicked:if(accent&&!quiet)effect("spark")
-    Loader{
-        id:cueLoader;z:20;anchors.fill:parent;active:control.cue!==""
-        sourceComponent:Component{MotionCue{mode:control.cue;radius:Math.min(height/2,control.quiet?8:12);ink:control.accent?"#eaffffff":Theme.accent;hotspot:control.hovered?pointerHover.point.position:Qt.point(width/2,height/2);onEnded:control.cue=""}}
-        onLoaded:item.play()
-    }
     enum Tone { Neutral, Save, Pin, Post }
     property int tone: GlassButton.Neutral
     readonly property color fill: navSurface?(dragArtwork?Theme.selected:(accent?"transparent":Qt.rgba(Theme.button.r,Theme.button.g,Theme.button.b,.25))):quiet ? (accent ? Theme.hoverTint : "transparent") : !enabled ? Theme.disabledButton
@@ -68,7 +77,7 @@ Button {
     property real pressure: 0
     readonly property real artScale: dragArtwork?Theme.dragLift:1 - pressure * (1 - Theme.press)
     readonly property bool animated: Theme.motion && visible && enabled
-    onAnimatedChanged: if (!animated) { recoil.stop(); pressure = 0; cue="" }
+    onAnimatedChanged: if (!animated) { recoil.stop(); pressure = 0; stopCue() }
     function pointerFeedback(held) {
         recoil.stop()
         if (!animated) { pressure = 0; return }

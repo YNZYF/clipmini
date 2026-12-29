@@ -10,10 +10,6 @@ Switch {
         border.width:control.visualFocus?2:1
         border.color:control.visualFocus?Theme.ring:Theme.stroke
         Behavior on color {enabled:Theme.motion;ColorAnimation{duration:Theme.duration}}
-        Rectangle{
-            anchors.fill:parent;anchors.margins:2;radius:12
-            color:"transparent";border.color:"#36ffffff";border.width:1
-        }
         Rectangle {
             id:thumb;objectName:"elasticSwitchThumb"
             property real travel:control.visualPosition
@@ -23,8 +19,7 @@ Switch {
             y:(track.height-height)/2
             width:22+(Theme.motion?(control.down?4:0)+11*stretch:0)
             height:22-(Theme.motion?5*stretch:0);radius:height/2
-            color:"white";border.width:1;border.color:"#98ffffff";antialiasing:true
-            gradient:Gradient{GradientStop{position:0;color:"#ffffff"}GradientStop{position:1;color:"#dfebf4"}}
+            color:"#fafcff";border.width:1;border.color:"#9be5edf4";antialiasing:true
             Text{
                 anchors.centerIn:parent
                 text:control.checked?"✓":"−";color:control.checked?Theme.selected:"#7890a2"

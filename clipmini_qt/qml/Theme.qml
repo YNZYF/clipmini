@@ -73,6 +73,14 @@ QtObject {
     readonly property int island:motion?295:0
     readonly property int stagger:motion?25:0
     readonly property int confirmMs:800
+    // Compile the short-lived cue only when a real button action uses it.
+    // A dormant Loader in every toolbar/list/settings button added measurable
+    // idle memory even when Windows had disabled animations.
+    property var cueFactory:null
+    function newCue(parent,props){
+        if(!cueFactory)cueFactory=Qt.createComponent(Qt.resolvedUrl("MotionCue.qml"))
+        return cueFactory.status===Component.Ready?cueFactory.createObject(parent,props):null
+    }
     readonly property real press:motion?.92:1
     readonly property real lift:motion?1.012:1
     readonly property real dragLift:motion?1.075:1

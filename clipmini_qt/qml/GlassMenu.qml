@@ -26,7 +26,6 @@ Menu{
             x:menu.padding;y:menu.padding+(selected?selected.y:0)-(menu.contentItem&&menu.contentItem.contentY?menu.contentItem.contentY:0)+2
             width:parent.width-2*menu.padding;height:selected?Math.max(1,selected.height-4):0
             color:Theme.selected;radius:10;antialiasing:true
-            gradient:Gradient{GradientStop{position:0;color:Qt.lighter(Theme.selected,1.20)}GradientStop{position:1;color:Theme.selected}}
             Behavior on y{enabled:Theme.motion&&menu.opened;SpringAnimation{spring:4.5;damping:.35;epsilon:.3}}
             Behavior on height{enabled:Theme.motion&&menu.opened;NumberAnimation{duration:Theme.feedback}}
         }

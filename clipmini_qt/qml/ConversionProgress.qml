@@ -1,0 +1,59 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Window
+
+Window{
+    id:panel;title:"轻延 · 转换进度";transientParent:null
+    flags:Qt.Tool|Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.WindowDoesNotAcceptFocus
+    color:"transparent";width:340;height:190
+    property var c:backend.conversion
+    property string latest:""
+    property bool dismissed:false
+    readonly property var result:c.results.length?c.results[0]:null
+    visible:!dismissed&&(c.active.length>0||c.conflicts.length>0||linger.running)
+    onVisibleChanged:if(visible){let p=c.progressPlacement();x=p.x;y=p.y}
+    Timer{id:linger;interval:6500;onTriggered:panel.dismissed=false}
+    Connections{target:c;function onChanged(){
+        if(c.active.length||c.conflicts.length)panel.dismissed=false
+        if(panel.result){
+            let key=panel.result.name+"|"+panel.result.path+"|"+panel.result.message
+            if(key!==panel.latest){panel.latest=key;panel.dismissed=false;linger.restart()}
+        }}}
+    Rectangle{anchors.fill:parent;radius:22;color:Theme.card;border.color:Theme.ring}
+    ColumnLayout{anchors.fill:parent;anchors.margins:13;spacing:7
+        RowLayout{Layout.fillWidth:true
+            Label{Layout.fillWidth:true;text:c.conflicts.length?"同名文件处理":c.active.length?"本机转换中":"转换结果";font.pixelSize:16;font.bold:true;color:Theme.ink}
+            GlassButton{text:"×";quiet:true;onClicked:{panel.dismissed=true;linger.stop()}}
+        }
+        Repeater{
+            model:c.conflicts.slice(0,1)
+            delegate:ColumnLayout{
+                required property var modelData;Layout.fillWidth:true
+                Label{Layout.fillWidth:true;text:modelData.name+" 已存在，不会覆盖";wrapMode:Text.Wrap;color:Theme.warning}
+                RowLayout{GlassButton{text:"编号另存";accent:true;onClicked:c.resolveConflict(modelData.id,true)}
+                    GlassButton{text:"跳过";quiet:true;onClicked:c.resolveConflict(modelData.id,false)}}
+            }
+        }
+        Repeater{
+            model:c.active.slice(0,2)
+            delegate:RowLayout{
+                required property var modelData;Layout.fillWidth:true
+                Label{Layout.fillWidth:true;text:modelData.name;elide:Text.ElideRight;color:Theme.ink}
+                ProgressBar{Layout.preferredWidth:70;from:0;to:100;value:modelData.percent}
+                Label{text:modelData.percent+"%";color:Theme.secondary;font.pixelSize:11}
+                GlassButton{text:"取消";quiet:true;onClicked:c.cancel(modelData.id)}
+            }
+        }
+        Item{Layout.fillHeight:true}
+        ColumnLayout{
+            Layout.fillWidth:true;visible:!!panel.result
+            Label{Layout.fillWidth:true;text:panel.result?panel.result.name+" · "+panel.result.message:"";color:panel.result&&panel.result.ok?Theme.accent:Theme.warning;elide:Text.ElideRight}
+            RowLayout{visible:!!panel.result&&panel.result.ok
+                GlassButton{text:"打开文件";quiet:true;onClicked:c.openFile(panel.result.path)}
+                GlassButton{text:"打开目录";quiet:true;onClicked:c.openFolder(panel.result.path)}
+                GlassButton{text:"复制路径";quiet:true;onClicked:c.copyPath(panel.result.path)}
+            }
+        }
+    }
+}

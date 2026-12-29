@@ -1,0 +1,64 @@
+"""Find bundled, hash-checked tools or an explicitly local pre-existing system installation."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import subprocess as sp
+import sys
+import threading
+import time
+from .registry import local_file
+
+def find_tool(name,settings):
+    filename=name+(".exe" if os.name=="nt" else "")
+    explicit=str(settings.get("ffmpeg_path",""))
+    if name in ("ffmpeg","ffprobe") and explicit:
+        p=Path(explicit)
+        q=p if name=="ffmpeg" else p.with_name(filename)
+        if not local_file(q):raise ValueError("指定 FFmpeg 安装不完整，请选可信的本机程序")
+        return str(q)
+    if name in ("ffmpeg","ffprobe"):
+        # Use only absolute local PATH entries, never the current directory or network share.
+        for root in os.environ.get("PATH","").split(os.pathsep):
+            p=Path(root.strip('"'))
+            if p.is_absolute() and local_file(p/filename):return str(p/filename)
+    base=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parents[2]))/"conversion_tools"
+    folder=base/("7zip" if name=="7z" else "ffmpeg")
+    p=folder/filename
+    if not local_file(p):raise ValueError(f"本机没有可用的 {name} 引擎")
+    try:
+        m=json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
+        for entry,digest in m.items():
+            v=folder/entry
+            if v.name!=entry or not local_file(v):raise ValueError()
+            with v.open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=digest.lower():raise ValueError()
+    except (OSError,ValueError,AttributeError):raise ValueError("内置转换引擎校验失败")
+    return str(p)
+
+def run_program(args,cancel,progress,cwd=None,duration=0):
+    """Cancel and reap the owned child; no shell, and no source paths written to diagnostics."""
+    p=sp.Popen([str(x) for x in args],cwd=cwd,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.DEVNULL,
+               creationflags=getattr(sp,"CREATE_NO_WINDOW",0),text=True,encoding="utf-8",errors="replace")
+    latest=[0.]
+    def drain():
+        if p.stdout is None:return
+        for line in p.stdout:
+            if line.startswith("out_time_us="):
+                try:latest[0]=int(line.split("=",1)[1])/1_000_000
+                except ValueError:pass
+    th=threading.Thread(target=drain,daemon=True);th.start()
+    try:
+        while p.poll() is None:
+            cancel()
+            if duration>0:progress(min(98,int(latest[0]*100/duration)))
+            time.sleep(.15)
+        if p.returncode!=0:raise ValueError("转换引擎无法处理此编码或文件")
+        progress(100)
+    finally:
+        if p.poll() is None:
+            p.terminate()
+            try:p.wait(4)
+            except sp.TimeoutExpired:p.kill();p.wait()
+        th.join(1)
+        if p.stdout:p.stdout.close()

@@ -21,6 +21,8 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--convert-shell")
+    parser.add_argument("shell_files", nargs="*")
     params=sys.argv[1:]
     if FROZEN and len(params)==2 and params[0]==updater.INSTALL:
         return 0 if updater.install(EXE,params[1]) else 1
@@ -37,6 +39,9 @@ def main():
     log.info("v3 preview startup")
     lock=QLockFile(str(folder/"clipmini-v3.lock"))
     if not lock.tryLock(0):
+        if args.convert_shell:
+            from .conversion.shell import send_existing
+            return 0 if send_existing(folder,args.convert_shell,args.shell_files) else 3
         if not args.smoke: QMessageBox.information(None,"轻延","轻延已在运行，请使用系统托盘。")
         return 2
     def qt_message(mode, context, message):
@@ -109,6 +114,10 @@ def main():
         if not args.smoke:
             backend.services.start()
             backend.conversion.start()
+            if args.convert_shell:
+                from .conversion.shell import ACTIONS
+                if args.convert_shell in ACTIONS:
+                    QTimer.singleShot(0,lambda:backend.conversion.enqueue(args.shell_files,args.convert_shell,"默认"))
             acknowledge(ack)
         quit_action=menu.addAction("退出")
         def quit_app():

@@ -1,0 +1,24 @@
+# 格式转换：轻延 3.x Windows x64
+
+本模块基于 3.0.38 保留 Python/PySide6/QML 原有剪贴板、笔记、托盘、更新和资料库；转换操作脱离主界面进程，通过显式本机任务运行，不上传文件，不修改/删除源文件。失败或取消不发布临时结果。输出默认在源文件旁，同名可选择自动编号或询问后编号，禁止覆盖。设置、预设和转换历史保存在本机资料库，不进入只同步日志/待办的云端快照。
+
+## 使用
+
+- 资源管理器/桌面按住 Ctrl（可在设置选择 Alt、Shift 或组合），拖动普通文件后短暂停留。靠近光标侧边出现入口；拖进“拖到这里 · 转换”让 Windows OLE 交付真实 CF_HDROP，再选择环形扇区。普通拖拽不会被钩子改写；入口以外仍是系统原有复制/移动行为。拖回中心或 Esc 取消；滚轮或 Tab 翻页；质量扇区短暂停留显示二级预设。
+- 主界面有格式转换拖放区，Ctrl+Alt+Y 打开并读入剪贴板的本机文件/图片，用户选择转换。可选择将结果路径或图片写回；若期间系统剪贴板被其他程序改变，不覆盖新内容。
+- 设置内「格式转换」控制触发键、输出位置、同名处理、命名模板、图像/PDF/音视频参数、预设及显示顺序。右键菜单默认关闭，仅当前用户注册，可关闭、卸载只删除本安装拥有的菜单。Windows 11 可能需要“显示更多选项”。
+- 进度小窗显示任务结果、打开、目录、路径与取消操作。
+
+## 第一阶段功能范围
+
+图片 PNG/JPG/WebP/GIF/BMP/TIFF/ICO/AVIF 和 HEIC 输入，图片/安全 SVG 转 PNG/PDF。PDF 分页 PNG/JPG（页码/DPI）、合并、拆分、无损压缩。Markdown/TXT/HTML；CSV/XLSX/JSON/YAML/TOML/XML；MP3/WAV/FLAC/AAC/OGG/M4A；MP4/MKV/MOV/WebM/AVI、提取 MP3/AAC 与视频 GIF；ZIP/7Z/TAR 打包解压、RAR 解压。HEIC 与 RAR 不提供写入。图片透明度与动画、数据嵌套、文字排版、视频编码和音轨可能受目标格式限制，界面报告限制；不是字节级无损转换。电子书、字体、字幕、Office 转 PDF、OCR 属后续阶段，不在本次内置。PDF 压缩不承诺每个输入都变小；密码保护 PDF/压缩包、危险路径/链接拒绝，用户应先在本机处理。
+
+## 依赖和许可证
+
+Python 依赖锁定在 requirements-conversion-win.lock。Pillow 已存在（MIT-CMU 等）；pillow-heif（BSD 3-Clause，libheif 等依赖各自许可证），QtSvg/QPdfWriter 属现有 Qt LGPL；pypdfium2/PDFium（BSD/Apache 及附属许可）、pypdf（BSD 3-Clause）；Markdown、BeautifulSoup、markdownify、openpyxl、PyYAML、tomli-w、defusedxml 等 MIT/BSD/PSF 许可。媒体使用独立 FFmpeg LGPL 构建，仅本机协议；对应源代码、锁定版本、配置和许可证随引擎另附。7-Zip 采用官方 CLI，LGPL/BSD 和 unRAR 限制；不提供 RAR 压缩。默认保留相应第三方许可说明；如手工选择系统已有 FFmpeg，使用其实际许可与编码支持。
+
+## 分期验收清单
+
+第一期-1：真实 Explorer Ctrl 普通复制、OLE 文件进入环形菜单、中心/Esc取消、质量预设、混合格式、源图哈希、透明图/动画、HEIC/AVIF/SVG、原子无覆盖。
+第一期-2：真实 PDF 逐页解码、合并/拆分/压缩、结构化数据往返、表格公式作为文本、危险 XML、真实媒体解码、归档打包解压和拒绝越界路径/链接。
+第一期-3：设置持久化、格式拖排、当前用户右键/单实例、安装与便携、迁移、卸载清理、原软件全部回归、批量与大文件取消、内存和启动速度。真实办公软件账户、多屏不同 DPI、不同物理显卡仍需对应环境验证，不以虚拟机冒充。

@@ -216,7 +216,8 @@ ApplicationWindow {
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
             Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
             Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
-            ConversionPage{visible:main.section==="格式转换";Layout.fillWidth:true;Layout.fillHeight:true}
+            Loader{visible:main.section==="格式转换";active:visible;Layout.fillWidth:true;Layout.fillHeight:true
+                sourceComponent:Component{ConversionPage{}}}
             Preferences { id:preferences; visible:main.section==="settings";Layout.fillWidth:true;Layout.fillHeight:true }
             Daily {
                 id:dayPage
@@ -238,6 +239,7 @@ ApplicationWindow {
         }
     }
     ConversionRing{}
+    ConversionProgress{}
     Connections{target:backend.conversion;function onPanelRequested(){main.restoreMain();main.section="格式转换"}
         function onNotice(value){if(main.visible){toast.text=value;toastTimer.restart()}}}
     LayoutBoard{id:board}

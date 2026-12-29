@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND","software")
-from PySide6.QtCore import QObject,QUrl
+from PySide6.QtCore import QObject,QUrl,QMetaObject
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
@@ -42,5 +42,38 @@ class QtConversion(unittest.TestCase):
                 self.assertEqual(svg_image(svg).size,(32,20))
                 pdf=root/"vector.pdf";svg_image(svg,pdf=pdf)
                 self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))
+                # Actual settings fold loads on demand and stores presets/order in the same v3 profile.
+                main.setProperty("section","settings");QTest.qWait(100)
+                header=main.findChild(QObject,"group格式转换")
+                self.assertIsNotNone(header)
+                QMetaObject.invokeMethod(header,"clicked");QTest.qWait(250)
+                self.assertIsNotNone(main.findChild(QObject,"conversionSettingsPage"))
+                self.assertTrue(b.conversion.configure({"quality":91,"dpi":180,"modifier":"Ctrl+Shift"}))
+                self.assertTrue(b.conversion.savePreset("清晰方案","图片"))
+                key=b.conversion.settings["presets"][0]["id"]
+                self.assertTrue(b.conversion.configure({"quality":70}))
+                b.conversion.applyPreset(key);self.assertEqual(b.conversion.settings["quality"],91)
+                b.conversion.moveFormat("webp",0);self.assertEqual(b.conversion.formats[0]["action"],"webp")
+                # An existing file really enters the conflict queue; user chooses numbered save.
+                self.assertTrue(b.conversion.configure({"collision":"ask"}))
+                self.assertTrue(b.conversion.convert("webp","默认"))
+                self.assertEqual(len(b.conversion.conflicts),1)
+                b.conversion.resolveConflict(b.conversion.conflicts[0]["id"],True)
+                for _ in range(180):
+                    if not b.conversion.active:break
+                    QTest.qWait(100)
+                self.assertTrue((root/"synthetic (2).webp").is_file())
+                self.assertTrue(b.conversion.configure({"collision":"rename","clipboard_output":"image"}))
+                from PySide6.QtGui import QImage,QColor
+                temp=QImage(19,15,QImage.Format_ARGB32);temp.fill(QColor("#447799"))
+                b.clipboard.setImage(temp);b.conversion.fromClipboard()
+                self.assertEqual(len(b.conversion.files),1)
+                self.assertTrue(b.conversion.convert("jpg","高清"))
+                for _ in range(180):
+                    if not b.conversion.active:break
+                    QTest.qWait(100)
+                self.assertTrue(b.conversion.results[0]["ok"],b.conversion.results)
+                self.assertTrue(b.clipboard.mimeData().hasImage())
+                self.assertEqual((b.clipboard.image().width(),b.clipboard.image().height()),(19,15))
             finally:
                 b.conversion.stop();engine.deleteLater();QTest.qWait(50);b.clipboard.dataChanged.disconnect(b.capture);b.stopCleanup();store.close()

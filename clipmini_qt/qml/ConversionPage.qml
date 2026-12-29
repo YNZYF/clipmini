@@ -16,7 +16,10 @@ ScrollView{
                 anchors.centerIn:parent;spacing:8
                 Label{anchors.horizontalCenter:parent.horizontalCenter;text:"拖入文件，格式轻松切换";font.pixelSize:19;font.bold:true;color:Theme.ink}
                 Label{anchors.horizontalCenter:parent.horizontalCenter;text:"本地离线 · 保留源文件 · 不覆盖";font.pixelSize:12;color:Theme.secondary}
-                GlassButton{anchors.horizontalCenter:parent.horizontalCenter;text:"选择文件";accent:true;onClicked:chooser.open()}
+                Row{anchors.horizontalCenter:parent.horizontalCenter;spacing:8
+                    GlassButton{text:"选择文件";accent:true;onClicked:chooser.open()}
+                    GlassButton{text:"使用剪贴板";quiet:true;onClicked:converter.fromClipboard()}
+                }
             }
             DropArea{id:drop;anchors.fill:parent;onEntered:e=>{if(e.hasUrls)e.accept(Qt.CopyAction);else e.accepted=false}
                 onDropped:e=>{if(e.hasUrls){converter.addUrls(Array.from(e.urls).map(x=>String(x)));e.accept(Qt.CopyAction)}}}
@@ -38,7 +41,7 @@ ScrollView{
                 model:converter.choices
                 delegate:GlassButton{
                     required property var modelData
-                    text:modelData.label+" · "+modelData.hint;onClicked:converter.convert(modelData.action,"均衡")
+                    text:modelData.label+" · "+modelData.hint;onClicked:converter.convert(modelData.action,"默认")
                 }
             }
         }

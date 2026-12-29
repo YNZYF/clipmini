@@ -7,27 +7,67 @@ import shutil
 from pathlib import Path
 from PySide6.QtCore import QObject,Signal,Slot,Property,QUrl,QTimer,QProcess,QRect
 from PySide6.QtGui import QGuiApplication,QCursor,QDesktopServices,QRegion
-from .registry import options,targets,suffix,QUALITY,local_file
+from .registry import options,targets,suffix,QUALITY,local_file,DIR_ACTIONS,GROUP_ACTIONS,LABELS,IMAGE,AUDIO,VIDEO,TEXT,DATA,ARCHIVES
 from .outputs import staging,publish
 from .gesture import DragGesture,MODS
 
 DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",parallel=2,quality=80,max_size=0,gray=False,strip=True,
-              pinned=[],hidden=[],presets=[],context_menu=False)
+              pinned=[],hidden=[],presets=[],context_menu=False,dpi=144,pages="",sheet="",audio_bitrate=192,video_bitrate=4000,
+              gif_fps=12,gif_width=640,hardware=True,ffmpeg_path="",order=[],hidden_groups=[],template="{name}",
+              clipboard_output="path")
+GROUPS=["图片","PDF","文字","数据","音频","视频","压缩包"]
+def group_for(action):
+    if action in IMAGE or action=="pdf":return "图片"
+    if action.startswith("pdf_"):return "PDF"
+    if action in TEXT:return "文字"
+    if action in DATA:return "数据"
+    if action in AUDIO:return "音频"
+    if action in VIDEO or action.startswith("extract_") or action=="video_gif":return "视频"
+    return "压缩包"
 
 class ConversionManager(QObject):
     changed=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
         self._stage=0;self._geometry={"x":0,"y":0,"w":180,"h":55};self._entered=None;self._status=""
-        self.gesture=DragGesture(self);self.key_registered=False;self._waiting=[];self._running={};self._results=[]
+        self.gesture=DragGesture(self);self.key_registered=False;self._waiting=[];self._running={}
+        history=host.work.data.get("conversion_history",[])
+        self._results=[r for r in history[:100] if isinstance(r,dict) and isinstance(r.get("name"),str)] if isinstance(history,list) else []
+        self._conflicts=[];self._clipboard_source={};self._clipboard_temp=None;self._server=None;self._shutting_down=False
         self.timer=QTimer(self,interval=200);self.timer.timeout.connect(self._progress)
     def start(self):
         self.gesture.install()
         if sys.platform=="win32" and QGuiApplication.platformName()=="windows":
             import ctypes
             self.key_registered=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C31,0x4003,ord("Y")))
+            from .shell import server_for,menu
+            self._server=server_for(self,self.host.folder)
+            if self.settings["context_menu"]:menu(True,self.host.folder)
     @Slot()
-    def requestPanel(self):self.panelRequested.emit()
+    def requestPanel(self):
+        self.fromClipboard()
+        self.panelRequested.emit()
+    @Slot()
+    def fromClipboard(self):
+        mime=self.host.clipboard.mimeData()
+        if not mime:return
+        sequence=None
+        if sys.platform=="win32":
+            from ..clip_target import clipboard_sequence
+            sequence=clipboard_sequence()
+        if mime.hasUrls():
+            paths=[u.toLocalFile() for u in mime.urls() if u.isLocalFile()]
+            valid,_,_=self.get_options(paths)
+            if valid:
+                self._selected=list(valid);self._clipboard_source={str(p):sequence for p in valid};self.changed.emit()
+        elif mime.hasImage():
+            image=self.host.clipboard.image()
+            if image.isNull() or image.width()*image.height()>80_000_000:self.message("剪贴板图片过大");return
+            if self._clipboard_temp is None:self._clipboard_temp=tempfile.TemporaryDirectory(prefix="QY-clipboard-image-")
+            p=Path(self._clipboard_temp.name)/("剪贴板图片-"+uuid.uuid4().hex[:8]+".png")
+            if image.save(str(p),"PNG"):
+                self._selected=[str(p)];self._clipboard_source={str(p):sequence};self.changed.emit()
+
     @Property("QVariantMap",notify=changed)
     def settings(self):
         raw=self.host.work.data.get("conversion_settings",{})
@@ -37,28 +77,85 @@ class ConversionManager(QObject):
         try:v["parallel"]=max(1,min(4,int(v["parallel"])))
         except (TypeError,ValueError):v["parallel"]=2
         return v
+    @Slot(str,result=bool)
+    def setDirectoryUrl(self,url):
+        q=QUrl(url)
+        return q.isLocalFile() and self.configure({"directory":q.toLocalFile()})
+    @Slot(str,result=bool)
+    def setFFmpegUrl(self,url):
+        q=QUrl(url)
+        return q.isLocalFile() and local_file(q.toLocalFile()) and self.configure({"ffmpeg_path":q.toLocalFile()})
     @Slot("QVariantMap",result=bool)
     def configure(self,values):
         v=self.settings;v.update({k:x for k,x in values.items() if k in DEFAULTS})
-        if v["modifier"] not in MODS or v["collision"] not in ("rename","ask"):return False
+        if v["modifier"] not in MODS or v["collision"] not in ("rename","ask") or v["clipboard_output"] not in ("path","image","none"):return False
+        if not isinstance(v.get("template"),str) or len(v["template"])>80:return False
+        trial=v["template"].replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
+        if not trial.strip() or any(c in trial for c in '<>:"/\\|?*{}') or trial.endswith((" ",".")):return False
         try:
             v["parallel"]=max(1,min(4,int(v["parallel"])));v["quality"]=max(1,min(100,int(v["quality"])));v["max_size"]=max(0,min(16000,int(v["max_size"])))
+            for key,lo,hi in [("dpi",72,600),("audio_bitrate",32,512),("video_bitrate",200,50000),("gif_fps",6,30),("gif_width",160,1920)]:
+                v[key]=max(lo,min(hi,int(v[key])))
             if v["directory"]:
                 p=Path(v["directory"])
                 if not p.is_absolute() or str(p).startswith(("\\","//")) or not p.is_dir():raise ValueError()
         except (OSError,TypeError,ValueError):self.notice.emit("请选择本机输出文件夹与有效参数");return False
+        if v["context_menu"]!=self.settings["context_menu"]:
+            from .shell import menu
+            if not menu(v["context_menu"],self.host.folder):
+                self.notice.emit("无法更新右键菜单，可能属于另一安装目录");return False
         d=dict(self.host.work.data);d["conversion_settings"]=v
         try:self.host.work.store.commit(d)
         except Exception:self.notice.emit("格式转换设置未保存");return False
         self.changed.emit();return True
     @Property("QVariantList",notify=changed)
     def files(self):return [{"name":Path(x).name,"path":x} for x in self._selected]
+    @Property("QVariantList",notify=changed)
+    def groups(self):return GROUPS
+    @Property("QVariantList",notify=changed)
+    def formats(self):
+        order=self.settings.get("order",[])
+        order=[k for k in order if k in LABELS]+[k for k in LABELS if k not in order]
+        return [{"action":k,"label":LABELS[k][0],"group":group_for(k),"pinned":k in self.settings["pinned"],"hidden":k in self.settings["hidden"]} for k in order]
+    @Slot(str,str)
+    def toggleFormat(self,action,field):
+        if field not in ("pinned","hidden") or action not in LABELS:return
+        rows=list(self.settings[field])
+        if action in rows:rows.remove(action)
+        else:rows.append(action)
+        self.configure({field:rows})
+    @Slot(str)
+    def toggleGroup(self,group):
+        v=list(self.settings["hidden_groups"])
+        if group in v:v.remove(group)
+        elif group in GROUPS:v.append(group)
+        self.configure({"hidden_groups":v})
+    @Slot(str,int)
+    def moveFormat(self,action,position):
+        rows=[x["action"] for x in self.formats]
+        if action not in rows or not 0<=position<len(rows):return
+        rows.remove(action);rows.insert(position,action);self.configure({"order":rows})
+    @Slot(str,str,result=bool)
+    def savePreset(self,name,group):
+        if not name.strip() or group not in GROUPS:return False
+        settings=self.settings
+        keys=("directory","collision","quality","max_size","gray","strip","dpi","pages","sheet","audio_bitrate","video_bitrate","gif_fps","gif_width","hardware","template")
+        row={"id":uuid.uuid4().hex,"name":name.strip()[:40],"group":group,"values":{k:settings[k] for k in keys}}
+        rows=[v for v in settings["presets"] if not(v.get("name")==row["name"] and v.get("group")==group)][:49]
+        return self.configure({"presets":rows+[row]})
+    @Slot(str)
+    def applyPreset(self,key):
+        for p in self.settings["presets"]:
+            if p.get("id")==key:self.configure(p["values"]);break
+    @Slot(str)
+    def deletePreset(self,key):
+        self.configure({"presets":[x for x in self.settings["presets"] if x.get("id")!=key]})
     def get_options(self,paths):
         valid,skipped,result=options(paths)
-        pinned=self.settings.get("pinned",[])
-        hidden=set(self.settings.get("hidden",[]))
-        result=[r for r in result if r["action"] not in hidden]
-        if isinstance(pinned,list):result.sort(key=lambda r: pinned.index(r["action"]) if r["action"] in pinned else len(pinned))
+        pinned=self.settings.get("pinned",[]);order=self.settings.get("order",[])
+        hidden=set(self.settings.get("hidden",[]));groups=set(self.settings.get("hidden_groups",[]))
+        result=[r for r in result if r["action"] not in hidden and group_for(r["action"]) not in groups]
+        result.sort(key=lambda r:(0 if r["action"] in pinned else 1,order.index(r["action"]) if r["action"] in order else len(order)))
         return valid,skipped,result
     @Property("QVariantList",notify=changed)
     def choices(self):return self.get_options(self._selected)[2]
@@ -83,7 +180,7 @@ class ConversionManager(QObject):
         self._selected=list(dict.fromkeys(self._selected+valid))
         self.message(f"已选择 {len(self._selected)} 个本地文件"+(f"，跳过 {len(skipped)} 个不支持文件" if skipped else ""))
     @Slot()
-    def clear(self):self._selected=[];self.changed.emit()
+    def clear(self):self._selected=[];self._clipboard_source={};self.changed.emit()
     @Slot(int)
     def remove(self,index):
         if 0<=index<len(self._selected):self._selected.pop(index);self.changed.emit()
@@ -133,31 +230,55 @@ class ConversionManager(QObject):
         paths=list(self._ring_paths);self.close_ring()
         return self.enqueue(paths,action,quality)
     @Slot(str,str,result=bool)
-    def convert(self,action,quality="均衡"):
+    def convert(self,action,quality="默认"):
         return self.enqueue(self._selected,action,quality)
-    def enqueue(self,paths,action,quality="均衡"):
+    def enqueue(self,paths,action,quality="默认"):
         valid,skipped,rows=self.get_options(paths)
         if action not in [r["action"] for r in rows]:self.message("没有可转换为该格式的文件");return False
         settings=dict(self.settings)
         if quality in QUALITY:settings["quality"]=QUALITY[quality]
-        batches=[valid] if action=="pdf_merge" else [[p] for p in valid]
+        batches=[valid] if action in GROUP_ACTIONS else [[p] for p in valid]
+        from datetime import date
         for paths in batches:
-            first=Path(paths[0]);directory=Path(settings["directory"]) if settings["directory"] else first.parent
-            name=first.stem+(" - 合并" if action=="pdf_merge" else "")+suffix(action)
-            wanted=directory/name
-            if settings["collision"]=="ask" and wanted.exists():
-                # A conflicting file is never touched. Keep an explicit retry action in the job list.
-                self._results.insert(0,dict(name=first.name,path="",ok=False,message="同名文件已存在，请改为自动编号后重试"))
-                continue
-            self._waiting.append(dict(id=uuid.uuid4().hex,paths=paths,action=action,wanted=wanted,settings=settings,percent=0))
+            first=Path(paths[0]);from_clip=all(str(p) in self._clipboard_source for p in paths)
+            if settings["directory"]:directory=Path(settings["directory"])
+            elif from_clip and self._clipboard_temp and first.parent==Path(self._clipboard_temp.name):
+                directory=Path(self.host.folder)/"转换结果";directory.mkdir(exist_ok=True)
+            else:directory=first.parent
+            stem=settings["template"].replace("{name}",first.stem).replace("{format}",action).replace("{date}",date.today().isoformat())
+            stem=stem+(" - 合并" if action=="pdf_merge" else " - 压缩" if action=="pdf_compress" else "")
+            wanted=directory/(stem+suffix(action))
+            j=dict(id=uuid.uuid4().hex,paths=paths,action=action,wanted=wanted,settings=settings,percent=0,
+                   from_clip=from_clip,clip_sequence=self._clipboard_source.get(str(first)))
+            if settings["collision"]=="ask" and wanted.exists():self._conflicts.append(j)
+            else:self._waiting.append(j)
         self.message(f"已提交 {len(batches)} 个转换任务"+(f"，跳过 {len(skipped)} 个不支持文件" if skipped else ""))
         self._pump();return True
+    @Property("QVariantList",notify=changed)
+    def conflicts(self):return [{"id":j["id"],"name":j["wanted"].name} for j in self._conflicts]
+    @Slot(str,bool)
+    def resolveConflict(self,key,rename):
+        j=next((x for x in self._conflicts if x["id"]==key),None)
+        if not j:return
+        self._conflicts.remove(j)
+        if not rename:self._record(j,False,"已跳过同名文件")
+        elif j.get("ready"):
+            try:
+                path=publish(j["temp"],j["wanted"],True)
+                self._record(j,True,"转换完成 · 已编号另存",str(path))
+            except Exception:self._record(j,False,"另存失败，原文件保留")
+        else:
+            j["settings"]={**j["settings"],"collision":"rename"};self._waiting.append(j)
+        self.changed.emit();self._pump()
+    @Slot(result="QVariantMap")
+    def progressPlacement(self):return self.geometry(QCursor.pos(),340,190,True)
     def _pump(self):
+        if self._shutting_down:return
         while self._waiting and len(self._running)<self.settings["parallel"]:
             j=self._waiting.pop(0)
             try:
                 wanted=j["wanted"]
-                j["temp"]=staging(wanted.parent,wanted.suffix)
+                j["temp"]=staging(wanted.parent,wanted.suffix,j["action"] in DIR_ACTIONS)
                 j["base"]=Path(tempfile.mkdtemp(prefix="qingyan-convert-"))
                 config=dict(paths=j["paths"],action=j["action"],out=str(j["temp"]),settings=j["settings"])
                 job=j["base"]/"job.json";job.write_text(json.dumps(config,ensure_ascii=False),encoding="utf-8")
@@ -186,11 +307,14 @@ class ConversionManager(QObject):
         name=Path(j["paths"][0]).name
         self._results.insert(0,dict(name=name,path=path,ok=ok,message=message))
         self._results=self._results[:100]
+        try:
+            data=dict(self.host.work.data);data["conversion_history"]=self._results;self.host.work.store.commit(data)
+        except Exception:pass
         for item in ("temp","base"):
             v=j.get(item)
             if v:
                 try:
-                    if item=="temp":v.unlink(missing_ok=True)
+                    if item=="temp" and not v.is_dir():v.unlink(missing_ok=True)
                     else:shutil.rmtree(v)
                 except OSError:pass
     def _finished(self,key,code):
@@ -202,8 +326,24 @@ class ConversionManager(QObject):
                 result=json.loads((j["base"]/"result.json").read_text(encoding="utf-8"))
                 if code!=0 or not result.get("ok"):self._record(j,False,result.get("message","转换未完成"))
                 else:
-                    path=publish(j["temp"],j["wanted"],j["settings"]["collision"]=="rename")
-                    self._record(j,True,"、".join(result.get("warnings",[])) or "转换完成",str(path))
+                    try:path=publish(j["temp"],j["wanted"],j["settings"]["collision"]=="rename")
+                    except FileExistsError:
+                        j["ready"]=True;self._conflicts.append(j);path=None
+                    if path:
+                        msg="、".join(result.get("warnings",[])) or "转换完成"
+                        if j["from_clip"] and j["settings"]["clipboard_output"]!="none":
+                            valid=True
+                            if sys.platform=="win32":
+                                from ..clip_target import clipboard_sequence
+                                valid=clipboard_sequence()==j["clip_sequence"]
+                            if valid:
+                                if j["settings"]["clipboard_output"]=="image" and path.suffix.lower() in (".png",".jpg",".webp",".bmp",".gif",".tiff",".ico",".avif"):
+                                    from PySide6.QtGui import QImage
+                                    im=QImage(str(path));self.host.writeClipboard(im if not im.isNull() else str(path))
+                                else:self.host.writeClipboard(str(path))
+                                msg+=" · 已写回剪贴板"
+                            else:msg+=" · 剪贴板已改变，未覆盖"
+                        self._record(j,True,msg,str(path))
         except Exception as exc:
             self._record(j,False,"转换未完成（"+type(exc).__name__+"），源文件保留")
         j["process"].deleteLater();self.changed.emit();self._pump()
@@ -222,22 +362,27 @@ class ConversionManager(QObject):
         if j and j.get("cancelled"):j["process"].kill()
     @Slot(str)
     def openFile(self,path):
-        if local_file(path):QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        if local_file(path) or Path(path).is_dir():QDesktopServices.openUrl(QUrl.fromLocalFile(path))
     @Slot(str)
     def openFolder(self,path):
         p=Path(path).parent
         if p.is_dir():QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
     @Slot(str)
     def copyPath(self,path):
-        if local_file(path):self.host.writeClipboard(path)
+        if local_file(path) or Path(path).is_dir():self.host.writeClipboard(path)
     def stop(self):
         if self.key_registered:
             import ctypes
             ctypes.windll.user32.UnregisterHotKey(None,0x4C31)
             self.key_registered=False
+        self._shutting_down=True
+        if self._server:self._server.close()
         self.gesture.stop();self.timer.stop();self._waiting.clear()
+        for j in self._conflicts:self._record(j,False,"已取消")
+        self._conflicts.clear()
         for key in list(self._running):
             j=self._running.get(key)
             if j:
                 j["cancelled"]=True;j["process"].kill();j["process"].waitForFinished(2000)
                 if key in self._running:self._finished(key,1)
+        if self._clipboard_temp:self._clipboard_temp.cleanup()

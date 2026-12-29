@@ -480,6 +480,12 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var Owner: String;
 begin
-  if CurUninstallStep = usUninstall then RemoveAutostartIfOurs;
+  if CurUninstallStep = usUninstall then begin
+    RemoveAutostartIfOurs;
+    if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Classes\*\shell\QingyanConvert', 'QingyanOwner', Owner)
+      and (CompareText(Owner, ExpandConstant('{app}\{#MyAppExeName}')) = 0) then
+      RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER,'Software\Classes\*\shell\QingyanConvert');
+  end;
 end;

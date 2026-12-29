@@ -44,7 +44,11 @@ Assert-Privacy $dest 'local' 'used'
 $before = (Get-FileHash $db).Hash
 Invoke-Wizard $setup "$dir /MERGETASKS=`"!autostart`"" 'reinstall'
 if ((Get-ItemProperty $key).LennyQt) { throw 'Startup still enabled' }
+$conversionMenu='HKCU:\Software\Classes\*\shell\QingyanConvert'
+$menuKey=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes\*\shell\QingyanConvert')
+$menuKey.SetValue('QingyanOwner',$exe);$menuKey.CreateSubKey('shell\jpg\command').Dispose();$menuKey.Dispose()
 Invoke-Wizard "$dest\unins000.exe" '' 'uninstall'
+if(Test-Path -LiteralPath $conversionMenu){throw 'Uninstall retained its own Explorer conversion menu'}
 if ((Test-Path $exe) -or ((Get-FileHash $db).Hash -ne $before)) { throw 'Uninstall failed or modified data' }
 
 $old = $dest
@@ -78,7 +82,11 @@ Invoke-Wizard $setup "/DIR=`"$custom`" /PRIVACY=sync" 'sync-upgrade'
 Assert-Privacy $custom 'sync' 'used'
 Invoke-Wizard $setup "/DIR=`"$custom`"" 'local-upgrade'
 Assert-Privacy $custom 'local' 'used'
+$menuKey=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes\*\shell\QingyanConvert')
+$menuKey.SetValue('QingyanOwner','C:\Qingyan-other-install\clipmini.exe');$menuKey.Dispose()
 Invoke-Wizard "$custom\unins000.exe" '' 'remove-custom'
+if(!(Test-Path -LiteralPath $conversionMenu)){throw 'Uninstall removed another installation menu'}
+Remove-Item -LiteralPath $conversionMenu -Recurse -Force
 $fresh = Join-Path $env:RUNNER_TEMP '全新'
 Invoke-Wizard $setup "/DIR=`"$fresh`" /FRESH=1" 'fresh'
 Assert-Privacy $fresh 'local' 'empty'

@@ -149,7 +149,7 @@ Window{
         onDropped:drop=>{
             ring.updateHover(drop.x,drop.y)
             let idx=ring.presetHover>=0?ring.primary:ring.hovered
-            if(idx>=0&&idx<ring.sectors.length&&converter.dropRing(ring.sectors[idx].action,ring.presetHover>=0?ring.presets[ring.presetHover]:"均衡",ring.urls(drop)))drop.accept(Qt.CopyAction)
+            if(idx>=0&&idx<ring.sectors.length&&converter.dropRing(ring.sectors[idx].action,ring.presetHover>=0?ring.presets[ring.presetHover]:"默认",ring.urls(drop)))drop.accept(Qt.CopyAction)
             else{drop.accepted=false;converter.close_ring()}
         }
     }

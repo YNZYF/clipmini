@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import sys
 import os
-from .registry import local_file, targets
+from .registry import local_file,targets,extension,ARCHIVES,IMAGE,TEXT,DATA,AUDIO,VIDEO,DIR_ACTIONS
 
 def run(args):
     if len(args)!=1:return 3
@@ -24,8 +24,26 @@ def run(args):
         out=Path(config["out"])
         if not out.is_absolute() or not out.name.startswith(".qingyan-convert-") or out.is_symlink():
             raise ValueError("输出临时文件无效")
-        from .image_adapter import convert
-        warnings=convert(paths,action,out,config.get("settings",{}),cancel,progress)
+        settings=config.get("settings",{})
+        if action in DIR_ACTIONS and not out.is_dir():raise ValueError("转换输出文件夹无效")
+        if action in ARCHIVES or action=="extract":
+            from .archive_adapter import pack,extract
+            warnings=extract(paths[0],out,cancel,progress,settings) if action=="extract" else pack(paths,action,out,cancel,progress,settings)
+        elif action in ("pdf_merge","pdf_png","pdf_jpg","pdf_split","pdf_compress"):
+            from .doc_adapter import pdf
+            warnings=pdf(paths,action,out,settings,cancel,progress)
+        elif action in TEXT:
+            from .doc_adapter import text_convert
+            warnings=text_convert(paths[0],action,out);progress(100)
+        elif action in DATA:
+            from .doc_adapter import data_read,data_write
+            d,warnings=data_read(paths[0],settings);cancel();warnings+=data_write(d,action,out,settings);progress(100)
+        elif action in (*AUDIO,*VIDEO,"extract_mp3","extract_aac","video_gif"):
+            from .media_adapter import convert
+            warnings=convert(paths[0],action,out,settings,cancel,progress)
+        else:
+            from .image_adapter import convert
+            warnings=convert(paths,action,out,settings,cancel,progress)
         cancel();write(result,{"ok":True,"warnings":warnings});return 0
     except Exception as exc:
         # Only local result text is written; do not include source paths or raw file contents in logs.

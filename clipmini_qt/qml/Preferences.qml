@@ -152,6 +152,9 @@ ScrollView {
     }
     ColumnLayout {
         width:root.availableWidth-14; spacing:10
+        Fold{id:conversionFold;title:"格式转换";hint:"触发键 · 引擎 · 预设与右键菜单"
+            Loader{Layout.fillWidth:true;active:conversionFold.unfolded;sourceComponent:Component{ConversionSettings{}}}
+        }
         Fold{title:"记录排版";hint:"今日记录 · 迷你速记 · 实时预览"
         GridLayout{
             Layout.fillWidth:true;columns:root.availableWidth>=650?2:1;columnSpacing:12;rowSpacing:10

@@ -26,10 +26,12 @@ class ConversionTests(unittest.TestCase):
     def test_supported_whole_intersection_and_skip(self):
         with TemporaryDirectory() as d:
             a=Path(d)/"a.png";b=Path(d)/"b.webp";c=Path(d)/"c.exe"
-            for p in (a,b,c):p.write_bytes(b"x")
+            for p in (a,b):p.write_bytes(b"x")
             valid,skip,rows=options([str(a),str(b),str(c)])
             self.assertEqual(len(valid),2);self.assertEqual(skip,[str(c)])
             r={x["action"] for x in rows};self.assertNotIn("png",r);self.assertNotIn("webp",r);self.assertIn("jpg",r);self.assertIn("pdf_merge",r)
+            c.write_bytes(b"x");_,skip,rows=options([str(a),str(c)])
+            self.assertFalse(skip);self.assertEqual({x["action"] for x in rows},{"zip","7z","tar"})
     def test_alpha_gray_animation_and_metadata(self):
         with TemporaryDirectory() as d:
             a=Path(d)/"a.gif";out=Path(d)/"b.webp"

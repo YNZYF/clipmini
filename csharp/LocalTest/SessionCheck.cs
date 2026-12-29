@@ -34,7 +34,7 @@ partial class Run {
    string report=await Record(Window(),file,22,(p,t)=>{
     if(!requested && Volatile.Read(ref reason)!="")throw new InvalidOperationException("Unexpected event before test");
     if(!requested){tile.BackColor=t%2<1?Color.Orange:Color.Navy;}
-    if(t>6 && !requested){requested=true;expectedLock=true;api=LockWorkStation();}
+    if(t>6 && !requested){requested=true;expectedLock=true;api=LockWorkStation();Console.WriteLine("lock API requested="+api);}
     if(!sent && Volatile.Read(ref reason)=="lock"){sent=true;p.StandardInput.WriteLine("stop");}
    });
    var frames=await Task.Run(()=>Decode.Scan(file,false,480,320));
@@ -51,7 +51,7 @@ partial class Run {
   Directory.CreateDirectory(temp);int rc=2;
   try{using(var f=new Run()){f.Shown-=f.StartNormal;
    f.Shown+=async(s,e)=>{try{
-    f.tile=new Form{FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(480,320),BackColor=Color.Orange};f.tile.Show();
+    f.tile=new Form{FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(480,320),BackColor=Color.Orange};f.tile.Show();f.tile.Refresh();await Task.Delay(1500);
     bool cam=false,locking=false;
     try{cam=await f.MissingCam();}catch(Exception x){Console.WriteLine("stale camera: "+x.GetType().Name);}
     try{locking=await f.NativeLock();}catch(Exception x){Console.WriteLine("real lock: "+x.GetType().Name);}

@@ -28,6 +28,9 @@ tar xzf lame.tar.gz
  ./configure --host=x86_64-w64-mingw32 --prefix="$PREFIX" --disable-extra-programs --disable-doc --disable-shared --enable-static 
  make -j"$(nproc)";make install)
 (cd lame-3.100
+ # Upstream 3.100's export list retains a deprecated symbol removed from this source.
+ # Keep all implemented decoder/encoder exports; the stale lame_init_old symbol is unused by FFmpeg.
+ sed -i '/^lame_init_old$/d' include/libmp3lame.sym
  ./configure --host=x86_64-w64-mingw32 --prefix="$PREFIX" --enable-shared --disable-static --disable-frontend
  make -j"$(nproc)";make install)
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
@@ -36,7 +39,7 @@ export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
 (cd ffmpeg
  ./configure --prefix="$PREFIX" --target-os=mingw32 --arch=x86_64 --cross-prefix="$CROSS" \
    --disable-gpl --disable-nonfree --disable-version3 --disable-doc --disable-debug \
-   --disable-network --disable-autodetect --disable-avdevice --disable-postproc \
+   --disable-network --disable-autodetect --disable-avdevice \
    --disable-everything --disable-programs --enable-ffmpeg --enable-ffprobe \
    --enable-shared --disable-static --enable-avcodec --enable-avformat --enable-avfilter \
    --enable-swscale --enable-swresample --enable-mediafoundation --enable-libvpx --enable-libopus --enable-libmp3lame \

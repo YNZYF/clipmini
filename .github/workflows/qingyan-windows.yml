@@ -6,7 +6,6 @@ permissions:
   contents: read
 jobs:
   native-recording:
-    if: "!contains(github.event.head_commit.message, '[audio-only]')"
     runs-on: windows-2025
     timeout-minutes: 6
     steps:
@@ -31,7 +30,6 @@ jobs:
             csharp/out/windows-device-probe.json
           retention-days: 2
   windows:
-    if: "!contains(github.event.head_commit.message, '[audio-only]')"
     if: github.repository == 'YNZYF/clipmini'
     runs-on: windows-2025
     timeout-minutes: 24

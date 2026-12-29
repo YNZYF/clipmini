@@ -1,6 +1,6 @@
 $ErrorActionPreference="Stop"
 if($env:RUNNER_ENVIRONMENT -ne 'github-hosted'){throw 'Disposable host only'}
-./Recorder/Build.ps1
+if($env:QY_PACKAGED_ENGINE -eq '1'){./LocalTest/ExactEngine.ps1}else{./Recorder/Build.ps1}
 $refs="${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
 $root=Split-Path (Get-Command dotnet).Source
 dotnet "$root/sdk/$(dotnet --version)/Roslyn/bincore/csc.dll" -nologo -nostdlib -unsafe -platform:x64 -define:HOSTED -debug:portable -target:winexe -out:out/Hosted.exe "-lib:$refs" -r:mscorlib.dll,System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.Web.Extensions.dll LocalTest/Run.cs LocalTest/Decode.cs LocalTest/Events.cs LocalTest/Hosted.cs LocalTest/Clock.cs Desktop/InterruptionGuard.cs

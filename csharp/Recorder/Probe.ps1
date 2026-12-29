@@ -16,6 +16,7 @@ $info.RedirectStandardInput=$true
 $info.RedirectStandardOutput=$true
 $info.RedirectStandardError=$true
 $path="$pwd/out/window.partial.mp4"
+$enumOK=$false
 $report=[ordered]@{window='unavailable';reason='';audioEndpoint='not checked';display='not checked'}
 try{
   $info.Arguments='devices'
@@ -23,6 +24,7 @@ try{
   $dev=$probe.StandardOutput.ReadToEndAsync()
   if(!$probe.WaitForExit(15000)){$probe.Kill();throw 'Device timeout'}
   if($probe.ExitCode -ne 0){throw "Device enumeration failed on this audio-free runner ($($probe.ExitCode))"}
+  $enumOK=$true
   $report.audioEndpoint=[bool]($dev.Result -match '(?m)^SYS ')
   $report.display=[bool]($dev.Result -match '(?m)^DISPLAY ')
   $info.Arguments=''
@@ -44,3 +46,5 @@ try{
   $w.Close();$w.Dispose()
   $report|ConvertTo-Json|Tee-Object -FilePath out/windows-device-probe.json
 }
+
+if(!$enumOK){throw 'Recorder enumeration failed without a default audio device'}

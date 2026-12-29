@@ -36,6 +36,8 @@ $record=$record.Insert($resume,"m_AudioManager->ClearRecordedBytes(); ").Insert(
 [IO.File]::WriteAllText($manager,$record)
 python Recorder/ClockSync.py $src
 if($LASTEXITCODE){throw 'Audio timestamp patch failed'}
+python Recorder/DeviceSafety.py $src
+if($LASTEXITCODE){throw 'Endpoint cleanup patch failed'}
 $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -property installationPath
 $ms="$vs\MSBuild\Current\Bin\MSBuild.exe"
 $env:CL="/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS"

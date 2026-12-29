@@ -40,14 +40,22 @@ def main():
         with Image.open(out) as im:assert im.size==(20,15)
         pdf=operation([a,b],"pdf_merge",".pdf")
         assert len(PdfReader(pdf).pages)==2
+        parts=operation([pdf],"pdf_split");assert len(list(parts.glob("*.pdf")))==2
+        compressed=operation([pdf],"pdf_compress",".pdf");assert len(PdfReader(compressed).pages)==2
         raster=operation([pdf],"pdf_png",pages="1",dpi=144)
         with Image.open(next(raster.glob("*.png"))) as im:assert im.size==(48,36)
         csv=root/"a.csv";csv.write_text("name,quantity\nalpha,4\nbeta,6\n",encoding="utf-8")
         xlsx=operation([csv],"xlsx",".xlsx")
         w=load_workbook(xlsx,read_only=True);assert w.active["A2"].value=="alpha";w.close()
         j=operation([xlsx],"json",".json");assert json.loads(j.read_text(encoding="utf-8"))[0]["name"]=="alpha"
+        for fmt in ("yaml","toml","xml"):
+            alt=operation([j],fmt,"."+fmt)
+            back=operation([alt],"json",".json");value=json.loads(back.read_text(encoding="utf-8"))
+            assert (value["items"] if fmt=="toml" else value)[0]["name"]=="alpha"
         md=root/"a.md";md.write_text("# Heading\n\n**Bold text**",encoding="utf-8")
         html=operation([md],"html",".html");assert "<h1>Heading</h1>" in html.read_text(encoding="utf-8")
+        md2=operation([html],"md",".md");assert "Heading" in md2.read_text(encoding="utf-8")
+        txt=operation([html],"txt",".txt");assert "Bold text" in txt.read_text(encoding="utf-8")
         for ext in ("zip","7z","tar"):
             ar=operation([csv],ext,"."+ext);d=operation([ar],"extract")
             assert (d/csv.name).read_bytes()==csv.read_bytes()

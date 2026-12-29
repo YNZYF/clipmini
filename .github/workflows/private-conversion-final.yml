@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  desktop:
+  regression:
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -76,12 +76,56 @@ jobs:
                   failed.append(suite)
           if failed:
               raise SystemExit("Failed: " + ", ".join(failed))
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      QY_MEDIA_TEST: '1'
+      QY_7ZIP_TEST: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-offline-lgpl-media-win64
+          path: conversion_tools/ffmpeg
+          run-id: 52465382925
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-heif-readonly-win64
+          path: conversion_tools/heif
+          run-id: 52465888908
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-official-7zip-engine
+          path: conversion_tools/7zip
+          run-id: 52465485581
+          github-token: ${{ github.token }}
+      - run: python scripts/release.py check
+      - env:
+          VERSION: '3.0.40'
+          NOTES: 格式转换第一期离线完整版与表格剪贴板粘贴修复
+        run: python scripts/release.py prepare
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python -m pip check
+      - run: python -c "from clipmini_qt.controller import Controller"
+      - run: python -m unittest -v test_conversion test_conversion_formats test_qt_conversion test_conversion_shell
+      - run: python -m clipmini_qt --smoke --data-dir "$env:RUNNER_TEMP/qt-test"
       - name: Build portable application after regression tests
         run: |
           python scripts/prepare_conversion_sidecars.py
           if ($LASTEXITCODE) { throw 'Conversion sidecar preparation failed' }
           python scripts/windows_version.py
-          python -m PyInstaller --version-file build/version.txt --clean --noconfirm --onefile --windowed --name clipmini --icon icon.ico --add-data "icon.ico;." --add-data "clipmini_qt/qml;clipmini_qt/qml" --add-data "build/conversion-deps-manifest.json;." --add-data "build/conversion-engine-seal.json;." --hidden-import PySide6.QtSvg --exclude-module pypdf --exclude-module pypdfium2 --exclude-module pypdfium2_raw --exclude-module markdown --exclude-module bs4 --exclude-module soupsieve --exclude-module openpyxl --exclude-module et_xmlfile --exclude-module yaml --exclude-module tomli_w --exclude-module markdownify --exclude-module defusedxml --exclude-module pillow_heif --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtQuick --collect-submodules comtypes run_qt.py
+          python -m PyInstaller --version-file build/version.txt --clean --noconfirm --onefile --windowed --name clipmini --icon icon.ico --add-data "icon.ico;." --add-data "clipmini_qt/qml;clipmini_qt/qml" --add-data "build/conversion-deps-manifest.json;." --add-data "build/conversion-engine-seal.json;." --hidden-import PySide6.QtSvg --collect-submodules xml.dom --hidden-import html.parser --hidden-import optparse --hidden-import cProfile --hidden-import pstats --exclude-module pypdf --exclude-module pypdfium2 --exclude-module pypdfium2_raw --exclude-module markdown --exclude-module bs4 --exclude-module soupsieve --exclude-module openpyxl --exclude-module et_xmlfile --exclude-module yaml --exclude-module tomli_w --exclude-module markdownify --exclude-module defusedxml --exclude-module pillow_heif --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtQuick --collect-submodules comtypes run_qt.py
       - name: Check packaged Windows launch and restart
         timeout-minutes: 3
         shell: pwsh

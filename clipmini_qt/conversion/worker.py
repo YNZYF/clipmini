@@ -67,6 +67,11 @@ def run(args):
     except Exception as exc:
         # Only local result text is written; do not include source paths or raw file contents in logs.
         note=str(exc) if isinstance(exc,(ValueError,InterruptedError)) else "转换失败（"+type(exc).__name__+"）"
+        if isinstance(exc,ModuleNotFoundError):
+            module=exc.name or ""
+            if module and all(c.isascii() and (c.isalnum() or c in "_.") for c in module):
+                note="转换依赖模块缺失（"+module+"），请核对完整安装包"
+
         write(result,{"ok":False,"message":note[:220]});return 1
 
 if __name__=="__main__":

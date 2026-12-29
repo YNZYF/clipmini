@@ -38,6 +38,8 @@ Window {
         if(visible){backend.services.watchClipPanel(panel);travel.play(true);return}
         fit()
         travel.play(true,true)
+        // Register the native no-activate handle before any visible hit can take focus.
+        backend.services.watchClipPanel(panel)
         show()
         list.positionViewAtBeginning()
     }
@@ -62,7 +64,9 @@ Window {
         inserting=true
         // Let the original site receive the gesture with the panel out of
         // the way. Retain the request only until its one completion signal.
-        if(backend.services.insertClips(items,sep) && !pinned)hide()
+        backend.services.insertClips(items,sep)
+        // The panel stays until dispatch succeeds, allowing safe focus recovery.
+        // On success a non-pinned panel closes automatically.
     }
     function pick(value){
         feedback=""
@@ -98,7 +102,7 @@ Window {
         }
     }
     Connections{target:backend.tools;function onTopologyChanged(){if(panel.visible)panel.fit()}}
-    Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.pinned && !list.orderBoard.owner && !list.orderBoard.activeRail && !drag.pressed && !resize.pressed && !backend.desktopPins.dragging
+    Timer{interval:45;repeat:true;running:panel.visible && !panel.leaving && !panel.inserting && !panel.pinned && !list.orderBoard.owner && !list.orderBoard.activeRail && !drag.pressed && !resize.pressed && !backend.desktopPins.dragging
         onTriggered:if(backend.services.dismissClipPanel())panel.dismiss()}
     Lens{
         surface:"clipboard";anchors.fill:parent;radius:26

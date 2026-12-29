@@ -39,4 +39,12 @@ def paste_keys(grid=False):
         vk,scan,flags=pair
         return Input(1,Payload(keyboard=Keyboard(vk,scan,flags | (KEYEVENTF_KEYUP if release else 0))))
     events=(Input*4)(event(modifier),event(key),event(key,True),event(modifier,True))
-    return ctypes.windll.user32.SendInput(4,events,ctypes.sizeof(Input))==4
+    sent=ctypes.windll.user32.SendInput(4,events,ctypes.sizeof(Input))
+    if sent==4:return True
+    # A partial SendInput can otherwise leave an injected modifier held down.
+    # Release only what our batch left down; never send a second paste.
+    if sent in (1,2,3):
+        releases=[event(modifier,True)] if sent!=2 else [event(key,True),event(modifier,True)]
+        pending=(Input*len(releases))(*releases)
+        ctypes.windll.user32.SendInput(len(releases),pending,ctypes.sizeof(Input))
+    return False

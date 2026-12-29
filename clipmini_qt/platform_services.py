@@ -28,8 +28,10 @@ class Keys(QAbstractNativeEventFilter):
     def nativeEventFilter(self,event,message):
         from ctypes.wintypes import MSG
         msg=MSG.from_address(int(message))
-        if msg.message==0x21 and msg.hWnd and msg.hWnd==self.services.clipHandle:
-            return True,3  # WM_MOUSEACTIVATE / MA_NOACTIVATE: deliver click, keep the caret.
+        if msg.message==0x21 and msg.hWnd and self.services.clipHandle:
+            from .clip_target import panel_root
+            if panel_root(msg.hWnd)==self.services.clipHandle:
+                return True,3  # WM_MOUSEACTIVATE / MA_NOACTIVATE: deliver click, keep the caret.
         if msg.message==0x312 and self.sparkIdent and msg.wParam==self.sparkIdent:
             if self.services.recording:self.services.recorded.emit(self.services.sparkHotkey)
             else:QTimer.singleShot(0,self.services.host.notebook.start)
@@ -412,12 +414,18 @@ class Services(QObject):
 
     @Slot()
     def rememberClipTarget(self):
-        from .selection import foreground
-        self.clipOrigin=foreground() if WIN and QGuiApplication.platformName()=="windows" else None
+        self.clipOrigin=None
+        if WIN and QGuiApplication.platformName()=="windows":
+            from .clip_target import focus_target
+            target=focus_target()
+            if target and target.window!=self.clipHandle:self.clipOrigin=target
 
     @Slot(QObject)
     def watchClipPanel(self,window):
         self.clipHandle=int(window.winId()) if window else 0
+        if self.clipHandle and WIN and QGuiApplication.platformName()=="windows":
+            from .clip_target import no_activate
+            no_activate(self.clipHandle)
         if not window:
             self.clipTimer.stop()
             self.clipPending=None
@@ -437,75 +445,99 @@ class Services(QObject):
 
     @Slot("QVariantList",str,result=bool)
     def insertClips(self,items,separator):
-        from .selection import foreground
+        from .clip_target import target_state
         if self.clipPending:return False
-        if not WIN or not self.clipHandle:
+        if not WIN or QGuiApplication.platformName()!="windows" or not self.clipHandle:
             self.clipResult.emit("请在 Windows 中使用直接粘贴")
             return False
-        target=foreground()
-        if not target[0] or not target[1] or target[0]==self.clipHandle:
-            self.clipResult.emit("请先选中单元格或输入框")
+        target=self.clipOrigin
+        if not target or target.window==self.clipHandle:
+            self.clipResult.emit("请先选中单元格或输入框，再按快捷键")
             return False
-        if self.clipOrigin and not self.host.tools.prefs["clip_pinned"] and target!=self.clipOrigin:
-            self.clipResult.emit("目标窗口已改变，请重新选中单元格并唤起悬浮板")
+        if target_state(target,self.clipHandle)=="changed":
+            self.clipResult.emit("粘贴位置已改变，请重新选中单元格并呼出悬浮板")
             return False
-        grid=self.host.tools.prefs["clip_grid"]
-        self.clipPending=(target,items,separator,None,grid)
-        self.clipTicks=0
+        # A pinned panel accepts repeated clicks into the same target. Reopen for another application.
+        self.clipPending=dict(target=target,items=list(items),sep=separator,
+                              sequence=None,grid=self.host.tools.prefs["clip_grid"],
+                              restored=False,image=False,value="",ticks=0)
         self.clipTimer.start(20)
         return True
 
-    def sendClip(self):
-        from .selection import foreground
-        from .clip_paste import paste_keys
-        if not self.clipPending:return
-        target,items,sep,sequence,grid=self.clipPending
-        self.clipTicks+=1
-        user=ctypes.windll.user32
-        if foreground()!=target or self.clipTicks>=50:
-            self.clipTimer.stop()
-            self.clipPending=None
-            self.clipResult.emit("请松开快捷键并重新选择粘贴位置")
-            return
-        # Never overlap the original Alt+V / mouse release with the paste chord.
-        if any(user.GetAsyncKeyState(k)&0x8000 for k in (1,16,17,18,86,91,92)):
-            return
-        if sequence is not None:
-            self.clipTimer.stop()
-            self.clipPending=None
-            if (not self.host.clipboard.ownsClipboard()
-                    or user.GetClipboardSequenceNumber()!=sequence):
-                self.clipResult.emit("剪贴板内容已变化，请重新选择")
-            elif foreground()!=target or not paste_keys(grid):
-                self.clipResult.emit("无法粘贴，请检查窗口及权限")
-            else:
-                self.host.log.info("clipboard paste dispatched mode=%s", "grid" if grid else "standard")
-                self.clipResult.emit("")
-            return
+    def finishClip(self,error):
         self.clipTimer.stop()
         self.clipPending=None
+        self.clipResult.emit(error)
+
+    def sendClip(self):
+        from .clip_target import (target_state,restore_from_panel,physical_keys_held,
+                                  clipboard_sequence,same_text,materialize_text)
+        from .clip_paste import paste_keys
+        p=self.clipPending
+        if not p:return
+        p["ticks"]+=1
+        target=p["target"];written=p["sequence"] is not None
+        state=target_state(target,self.clipHandle)
+        if state=="changed" or p["ticks"]>=75:
+            self.finishClip("内容保留在剪贴板，未粘贴；请重新选中单元格" if written else
+                            "粘贴位置已改变或快捷键未松开，请重新选择")
+            return
+        # All modifiers, the invoking key (including a custom F-key), and mouse must be up.
+        binding=Keys.parse(self.clipHotkey)
+        if physical_keys_held(binding[2] if binding else 0):return
+        if state=="panel":
+            if not p["restored"]:
+                p["restored"]=True
+                if not restore_from_panel(target,self.clipHandle):
+                    self.finishClip("未能恢复原输入位置，请重新选中单元格")
+            return
+        if written:
+            cb=self.host.clipboard
+            ok=clipboard_sequence()==p["sequence"]
+            if ok:
+                ok=(cb.ownsClipboard() and not cb.image().isNull()) if p["image"] else same_text(p["value"])
+                ok=ok and clipboard_sequence()==p["sequence"]
+            if not ok:
+                self.finishClip("剪贴板内容已变化，请重新选择")
+                return
+            # The native focus may change while opening a busy clipboard. Check it one last time.
+            if (target_state(target,self.clipHandle)!="ready" or physical_keys_held(binding[2] if binding else 0)
+                    or not paste_keys(p["grid"])):
+                self.finishClip("内容已复制，但未确认粘贴；请检查窗口及权限")
+                return
+            self.host.log.info("clipboard paste dispatched mode=%s", "grid" if p["grid"] else "standard")
+            self.finishClip("")
+            return
+        items,sep=p["items"],p["sep"]
         allowed=set(self.host.work.data["pinned"])|set(self.host.work.data["history"])
         if not items or not all(isinstance(t,str) and t in allowed for t in items):
-            self.clipResult.emit("所选内容已变化，请重新选择")
+            self.finishClip("所选内容已变化，请重新选择")
             return
         image=any(t.startswith("[图片] ") for t in items)
         if image and (len(items)!=1 or not self.host.image_path(items[0])):
-            self.clipResult.emit("图片已失效或无法拼接")
+            self.finishClip("图片已失效或无法拼接")
             return
         value=sep.join(items)
         if not image and value.startswith("[图片] "):
-            self.clipResult.emit("无法粘贴图片标记")
+            self.finishClip("无法粘贴图片标记")
             return
-        self.host.copyClip(value)
+        if not self.host.copyClip(value):
+            self.finishClip("剪贴板忙，请重新点选")
+            return
         cb=self.host.clipboard
-        if not cb.ownsClipboard() or (cb.image().isNull() if image else cb.text()!=value):
-            self.clipResult.emit("剪贴板忙，请重新点选")
-            return
-        # Keep a cancellable request until the browser has seen the change.
-        # Hiding the panel stops this same timer. Never send a speculative retry.
-        if self.clipHandle:
-            self.clipPending=(target,items,sep,ctypes.windll.user32.GetClipboardSequenceNumber(),grid)
-            self.clipTimer.start(40)
+        if image:
+            if not cb.ownsClipboard() or cb.image().isNull():
+                self.finishClip("图片剪贴板忙，请重新点选")
+                return
+        else:
+            # Complete Qt/OLE delayed text rendering before the target sees Ctrl+V.
+            # Qt's ownsClipboard() may legitimately become false after flushing.
+            if cb.ownsClipboard():materialize_text()
+            if not same_text(value):
+                self.finishClip("剪贴板忙或文字已变化，请重新点选")
+                return
+        p.update(sequence=clipboard_sequence(),value=value,image=image)
+        self.clipTimer.start(40)
 
     @Slot(str)
     def paste(self,text):

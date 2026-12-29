@@ -338,14 +338,14 @@ class Compositor(unittest.TestCase):
         const grid=document.getElementById('cell')
         let key=false, count=0
         grid.onkeydown=e=>{
-            if(count && e.ctrlKey && e.code==='KeyV'){e.preventDefault();key=false;return}
-            key=count?e.shiftKey && e.code==='Insert':e.ctrlKey && e.code==='KeyV' && !e.altKey
+            if(count===1 && e.ctrlKey && e.code==='KeyV'){e.preventDefault();key=false;return}
+            key=count===1?e.shiftKey && e.code==='Insert':e.ctrlKey && e.code==='KeyV' && !e.altKey
         }
         grid.onpaste=e=>{
             e.preventDefault()
-            const text=e.clipboardData.getData('text/plain')
+            const text=e.clipboardData.getData('text/plain').replace(/\r\n/g,'\n')
             grid.textContent=text
-            document.title=(key && text==='青花-0123'?'GridOK':'GridMismatch')+(++count)
+            document.title=(key && (count<2?text==='青花-0123':false)?'GridOK':'GridMismatch')+(++count)
         }
         grid.focus()
         document.title='GridReady'
@@ -407,6 +407,31 @@ class Compositor(unittest.TestCase):
                 QTest.qWait(600)
                 self.assertTrue(title().startswith("GridOK2"),(title(),panel.property("feedback")))
                 self.assertFalse(panel.isVisible())
+                # A fixed panel must not inject into an application opened after the shortcut.
+                sample.b.tools.configure(dict(clip_pinned=True,clip_grid=False))
+                for key,scan,flags in [(18,56,0),(86,47,0),(86,47,2),(18,56,2)]:
+                    user.keybd_event(key,scan,flags,0)
+                QTest.qWait(420)
+                self.assertTrue(panel.isVisible())
+                from PySide6.QtWidgets import QPlainTextEdit
+                decoy=QPlainTextEdit()
+                try:
+                    decoy.setPlainText("untouched target")
+                    # use OS foreground activation, not UI Automation text insertion
+                    decoy.show();decoy.raise_();decoy.activateWindow();decoy.setFocus()
+                    QTest.qWait(250)
+                    self.assertEqual(foreground()[0],int(decoy.winId()))
+                    sample.b.clipboard.setText("unchosen clipboard")
+                    pt=panel.mapToGlobal(QPoint(100,83))
+                    user.SetCursorPos(pt.x(),pt.y())
+                    QTest.qWait(80)
+                    user.mouse_event(2,0,0,0,0);user.mouse_event(4,0,0,0,0)
+                    QTest.qWait(650)
+                    self.assertEqual(decoy.toPlainText(),"untouched target")
+                    self.assertEqual(sample.b.clipboard.text(),"unchosen clipboard")
+                    self.assertTrue(panel.property("feedback"),"Unsafe target must show a cancellation")
+                finally:
+                    decoy.hide();panel.hide()
             finally:
                 if proc.poll() is None:
                     subprocess.run(["taskkill","/T","/F","/PID",str(proc.pid)],capture_output=True)

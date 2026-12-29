@@ -36,10 +36,36 @@ def find_tool(name,settings):
     except (OSError,ValueError,AttributeError):raise ValueError("内置转换引擎校验失败")
     return str(p)
 
+def process_job(p):
+    # Keep owned media/archive descendants in a kill-on-close job where Windows permits nesting.
+    if os.name!="nt":return None
+    import ctypes as C
+    from ctypes import wintypes as W
+    class Basic(C.Structure):
+        _fields_=[("per_process",C.c_longlong),("per_job",C.c_longlong),("flags",W.DWORD),("min_work",C.c_size_t),("max_work",C.c_size_t),("active",W.DWORD),("affinity",C.c_size_t),("priority",W.DWORD),("schedule",W.DWORD)]
+    class Io(C.Structure):_fields_=[("read_ops",C.c_ulonglong),("write_ops",C.c_ulonglong),("other_ops",C.c_ulonglong),("read_bytes",C.c_ulonglong),("write_bytes",C.c_ulonglong),("other_bytes",C.c_ulonglong)]
+    class Limits(C.Structure):
+        _fields_=[("basic",Basic),("io",Io),("process",C.c_size_t),("job",C.c_size_t),("peak_process",C.c_size_t),("peak_job",C.c_size_t)]
+    k=C.windll.kernel32;k.CreateJobObjectW.restype=W.HANDLE
+    handle=k.CreateJobObjectW(None,None)
+    if not handle:return None
+    limits=Limits();limits.basic.flags=0x2000
+    if (not k.SetInformationJobObject(W.HANDLE(handle),9,C.byref(limits),C.sizeof(limits)) or
+        not k.AssignProcessToJobObject(W.HANDLE(handle),W.HANDLE(int(p._handle)))):
+        k.CloseHandle(W.HANDLE(handle));return None
+    return handle
+
+def close_job(handle):
+    if handle:
+        import ctypes as C
+        from ctypes import wintypes as W
+        C.windll.kernel32.CloseHandle(W.HANDLE(handle))
+
 def run_program(args,cancel,progress,cwd=None,duration=0):
     """Cancel and reap the owned child; no shell, and no source paths written to diagnostics."""
     p=sp.Popen([str(x) for x in args],cwd=cwd,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.DEVNULL,
                creationflags=getattr(sp,"CREATE_NO_WINDOW",0),text=True,encoding="utf-8",errors="replace")
+    job=process_job(p)
     latest=[0.]
     def drain():
         if p.stdout is None:return
@@ -62,3 +88,4 @@ def run_program(args,cancel,progress,cwd=None,duration=0):
             except sp.TimeoutExpired:p.kill();p.wait()
         th.join(1)
         if p.stdout:p.stdout.close()
+        close_job(job)

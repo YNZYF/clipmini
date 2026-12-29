@@ -1,5 +1,6 @@
 import os
-import threading
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -20,13 +21,16 @@ class Shell(unittest.TestCase):
             receiver=Receiver();server=server_for(receiver,tmp)
             if server is None and os.name!="nt":self.skipTest("cloud Linux forbids Unix-domain sockets; Windows named-pipe test remains required")
             self.assertIsNotNone(server)
-            returned=[]
-            t=threading.Thread(target=lambda:returned.append(send_existing(tmp,"jpg",["C:/synthetic file.png"])))
-            t.start()
-            for _ in range(60):
-                if not t.is_alive():break
+            code=("from PySide6.QtCore import QCoreApplication; import sys; "
+                  "from clipmini_qt.conversion.shell import send_existing; app=QCoreApplication([]); "
+                  "raise SystemExit(0 if send_existing(sys.argv[1],'jpg',['C:/synthetic file.png']) else 2)")
+            child=subprocess.Popen([sys.executable,"-c",code,tmp])
+            for _ in range(140):
+                if child.poll() is not None:break
                 QTest.qWait(50)
-            t.join(3);self.assertEqual(returned,[True]);self.assertEqual(receiver.calls,[(['C:/synthetic file.png'],'jpg','默认')])
+            if child.poll() is None:child.kill()
+            self.assertEqual(child.wait(),0,receiver.calls)
+            self.assertEqual(receiver.calls,[(['C:/synthetic file.png'],'jpg','默认')])
             server.close()
     @unittest.skipUnless(os.name=="nt" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted","Disposable Windows registry")
     def test_context_menu_is_current_user_and_owned(self):

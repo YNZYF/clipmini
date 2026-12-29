@@ -27,7 +27,8 @@ ColumnLayout{
         Label{text:"触发修饰键";color:Theme.ink;Layout.fillWidth:true}
         GlassChoice{model:["Ctrl","Alt","Shift","Ctrl+Shift","Ctrl+Alt","Alt+Shift"];currentIndex:model.indexOf(c.settings.modifier);onActivated:c.configure({modifier:currentText})}
     }
-    Label{Layout.fillWidth:true;text:"普通 Ctrl 拖拽仍复制文件；暂停后拖入转换入口才显示环形菜单。Ctrl+Alt+Y 打开转换中心。";wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:11}
+    Label{Layout.fillWidth:true;text:"普通 Ctrl 拖拽仍复制文件；暂停后拖入转换入口才显示环形菜单。可在下方设置全局快捷键。";wrapMode:Text.Wrap;color:Theme.secondary;font.pixelSize:11}
+    Field{Layout.fillWidth:true;title:"转换快捷键";key:"hotkey"}
     RowLayout{Layout.fillWidth:true
         Label{Layout.fillWidth:true;text:c.settings.directory||"默认生成在源文件旁边";wrapMode:Text.Wrap;color:Theme.ink}
         GlassButton{text:"选择目录";onClicked:outDir.open()}

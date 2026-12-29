@@ -134,7 +134,7 @@ def extract(path,out,cancel,progress,settings):
                 entries.append((data["Path"],int(data.get("Size",0)),link))
         validate(entries)
         if not entries:raise ValueError("压缩包没有安全可读取条目")
-        run_program([exe,"x","-y","-spf-","-o"+str(out),"--",str(path)],cancel,progress)
+        run_program([exe,"x","-y","-o"+str(out),"--",str(path)],cancel,progress)
         total=0
         for p in out.rglob("*"):
             st=p.lstat()

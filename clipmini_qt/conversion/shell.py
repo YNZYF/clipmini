@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 KEY=r"Software\Classes\*\shell\QingyanConvert"
 ACTIONS={"jpg":"转换为 JPG","png":"转换为 PNG","pdf":"转换为 PDF","mp3":"转换为 MP3","mp4":"转换为 MP4","zip":"打包 ZIP","7z":"打包 7Z","extract":"解压压缩包"}
@@ -15,32 +16,43 @@ def pipe_name(folder):
 def send_existing(folder,action,files):
     from PySide6.QtNetwork import QLocalSocket
     socket=QLocalSocket();socket.connectToServer(pipe_name(folder))
-    if not socket.waitForConnected(2200):return False
+    if socket.state()!=QLocalSocket.ConnectedState and not socket.waitForConnected(2200):return False
     payload=(json.dumps({"action":action,"files":list(files)},ensure_ascii=False)+"\n").encode()
     if len(payload)>65536:return False
-    socket.write(payload);socket.flush()
-    if socket.bytesToWrite() and not socket.waitForBytesWritten(1200):return False
-    if not socket.bytesAvailable():socket.waitForReadyRead(2200)
-    ok=bytes(socket.readAll()).startswith(b"ok")
+    if socket.write(payload)<0:return False
+    socket.flush()
+    if socket.bytesToWrite():socket.waitForBytesWritten(1200)
+    response=bytearray();deadline=time.monotonic()+3
+    while time.monotonic()<deadline:
+        if socket.bytesAvailable():response.extend(bytes(socket.readAll()))
+        if b"\n" in response:break
+        if socket.state()==QLocalSocket.UnconnectedState:break
+        socket.waitForReadyRead(350)
+    ok=bytes(response).startswith(b"ok\n")
     socket.disconnectFromServer();return ok
 
 def server_for(manager,folder):
     from PySide6.QtNetwork import QLocalServer
+    from PySide6.QtCore import QTimer
     srv=QLocalServer(manager);srv.setSocketOptions(QLocalServer.UserAccessOption)
     name=pipe_name(folder)
     if not srv.listen(name):return None
     def connection():
         while srv.hasPendingConnections():
-            sock=srv.nextPendingConnection();buf=bytearray()
-            def received(s=sock,b=buf):
+            sock=srv.nextPendingConnection();buf=bytearray();done=[False]
+            def received(s=sock,b=buf,finished=done):
+                if finished[0]:s.readAll();return
                 b.extend(bytes(s.readAll()))
                 if len(b)>65536:s.abort();return
                 if b"\n" not in b:return
+                finished[0]=True
                 try:
-                    q=json.loads(bytes(b).split(b"\n",1)[0]);files=q["files"];action=q["action"]
+                    q=json.loads(bytes(b).split(b"\n",1)[0]);b.clear();files=q["files"];action=q["action"]
                     ok=action in ACTIONS and isinstance(files,list) and len(files)<=100 and all(isinstance(f,str) for f in files)
                     if ok:ok=manager.enqueue(files,action,"默认")
-                    s.write(b"ok\n" if ok else b"error\n");s.flush();s.disconnectFromServer()
+                    s.write(b"ok\n" if ok else b"error\n");s.flush()
+                    # Let the separate client consume its acknowledgement before closing the pipe.
+                    QTimer.singleShot(5000,s,lambda:s.disconnectFromServer())
                 except (ValueError,KeyError,TypeError):s.abort()
             sock.readyRead.connect(received);sock.disconnected.connect(sock.deleteLater)
             if sock.bytesAvailable():received()

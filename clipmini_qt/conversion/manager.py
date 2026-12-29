@@ -14,7 +14,7 @@ from .gesture import DragGesture,MODS
 DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",parallel=2,quality=80,max_size=0,gray=False,strip=True,
               pinned=[],hidden=[],presets=[],context_menu=False,dpi=144,pages="",sheet="",audio_bitrate=192,video_bitrate=4000,
               gif_fps=12,gif_width=640,hardware=True,ffmpeg_path="",order=[],hidden_groups=[],template="{name}",
-              clipboard_output="path")
+              clipboard_output="path",hotkey="Ctrl+Alt+Y")
 GROUPS=["图片","PDF","文字","数据","音频","视频","压缩包"]
 def group_for(action):
     if action in IMAGE or action=="pdf":return "图片"
@@ -30,7 +30,7 @@ class ConversionManager(QObject):
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
         self._stage=0;self._geometry={"x":0,"y":0,"w":180,"h":55};self._entered=None;self._status=""
-        self.gesture=DragGesture(self);self.key_registered=False;self._waiting=[];self._running={}
+        self.gesture=DragGesture(self);self.key_registered=False;self.key_id=0;self._waiting=[];self._running={}
         history=host.work.data.get("conversion_history",[])
         self._results=[r for r in history[:100] if isinstance(r,dict) and isinstance(r.get("name"),str)] if isinstance(history,list) else []
         self._conflicts=[];self._clipboard_source={};self._clipboard_temp=None;self._server=None;self._shutting_down=False
@@ -39,10 +39,21 @@ class ConversionManager(QObject):
         self.gesture.install()
         if sys.platform=="win32" and QGuiApplication.platformName()=="windows":
             import ctypes
-            self.key_registered=bool(ctypes.windll.user32.RegisterHotKey(None,0x4C31,0x4003,ord("Y")))
+            self.install_hotkey(self.settings["hotkey"])
             from .shell import server_for,menu
             self._server=server_for(self,self.host.folder)
             if self.settings["context_menu"]:menu(True,self.host.folder)
+    def install_hotkey(self,value):
+        if sys.platform!="win32" or QGuiApplication.platformName()!="windows":return True
+        import ctypes
+        from ..platform_services import Keys
+        p=Keys.parse(value)
+        if not p:return False
+        ident=0x4C32 if self.key_id==0x4C31 else 0x4C31
+        u=ctypes.windll.user32
+        if not u.RegisterHotKey(None,ident,p[1]|0x4000,p[2]):return False
+        if self.key_id:u.UnregisterHotKey(None,self.key_id)
+        self.key_id=ident;self.key_registered=True;return True
     @Slot()
     def requestPanel(self):
         self.fromClipboard()
@@ -74,6 +85,9 @@ class ConversionManager(QObject):
         if not isinstance(raw,dict):raw={}
         v={**DEFAULTS,**raw}
         if v["modifier"] not in MODS:v["modifier"]="Ctrl"
+        for k in ("order","pinned","hidden","hidden_groups","presets"):
+            if not isinstance(v[k],list):v[k]=[]
+        if not isinstance(v["hotkey"],str):v["hotkey"]="Ctrl+Alt+Y"
         try:v["parallel"]=max(1,min(4,int(v["parallel"])))
         except (TypeError,ValueError):v["parallel"]=2
         return v
@@ -100,6 +114,12 @@ class ConversionManager(QObject):
                 p=Path(v["directory"])
                 if not p.is_absolute() or str(p).startswith(("\\","//")) or not p.is_dir():raise ValueError()
         except (OSError,TypeError,ValueError):self.notice.emit("请选择本机输出文件夹与有效参数");return False
+        if v["hotkey"]!=self.settings["hotkey"]:
+            from ..platform_services import Keys
+            parsed=Keys.parse(v["hotkey"])
+            if not parsed or not self.install_hotkey(parsed[0]):
+                self.notice.emit("此转换快捷键已被占用或不支持");return False
+            v["hotkey"]=parsed[0]
         if v["context_menu"]!=self.settings["context_menu"]:
             from .shell import menu
             if not menu(v["context_menu"],self.host.folder):
@@ -178,6 +198,7 @@ class ConversionManager(QObject):
     def addUrls(self,urls):
         valid,skipped,_=self.get_options(self.from_urls(urls))
         self._selected=list(dict.fromkeys(self._selected+valid))
+        self._clipboard_source={}
         self.message(f"已选择 {len(self._selected)} 个本地文件"+(f"，跳过 {len(skipped)} 个不支持文件" if skipped else ""))
     @Slot()
     def clear(self):self._selected=[];self._clipboard_source={};self.changed.emit()
@@ -356,7 +377,7 @@ class ConversionManager(QObject):
             j["cancelled"]=True
             try:(j["base"]/"cancel").touch()
             except OSError:pass
-            QTimer.singleShot(1800,lambda k=key:self._kill(k))
+            QTimer.singleShot(6000,lambda k=key:self._kill(k))
     def _kill(self,key):
         j=self._running.get(key)
         if j and j.get("cancelled"):j["process"].kill()
@@ -373,8 +394,8 @@ class ConversionManager(QObject):
     def stop(self):
         if self.key_registered:
             import ctypes
-            ctypes.windll.user32.UnregisterHotKey(None,0x4C31)
-            self.key_registered=False
+            ctypes.windll.user32.UnregisterHotKey(None,self.key_id)
+            self.key_registered=False;self.key_id=0
         self._shutting_down=True
         if self._server:self._server.close()
         self.gesture.stop();self.timer.stop();self._waiting.clear()

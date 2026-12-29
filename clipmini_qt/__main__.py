@@ -103,7 +103,7 @@ def main():
         commands.triggered.connect(lambda:backend.services.commandRequested.emit())
         chat=menu.addAction("独立 AI 对话")
         chat.triggered.connect(lambda:QMetaObject.invokeMethod(window,"openDesk"))
-        conversion=menu.addAction("格式转换    Ctrl+Alt+Y")
+        conversion=menu.addAction("格式转换")
         conversion.triggered.connect(backend.conversion.requestPanel)
         clips=menu.addAction("剪贴板悬浮板")
         clips.triggered.connect(lambda:backend.services.clipRequested.emit())

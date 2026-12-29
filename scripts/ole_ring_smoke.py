@@ -112,6 +112,21 @@ def main():
             with Image.open(out) as im:assert im.size==(41,27) and im.format=="JPEG"
             assert hash(src)==original
             print("PASS actual Explorer OLE CF_HDROP entered the themed ring and produced a 41x27 JPG; original hash unchanged",flush=True)
+            # A second real drag entering the center must cancel without publishing a file.
+            activate(sh)
+            a=until(lambda:item(sh,src.name),12,"source for cancel")
+            before=set(p.name for p in source.iterdir())
+            start(a)
+            try:
+                slide(a,middle);time.sleep(.42)
+                gate=until(lambda:win("轻延 · 格式转换"),7,"cancel gate")
+                slide(middle,center(gate),12)
+                ring=until(lambda:h if (h:=win("轻延 · 格式转换")) and rect(h)[2]-rect(h)[0]>300 else 0,8,"cancel ring")
+                move(center(ring));finish()
+            except Exception:escape();raise
+            until(lambda:not win("轻延 · 格式转换"),5,"center dismissed the ring")
+            time.sleep(.45);assert before==set(p.name for p in source.iterdir()) and hash(src)==original
+            print("PASS real OLE drag back into center cancelled without file or source changes",flush=True)
         finally:
             # An interrupted test must never leave injected control keys held.
             escape()

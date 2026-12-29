@@ -186,9 +186,21 @@ def main():
             print("PASS outer preset fan applied original 95% quality, JPEG quantization verified",flush=True)
             # Real late modifier while the native drag is already underway.
             prev={q.name for q in source.iterdir()};h=begin(late=True)
-            try:slide(cursor(),target(h),15);time.sleep(.06)
+            try:
+                destination=target(h);slide(cursor(),destination,15);time.sleep(.06)
+                print("Late modifier destination",destination,"actual",cursor(),"ring",rect(h),"modifier",bool(U.GetAsyncKeyState(17)&0x8000),flush=True)
             except Exception:escape();raise
-            finish();converted(src,"jpg",prev)
+            finish()
+            try:converted(src,"jpg",prev)
+            except Exception:
+                print("Late drag source files",sorted(q.name for q in source.iterdir()),"previous",sorted(prev),flush=True)
+                check=Store(data/"clipmini-v3.sqlite",data/"unused.json")
+                try:
+                    for k in ("conversion_history","conversion_results","conversion_settings"):
+                        if k in check.data:print("Synthetic",k,check.data[k],flush=True)
+                finally:check.close()
+                snap(sh,"99-late-drop-diagnostic.png")
+                raise
             print("PASS modifier pressed after drag began",flush=True)
             before={q.name for q in source.iterdir()};h=begin()
             slide(cursor(),center(h),10);finish()

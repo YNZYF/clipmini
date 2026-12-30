@@ -67,6 +67,20 @@ def scroll_to(w,name):
 def range_delta(frames):
     a=Image.open(frames[0]).convert("RGB");b=Image.open(frames[-1]).convert("RGB")
     return sum(ImageStat.Stat(ImageChops.difference(a,b)).mean)/3
+def outside_pixels(folder,bounds,window,active):
+    # A cached QSB may leave Qt's per-item Compiled flag false even while
+    # D3D really renders it. Check active native path, no fallback, AND
+    # moving pixels outside the actual clickable button between rendered frames.
+    paths=sorted(folder.glob("*.png"));images=[Image.open(p).convert("RGB") for p in paths]
+    scale=images[0].width/window.width();x,y,w,h=[round(v*scale) for v in bounds]
+    pad=round(28*scale);x0=max(0,x-pad);y0=max(0,y-pad);x1=min(images[0].width,x+w+pad);y1=min(images[0].height,y+h+pad)
+    peak=0
+    for i in range(2,len(images)):
+        if i-1>=len(active) or not(active[i-1] and active[i-2]):continue
+        diff=ImageChops.difference(images[i-1].crop((x0,y0,x1,y1)),images[i].crop((x0,y0,x1,y1)))
+        count=sum(max(v)>15 for k,v in enumerate(diff.getdata()) if not (x<=x0+k%diff.width<x+w and y<=y0+k//diff.width<y+h))
+        peak=max(peak,count)
+    return peak
 def capture():
     faulthandler.dump_traceback_later(150,exit=True)
     app=QApplication.instance() or QApplication([]);app.setQuitOnLastWindowClosed(False)
@@ -189,29 +203,36 @@ def capture():
             b.conversion.addUrls([QUrl.fromLocalFile(str(original_file)).toString()]);QTest.qWait(250)
             btn=visual(w,"formatStart");assert btn.property("enabled")
             QTest.mouseMove(w,QPoint(8,8));QTest.qWait(120);grab(w,OUT/"07_shine",0);QTest.mouseMove(w,center(btn))
-            shine=[];native_shine=[]
+            p0=btn.mapToScene(QPointF(0,0));bounds=(p0.x(),p0.y(),btn.width(),btn.height())
+            shine=[];native_shine=[];compiled_shine=[]
             def shine_sample(i):
                 shine.append(bool(visual(w,"shineBeamCanvas",False)))
                 native=visual(w,"nativeShineShader",False)
-                native_shine.append(bool(native and native.property("compiled")))
+                fallback=visual(w,"shineCueFallback",False)
+                native_shine.append(bool(native and native.property("gpuPath") and fallback and not fallback.property("active")))
+                compiled_shine.append(bool(native and native.property("compiled")))
             series(w,"07_shine",shine_sample,n=23,start=1)
             if not BASELINE:assert any(shine),shine
-            REPORT["magic_ui"]={"shine_frames":sum(shine),"native_shader_frames":sum(native_shine)}
-            if not BASELINE and "Software" not in gpu:assert any(native_shine),"GPU shine shader not compiled in actual app"
+            shine_pixels=outside_pixels(OUT/"07_shine",bounds,w,native_shine)
+            REPORT["magic_ui"]={"shine_frames":sum(shine),"native_shader_frames":sum(native_shine),"compiled_status_frames":sum(compiled_shine),"moving_outside_pixels":shine_pixels}
+            if not BASELINE and "Software" not in gpu:assert any(native_shine) and shine_pixels>10,("GPU shine did not visibly render on the native path",shine_pixels)
             QTest.mouseMove(w,QPoint(8,8));QTest.qWait(880);grab(w,OUT/"06_spark",0);click(w,btn)
-            spark=[];native_spark=[]
+            spark=[];native_spark=[];compiled_spark=[]
             def spark_sample(i):
                 spark.append(bool(visual(w,"clickSparkCanvas",False)))
                 native=visual(w,"nativeSparkShader",False)
-                native_spark.append(bool(native and native.property("compiled")))
+                fallback=visual(w,"sparkCueFallback",False)
+                native_spark.append(bool(native and native.property("gpuPath") and fallback and not fallback.property("active")))
+                compiled_spark.append(bool(native and native.property("compiled")))
             series(w,"06_spark",spark_sample,n=18,start=1)
             if not BASELINE:assert any(spark),spark
             for _ in range(100):
                 if not b.conversion.active:break
                 QTest.qWait(70)
             assert (root/"synthetic.webp").is_file() and original_file.read_bytes()==original_bytes
-            REPORT["react_bits"]={"spark_frames":sum(spark),"native_shader_frames":sum(native_spark),"actual_conversion_preserved_source":True}
-            if not BASELINE and "Software" not in gpu:assert any(native_spark),"GPU sparkle shader not compiled in actual app"
+            spark_pixels=outside_pixels(OUT/"06_spark",bounds,w,native_spark)
+            REPORT["react_bits"]={"spark_frames":sum(spark),"native_shader_frames":sum(native_spark),"compiled_status_frames":sum(compiled_spark),"moving_outside_pixels":spark_pixels,"actual_conversion_preserved_source":True}
+            if not BASELINE and "Software" not in gpu:assert any(native_spark) and spark_pixels>30,("GPU sparkle did not visibly render on native path",spark_pixels)
             # 08. Bézier entrance and real conversion menu highlight catch up
             # on successive pointer moves. The highlighted face hit always stays correct.
             b.conversion.close_ring();QTest.qWait(100)

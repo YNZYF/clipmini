@@ -30,7 +30,7 @@ ColumnLayout {
     readonly property string activePage:backend.pageId
     // Keep input geometry fixed through page changes.
     RevealMotion{id:pageCue;enterTime:Theme.pageTime}
-    onActivePageChanged:if(ready && visible && surfaceVisible)pageCue.play(true,true)
+    onActivePageChanged:if(ready && visible && surfaceVisible)pageCue.play(true,!pageCue.running)
     opacity:.92+.08*pageCue.amount
     property int hit:-1
     property var matches:{

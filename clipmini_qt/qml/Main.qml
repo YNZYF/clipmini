@@ -182,8 +182,8 @@ ApplicationWindow {
         ColumnLayout {
             id:workspace;objectName:"mainWorkspaceMotion"
             readonly property string currentSection:main.section
-            onCurrentSectionChanged:if(main.visible && pageMotion)pageMotion.play(true,true)
-            RevealMotion{id:pageMotion;enterTime:Theme.pageTime}
+            onCurrentSectionChanged:if(main.visible && pageMotion)pageMotion.play(true,!pageMotion.running)
+            RevealMotion{id:pageMotion;objectName:"mainPageMotion";enterTime:Theme.pageTime}
             opacity:.46+.54*Math.min(1,pageMotion.amount)
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: main.height<620?8:14
             RowLayout {

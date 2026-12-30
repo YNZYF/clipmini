@@ -7,6 +7,7 @@ layout(std140,binding=0) uniform buf {
     float phasePos;
     float kind;
     float cornerSize;
+    float bleedSize;
     vec2 span;
     vec2 clickOrigin;
     vec4 accentColor;
@@ -70,6 +71,6 @@ vec4 perimeter(vec2 p){
     return layer(light,bb)+layer(accentColor.rgb,aa)*(1.-bb);
 }
 void main(){
-    vec2 p=qt_TexCoord0*(span+vec2(56.))-vec2(28.);
+    vec2 p=qt_TexCoord0*(span+vec2(2.*bleedSize))-vec2(bleedSize);
     fragColor=(kind<.5?radial(p):perimeter(p))*qt_Opacity;
 }

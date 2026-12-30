@@ -155,7 +155,7 @@ Window {
         // chain, hit rectangle, or keyboard target during shortcut bursts.
         if(quickMode || !animatingEnabled || !Theme.motion || !visible) {
             settle()
-            if(visible && quickMode && expanded && animatingEnabled)arrival.play(true,true)
+            if(visible && quickMode && expanded && animatingEnabled)arrival.play(true,!arrival.running)
             return
         }
         // Freeze the direction at the instant of reversal. Binding the easing to

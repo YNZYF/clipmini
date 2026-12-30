@@ -33,7 +33,9 @@ Item {
         }
     }
     property bool sweepRunning:false
-    onSelectionChanged:if(Theme.motion&&visible&&hasSelection){sweepRunning=true;if(sweep.item)sweep.item.play()}
+    // A shared capsule carries its current light sweep into a new selection.
+    // Rapid navigation must not restart the same full-width effect on every tap.
+    onSelectionChanged:if(Theme.motion&&visible&&hasSelection&&!sweepRunning)sweepRunning=true
     Rectangle{
         id:targetWell;objectName:"navDropWell";visible:!!nav.moving
         x:nav.horizontal?nav.dest*nav.stride:0

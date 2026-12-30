@@ -16,6 +16,16 @@ class Motion(unittest.TestCase):
     load=continuity.Continuity.load
     visual=continuity.Continuity.visual
 
+    def test_rapid_page_retarget_keeps_current_visual_progress(self):
+        self.b.tools.configure(dict(reduce_motion=False));self.load();self.main.show();QTest.qWait(150)
+        motion=self.main.findChild(QObject,"mainPageMotion")
+        self.main.setProperty("section","clips");QTest.qWait(70)
+        before=motion.property("amount")
+        self.main.setProperty("section","workspace")
+        self.assertGreaterEqual(motion.property("amount")+.04,before)
+        self.assertEqual(self.main.property("section"),"workspace")
+        QTest.qWait(400);self.assertAlmostEqual(motion.property("amount"),1.,delta=.001)
+
     def test_decorative_qml_is_loaded_on_demand(self):
         self.load();self.main.show();QTest.qWait(150)
         self.assertIsNone(self.main.findChild(QObject,"preferencesPage"))

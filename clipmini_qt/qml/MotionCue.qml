@@ -7,6 +7,7 @@ Item{
     property color ink:Theme.accent
     property point hotspot:Qt.point(width/2,height/2)
     property real phase:0
+    readonly property real bleed:mode==="spark"?28:6
     signal ended()
     function play(){run.stop();phase=0;if(Theme.motion)run.start();else ended()}
     NumberAnimation{id:run;target:cue;property:"phase";from:0;to:1;duration:cue.mode==="shine"?980:520;easing.type:Easing.Linear;onFinished:cue.ended()}
@@ -36,15 +37,17 @@ Item{
         objectName:cue.mode==="spark"?"clickSparkCanvas":"shineBeamCanvas"
         anchors.fill:parent
         Loader{
-            id:native;anchors.fill:parent;anchors.margins:-28
+            id:native;anchors.fill:parent;anchors.margins:-cue.bleed
             active:GraphicsInfo.api!==GraphicsInfo.Software
             sourceComponent:Component{
                 ShaderEffect{
                     objectName:cue.mode==="spark"?"nativeSparkShader":"nativeShineShader"
                     readonly property bool compiled:status===ShaderEffect.Compiled
+                    readonly property bool gpuPath:status!==ShaderEffect.Error&&fragmentShader.toString()!==""
                     property real phasePos:cue.phase
                     property real kind:cue.mode==="spark"?0:1
                     property real cornerSize:cue.radius
+                    property real bleedSize:cue.bleed
                     property vector2d span:Qt.vector2d(cue.width,cue.height)
                     property vector2d clickOrigin:Qt.vector2d(cue.hotspot.x,cue.hotspot.y)
                     property color accentColor:Theme.accent
@@ -54,6 +57,7 @@ Item{
             }
         }
         Loader{
+            objectName:cue.mode+"CueFallback"
             anchors.fill:parent
             active:!native.active||!!native.item&&native.item.status===ShaderEffect.Error
             sourceComponent:Component{

@@ -155,7 +155,6 @@ Window {
         }
         paint.requestPaint()
     }
-    Component.onCompleted:converter.registerRingWindow(ring)
     onStageChanged:{
         requestedFace=0;userFlipped=false;lastFlip=0;resetHot();hadFocus=false;enteredDisk=false;hasPointer=false;dragArmed=false
         leave.stop()

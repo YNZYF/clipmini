@@ -79,6 +79,7 @@ class Geometry(unittest.TestCase):
             e.load(QUrl.fromLocalFile(str(HERE/"clipmini_qt/qml/Main.qml")))
             try:
                 self.assertTrue(e.rootObjects());main=e.rootObjects()[0]
+                self.assertIs(b.conversion.current_ring_window(),item(main,"conversionRing"))
                 main.setWidth(1040);main.setHeight(760);main.show();QTest.qWait(230)
                 tap(main,"sideNav8");page=item(main,"conversionPage")
                 self.assertEqual(page.property("category"),"quick")
@@ -162,4 +163,6 @@ class Geometry(unittest.TestCase):
                 self.assertIsNotNone(item(main,"formatTarget-avif"))
                 print("Actual Qt label-center hits: 6 front + 8 back + 2 sparse; diagonal fan actual JPEG; exact GIF; hub cancel + quick home",flush=True)
             finally:
-                b.conversion.stop();e.deleteLater();QTest.qWait(60);b.clipboard.dataChanged.disconnect(b.capture);b.stopCleanup();store.close()
+                b.conversion.stop();e.deleteLater();QTest.qWait(60)
+                self.assertIsNone(b.conversion.current_ring_window())
+                b.clipboard.dataChanged.disconnect(b.capture);b.stopCleanup();store.close()

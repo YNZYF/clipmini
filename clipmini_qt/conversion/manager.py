@@ -22,7 +22,7 @@ class ConversionManager(QObject):
     changed=Signal();settingsChanged=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
-        self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status="";self._ring_window=None;self._pointer_diagnostics=0
+        self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status="";self._pointer_diagnostics=0
         self._drag_active=False;self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set()
         self._ring_timer=QTimer(self,interval=4500,singleShot=True);self._ring_timer.timeout.connect(self.close_ring)
         self._progress_guard=False;self._progress_wait_release=False;self._progress_modifier="Ctrl"
@@ -363,13 +363,21 @@ class ConversionManager(QObject):
         # Choose the Qt screen BEFORE revealing the native window. Moving an
         # already-active OLE target to another screen can recreate its HWND.
         g=self.fit_geometry(point,screen.availableGeometry(),w,h,gate)
-        if not gate and self._ring_window and not self._ring_window.isVisible():
-            if self._ring_window.screen()!=screen:self._ring_window.setScreen(screen)
-            self._ring_window.setMask(QRegion())
-            self._ring_window.setGeometry(QRect(g["x"],g["y"],g["w"],g["h"]))
+        window=None if gate else self.current_ring_window()
+        if window and not window.isVisible():
+            if window.screen()!=screen:window.setScreen(screen)
+            window.setMask(QRegion())
+            window.setGeometry(QRect(g["x"],g["y"],g["w"],g["h"]))
         return g
-    @Slot(QObject)
-    def registerRingWindow(self,window):self._ring_window=window
+    def current_ring_window(self):
+        # QML owns this native window. Never retain a Python wrapper after
+        # QML engine destruction (or across replacement of the main window).
+        # This is only called for an actual open/close, not on an idle timer.
+        from shiboken6 import isValid
+        for window in QGuiApplication.allWindows():
+            if isValid(window) and window.objectName()=="conversionRing" and window.property("converter")==self:
+                return window
+        return None
     @Slot(QObject)
     def placeRing(self,window):
         if not self._stage or not window or not window.isVisible():return
@@ -463,7 +471,8 @@ class ConversionManager(QObject):
     def open_probe(self,p):
         if self._stage:self.close_ring()
         self._drag_active=True;self._click_mode=False;self._preview=False;self._pointer_diagnostics=0
-        if self._ring_window:self._ring_window.setMask(QRegion())
+        window=self.current_ring_window()
+        if window:window.setMask(QRegion())
         size=self.settings["ring_size"];self._geometry=self.geometry(p,size,size);self._stage=1;self.ringChanged.emit()
     @Slot(QObject)
     def mask(self,window):
@@ -513,7 +522,8 @@ class ConversionManager(QObject):
         if self._stage:
             self._ring_timer.stop();self._stage=0;self._ring_paths=[];self._ring_options=[];self._entered=None
             self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set();self.ringChanged.emit()
-            if self._ring_window:self._ring_window.setMask(QRegion())
+            window=self.current_ring_window()
+            if window:window.setMask(QRegion())
     def end_drag(self):
         self._drag_active=False
         if self._stage in (1,2) and not self._click_mode:self.close_ring()

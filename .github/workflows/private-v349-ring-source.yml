@@ -27,6 +27,7 @@ jobs:
             name: windows-qt-150
     env:
       PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
       QT_QPA_PLATFORM: windows
       QT_SCALE_FACTOR: ${{ matrix.scale }}
       QT_QUICK_BACKEND: ${{ matrix.backend }}
@@ -53,6 +54,7 @@ jobs:
     timeout-minutes: 25
     env:
       PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
       QT_QPA_PLATFORM: offscreen
       QT_QUICK_BACKEND: software
       QY_MEDIA_TEST: '1'

@@ -219,7 +219,7 @@ portable=payload/f"Qingyan-v{version}-Windows-x64.zip"
 with zipfile.ZipFile(portable,"w",zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     for p in runtime:z.write(p,p.relative_to(payload).as_posix())
     z.writestr("PAYLOAD-SHA256SUMS.txt",manifest)
-    z.write(ROOT/"docs/releases/v3.0.48-candidate.md","README.md")
+    z.write(ROOT/f"docs/releases/v{version}-candidate.md","README.md")
     z.write(ROOT/"docs/format-conversion.md","格式转换说明.md")
 with zipfile.ZipFile(portable) as z:
     assert z.testzip() is None

@@ -15,4 +15,4 @@
 5. 手动完整包频道与旧单 EXE 更新频道分离时，GitHub Latest 与 Cloudflare `/latest` 均保持有效兼容旧版，不能为了显示新标签而使旧版本检查更新失败。具备完整包兼容自动更新能力、旧版升级及失败回滚通过实测后，再切换 GitHub Latest 和 Cloudflare 默认更新。
 6. 运行 `python scripts/check_public_release.py --require-about --verify-download` 作为正式发布的结束门槛。脚本会校验公开页面实际元数据和完整安装包下载 SHA-256。GitHub Actions Release 事件及手动任务自动调用；使用 GITHUB_TOKEN 发布时还必须由发布工作流明确调用。
 
-当前手动完整包版本（v3.0.48）的下载与验收记录在 [本版安全说明](v3.0.48-candidate.md) 及发布作业中，右栏 Latest 暂保持 v3.0.38 兼容频道。发布后核验不通过时不要报告“已同步”；应修复对应项或如实说明缺少管理权限、兼容升级机制等阻塞。
+当前手动完整包版本（v3.0.49）的下载与验收记录在 [本版安全说明](v3.0.49-candidate.md) 及发布作业中，右栏 Latest 暂保持 v3.0.38 兼容频道。发布后核验不通过时不要报告“已同步”；应修复对应项或如实说明缺少管理权限、兼容升级机制等阻塞。

@@ -873,6 +873,48 @@ class Features(QObject):
             d["sync_pairs"]={k:v for k,v in d["sync_pairs"].items() if v["kind"]!=kind or remove not in (k,v["original"])}
         return self.change("sync.resolve",apply,choice!="both")
 
+    def _review_index(self):
+        # Keep the new month table entirely lazy. No lunar data or journal
+        # projection is created during an ordinary app/clipboard startup.
+        obj=getattr(self,"_review_projection",None)
+        if obj is None:
+            from .review_calendar import MonthReview
+            obj=self._review_projection=MonthReview()
+        return obj
+
+    @Slot(result=int)
+    def reviewRevision(self):
+        return self.host.work.store.review_revision
+
+    @Slot(str,int,result=str)
+    def reviewOffsetMonth(self,day,delta):
+        from .review_calendar import offset_month
+        try:return offset_month(day,delta)
+        except (ValueError,OverflowError):return journal.today()[:7]+"-01"
+
+    @Slot(str,result="QVariantList")
+    def reviewMonth(self,day):
+        try:return self._review_index().month(day,self.data,self.reviewRevision())
+        except (ValueError,OverflowError):return []
+
+    @Slot(str,result="QVariantMap")
+    def reviewDay(self,day):
+        try:return self._review_index().day(day,self.data,self.reviewRevision())
+        except (ValueError,OverflowError):return dict(day=day,entries=[],hasLunar=False)
+
+    @Slot(str,result=str)
+    def reviewMaterial(self,day):
+        entries=self.reviewDay(day).get("entries",[])
+        if not entries:return ""
+        return day+"  工作回顾\n"+"\n".join(
+            (e["clock"]+"  " if e["clock"] else "")+"【"+e["kind"]+"】"+e["title"]+
+            (" ("+e["status"]+")" if e.get("status") else "") for e in entries)
+
+    @Slot()
+    def clearReview(self):
+        obj=getattr(self,"_review_projection",None)
+        if obj is not None:obj.clear()
+
     @Slot(str,result="QVariantList")
     def timeline(self,day):
         names={p["id"]:p["title"] for p in self.host.pages}

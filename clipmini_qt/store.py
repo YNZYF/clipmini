@@ -47,6 +47,7 @@ def validate(raw):
 class Store:
     def __init__(self, path, legacy):
         self.journal_revision = 0
+        self.review_revision = 0
         self.path = Path(path)
         legacy = Path(legacy)
         self.db = sqlite3.connect(self.path)
@@ -153,6 +154,7 @@ class Store:
             elif k in ("tasks","pages"):self._persisted[k]=[dict(r) for r in checked[k]]
             else:self._persisted[k]=deepcopy(checked[k])
         if any(k in ("notes","tasks","pages") for k,_ in dirty):self.journal_revision+=1
+        if any(k in ("notes","tasks","pages","task_options") for k,_ in dirty):self.review_revision+=1
         self.data = checked
 
     def capture(self,text,auto_tags=()):

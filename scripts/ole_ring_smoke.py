@@ -2,7 +2,7 @@
 import ctypes as C
 from ctypes import wintypes as W
 from pathlib import Path
-import hashlib,math,os,sys,time,tempfile,subprocess as sp
+import hashlib,math,os,sys,time,tempfile,threading,subprocess as sp
 from PIL import Image,ImageGrab
 from clipmini_qt.store import Store
 from clipmini_qt.selection import automation
@@ -128,7 +128,31 @@ def main():
         doc["floating"]={**doc.get("floating",{}),"reduce_motion":True,"translation_key":False}
         db.commit(doc);db.close()
         cmd=[sys.argv[1],"--data-dir",str(data)] if len(sys.argv)>1 else [sys.executable,str(Path("run_qt.py").resolve()),"--data-dir",str(data)]
-        def launch():return sp.Popen(cmd,env={**os.environ,"QY_OLE_DIAGNOSTIC":"1"})
+        def launch():
+            # Window creation precedes conversion.start()/hook installation. Never race a
+            # real Explorer press against the application startup sequence in this test.
+            env={**os.environ,"QY_OLE_DIAGNOSTIC":"1"}
+            proc=sp.Popen(cmd,env=env,stdout=sp.PIPE,stderr=sp.STDOUT,
+                encoding="utf-8",errors="replace",bufsize=1) if len(sys.argv)==1 else sp.Popen(cmd,env=env)
+            proc.hook_ready=threading.Event()
+            if proc.stdout is not None:
+                def forward():
+                    for line in proc.stdout:
+                        print(line,end="",flush=True)
+                        if "conversion gesture: hook installed=True" in line:proc.hook_ready.set()
+                threading.Thread(target=forward,daemon=True).start()
+            return proc
+        def wait_ready(proc,description):
+            hwnd=until(lambda:win("轻延 · 3.0."),45,description)
+            if proc.stdout is not None:
+                assert proc.hook_ready.wait(20),"native mouse hook was not installed"
+            # Require a responsive GUI message loop, not only a created HWND. Packaged
+            # GUI executables may have no stdout, so this also works for installed builds.
+            U.SendMessageTimeoutW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM,W.UINT,W.UINT,C.POINTER(C.c_size_t)]
+            U.SendMessageTimeoutW.restype=C.c_ssize_t
+            result=C.c_size_t()
+            until(lambda:U.SendMessageTimeoutW(W.HWND(hwnd),0,0,0,3,500,C.byref(result)),20,"application message loop ready")
+            print("Native drag fixture: responsive main window and source hook readiness",flush=True)
         def stop(proc):
             if proc.poll() is None:sp.run(["taskkill","/F","/T","/PID",str(proc.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
         p=launch();sh=dh=0;mod=17
@@ -138,7 +162,7 @@ def main():
             try:return begin_direct(source_point(),modifier,late)
             except Exception:escape(modifier);raise
         try:
-            until(lambda:win("轻延 · 3.0."),45,"application startup")
+            wait_ready(p,"application startup")
             sp.Popen(["explorer.exe","/n,"+str(target_dir)]);dh=until(lambda:win(target_dir.name),20,"target Explorer")
             sp.Popen(["explorer.exe","/n,/select,"+str(src)]);sh=until(lambda:win(source.name),20,"source Explorer")
             sw,shgt=U.GetSystemMetrics(0),U.GetSystemMetrics(1)
@@ -261,7 +285,7 @@ def main():
             db=Store(data/"clipmini-v3.sqlite",data/"unused.json");doc=dict(db.data)
             doc["conversion_settings"]={**doc.get("conversion_settings",{}),"modifier":"Alt"}
             db.commit(doc);db.close();p=launch();mod=18
-            until(lambda:win("轻延 · 3.0."),45,"Alt profile startup")
+            wait_ready(p,"Alt profile startup")
             prev={q.name for q in source.iterdir()};h=begin(modifier=18)
             try:snap(h,"06-native-alt-donut.png");slide(cursor(),target(h),15);time.sleep(.06)
             except Exception:escape(18);raise
@@ -276,7 +300,7 @@ def main():
             doc["conversion_settings"]={**doc.get("conversion_settings",{}),
                 "ring_profiles":{"图片":{"front":["webp"],"back":["qoi"]}}}
             db.commit(doc);db.close();p=launch()
-            until(lambda:win("轻延 · 3.0."),45,"custom face profile startup")
+            wait_ready(p,"custom face profile startup")
             prev={q.name for q in source.iterdir()};h=begin(modifier=18)
             try:
                 snap(h,"07-native-custom-front.png")

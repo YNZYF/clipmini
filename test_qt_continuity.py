@@ -64,7 +64,7 @@ class Continuity(unittest.TestCase):
         self.b.draftTimer.stop()
         self.b.stopCleanup()
         self.b.clipboard.dataChanged.disconnect(self.b.capture)
-        self.dispose_test_engine()
+        Continuity.dispose_test_engine(self)  # Motion reuses this fixture without inheriting its tests.
         self.b.tools._temp.cleanup()
         self.store.close()
         for handler in self.b.log.handlers[:]:

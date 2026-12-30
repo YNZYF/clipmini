@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject,Signal,Slot,Property,QUrl,QTimer,QProcess,QRe
 from PySide6.QtGui import QGuiApplication,QCursor,QDesktopServices,QRegion
 from .registry import options,targets,suffix,QUALITY,local_file,DIR_ACTIONS,GROUP_ACTIONS,LABELS,IMAGE,AUDIO,VIDEO,TEXT,DATA,ARCHIVES,GROUPS,group_for,capability_catalog,extension
 from .outputs import staging,publish
-from .gesture import DragGesture,MODS
+from .gesture import DragGesture,MODS,trace
 from . import profiles
 
 DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",parallel=2,quality=80,max_size=0,gray=False,strip=True,
@@ -22,7 +22,7 @@ class ConversionManager(QObject):
     changed=Signal();settingsChanged=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
-        self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status="";self._ring_window=None
+        self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status="";self._ring_window=None;self._pointer_diagnostics=0
         self._drag_active=False;self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set()
         self._ring_timer=QTimer(self,interval=4500,singleShot=True);self._ring_timer.timeout.connect(self.close_ring)
         self.gesture=DragGesture(self);self.key_registered=False;self.key_id=0;self._waiting=[];self._running={}
@@ -358,17 +358,44 @@ class ConversionManager(QObject):
         if not screen:return {"x":point.x()-w//2,"y":point.y()-h//2,"w":w,"h":h}
         # Choose the Qt screen BEFORE revealing the native window. Moving an
         # already-active OLE target to another screen can recreate its HWND.
-        if not gate and self._ring_window and not self._ring_window.isVisible() and self._ring_window.screen()!=screen:
-            self._ring_window.setScreen(screen)
-        return self.fit_geometry(point,screen.availableGeometry(),w,h,gate)
+        g=self.fit_geometry(point,screen.availableGeometry(),w,h,gate)
+        if not gate and self._ring_window and not self._ring_window.isVisible():
+            if self._ring_window.screen()!=screen:self._ring_window.setScreen(screen)
+            self._ring_window.setMask(QRegion())
+            self._ring_window.setGeometry(QRect(g["x"],g["y"],g["w"],g["h"]))
+        return g
     @Slot(QObject)
     def registerRingWindow(self,window):self._ring_window=window
-    @Slot(QObject,result="QVariantMap")
-    def ringPointer(self,window):
+    @Slot(QObject)
+    def placeRing(self,window):
+        if not self._stage or not window or not window.isVisible():return
+        if self._stage==1:
+            g=self._geometry;rect=QRect(g["x"],g["y"],g["w"],g["h"])
+            if window.geometry()!=rect:window.setGeometry(rect)
+            # Previous completed progress windows had a tiny elliptical mask.
+            # Clear BEFORE OLE sees a new probe, including an immediate next drag.
+            window.setMask(QRegion())
+        if sys.platform=="win32" and QGuiApplication.platformName()=="windows":
+            import ctypes as C
+            from ctypes import wintypes as W
+            u=C.windll.user32
+            u.SetWindowPos.argtypes=[W.HWND,W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.UINT]
+            u.SetWindowPos.restype=W.BOOL
+            ok=u.SetWindowPos(W.HWND(int(window.winId())),W.HWND(-1),0,0,0,0,0x0013)
+            # HWND_TOPMOST, no activation, no position/size mutation.
+            if self._stage==1:
+                r=W.RECT();u.GetWindowRect(W.HWND(int(window.winId())),C.byref(r))
+                trace(f"probe topmost={bool(ok)} logical={window.geometry()} physical={(r.left,r.top,r.right,r.bottom)} DPR={window.devicePixelRatio()} pointer={QCursor.pos()}")
+        elif self._stage==1:window.raise_()
+    @Slot(QObject,float,float,result="QVariantMap")
+    def ringPointer(self,window,event_x,event_y):
         # Native OLE and Qt's QML Canvas must use the same logical local
         # coordinates. QWindow handles per-monitor scaling; do not rescale a
         # native point by the current/primary monitor ratio.
         p=window.mapFromGlobal(QCursor.pos())
+        if self._pointer_diagnostics<6 and max(abs(p.x()-event_x),abs(p.y()-event_y))>3:
+            self._pointer_diagnostics+=1
+            trace(f"OLE event-local ({event_x:.1f},{event_y:.1f}) != Qt mapped native ({p.x()},{p.y()})")
         return {"x":p.x(),"y":p.y()}
     @Slot("QVariantList",result=bool)
     def quickUrls(self,urls):
@@ -431,7 +458,8 @@ class ConversionManager(QObject):
         self.ringChanged.emit()
     def open_probe(self,p):
         if self._stage:self.close_ring()
-        self._drag_active=True;self._click_mode=False;self._preview=False
+        self._drag_active=True;self._click_mode=False;self._preview=False;self._pointer_diagnostics=0
+        if self._ring_window:self._ring_window.setMask(QRegion())
         size=self.settings["ring_size"];self._geometry=self.geometry(p,size,size);self._stage=1;self.ringChanged.emit()
     @Slot(QObject)
     def mask(self,window):
@@ -453,6 +481,7 @@ class ConversionManager(QObject):
         if not menu:self.message("当前自定义圆环没有共同支持的格式，请使用工作台或编辑布局");self.close_ring();return False
         self._ring_paths=valid;self._ring_options=menu;self._ring_meta=self._menu_meta(valid,skipped,front,profile=profile)
         self._entered=QCursor.pos();self._stage=2;self.ringChanged.emit()
+        trace(f"real OLE entered {len(valid)} generated/local files at {self._entered}")
         return True
     def _show_click(self,valid,rows,skipped=(),preview=False,profile=None,initial_face="front"):
         profile=profile or profiles.profile_for(valid)
@@ -480,6 +509,7 @@ class ConversionManager(QObject):
         if self._stage:
             self._ring_timer.stop();self._stage=0;self._ring_paths=[];self._ring_options=[];self._entered=None
             self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set();self.ringChanged.emit()
+            if self._ring_window:self._ring_window.setMask(QRegion())
     def end_drag(self):
         self._drag_active=False
         if self._stage in (1,2) and not self._click_mode:self.close_ring()

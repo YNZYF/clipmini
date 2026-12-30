@@ -155,7 +155,7 @@ Item {
                 GlassButton{objectName:"formatClipboard";text:"剪贴板";glyph:root.width>580?"clip":"";onClicked:{if(root.quick){if(!converter.quickClipboard()&&converter.files.length)root.setCategory("all")}else converter.fromClipboard()}}
             }
             DropArea {
-                id:drop;anchors.fill:parent
+                id:drop;objectName:"conversionDropZone";anchors.fill:parent
                 onEntered:e=>{if(e.hasUrls)e.accept(Qt.CopyAction);else e.accepted=false}
                 onDropped:e=>{if(e.hasUrls){const paths=Array.from(e.urls).map(x=>String(x));e.accept(Qt.CopyAction);Qt.callLater(()=>root.acceptFiles(paths))}}
             }

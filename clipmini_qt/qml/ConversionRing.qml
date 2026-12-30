@@ -132,8 +132,8 @@ Window {
             return {action:sectors[hovered].action,quality:sectors[hovered].selected_quality||"默认"}
         return null
     }
-    function nativeTrack(allowExpand=true){
-        let p=converter.ringPointer(ring)
+    function nativeTrack(e,allowExpand=true){
+        let p=converter.ringPointer(ring,e.x,e.y)
         track(p.x,p.y,allowExpand)
     }
     function urls(event){return Array.from(event.urls||[]).map(x=>String(x))}
@@ -170,6 +170,7 @@ Window {
         }else{ringReveal.stop();ringReveal.amount=1;if(stage>0)Qt.callLater(()=>converter.mask(ring))}
         paint.requestPaint();progressPaint.requestPaint()
     }
+    onVisibleChanged:if(visible&&stage>0)Qt.callLater(()=>converter.placeRing(ring))
     onActiveChanged:{
         if(stage===2&&clickMode){if(active)hadFocus=true;else if(hadFocus)converter.close_ring()}
     }
@@ -224,16 +225,16 @@ Window {
                     c.beginPath();c.arc(cx,cy,R,0,2*Math.PI);c.fillStyle=foundation;c.fill()
                     let d=Geo.span(n),gap=Geo.gap(d)
                     for(let i=0;i<n;i++){
-                        let a=ring.angleFor(i),hot=ring.hovered===i||ring.groupIndex===i
+                        let a=ring.angleFor(i),active=ring.mainHot&&ring.hovered===i,hot=active||ring.groupIndex===i
                         let outer=ring.mainBand.outer
                         let g=c.createRadialGradient(cx,cy,H+3,cx,cy,outer)
-                        const energy=ring.glowLevel*Math.pow(Math.max(0,Math.cos(ring.normalize(a-ring.glowAngle))),5)
+                        const energy=hot?ring.glowLevel*Math.pow(Math.max(0,Math.cos(ring.normalize(a-ring.glowAngle))),5):0
                         g.addColorStop(0,Theme.sheet)
                         g.addColorStop(.30,Qt.tint(Theme.card,Qt.rgba(Theme.selected.r,Theme.selected.g,Theme.selected.b,.20*energy)))
                         g.addColorStop(.75,Qt.tint(Theme.ceramicEdge,Qt.rgba(Theme.selected.r,Theme.selected.g,Theme.selected.b,.45*energy)))
                         g.addColorStop(.93,Qt.tint(Theme.mist,Qt.rgba(Theme.accent.r,Theme.accent.g,Theme.accent.b,.66*energy)))
                         g.addColorStop(1,Theme.sheet)
-                        arc(c,cx,cy,outer,ring.mainBand.inner,a-d/2+gap,a+d/2-gap,hot&&ring.mainHot&&ring.hovered===i?Theme.highlight:g,hot?Theme.ring:Theme.outline)
+                        arc(c,cx,cy,outer,ring.mainBand.inner,a-d/2+gap,a+d/2-gap,active?Theme.selected:g,hot?Theme.ring:Theme.outline)
                         // A narrow optical lip and reflected glint, drawn only
                         // when selection/theme changes, not on an idle clock.
                         if(backend.tools.prefs.glass){
@@ -274,8 +275,8 @@ Window {
                     x:pos.x-width/2;y:pos.y-height/2
                     // The text is fixed at the mathematical slice centre.
                     // Motion affects light/opacity, not the selectable position.
-                    Label{width:parent.width;text:modelData.label;font.pixelSize:modelData.label.length>5?12:16;font.bold:true;horizontalAlignment:Text.AlignHCenter;color:ring.hovered===index||ring.groupIndex===index?Theme.accent:Theme.ink;elide:Text.ElideRight;textFormat:Text.PlainText}
-                    Label{width:parent.width;text:modelData.group_only?"展开 ›":modelData.children.length?"预设 ›":"";visible:!!text;font.pixelSize:10;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;color:Theme.secondary}
+                    Label{width:parent.width;text:modelData.label;font.pixelSize:modelData.label.length>5?12:16;font.bold:true;horizontalAlignment:Text.AlignHCenter;color:ring.mainHot&&ring.hovered===index?"white":ring.groupIndex===index?Theme.accent:Theme.ink;elide:Text.ElideRight;textFormat:Text.PlainText}
+                    Label{width:parent.width;text:modelData.group_only?"展开 ›":modelData.children.length?"预设 ›":"";visible:!!text;font.pixelSize:10;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;color:ring.mainHot&&ring.hovered===index?"#f0ffffff":Theme.secondary}
                 }
             }
             Repeater{
@@ -315,18 +316,18 @@ Window {
         onEntered:drag=>{
             leave.stop()
             if(!drag.hasUrls||!converter.enterRing(ring.urls(drag))){drag.accepted=false;return}
-            drag.accept(Qt.CopyAction);ring.nativeTrack()
+            drag.accept(Qt.CopyAction);ring.nativeTrack(drag)
         }
         onPositionChanged:drag=>{
             if(stage===2){
-                ring.nativeTrack()
+                ring.nativeTrack(drag)
                 if(ring.hit())drag.accept(Qt.CopyAction)
                 else drag.accept(Qt.IgnoreAction)
             }
         }
         onExited:if(stage===2){ring.resetHot();leave.restart()}
         onDropped:drop=>{
-            ring.nativeTrack(false);let h=ring.hit()
+            ring.nativeTrack(drop,false);let h=ring.hit()
             if(h&&converter.dropRing(h.action,h.quality,ring.urls(drop)))drop.accept(Qt.CopyAction)
             else{drop.accepted=false;converter.close_ring()}
         }

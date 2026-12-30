@@ -39,15 +39,24 @@ def activate(h):
         time.sleep(.18)
         l,t,r,b=rect(h);U.SetCursorPos((l+r)//2,t+18);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
     until(lambda:U.GetForegroundWindow()==h,5,"Explorer failed to become foreground")
-def item(h,name):
+def item_element(h,name):
     client,api=automation();root=client.ElementFromHandle(h)
     for value in (name,Path(name).stem):
         cond=client.CreatePropertyCondition(30005,value)
         e=root.FindFirst(4,cond)
         if e:
             q=e.CurrentBoundingRectangle
-            if q.right>q.left+4 and q.bottom>q.top+4:return (q.left+q.right)//2,(q.top+q.bottom)//2
+            if q.right>q.left+4 and q.bottom>q.top+4:return e
     return None
+def item(h,name):
+    e=item_element(h,name)
+    if e:
+        q=e.CurrentBoundingRectangle
+        return (q.left+q.right)//2,(q.top+q.bottom)//2
+    return None
+def selected(h,name):
+    e=item_element(h,name)
+    return e is not None and e.GetCurrentPropertyValue(30079)==True
 def move(point):U.SetCursorPos(*point);time.sleep(.05)
 def slide(a,b,steps=22):
     for i in range(1,steps+1):
@@ -88,6 +97,10 @@ def begin_direct(a,mod=17,late=False):
     deadline=time.monotonic()+5
     while not (h:=win("轻延 · 格式转换")) and time.monotonic()<deadline:
         x,y=cursor();U.SetCursorPos(x+1,y);time.sleep(.045)
+    if not h:
+        print("FAILED actual drag source",a,"last cursor",cursor(),"invisible probe window",win("轻延 · 拖拽识别"),flush=True)
+        where=os.environ.get("QY_UI_PREVIEW")
+        if where:ImageGrab.grab().save(Path(where)/"failed-drag-disposable-desktop.png")
     assert h,"direct donut did not open on genuine OLE file DragEnter"
     assert not win("轻延 · 拖拽识别"),"the invisible probe must have become the actual donut"
     print("PASS direct real OLE donut",round(time.monotonic()-t,3),"seconds after movement","DPI",U.GetDpiForWindow(W.HWND(h)),"physical rect",rect(h),"Qt scale",os.environ.get("QT_SCALE_FACTOR","native"),flush=True)
@@ -286,6 +299,14 @@ def main():
                 a=until(lambda:item(mh,files[0].name),10,"multi synthetic source")
                 move(a);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
                 key(17);key(65);key(65,False);key(17,False);time.sleep(.25)
+                if not all(selected(mh,file.name) for file in files):
+                    # The native list may keep keyboard focus on the address
+                    # bar. Use the actual two item rectangles, not a fake drop.
+                    q=until(lambda:item(mh,files[1].name),10,"second generated file")
+                    move(a);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
+                    key(16);move(q);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0);key(16,False);time.sleep(.25)
+                assert all(selected(mh,file.name) for file in files),"both actual Explorer items must be selected before multi-drag"
+                print("Native UI Automation confirms both Explorer source files selected",flush=True)
                 h=begin_direct(a,18)
                 try:slide(cursor(),target(h,count=1),17);time.sleep(.09);snap(h,"multi-native-webp.png")
                 except Exception:escape(18);raise

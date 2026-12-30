@@ -3,8 +3,8 @@ import os, math, unittest, time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen");os.environ.setdefault("QT_QUICK_BACKEND","software")
-from PySide6.QtCore import QObject,QPoint,QPointF,QRect,QUrl,Qt
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QObject,QPoint,QPointF,QRect,QUrl,Qt,QMimeData,QCoreApplication
+from PySide6.QtGui import QCursor,QDragEnterEvent,QDropEvent
 from PySide6.QtQml import QJSEngine,QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
@@ -83,8 +83,19 @@ class Geometry(unittest.TestCase):
                         assert window.grabWindow().save(str(path/name))
                 snap(main,"09-quick-home.png")
                 src=root/"sample.png";Image.new("RGBA",(88,64),(20,120,220,150)).save(src);old=src.read_bytes()
-                self.assertTrue(b.conversion.quickUrls([QUrl.fromLocalFile(str(src)).toString()]))
-                QTest.qWait(150);ring=item(main,"conversionRing");self.assertTrue(ring.isVisible())
+                # Exercise the actual QML home DropArea via Qt drop events,
+                # not just the manager method. Native Explorer drag-to-ring
+                # is separately tested by the Windows integration script.
+                zone=item(main,"conversionDropZone")
+                p=zone.mapToScene(QPointF(zone.width()/2,zone.height()/2))
+                mime=QMimeData();mime.setUrls([QUrl.fromLocalFile(str(src))])
+                enter=QDragEnterEvent(QPoint(round(p.x()),round(p.y())),Qt.CopyAction,mime,Qt.LeftButton,Qt.NoModifier)
+                QCoreApplication.sendEvent(main,enter);QTest.qWait(25)
+                self.assertTrue(enter.isAccepted())
+                drop=QDropEvent(p,Qt.CopyAction,mime,Qt.LeftButton,Qt.NoModifier)
+                QCoreApplication.sendEvent(main,drop);QTest.qWait(175)
+                self.assertTrue(drop.isAccepted())
+                ring=item(main,"conversionRing");self.assertTrue(ring.isVisible())
                 self.assertEqual(b.conversion.ringStage,2)
                 snap(ring,"10-quick-ring.png")
                 def point(obj):

@@ -10,7 +10,9 @@ U=C.windll.user32
 U.GetForegroundWindow.restype=W.HWND
 U.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 SOURCE_MODE="--source" in sys.argv
-ONE="轻延-青花瓷-2701"+("🙂" if SOURCE_MODE else "")
+STRESS_MODE=SOURCE_MODE or "--native-stress" in sys.argv
+VERSION=pathlib.Path(__file__).resolve().parents[1].joinpath("VERSION").read_text(encoding="utf-8").strip()
+ONE="轻延-青花瓷-2701"+("🙂" if STRESS_MODE else "")
 MULTI="甲\t乙\n丙\t丁"
 LONG="合成长文本🙂\t单元格\n"+("完整中文记录 "*2400)+"唯一尾部标记"
 def until(f,secs,what):
@@ -140,7 +142,7 @@ def browser_test(root,browser,label):
       rows.forEach((row,r)=>row.forEach((v,c)=>{if(c<2&&r<2)cells[1+r][1+c]=v;}));
       good=good&&cells[0][0]==='KEEP'&&cells[1][0]==='A2'&&cells[2][0]==='A3'&&(count===0?cells[1][1]===one&&cells[1][2]==='C2':cells[1][1]==='甲'&&cells[1][2]==='乙'&&cells[2][1]==='丙'&&cells[2][2]==='丁');
       draw();document.title=(good?'QY_GRID_OK_':'QY_GRID_BAD_')+(++count);key=false;
-    },true);draw();document.title='QY_GRID_READY_SCRIPT';</script>""".replace("__ONE__",__import__("json").dumps(ONE,ensure_ascii=False)).replace("__LONG__",__import__("json").dumps(LONG if SOURCE_MODE else "",ensure_ascii=False)),encoding="utf-8")
+    },true);draw();document.title='QY_GRID_READY_SCRIPT';</script>""".replace("__ONE__",__import__("json").dumps(ONE,ensure_ascii=False)).replace("__LONG__",__import__("json").dumps(LONG if STRESS_MODE else "",ensure_ascii=False)),encoding="utf-8")
     p=sp.Popen([str(browser),"--user-data-dir="+str(profile),"--no-first-run","--disable-sync","--disable-background-networking","--no-default-browser-check","--force-renderer-accessibility","--new-window","--start-maximized",page.as_uri()])
     try:
         h=until(lambda:window("QY_GRID_READY_SCRIPT"),30,label+" web fixture script running")
@@ -149,7 +151,7 @@ def browser_test(root,browser,label):
         # synthetic DOM event or a guessed screen position.
         from clipmini_qt.selection import automation
         client,api=automation();element=client.ElementFromHandle(h)
-        if "--source" in sys.argv:
+        if STRESS_MODE:
             ordinary_condition=client.CreatePropertyCondition(30005,"Synthetic ordinary input")
             def ordinary():
                 found=element.FindFirst(4,ordinary_condition)
@@ -162,7 +164,7 @@ def browser_test(root,browser,label):
             pick(h,0,root)
             until(lambda:"QY_ORDINARY_OK_1" in title(h),6,"ordinary input pastes once after real lock releases")
             time.sleep(.35);assert "QY_ORDINARY_OK_1" in title(h)
-            print("SOURCE:",label,"native Win32 lock released, ordinary input received exact Unicode once",flush=True)
+            print("SOURCE:" if SOURCE_MODE else "EXACT INSTALLED:",label,"native Win32 lock released, ordinary input received exact Unicode once",flush=True)
             # Actual Ctrl+A, actual Alt+V and pointer clicks; no DOM injection.
             for n in range(2,10):
                 chord((17,29),(65,30))
@@ -170,7 +172,7 @@ def browser_test(root,browser,label):
                 until(lambda:f"QY_ORDINARY_OK_{n}" in title(h),7,f"exact ordinary input choice {n}")
                 time.sleep(.10)
                 assert f"QY_ORDINARY_OK_{n}" in title(h)
-            print("SOURCE:",label,"9 consecutive real Unicode choices, long text with unique tail, three independent actual locks, each exactly once",flush=True)
+            print("SOURCE:" if SOURCE_MODE else "EXACT INSTALLED:",label,"9 consecutive real Unicode choices, long text with unique tail, three independent actual locks, each exactly once",flush=True)
         condition=client.CreatePropertyCondition(30005,"Synthetic test grid")
         def canvas():
             found=element.FindFirst(4,condition)
@@ -194,7 +196,7 @@ def browser_test(root,browser,label):
         print("SOURCE:" if "--source" in sys.argv else "PACKAGED:",label,"canvas-backed 2x2 selected grid received original tabs/newlines in exactly one paste; neighboring cells unchanged",flush=True)
     except Exception:
         # No screenshot capture or upload from the source-only public CI path.
-        if not SOURCE_MODE:
+        if not STRESS_MODE:
             from PIL import ImageGrab
             where=pathlib.Path(os.environ.get("QY_UI_PREVIEW","sheet-preview"))
             where.mkdir(parents=True,exist_ok=True)
@@ -223,14 +225,14 @@ def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True,prefix="QY-Synthetic-") as temp:
         root=pathlib.Path(temp);data=root/"app";data.mkdir()
         s=Store(data/"clipmini-v3.sqlite",data/"unused.json")
-        if source_mode:s.capture(LONG,[])
+        if STRESS_MODE:s.capture(LONG,[])
         s.capture(MULTI,[]);s.capture(ONE,[])
         d=dict(s.data);d["privacy_mode"]="offline";d["auto_update"]=False;d["floating"]={**d.get("floating",{}),"clip_grid":True,"clip_pinned":False,"reduce_motion":True,"translation_key":False,"text_bar":False,"image_bar":False}
         s.commit(d);s.db.close()
         command=[sys.executable,str(pathlib.Path(__file__).resolve().parents[1]/"run_qt.py")] if source_mode else [str(exe)]
         p=sp.Popen(command+["--data-dir",str(data)])
         try:
-            until(lambda:window("轻延 · 3.0.45"),35,"packaged app main window")
+            until(lambda:window("轻延 · "+VERSION),35,"packaged app main window")
             if "--calc-only" not in sys.argv:
                 chrome=pathlib.Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
                 edge=pathlib.Path(os.environ["ProgramFiles(x86)"])/"Microsoft/Edge/Application/msedge.exe"

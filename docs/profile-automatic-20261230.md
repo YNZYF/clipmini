@@ -28,10 +28,10 @@ LibreOffice 从本机标准安装路径自动识别，也可在设置里手工�
 
 rhwp 0.9.3 官方独立 MIT CLI https://github.com/edwardkim/rhwp/releases/tag/v0.9.3 ，Windows x64 ZIP 32,511,003 字节，SHA-256 `07054649e84507c05bd412fac9c95a45b002b36c6403e2b5efdb53df30b9ae8c`；可执行文件 SHA-256 `2dbc20c86fdf8aa2f7b1309fa197eab79d226c55a30ba8f414955a06cb67c0e7`，运行前复核。独立临时缓存，明确 `RHWP_WEBFONT_OFFLINE=1`（[官方 CLI 说明](https://github.com/edwardkim/rhwp/blob/v0.9.3/mydocs/manual/cli_commands.md)），不下载字体；本机字体可能有差异。PDF → HWP/HWPX 不调用官方 PDF 引擎未具备的沙箱路线，而是 pypdf 已有文字层提取后通过 scaffold 创建新正文；不是版式还原。只执行固定白名单 CLI 子命令。
 
-扩展 FFmpeg 仍用原锁定源码提交、同一 LGPL 2.1+ 配方、禁网络/GPL/nonfree、不新增常驻库；独立构建增加原生 mux/encode 项，产物和对应源码同时验收。旧包没有 capability marker 不会展示扩展输出。后续正式打包必须使用新实际通过验收的引擎及对应源码，不能复用旧二进制冒充支持。此次仅同步授权独立验收分支，不改 main，不发布或打包。
+扩展 FFmpeg 仍用原锁定源码提交、同一 LGPL 2.1+ 配方、禁网络/GPL/nonfree、不新增常驻库；独立构建增加原生 mux/encode 项，产物和对应源码同时验收。旧包没有 capability marker 不会展示扩展输出。后续正式打包必须使用新实际通过验收的引擎及对应源码，不能复用旧二进制冒充支持。原阶段为授权独立源码验收；用户后续确认正式发布 v3.0.50，使用相同新引擎和对应源码，经完整安装器、真实Windows和来源/安全验收再同步 main 与正式标签；详见[正式版验收与安全说明](releases/v3.0.50-candidate.md)。
 
 
 ## 引擎构建来源（首轮实测）
 
 [qy50 独立源验收运行 52731551473](https://github.com/YNZYF/clipmini/actions/runs/52731551473) 的 LGPL 扩展媒体构建已成功：25,805,381 字节完整运行目录，GitHub 工件 18231539465 (ZIP SHA-256 `1075fa24e0ceeb4d36ce02400c13452d4dbdbfc1da744c8cb033bf1b167211db`)；对应源码和精确配置工件 18231708983 (ZIP SHA-256 `6123140f799a67e2d345e3b8775706e4429558c1ac6e34c021e1238b38515c8b`)。后续最终源码验收下载完全相同的引擎、测试实际新旧输出，不重复构建。
-首轮真实 Windows Office/rhwp 及 10 次连续 Explorer 跨类和三档 Qt 原 OLE 回归通过；全量离屏连续创建大量 Qt Engine 的测试出现 Windows 原生访问冲突，后续完善测试停止服务、清空QML引用和显式 deferred-delete 生命周期，重跑完整测试。仅以最终实测为准。
+首轮真实 Windows Office/rhwp 及 10 次连续 Explorer 跨类和三档 Qt 原 OLE 回归通过；全量离屏连续创建大量 Qt Engine 的测试出现 Windows 原生访问冲突，后续完善测试停止服务、清空QML引用和显式 deferred-delete 生命周期，重跑完整测试。随后正式源码 run 52733791042 完成 7/7，确切 v3.0.50 安装包验收 run 52765209206；以对应验收记录为准。

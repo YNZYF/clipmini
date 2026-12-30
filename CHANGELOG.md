@@ -6,7 +6,7 @@
 - 每次真实 OLE 拖放自动匹配输入文件的转盘；19 类配置、92 项操作，具备相应可选引擎时共 64 种不同输出文件格式。不支持的格式不伪装为转换能力。
 - 扩展 DOC/DOCX/ODT/RTF、XLS/XLSX/ODS/CSV/TSV、PPT/PPTX/ODP、HWP/HWPX、PDF、文本、电子书和视频；新增 WMV/FLV/MPG/TS/3GP、WMA/AIFF/AC3/Opus、内嵌文本字幕、720p/1080p/小体积预设。
 - 原生文本/data 与图片处理保持离线；版式办公/HWP 完整互转依赖用户自主安装的可信本机 LibreOffice／官方 rhwp（不预装，不自动下载）。PDF 正文和逐页图不是保真可编辑原版。CAD、刺绣仅打包，PDF 表格识别/OCR 未接入。
-- [完整验收与安全说明](docs/releases/v3.0.50-candidate.md)；旧单 EXE 自动更新保持 v3.0.38。
+- 确切安装器构建与 Windows 同包验收 15/15，通过 .49→.50 实装升级、三档实际拖拽、实际办公有/无引擎、媒体新输出及 Chrome/Edge/Calc 验证；来源核验未知0、本地 ClamAV 4635 文件0检出。 [完整验收与安全说明](docs/releases/v3.0.50-candidate.md)；未签名、旧单 EXE 自动更新保持 v3.0.38。
 
 ## [v3.0.49](https://github.com/YNZYF/clipmini/releases/tag/v3.0.49) · 完整手动安装版
 

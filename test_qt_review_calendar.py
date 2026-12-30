@@ -48,6 +48,8 @@ class ReviewCalendarUI(unittest.TestCase):
         self.assertIn("春节",self.visual(self.main,"reviewFestival").property("text"))
         self.assertTrue(self.visual(self.main,"reviewYi").property("text"))
         self.assertTrue(self.visual(self.main,"reviewJi").property("text"))
+        alm=self.visual(self.main,"reviewAlmanacScroll")
+        self.assertGreaterEqual(alm.property("height")+1,alm.property("contentHeight"),"Normal detail must not clip the cultural-reference text")
         self.assertEqual(self.visual(self.main,"dayEntries").property("count"),7)
         self.assertIn("春节记录甲",self.b.tools.reviewMaterial("2027-02-06"))
         self.save("02-day-light-2027-02-06.png")

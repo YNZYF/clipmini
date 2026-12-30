@@ -109,7 +109,7 @@ def date_info(d, *, detail=False):
     mark,name,known=holiday(d)
     info.update(day=d.isoformat(),number=d.day,weekday="星期"+_WEEK[d.weekday()],
                 weekend=d.weekday()>=5,mark=mark,holidayName=name,holidayKnown=known)
-    info["caption"]=info["festival"].split(" · ",1)[0] or info["term"] or (name if mark else "") or info["lunarShort"]
+    info["caption"]=info["festival"].split(" · ",1)[0] or info["term"] or info["lunarShort"] or (name if mark else "")
     return info
 
 def month_start(day):

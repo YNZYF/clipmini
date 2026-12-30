@@ -64,6 +64,8 @@ class ReviewCalendar(unittest.TestCase):
             self.assertTrue(r["yi"]);self.assertTrue(r["ji"])
         self.assertTrue(rc.date_info("2025-07-25")["leap"])
         self.assertEqual(rc.date_info("2026-02-04")["term"],"立春")
+        self.assertEqual(rc.date_info("2027-02-07")["caption"],"初二")
+        self.assertEqual(rc.date_info("2027-02-07")["mark"],"休")
         self.assertNotEqual(rc.date_info("2027-02-06",detail=True)["yi"],rc.date_info("2027-02-07",detail=True)["yi"])
         self.assertTrue(rc.date_info("1901-01-01")["hasLunar"]);self.assertTrue(rc.date_info("2100-12-31")["hasLunar"])
         self.assertFalse(rc.date_info("2101-01-01")["hasLunar"])

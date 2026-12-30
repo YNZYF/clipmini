@@ -47,7 +47,7 @@ ColumnLayout{
     }
     SheetSurface{
         Layout.fillWidth:true;radius:12
-        Layout.preferredHeight:Math.max(90,Math.min(230,almanac.contentHeight))
+        Layout.preferredHeight:Math.max(90,Math.min(244,almanac.contentHeight+14))
         Layout.maximumHeight:Math.max(92,review.height*.44)
         Flickable{
             id:almanac;objectName:"reviewAlmanacScroll"
@@ -63,7 +63,7 @@ ColumnLayout{
                 }
                 Label{
                     objectName:"reviewFestival";Layout.fillWidth:true;visible:!!(review.info.festival||review.info.term||review.info.mark||!review.info.holidayKnown)
-                    text:[review.info.festival,review.info.term,review.info.mark?(review.info.mark==="休"?"休 · ":"班 · ")+review.info.holidayName:(!review.info.holidayKnown?"该年放假调休通知未收录":"")].filter(Boolean).join("  ·  ")
+                    text:[review.info.festival,review.info.term,review.info.mark?(review.info.mark==="休"?"休假":"调休上班")+(review.info.holidayName&&!review.info.festival?.split(" · ").includes(review.info.holidayName)?" · "+review.info.holidayName:""):(!review.info.holidayKnown?"该年放假调休通知未收录":"")].filter(Boolean).join("  ·  ")
                     font.pixelSize:11;color:Theme.warning;wrapMode:Text.Wrap
                 }
                 Label{Layout.fillWidth:true;text:"黄历宜忌 · 传统文化参考";font.pixelSize:11;color:Theme.secondary}
@@ -83,7 +83,7 @@ ColumnLayout{
                     }
                     Label{objectName:"reviewJi";Layout.fillWidth:true;text:review.info.ji||"无特别记载";wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.ink;textFormat:Text.PlainText}
                 }
-                Label{text:"宜忌不作为科学、健康或投资建议";Layout.fillWidth:true;font.pixelSize:10;color:Theme.secondary;wrapMode:Text.Wrap}
+                Label{objectName:"reviewYiJiDisclaimer";text:"宜忌不作为科学、健康或投资建议";Layout.fillWidth:true;font.pixelSize:10;color:Theme.secondary;wrapMode:Text.Wrap}
             }
         }
     }

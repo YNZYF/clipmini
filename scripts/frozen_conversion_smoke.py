@@ -30,7 +30,7 @@ def main():
             print("FROZEN PASS",action,flush=True)
             return out
         shard=os.environ.get("QY_FROZEN_SHARD","all")
-        assert shard in ("all","image-doc","media-archive")
+        assert shard in ("all","image-doc","media-archive","expanded-media")
         if shard in ("all","image-doc"):
             a=root/"a.png";Image.new("RGBA",(24,18),(100,80,220,150)).save(a)
             b=operation([a],"jpg",".jpg",max_size=12)
@@ -98,5 +98,26 @@ def main():
                 suffix={"video_gif":"gif","extract_mp3":"mp3","extract_aac":"aac"}.get(ext,ext)
                 out=operation([clip],ext,"."+suffix,max_size=240);verify_stream(out,"audio" if ext.startswith("extract") else "video")
             avi=operation([operation([clip],"mp4",".mp4")],"avi",".avi");verify_stream(avi,"video")
+        if shard in ("all","expanded-media"):
+            marker=json.loads((ff.parent/"capabilities.json").read_text(encoding="utf8"));assert marker.get("expanded_media") is True
+            raw=root/"expanded.rgb";raw.write_bytes(b"".join(bytes([i*10,60,160])*160*90 for i in range(25)))
+            wav=root/"expanded.wav"
+            with wave.open(str(wav),"wb") as f:
+                f.setparams((1,2,44100,0,"NONE","not compressed"));f.writeframes(b"".join(struct.pack("<h",int(5000*math.sin(i*.2))) for i in range(44100)))
+            src=root/"expanded.mp4";sp.run([str(ff),"-y","-v","error","-f","rawvideo","-pix_fmt","rgb24","-video_size","160x90","-framerate","25","-i",str(raw),"-i",str(wav),"-t","1","-c:v","mpeg4","-c:a","aac",str(src)],check=True)
+            def streams(p):return json.loads(sp.check_output([str(probe),"-v","error","-show_entries","stream=codec_type,codec_name,width,height","-of","json",str(p)]))["streams"]
+            for ext,codec in (("wmv","wmv2"),("flv","flv1"),("mpg","mpeg1video"),("ts","mpeg2video"),("3gp","mpeg4")):
+                out=operation([src],ext,"."+ext);assert any(v.get("codec_name")==codec and v.get("codec_type")=="video" for v in streams(out)), streams(out)
+                back=operation([out],"video_mp4_720",".mp4");verify_stream(back,"video")
+            for ext,codec in (("wma","wmav2"),("aiff","pcm_s16be"),("ac3","ac3"),("opus","opus")):
+                out=operation([wav],ext,"."+ext);assert any(v.get("codec_name")==codec and v.get("codec_type")=="audio" for v in streams(out)),streams(out)
+                back=operation([out],"wav",".wav");assert back.read_bytes()[:4]==b"RIFF"
+            text=root/"captions.srt";text.write_text("1\n00:00:00,100 --> 00:00:00,800\nQY synthetic caption\n",encoding="utf8")
+            mkv=root/"embedded.mkv";sp.run([str(ff),"-y","-v","error","-i",str(src),"-i",str(text),"-map","0:v","-map","0:a","-map","1:s","-c","copy",str(mkv)],check=True)
+            out=operation([mkv],"extract_srt",".srt");assert "QY synthetic caption" in out.read_text()
+            for action in ("video_mp4_720","video_mp4_1080","video_mp4_small"):
+                out=operation([src],action,".mp4")
+                assert any((v.get("width"),v.get("height"))==(160,90) for v in streams(out))
+            out=operation([src],"extract_wav",".wav");assert out.read_bytes()[:4]==b"RIFF"
         print("Exact frozen worker outputs and source preservation passed, shard:",shard,flush=True)
 if __name__=="__main__":main()

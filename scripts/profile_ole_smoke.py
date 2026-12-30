@@ -14,6 +14,7 @@ def main():
     if os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":raise RuntimeError("disposable GitHub hosted runner only")
     with tempfile.TemporaryDirectory(prefix="QY-native-profiles-",ignore_cleanup_errors=True) as tmp:
         root=Path(tmp);data=root/"data";data.mkdir()
+        exe=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else None
         rhwp=os.environ["QY_RHWP_TEST"];settings={"rhwp_path":rhwp,"prefer_system":False,"hardware":False}
         db=Store(data/"clipmini-v3.sqlite",data/"unused.json");doc=dict(db.data)
         doc.update(privacy_mode="offline",auto_update=False,conversion_settings={**settings,"modifier":"Ctrl","ring_profiles":{"图片":{"front":["webp"],"back":["qoi"]}}})
@@ -33,7 +34,8 @@ def main():
         hwp.write_bytes(tmp_hwp.read_bytes())
         txt=src("07-text","TXT");txt.write_text("QY plain text",encoding="utf8")
         pdf=src("08-pdf","PDF");office_convert(writer,"office_pdf",pdf,settings,nop,nop)
-        video=src("09-video","MP4");ff=find_tool("ffmpeg",settings)
+        video=src("09-video","MP4");ff=str(exe.parent/"conversion_tools/ffmpeg/ffmpeg.exe") if exe else find_tool("ffmpeg",settings)
+        probe=str(Path(ff).with_name("ffprobe.exe"))
         raw=root/"raw.rgb";raw.write_bytes(b"".join(bytes([i*24,100,220])*160*90 for i in range(8)))
         wav=root/"tone.wav"
         with wave.open(str(wav),"wb") as f:
@@ -41,9 +43,15 @@ def main():
         sp.run([ff,"-y","-v","error","-f","rawvideo","-pixel_format","rgb24","-video_size","160x90","-framerate","16","-i",str(raw),"-i",str(wav),"-t","0.5","-c:v","mpeg4","-c:a","aac",str(video)],check=True)
         folder=src("10-folder","directory.with.dot");folder.mkdir();(folder/"hello.txt").write_text("QY folder",encoding="utf8")
         cases=[(image,"webp","图片"),(writer,"pdf","文档"),(spreadsheet,"pdf","电子表格"),(slides,"pdf","演示文稿"),(hwpx,"pdf","HWP/HWPX"),(hwp,"pdf","HWP/HWPX"),(txt,"pdf","文本与 Markdown"),(pdf,"directory","PDF"),(video,"mp4","视频"),(folder,"zip","文件夹")]
-        p=sp.Popen([sys.executable,str(Path("run_qt.py").resolve()),"--data-dir",str(data)],env={**os.environ,"QY_OLE_DIAGNOSTIC":"1"})
+        cmd=[str(exe)] if exe else [sys.executable,str(Path("run_qt.py").resolve())]
+        p=sp.Popen([*cmd,"--data-dir",str(data)],env={**os.environ,"QY_OLE_DIAGNOSTIC":"1"})
         try:
-            until(lambda:win("轻延 · 3.0."),45,"real application startup")
+            hwnd=until(lambda:win("轻延 · 3.0."),60,"real application startup")
+            import ctypes as C
+            U.SendMessageTimeoutW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM,W.UINT,W.UINT,C.POINTER(C.c_size_t)]
+            U.SendMessageTimeoutW.restype=C.c_ssize_t
+            result=C.c_size_t()
+            until(lambda:U.SendMessageTimeoutW(W.HWND(hwnd),0,0,0,3,500,C.byref(result)),20,"application message loop ready")
             for i,(srcfile,ext,profile) in enumerate(cases):
                 prev={x.name for x in srcfile.parent.iterdir()}
                 original=hash(srcfile) if srcfile.is_file() else hash(srcfile/"hello.txt")
@@ -69,7 +77,7 @@ def main():
                         elif ext=="zip":
                             with zipfile.ZipFile(out) as z:assert z.read(folder.name+"/hello.txt")==b"QY folder"
                         elif ext=="mp4":
-                            info=json.loads(sp.check_output([find_tool("ffprobe",settings),"-v","error","-show_entries","stream=codec_type","-of","json",str(out)]))
+                            info=json.loads(sp.check_output([probe,"-v","error","-show_entries","stream=codec_type","-of","json",str(out)]))
                             assert any(v["codec_type"]=="video" for v in info["streams"])
                     assert (hash(srcfile) if srcfile.is_file() else hash(srcfile/"hello.txt"))==original
                     print("PASS genuine OLE automatic new profile",profile,srcfile.suffix,"->",ext,"original retained",flush=True)

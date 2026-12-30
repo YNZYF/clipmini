@@ -25,8 +25,8 @@ Python 依赖锁定在 requirements-conversion-win.lock。新增 pysubs2 1.9.1�
 
 ## 伴随目录与更新
 
-conversion_deps 与 conversion_tools 必须和程序在同一目录，首次调用转换子进程时才校验并加载。安装版由 Inno 一并部署；便携版请完整解压，不要只复制 EXE。首次公开升级到含伴随目录的版本应通过完整安装包交付，不能仅替换旧版本自动更新所使用的单个 EXE。v3.0.40 正式发布为完整安装版和便携 ZIP，主分支已同步；旧单 EXE 自动更新清单及 Cloudflare 下载渠道暂保持 v3.0.38。请通过 GitHub 发布页手动安装，不使用旧下载件覆盖。后续需要支持伴随目录的安全升级、完整校验与回滚机制。
+conversion_deps 与 conversion_tools 必须和程序在同一目录，首次调用转换子进程时才校验并加载。安装版由 Inno 一并部署；便携版请完整解压，不要只复制 EXE。首次公开升级到含伴随目录的版本应通过完整安装包交付，不能仅替换旧版本自动更新所使用的单个 EXE。当前 v3.0.48 正式发布为完整安装版和便携 ZIP；旧单 EXE 自动更新清单及 Cloudflare 下载渠道暂保持 v3.0.38。请通过 GitHub 发布页手动安装，不使用旧下载件覆盖。后续需要支持伴随目录的安全升级、完整校验与回滚机制。
 
-## v3.0.42 体验候选
+## 交互与来源
 
-当前源码分支仅用于 Windows 体验验收；不创建公开 release 或 tag，不修改旧自动更新通道，不使用真实个人文件。Filee（MIT，https://github.com/KnifeLemon/Filee）仅作为操作流程和功能组织参考，未复制其源码、设计资产或引擎。
+独立 Windows 验收只使用合成资料，手动完整包发布不修改旧自动更新通道。Filee（MIT，https://github.com/KnifeLemon/Filee）仅作为操作流程和功能组织参考，未复制其源码、设计资产或引擎。

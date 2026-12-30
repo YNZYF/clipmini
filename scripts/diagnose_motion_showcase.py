@@ -32,9 +32,12 @@ def visual(w,name,required=True):
 def dump_cue(w,tag,shader,i):
     x=visual(w,tag,False)
     if not x:return
+    def safe(o,name):
+        try:return str(o.property(name))
+        except Exception as e:return "unavailable:"+str(e)
     def walk(o,depth=0):
         if depth>3:return []
-        vals=[o.metaObject().className(),o.objectName(),str(o.isVisible()),str(o.width()),str(o.height()),str(o.property("active")),str(o.property("status")),str(o.property("compiled")),str(o.property("log")),str(o.property("fragmentShader"))]
+        vals=[o.metaObject().className(),o.objectName(),str(o.isVisible()),str(o.width()),str(o.height()),safe(o,"active"),safe(o,"status"),safe(o,"compiled"),safe(o,"log"),safe(o,"fragmentShader")]
         return [vals]+[z for c in o.childItems() for z in walk(c,depth+1)]
     print("cue diagnostic frame",i,tag,walk(x),flush=True)
 def find_text(w,text):

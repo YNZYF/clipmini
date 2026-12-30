@@ -40,6 +40,10 @@ DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="
                 mini_hotkey="Ctrl+Alt+M", display_mode=0, hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)
 
 
+DOCK_FACES = frozenset(("cloud","cat","bunny","star","panda","frog","penguin","ghost","peach","text",
+    "jelly-cat","jelly-shiba","jelly-rabbit","jelly-panda","jelly-fox","jelly-penguin","jelly-bear","jelly-seal"))
+
+
 ZOOM_SECTIONS = frozenset(("notes", "tasks", "clips", "review", "search", "spark", "memo",
                            "recovery", "conversion", "reports", "snippets", "mini-notes",
                            "mini-tasks", "mini-memo", "mini-clips", "detached-notes", "detached-tasks"))
@@ -366,6 +370,7 @@ class Features(QObject):
         # infer Shift+Insert from that formerly misleading web-grid switch.
         values["clip_paste_mode"]=paste_mode(values["clip_paste_mode"])
         values["dock_size"]=max(75,min(200,values["dock_size"]))
+        if values["dock_face"] not in DOCK_FACES:values["dock_face"]="cloud"
         return values
 
     def change(self,event,fn,cloud=False):
@@ -405,6 +410,8 @@ class Features(QObject):
 
     @Slot("QVariantMap")
     def configure(self,values):
+        if "dock_face" in values and (not isinstance(values["dock_face"],str) or values["dock_face"] not in DOCK_FACES):
+            values={**values,"dock_face":self.prefs["dock_face"]}
         for key in ("journal_size","mini_size","journal_gap","mini_gap","journal_space","mini_space"):
             if type(values.get(key)) in (float,int):values[key]=round(values[key])
         if "dock_size" in values:

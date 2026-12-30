@@ -1,4 +1,6 @@
 import QtQuick
+import QtQuick.Window
+import "DockCatalog.js" as Catalog
 
 // One translucent silhouette for both the 58 x 36 tab and its settings preview.
 Item {
@@ -11,25 +13,29 @@ Item {
     property bool motion: true
     property bool idle: true
     readonly property bool live: motion && visible && Window.window !== null && Window.window.visible && kind !== "text"
+    readonly property bool animal:Catalog.isAnimal(kind)
     property real pulse: 0
+    property real breath:0
     property int lid: 0
     readonly property real tilt: ({cloud:2,cat:-8,bunny:4,star:13,panda:7,frog:0,penguin:-9,ghost:8,peach:-5})[kind] || 0
     readonly property real spring: kind==="frog" ? 1.2 : kind==="bunny" ? 0.8 : 1
     function settle() {
         bounce.stop()
         blink.stop()
+        breathing.stop()
         pulse=0
+        breath=0
         lid=0
     }
     function react() {
         settle()
         if (live && happy) bounce.restart()
-        art.requestPaint()
+        if(!animal)art.requestPaint()
     }
     onKindChanged: react()
     onHappyChanged: react()
     onLiveChanged: if (!live) settle()
-    onLidChanged: art.requestPaint()
+    onLidChanged: if(!animal)art.requestPaint()
     SequentialAnimation {
         id: bounce
         NumberAnimation { target:face; property:"pulse"; to:-0.72; duration:58; easing.type:Easing.OutQuad }
@@ -38,11 +44,13 @@ Item {
         NumberAnimation { target:face; property:"pulse"; to:0; duration:90; easing.type:Easing.OutQuad }
     }
     Timer {
+        objectName:"dockIdleTimer"
         interval: 2900 + Math.floor(Math.random()*2500)
         repeat:true
         running: face.live && face.idle && !face.happy
         onTriggered: {
-            blink.restart()
+            if(face.kind!=="jelly-seal")blink.restart()
+            if(face.animal)breathing.restart()
             interval=2700+Math.floor(Math.random()*2900)
         }
     }
@@ -56,17 +64,54 @@ Item {
         PauseAnimation { duration: 42 }
         ScriptAction { script: face.lid=0 }
     }
+    // Only selected, visible animals breathe occasionally; there is no
+    // permanent animation loop or texture decoding in the collapsed library.
+    SequentialAnimation {
+        id:breathing
+        NumberAnimation{target:face;property:"breath";to:1;duration:390;easing.type:Easing.InOutSine}
+        NumberAnimation{target:face;property:"breath";to:0;duration:510;easing.type:Easing.InOutSine}
+    }
     transform: [
         Scale {
             origin.x:face.width/2;origin.y:face.height/2
-            xScale:1-0.102*face.pulse*face.spring
-            yScale:1+0.096*face.pulse*face.spring-0.012*face.lid
+            xScale:1-0.102*face.pulse*face.spring+.018*face.breath
+            yScale:1+0.096*face.pulse*face.spring-0.012*face.lid+.025*face.breath
         },
         Rotation { origin.x:face.width/2;origin.y:face.height/2;angle:face.tilt*face.pulse },
         Translate { y:(-0.5*face.pulse+0.18*face.lid)*face.sizeFactor }
     ]
+    Loader {
+        id:animalArt
+        anchors.centerIn:parent
+        active:face.animal&&face.visible
+        sourceComponent:Component{
+            Item {
+                width:Math.min(face.width*.96,face.height*1.17);height:width
+                // Bounded decoded image sizes maintain crisp high-DPI edges
+                // without retaining every sprite at its original resolution.
+                readonly property int rasterPixels:width*Screen.devicePixelRatio<=96?96:width*Screen.devicePixelRatio<=160?160:256
+                Image{
+                    id:rest;objectName:"jellyRest"
+                    readonly property bool assetReady:status===Image.Ready
+                    anchors.fill:parent;source:"mascots/"+face.kind+"-rest.webp"
+                    visible:!closed.visible
+                    fillMode:Image.PreserveAspectFit;smooth:true;mipmap:true;cache:false
+                    sourceSize.width:parent.rasterPixels;sourceSize.height:parent.rasterPixels
+                }
+                Image{
+                    id:closed;objectName:"jellyBlink"
+                    readonly property bool assetReady:status===Image.Ready
+                    anchors.fill:parent;source:face.idle&&face.motion&&face.kind!=="jelly-seal"?"mascots/"+face.kind+"-blink.webp":""
+                    visible:source!=""&&status===Image.Ready&&face.lid>0
+                    fillMode:Image.PreserveAspectFit;smooth:true;mipmap:true;cache:false
+                    sourceSize.width:parent.rasterPixels;sourceSize.height:parent.rasterPixels
+                }
+            }
+        }
+    }
     Canvas {
         id: art
+        visible:!face.animal
         width: 232
         height: 144
         anchors.centerIn: parent

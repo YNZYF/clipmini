@@ -32,7 +32,11 @@ TextArea{
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
     Component.onCompleted:{spaceDelay.restart();syncHandles()}
     onLineCountChanged:spaceDelay.restart()
-    leftPadding:!showNumbers?(snippets?20:rightPadding):compactPage?25:slim?32:46
+    readonly property int indexDigits:Math.max(2,String(Math.max(1,offsets.length)).length)
+    readonly property real indexCellWidth:Math.max(8,Math.min(14,Math.round(font.pixelSize*.58)))
+    readonly property real indexPlateHeight:Math.max(14,Math.min(23,Math.round(font.pixelSize*.96)))
+    leftPadding:!showNumbers?(snippets?20:rightPadding):
+        Math.max(compactPage?25:slim?32:46,indexDigits*indexCellWidth+(indexDigits-1)+9)
     rightPadding:snippets?34:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
@@ -75,11 +79,12 @@ TextArea{
             if(rect.y>limit+40)break
             let newline=text.indexOf("\n",offsets[i]), stop=newline<0?length:newline
             let end=positionToRectangle(Math.min(stop,length))
-            result.push({num:i+1,pos:offsets[i],end:stop+1,
+            result.push({num:i+1,pos:offsets[i],end:stop+1,identity:bodyAt(offsets[i],stop),
                          top:rect.y,h:rect.height,span:end.y-rect.y+end.height})
         }
         return result
     }
+    function bodyAt(start,stop){return text.slice(start,stop)}
     function openTextMenu(px,py){
         editContext.x=Math.max(0,Math.min(width-editContext.width,px))
         editContext.y=py
@@ -115,19 +120,38 @@ TextArea{
     // Keep the actual pressed delegate alive through auto-scroll. Geometry
     // for the moving copy still uses the latest visible document marks.
     property var handleMarks:[]
+    property var handleIdentities:[]
     function syncHandles(){
         // A page switch used to destroy/recreate every visible record grip
         // because marks transiently becomes empty when the page is hidden.
         // Keep the bounded visible snapshot until geometry actually changes.
         if(!snippets||arranging||!visible||!Window.window||!Window.window.visible)return
-        const next=marks,previous=handleMarks||[]
+        const next=marks,previous=handleMarks||[],identities=handleIdentities||[]
         if(!next.length&&offsets.length)return
-        if(next.length===previous.length&&next.every((v,i)=>{
+        // For matched unique visible entries, start at their previous number.
+        // Do not recreate delegates just because the user edited text in place:
+        // the separate bounded snapshot follows the text without a layout rebuild.
+        const now=Date.now()
+        const planned=next.map(v=>{
+            let old=identities.filter(o=>o.identity===v.identity)
+            let unique=old.length===1&&next.filter(n=>n.identity===v.identity).length===1
+            let former=unique?old[0]:null
+            let changed=former&&former.num!==v.num
+            let stillTurning=former&&!changed&&former.oldNum!==v.num&&now-former.flipAt<180
+            return Object.assign({},v,{oldNum:changed?former.num:stillTurning?former.oldNum:v.num,
+                flipAt:changed?now:stillTurning?former.flipAt:0,numberChanged:!!changed})
+        })
+        const sameGeometry=next.length===previous.length&&next.every((v,i)=>{
             let o=previous[i];return o.num===v.num&&o.pos===v.pos&&o.end===v.end&&o.top===v.top&&o.h===v.h&&o.span===v.span
-        }))return
-        handleMarks=next
+        })
+        handleIdentities=planned.map(v=>({num:v.num,identity:v.identity,oldNum:v.oldNum,flipAt:v.flipAt}))
+        if(sameGeometry&&!planned.some(v=>v.numberChanged))return
+        handleMarks=planned
     }
-    onMarksChanged:{let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close();syncHandles()}
+    // A QTextDocument edit emits text, offsets and layout signals in one
+    // transaction. Coalesce them before assigning an ordinal identity.
+    Timer{id:markRefresh;interval:0;onTriggered:field.syncHandles()}
+    onMarksChanged:{let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close();markRefresh.restart()}
     signal noteAction(string command,string value,string key)
     property var handleDragRow:null
     property int sortFrom:-1
@@ -255,12 +279,14 @@ TextArea{
             objectName:"entryMark"+modelData.num
             y:modelData.top;width:field.leftPadding-3;height:modelData.span
             readonly property bool current:field.activeFocus && field.cursorPosition>=modelData.pos && field.cursorPosition<modelData.end
-            Text{
+            MechanicalIndex{
+                objectName:"recordIndex"+modelData.num
                 visible:field.showNumbers||gutterHover.hovered
-                anchors.left:parent.left;anchors.leftMargin:0;width:parent.width-7;height:modelData.h
-                horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
-                text:field.slim?String(modelData.num):String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
-                opacity:parent.current?1:.7;font.bold:parent.current;color:parent.current?Theme.accent:Theme.secondary
+                anchors.left:parent.left;width:parent.width-3;height:modelData.h
+                value:modelData.num;initialValue:modelData.oldNum||modelData.num;initialAt:modelData.flipAt||0
+                slots:field.indexDigits;digitWidth:field.indexCellWidth
+                plateHeight:Math.min(modelData.h,field.indexPlateHeight)
+                emphasized:mark.current
             }
             Rectangle{
                 x:parent.width-4;y:4;width:3;height:Math.max(5,modelData.h-8);radius:1.5
@@ -349,12 +375,16 @@ TextArea{
                     radius:Math.min(11,height/3);color:Theme.sheet
                     border.color:Theme.accent
                 }
-                Text{
+                MechanicalIndex{
+                    objectName:"dragIndex"+copyRow.modelData.num
                     visible:field.showNumbers
-                    width:field.leftPadding-10;height:copyRow.modelData.h
-                    horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
-                    text:field.slim?String(copyRow.modelData.num):String(copyRow.modelData.num).padStart(2,"0")
-                    font.family:"Consolas";font.pixelSize:11;color:copyRow.lifted?Theme.accent:Theme.secondary
+                    width:field.leftPadding-6;height:copyRow.modelData.h
+                    value:copyRow.modelData.num+(copyRow.lifted?field.sortTo-field.sortFrom:
+                        index>field.sortFrom&&index<=field.sortTo?-1:index<field.sortFrom&&index>=field.sortTo?1:0)
+                    initialValue:copyRow.modelData.num
+                    slots:field.indexDigits;digitWidth:field.indexCellWidth
+                    plateHeight:Math.min(copyRow.modelData.h,field.indexPlateHeight)
+                    emphasized:copyRow.lifted
                 }
                 Text{
                     x:field.leftPadding;width:field.width-x-field.rightPadding

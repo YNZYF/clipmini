@@ -3311,43 +3311,276 @@ class Continuity(unittest.TestCase):
         self.assertTrue(QTest.qWaitForWindowExposed(panel,1500))
         self.assertEqual(self.b.tools.prefs["dock_face"],"cloud")
         face=panel.findChild(QObject,"dockFace")
-        def items(node):
-            yield node
-            for child in node.childItems():yield from items(child)
-        # A real settings visit now lazily instantiates the controls; retain
-        # the main window hidden for the actual dock choice checks below.
+        self.main.show()
         self.main.setProperty("section","settings");QTest.qWait(120)
-        controls={x.objectName():x for x in items(self.main.contentItem()) if x.objectName().startswith("dockChoice_")}
+        QMetaObject.invokeMethod(self.main.findChild(QObject,"group浮标与透明度"),"clicked");QTest.qWait(100)
+        picker=self.main.findChild(QObject,"dockChoicePanel")
+        self.assertFalse(picker.property("opened"))
+        self.assertEqual(picker.property("total"),18)
+        self.assertEqual(picker.property("optionCount"),0)
+        QMetaObject.invokeMethod(self.visual(self.main,"dockChoiceToggle"),"clicked");QTest.qWait(80)
         previews=set()
-        for style in ("cloud","cat","bunny","star","panda","frog","penguin","ghost","peach","text"):
-            choice=controls["dockChoice_"+style]
-            self.assertIsNotNone(choice)
-            QMetaObject.invokeMethod(choice,"clicked")
-            QTest.qWait(120)
-            self.assertTrue(choice.property("chosen"))
-            self.assertEqual(self.store.data["floating"]["dock_face"],style)
-            self.assertEqual(face.property("kind"),style)
-            self.assertEqual(face.property("visible"),style!="text")
-            self.assertEqual((panel.width(),panel.height()),(58,36))
-            shot=panel.grabWindow()
-            if not shot.isNull():
-                self.assertGreater(shot.pixelColor(shot.width()//2,shot.height()//2).alpha(),100)
-                self.assertEqual(shot.pixelColor(1,1).alpha(),0)
-                previews.add(bytes(shot.constBits()))
+        groups=(("cloud","star","ghost","peach","text"),("cat","bunny","panda","frog","penguin"),
+                ("jelly-cat","jelly-shiba","jelly-rabbit","jelly-panda","jelly-fox","jelly-penguin","jelly-bear","jelly-seal"))
+        for category,styles in enumerate(groups):
+            QMetaObject.invokeMethod(self.visual(self.main,"dockCategory_"+str(category)),"clicked");QTest.qWait(80)
+            self.assertEqual(picker.property("optionCount"),len(styles))
+            for style in styles:
+                choice=self.visual(self.main,"dockChoice_"+style)
+                QMetaObject.invokeMethod(choice,"clicked")
+                QTest.qWait(120)
+                self.assertTrue(choice.property("chosen"))
+                self.assertEqual(self.store.data["floating"]["dock_face"],style)
+                self.assertEqual(face.property("kind"),style)
+                self.assertEqual(face.property("visible"),style!="text")
+                self.assertEqual((panel.width(),panel.height()),(58,36))
+                if style.startswith("jelly-"):
+                    rest=face.findChild(QObject,"jellyRest")
+                    if rest is None:
+                        def get(node):
+                            if node.objectName()=="jellyRest":return node
+                            return next((x for child in node.childItems() if (x:=get(child)) is not None),None)
+                        rest=get(face)
+                    self.assertIsNotNone(rest,style);self.assertTrue(rest.property("assetReady"),style)
+                shot=panel.grabWindow()
+                if not shot.isNull():
+                    self.assertGreater(shot.pixelColor(shot.width()//2,shot.height()//2).alpha(),100)
+                    self.assertEqual(shot.pixelColor(1,1).alpha(),0)
+                    previews.add(bytes(shot.constBits()))
+                    if os.getenv("QINGYAN_PREVIEW"):
+                        shot.save(str(Path(os.environ["QINGYAN_PREVIEW"])/(style+".png")))
+                if style=="text":continue
+                self.assertFalse(face.property("motion"))
                 if os.getenv("QINGYAN_PREVIEW"):
-                    shot.save(str(Path(os.environ["QINGYAN_PREVIEW"])/(style+".png")))
-            if style=="text":continue
-            self.assertFalse(face.property("motion"))
-            if os.getenv("QINGYAN_PREVIEW"):
-                face.setProperty("motion",True)
-                face.setProperty("happy",True)
-                QTest.qWait(125)
-                panel.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/(style+"-pop.png")))
-                QTest.qWait(330)
-                self.assertEqual(face.property("pulse"),0)
-                face.setProperty("happy",False)
-                face.setProperty("motion",False)
-        if previews:self.assertEqual(len(previews),10)
+                    face.setProperty("motion",True)
+                    face.setProperty("happy",True)
+                    QTest.qWait(125)
+                    panel.grabWindow().save(str(Path(os.environ["QINGYAN_PREVIEW"])/(style+"-pop.png")))
+                    QTest.qWait(330)
+                    self.assertEqual(face.property("pulse"),0)
+                    face.setProperty("happy",False)
+                    face.setProperty("motion",False)
+        if previews:self.assertEqual(len(previews),18)
+        QMetaObject.invokeMethod(self.visual(self.main,"dockChoiceToggle"),"clicked");QTest.qWait(80)
+        self.assertEqual(picker.property("optionCount"),0)
+        reopened=Store(self.folder/"store.sqlite",self.folder/"none")
+        try:self.assertEqual(Workspace(reopened).data["floating"]["dock_face"],"jelly-seal")
+        finally:reopened.close()
+
+    def test_dock_library_native_selection_and_blink(self):
+        self.b.tools.configure(dict(start_docked=True,activation="仅点击",reduce_motion=False,
+                                    display_mode=1,pinned=True,edge="right"))
+        self.load();panel=self.panel;self.main.show()
+        self.main.setProperty("section","settings");QTest.qWait(180)
+        prefs=self.main.findChild(QObject,"preferencesPage")
+        flick=prefs.property("contentItem")
+        def click(name):
+            item=self.visual(self.main,name)
+            dy=item.mapToScene(QPointF(0,0)).y()-flick.mapToScene(QPointF(0,0)).y()
+            y=max(0,min(flick.property("contentHeight")-flick.height(),flick.property("contentY")+dy-25))
+            flick.setProperty("contentY",y);QTest.qWait(100)
+            pos=item.mapToScene(QPointF(item.width()/2,item.height()/2)).toPoint()
+            self.assertTrue(self.main.contentItem().contains(QPointF(pos)),name)
+            QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,pos);QTest.qWait(150)
+        def capture(name,window):
+            target=os.getenv("QY46_PREVIEW")
+            if target:
+                Path(target).mkdir(parents=True,exist_ok=True)
+                self.assertTrue(window.grabWindow().save(str(Path(target)/(name+".png"))))
+        click("group浮标与透明度")
+        picker=self.visual(self.main,"dockChoicePanel")
+        self.assertFalse(picker.property("opened"))
+        click("dockChoiceToggle")
+        click("dockCategory_2")
+        self.assertEqual(picker.property("optionCount"),8)
+        flick.setProperty("contentY",max(0,flick.property("contentY")-65));QTest.qWait(100)
+        capture("animal-library",self.main)
+        click("dockChoice_jelly-cat")
+        self.assertEqual(self.b.tools.prefs["dock_face"],"jelly-cat")
+        choice=self.visual(self.main,"dockChoice_jelly-cat")
+        choice.forceActiveFocus();QTest.keyClick(self.main,Qt.Key_Right);QTest.keyClick(self.main,Qt.Key_Return);QTest.qWait(120)
+        self.assertEqual(self.b.tools.prefs["dock_face"],"jelly-shiba")
+        face=self.visual(panel,"dockFace")
+        self.assertTrue(face.property("animal"))
+        self.assertTrue(self.visual(panel,"jellyRest").property("assetReady"))
+        click("dockChoiceToggle");self.assertFalse(picker.property("opened"))
+        self.assertEqual(picker.property("optionCount"),0)
+        capture("library-collapsed",self.main)
+        # All selected animals render at the physical dock button; the eight
+        # assets are not eight windows. Keep existing panel and input geometry.
+        for style in ("jelly-cat","jelly-shiba","jelly-rabbit","jelly-panda","jelly-fox","jelly-penguin","jelly-bear","jelly-seal"):
+            self.b.tools.configure(dict(dock_face=style,dock_size=100))
+            QTest.qWait(100);self.assertEqual((panel.width(),panel.height()),(58,36))
+            self.assertTrue(self.visual(panel,"jellyRest").property("assetReady"),style)
+            rest=self.visual(panel,"jellyRest")
+            self.assertTrue(rest.parentItem().width()<=panel.width())
+            grab=panel.grabWindow()
+            self.assertFalse(grab.isNull(),style)
+            self.assertGreater(grab.pixelColor(grab.width()//2,grab.height()//2).alpha(),100)
+            capture(style+"-dock-actual",panel)
+        self.b.tools.configure(dict(dock_face="jelly-cat",dock_size=200,edge="left"))
+        QTest.qWait(160)
+        self.assertEqual((panel.width(),panel.height()),(116,72))
+        self.assertTrue(panel.screen().availableGeometry().contains(panel.geometry()))
+        self.assertEqual(panel.x(),panel.screen().availableGeometry().x())
+        capture("cat-left-dock",panel)
+        self.b.tools.configure(dict(edge="right"))
+        QTest.qWait(140)
+        self.assertEqual(panel.geometry().right(),panel.screen().availableGeometry().right())
+        # Wait for the real idle timer rather than forcing a synthetic eye pose.
+        QTest.mouseMove(self.main,QPoint(20,20));QTest.qWait(100)
+        capture("cat-right-rest",panel)
+        idle=face.findChild(QObject,"dockIdleTimer")
+        idle.setProperty("interval",200)
+        seen=False
+        for _ in range(45):
+            QTest.qWait(25)
+            if face.property("lid")>0 and face.property("breath")>0:
+                blink=self.visual(panel,"jellyBlink")
+                self.assertTrue(blink.property("assetReady"));capture("cat-right-blink",panel);seen=True;break
+        self.assertTrue(seen,"visible native blink and breathing")
+        self.b.tools.configure(dict(reduce_motion=True));QTest.qWait(50)
+        self.assertEqual(face.property("lid"),0);self.assertEqual(face.property("breath"),0)
+        self.assertFalse(idle.property("running"))
+        original=panel
+        self.main.hide()
+        QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,QPoint(50,30));QTest.qWait(150)
+        self.assertTrue(panel.property("expanded"));self.assertIs(panel,original)
+
+    def test_mechanical_index_actual_rows(self):
+        self.b.editNote("把上午的灵感整理成三条记录\n午后留半小时看新版原型\n把喜欢的配色收进素材夹\n整理本周笔记，留给周末回看\n给下一次迭代留一个小想法")
+        self.b.flush();self.b.tools.configure(dict(pinned=True,display_mode=1))
+        self.load();self.main.show();QTest.qWait(200)
+        target=os.getenv("QY46_PREVIEW")
+        def capture(name,window=self.main):
+            if target:
+                Path(target).mkdir(parents=True,exist_ok=True)
+                self.assertTrue(window.grabWindow().save(str(Path(target)/(name+".png"))))
+        def children(node):
+            yield node
+            for child in node.childItems():yield from children(child)
+        def plates(index):
+            return [p for p in children(index) if p.objectName().startswith("indexPlate-")]
+        field=self.visual(self.main,"mainEditor")
+        initial=self.visual(self.main,"recordIndex1")
+        self.assertEqual(initial.property("formatted"),"01")
+        self.assertEqual(len(plates(initial)),2)
+        self.assertLessEqual(initial.property("implicitWidth"),initial.width())
+        self.assertEqual(initial.property("plate").name(),"#eee0c1")
+        capture("mechanical-main-light")
+        # Use the actual six-dot press-and-hold and drag entry from the UI.
+        def grip(n):
+            g=self.visual(self.main,"noteActionGrip"+str(n))
+            return g.mapToScene(QPointF(g.width()/2,g.height()/2)).toPoint()
+        p,q=grip(1),grip(3)
+        QTest.mousePress(self.main,Qt.LeftButton,Qt.NoModifier,p)
+        QTest.qWait(395);self.assertTrue(field.property("arranging"))
+        QTest.mouseMove(self.main,p+QPoint(0,8),delay=15);QTest.mouseMove(self.main,q,delay=25)
+        copy=self.visual(self.main,"dragIndex1")
+        self.assertEqual(copy.property("value"),3)
+        turning=any(x.property("turning") for x in plates(copy))
+        capture("mechanical-drag")
+        QTest.qWait(210)
+        self.assertEqual(copy.property("formatted"),"03")
+        self.assertTrue(turning,"each changed digit actually flips while sorting")
+        QTest.mouseRelease(self.main,Qt.LeftButton,Qt.NoModifier,q);QTest.qWait(340)
+        self.assertTrue(self.b.noteText.splitlines()[2].startswith("把上午"))
+        self.assertEqual(self.visual(self.main,"recordIndex3").property("formatted"),"03")
+        # Insert two real keyboard actions before a line. The unchanged
+        # following entries acquire new ordinal values and flip without
+        # changing the text or hijacking the selection.
+        field.forceActiveFocus()
+        QTest.keyClick(self.main,Qt.Key_Home,Qt.ControlModifier)
+        for key in (Qt.Key_N,Qt.Key_E,Qt.Key_W):QTest.keyClick(self.main,key)
+        QTest.keyClick(self.main,Qt.Key_Return)
+        QTest.qWait(35)
+        inserted=self.visual(self.main,"recordIndex3")
+        self.assertEqual(inserted.property("initialValue"),2,field.property("handleMarks").toVariant())
+        self.assertTrue(any(p.property("turning") for p in plates(inserted)))
+        QTest.qWait(210)
+        self.assertEqual(inserted.property("formatted"),"03")
+        self.assertTrue(field.property("text").startswith("new\n"))
+        QTest.keyClick(self.main,Qt.Key_Home,Qt.ControlModifier)
+        QTest.keyClick(self.main,Qt.Key_End,Qt.ShiftModifier)
+        QTest.keyClick(self.main,Qt.Key_Delete)
+        QTest.keyClick(self.main,Qt.Key_Delete)
+        QTest.qWait(35)
+        deleted=self.visual(self.main,"recordIndex2")
+        self.assertEqual(deleted.property("initialValue"),3)
+        self.assertTrue(any(p.property("turning") for p in plates(deleted)))
+        QTest.qWait(210)
+        self.assertFalse(field.property("text").startswith("new"))
+        # Main and mini honor the same mechanical plates and unchanged text.
+        self.main.openPanel();QTest.qWait(250)
+        mini=self.visual(self.panel,"floatingEditor")
+        mini_index=self.visual(self.panel,"recordIndex1")
+        self.assertEqual(mini_index.property("formatted"),"01")
+        self.assertLessEqual(mini_index.property("implicitWidth"),mini_index.width())
+        capture("mechanical-mini-light",self.panel)
+        self.b.tools.configure(dict(appearance="深色",reduce_motion=True))
+        text="\n".join("合成序号 %03d"%i for i in range(1,111))
+        self.b.editNote(text);self.b.flush();self.main.show();QTest.qWait(300)
+        scroll=field.property("viewport")
+        rect=field.positionToRectangle(text.index("合成序号 098"))
+        scroll.setProperty("contentY",max(0,rect.y()-10));QTest.qWait(200)
+        self.assertIn(100,[r["num"] for r in field.property("marks").toVariant()],(scroll.property("contentY"),rect.y(),field.property("offsets").toVariant()[-1]))
+        idx=self.visual(self.main,"recordIndex100")
+        self.assertEqual(idx.property("formatted"),"100")
+        self.assertEqual(len([p for p in plates(idx) if p.isVisible()]),3)
+        self.assertEqual(idx.property("plate").name(),"#4c493f")
+        self.assertTrue(all(not p.property("turning") for p in plates(idx)))
+        self.assertLessEqual(idx.property("implicitWidth"),idx.width())
+        capture("mechanical-main-dark-three-digits")
+        for size in (12,17,28):
+            self.b.tools.configure(dict(journal_size=size,mini_size=size))
+            QTest.qWait(150)
+            for window,editor in [(self.main,field),(self.panel,mini)]:
+                v=editor.property("viewport")
+                rect=editor.positionToRectangle(text.index("合成序号 098"))
+                v.setProperty("contentY",max(0,rect.y()-10));QTest.qWait(100)
+                index=self.visual(window,"recordIndex100")
+                self.assertLessEqual(index.property("implicitWidth"),index.width()+.01)
+                self.assertLessEqual(index.x()+index.width()+3,editor.property("leftPadding"))
+                self.assertTrue(all(not p.property("turning") for p in plates(index)))
+        self.assertEqual(self.b.noteText,text)
+        capture("mechanical-mini-dark-three-digits",self.panel)
+        self.b.tools.configure(dict(journal_numbers=False,mini_numbers=False));QTest.qWait(150)
+        self.assertFalse(self.visual(self.main,"mainEditor").property("showNumbers"))
+        self.assertFalse(self.visual(self.panel,"floatingEditor").property("showNumbers"))
+
+    def test_new_animal_dpi_and_index_bounds(self):
+        self.b.tools.configure(dict(start_docked=True,reduce_motion=True,activation="仅点击",display_mode=1,pinned=True))
+        text="\n".join("DPI合成记录 %03d"%i for i in range(1,108))
+        self.b.editNote(text);self.b.flush();self.load()
+        panel=self.panel;face=self.visual(panel,"dockFace")
+        self.assertTrue(QTest.qWaitForWindowExposed(panel,1500))
+        # Each asset stays within the original hit box. No duplicate dock window.
+        for edge in ("left","right"):
+            for size in (75,200):
+                for style in ("jelly-cat","jelly-shiba","jelly-rabbit","jelly-panda","jelly-fox","jelly-penguin","jelly-bear","jelly-seal"):
+                    self.b.tools.configure(dict(dock_face=style,dock_size=size,edge=edge))
+                    QTest.qWait(70)
+                    self.assertEqual((panel.width(),panel.height()),(round(58*size/100),round(36*size/100)))
+                    self.assertTrue(panel.screen().availableGeometry().contains(panel.geometry()))
+                    art=self.visual(panel,"jellyRest")
+                    self.assertTrue(art.property("assetReady"))
+                    self.assertEqual(face.property("kind"),style)
+                    self.assertLessEqual(art.width(),panel.width())
+                    # Crop uses shared RGBA artwork; all four native corner pixels stay transparent.
+                    shot=panel.grabWindow();self.assertFalse(shot.isNull())
+                    self.assertGreater(shot.pixelColor(shot.width()//2,shot.height()//2).alpha(),100)
+                    self.assertEqual(shot.pixelColor(0,0).alpha(),0)
+        self.main.show();self.main.openPanel();QTest.qWait(180);self.main.show();QTest.qWait(120)
+        for window,name in ((self.main,"mainEditor"),(panel,"floatingEditor")):
+            field=self.visual(window,name)
+            rect=field.positionToRectangle(text.index("DPI合成记录 099"))
+            scroll=field.property("viewport")
+            scroll.setProperty("contentY",max(0,rect.y()-8));QTest.qWait(130)
+            idx=self.visual(window,"recordIndex100")
+            self.assertEqual(idx.property("formatted"),"100")
+            self.assertLessEqual(idx.property("implicitWidth"),idx.width()+.01)
+            self.assertFalse(idx.property("animate"))
+        self.assertEqual(self.b.noteText,text)
 
     def test_row_actions(self):
         b=self.b

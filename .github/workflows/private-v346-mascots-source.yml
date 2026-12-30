@@ -1,0 +1,114 @@
+name: Qingyan mechanical plates and mascot library source-only verification
+on:
+  push:
+    branches: ['verify/qy46-mascots-*']
+permissions:
+  contents: read
+concurrency:
+  group: qy46-mascot-source-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python -m pip check
+      - run: python scripts/release.py check
+      - run: python -m unittest discover -s installer -p test_migrate.py
+      - name: Source core regression, no packaging or execution of delivered installer
+        shell: python
+        run: |
+          import subprocess,sys
+          for suite in ("test_qt_store","test_qt_ui","test_journal","test_productivity","test_qt_phase2","test_qt_continuity","test_qt_motion","test_updater","test_clip_target"):
+              subprocess.run([sys.executable,"-u","-m","unittest","-v",suite],check=True)
+  native-ui:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: rhi
+      QSG_RHI_BACKEND: d3d11
+      QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+      QSG_RENDER_LOOP: basic
+      QY46_PREVIEW: qy46-preview
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python -m unittest -v test_qt_continuity.Continuity.test_dock_library_native_selection_and_blink test_qt_continuity.Continuity.test_mechanical_index_actual_rows test_qt_continuity.Continuity.test_dock_face_choices test_qt_continuity.Continuity.test_rail_exact_full_width_across_sizing test_qt_continuity.Continuity.test_unified_record_edit_context
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy46-actual-source-ui, path: qy46-preview, if-no-files-found: warn}
+  dpi:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: ['1','1.5','2']
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+      QT_SCALE_FACTOR: ${{ matrix.scale }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - run: python -m unittest -v test_qt_continuity.Continuity.test_new_animal_dpi_and_index_bounds test_qt_continuity.Continuity.test_dock_size_live_preview_and_geometry test_qt_motion.Motion.test_dpi_buffers_bounds_and_copy_truthfulness test_qt_continuity.Continuity.test_rail_exact_full_width_across_sizing
+  paired-source:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [before-first,after-first]
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: rhi
+      QSG_RHI_BACKEND: d3d11
+      QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+      QSG_RENDER_LOOP: basic
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 8df6b89b20779df80575a45723f2e90cda854452
+          path: baseline45
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - name: Compare identical source workflows, never execute a built EXE
+        shell: pwsh
+        run: |
+          $script=(Resolve-Path scripts/qy46_source_profile.py).Path
+          $out=(Get-Location).Path
+          if ('${{ matrix.order }}' -eq 'before-first') { $order=@('before','after') } else { $order=@('after','before') }
+          foreach ($which in $order) {
+            if ($which -eq 'before') { Push-Location baseline45 }
+            try {
+              $env:PYTHONPATH=(Get-Location).Path
+              python -u $script "$out/$which-profile.json"
+              if ($LASTEXITCODE) { throw "Source UI measurement failed: $which" }
+            } finally { if ($which -eq 'before') { Pop-Location } }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'qy46-profile-${{ matrix.order }}',path: '*-profile.json',if-no-files-found: warn}

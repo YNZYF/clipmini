@@ -112,15 +112,18 @@ jobs:
           if ($result.ExitCode -ne 0) { throw 'Verified Inno compiler install failed' }
           $iscc=Join-Path $compilerDir 'ISCC.exe'
           if (-not (Test-Path $iscc)) { throw 'Verified Inno compiler missing' }
-          $compiler=(Get-Item $iscc).VersionInfo.ProductVersion
-          if ($compiler -notlike '6.7.0*') { throw 'Unexpected compiler version' }
-          $compilerInfo=@{official_installer_sha256=$officialDigest;official_installer_signature=[string]$officialSignature.Status;official_publisher=$officialSignature.SignerCertificate.Subject;official_signer_thumbprint=$officialSignature.SignerCertificate.Thumbprint;compiler_version=$compiler;compiler_sha256=(Get-FileHash $iscc).Hash;compiler_signature=[string](Get-AuthenticodeSignature $iscc).Status}
-          $compilerInfo | ConvertTo-Json | Set-Content -Encoding utf8 build/compiler-provenance.json
-          Write-Host "Official Inno installer verified, compiler version $compiler"
+          $info=(Get-Item $iscc).VersionInfo
+          $compilerResource="$($info.ProductVersion) / $($info.FileVersion)"
+          Write-Host "Verified official Inno installer; extracted compiler resource versions: $compilerResource"
+          $compilerInfo=@{official_installer_sha256=$officialDigest;official_installer_signature=[string]$officialSignature.Status;official_publisher=$officialSignature.SignerCertificate.Subject;official_signer_thumbprint=$officialSignature.SignerCertificate.Thumbprint;compiler_version=$compilerResource;compiler_sha256=(Get-FileHash $iscc).Hash;compiler_signature=[string](Get-AuthenticodeSignature $iscc).Status}
           $v=(Get-Content VERSION -Raw).Trim()
           $out=(Resolve-Path dist).Path
-          & $iscc "/DMyAppVersion=$v" "/O$out" installer/qingyan.iss
+          & $iscc "/DMyAppVersion=$v" "/O$out" installer/qingyan.iss | Tee-Object -FilePath build/inno-compiler-log.txt
           if ($LASTEXITCODE -ne 0) { throw 'Installer compile failed' }
+          $compilerLog=Get-Content build/inno-compiler-log.txt -Raw
+          if (($compilerResource + $compilerLog) -notmatch '(?<!\d)6\.7\.0(?!\d)') { throw 'Expected immutable Inno 6.7.0 version not found in verified compiler metadata and actual compile log' }
+          $compilerInfo['compiler_banner']=($compilerLog -split "`n" | Select-Object -First 12) -join "`n"
+          $compilerInfo | ConvertTo-Json | Set-Content -Encoding utf8 build/compiler-provenance.json
           $app=Get-Item dist/clipmini.exe
           if ($app.VersionInfo.ProductVersion -ne $v -or $app.VersionInfo.ProductName -ne '轻延') { throw 'Version metadata mismatch' }
           $setup=Get-Item "dist/Qingyan-v$v-Setup.exe"

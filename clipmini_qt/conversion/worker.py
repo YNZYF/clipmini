@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 import sys
 import os
-from .registry import local_file,targets,extension,ARCHIVES,IMAGE,TEXT,DATA,AUDIO,VIDEO,SUBTITLES,DIR_ACTIONS
+from .registry import local_source,targets,extension,ARCHIVES,IMAGE,TEXT,DATA,AUDIO,VIDEO,SUBTITLES,DIR_ACTIONS,OFFICE_ACTIONS,HWP_ACTIONS,MEDIA_PRESETS,MEDIA_EXPANDED
 
 def load_extra():
     """Optional Python/native dependencies are never unpacked or imported by the desktop process."""
@@ -37,7 +37,12 @@ def run(args):
         write(status,{"percent":max(0,min(100,int(p)))})
     try:
         config=json.loads(job.read_text(encoding="utf-8"));paths=config["paths"];action=config["action"]
-        if not paths or not all(local_file(p) and action in targets(p) for p in paths):
+        settings=config.get("settings",{})
+        from .office_adapter import available
+        office,rhwp=available(settings)
+        from .tools import expanded_media_available
+        expanded=expanded_media_available(settings)
+        if not paths or not all(local_source(p) and action in targets(p,office,rhwp,expanded) for p in paths):
             raise ValueError("所选文件或格式已发生变化")
         out=Path(config["out"])
         if not out.is_absolute() or not out.name.startswith(".qingyan-convert-") or out.is_symlink():
@@ -51,6 +56,22 @@ def run(args):
         elif action in ("pdf_merge","pdf_png","pdf_jpg","pdf_split","pdf_compress"):
             from .doc_adapter import pdf
             warnings=pdf(paths,action,out,settings,cancel,progress)
+        elif action in OFFICE_ACTIONS:
+            from .office_adapter import office_convert
+            warnings=office_convert(paths[0],action,out,settings,cancel,progress)
+        elif action in HWP_ACTIONS:
+            from .office_adapter import rhwp_convert
+            warnings=rhwp_convert(paths[0],action,out,settings,cancel,progress)
+        elif action in ("docx_text","epub","pdf_text") or action in TEXT and extension(paths[0]) not in TEXT:
+            from .text_packages import convert
+            if extension(paths[0])=="hwp":
+                import tempfile
+                from .office_adapter import rhwp_convert
+                with tempfile.TemporaryDirectory(prefix="QY-hwp-text-") as temporary:
+                    staged=Path(temporary)/"source.hwpx"
+                    rhwp_convert(paths[0],"hwp_to_hwpx",staged,settings,cancel,lambda n:progress(n//2))
+                    warnings=convert(staged,action,out,cancel,lambda n:progress(50+n//2))
+            else:warnings=convert(paths[0],action,out,cancel,progress)
         elif action in TEXT:
             from .doc_adapter import text_convert
             warnings=text_convert(paths[0],action,out);progress(100)
@@ -60,7 +81,7 @@ def run(args):
         elif action in DATA:
             from .doc_adapter import data_read,data_write
             d,warnings=data_read(paths[0],settings);cancel();warnings+=data_write(d,action,out,settings);progress(100)
-        elif action in (*AUDIO,*VIDEO,"extract_mp3","extract_aac","video_gif"):
+        elif action in (*AUDIO,*VIDEO,"extract_mp3","extract_aac","video_gif",*MEDIA_PRESETS,*MEDIA_EXPANDED):
             from .media_adapter import convert
             warnings=convert(paths[0],action,out,settings,cancel,progress)
         else:

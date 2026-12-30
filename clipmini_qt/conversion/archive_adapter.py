@@ -53,46 +53,66 @@ def copy_stream(inp,dst,cancel,limit):
             f.write(block)
     return total
 
+def archive_rows(paths,cancel):
+    """Enumerate only safe local directory descendants in worker; no links, devices or cycles."""
+    from .registry import local_source
+    rows=[];seen=set();size=0
+    def walk(p,n):
+        nonlocal size
+        cancel()
+        if not local_source(p):raise ValueError("拒绝压缩链接、重解析点或非普通文件")
+        safe_name(n,seen)
+        st=p.lstat();directory=stat.S_ISDIR(st.st_mode)
+        size+=0 if directory else st.st_size
+        if len(seen)>MAX_FILES or size>MAX_TOTAL:raise ValueError("打包超过 50000 项或 4 GiB，请分批")
+        rows.append((p,n,directory))
+        if directory:
+            for child in sorted(p.iterdir(),key=lambda q:q.name.casefold()):
+                walk(child,n+"/"+child.name)
+    for p,n in names(paths):walk(p,n)
+    return rows,max(1,size)
+
 def pack(paths,action,out,cancel,progress,settings):
-    rows=names(paths)
-    if sum(p.stat().st_size for p,_ in rows)>MAX_TOTAL:raise ValueError("单批压缩文件超过 4 GiB，请分批")
-    total=max(1,sum(p.stat().st_size for p,_ in rows));done=0
+    out=Path(out)
+    for src in paths:
+        p=Path(src)
+        if p.is_dir() and out.resolve().is_relative_to(p.resolve()):raise ValueError("不能在被打包文件夹内部创建输出")
+    rows,total=archive_rows(paths,cancel);done=0
     def update(n):
         nonlocal done
         done+=n;progress(min(99,done*100//total))
     if action=="zip":
         with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-            for i,(p,n) in enumerate(rows):
+            for p,n,directory in rows:
                 cancel()
+                if directory:z.mkdir(n+"/");continue
                 with p.open("rb") as src,z.open(n,"w",force_zip64=True) as dst:
                     while chunk:=src.read(256*1024):cancel();dst.write(chunk);update(len(chunk))
-                progress((i+1)*100//len(rows))
     elif action in ("tar","targz"):
         with tarfile.open(out,"w:gz" if action=="targz" else "w",format=tarfile.PAX_FORMAT) as z:
-            for i,(p,n) in enumerate(rows):
-                cancel();with_path=p
+            for p,n,directory in rows:
+                cancel();info=z.gettarinfo(str(p),arcname=n)
+                if directory:z.addfile(info);continue
+                if not info.isfile():raise ValueError("只允许普通文件")
                 with p.open("rb") as f:
-                    info=z.gettarinfo(str(p),arcname=n)
-                    if not info.isfile():raise ValueError("只允许普通文件")
                     class Reader:
                         def read(self,count):
                             cancel();value=f.read(count);update(len(value));return value
                     z.addfile(info,Reader())
-                progress((i+1)*100//len(rows))
     elif action=="7z":
         exe=find_tool("7z",settings)
-        with tempfile.TemporaryDirectory(prefix="QY-archive-",dir=Path(out).parent) as base:
+        with tempfile.TemporaryDirectory(prefix="QY-archive-",dir=out.parent) as base:
             scratch=Path(base)
-            for i,(p,n) in enumerate(rows):
-                cancel()
-                try:os.link(p,scratch/n)
-                except OSError:
-                    with p.open("rb") as f:copy_stream(f,scratch/n,cancel,MAX_TOTAL)
-                progress((i+1)*40//len(rows))
-            Path(out).unlink(missing_ok=True)  # only our already reserved staging file
-            run_program([exe,"a","-t7z","-mx=5","-y","--",str(out),*[n for _,n in rows]],cancel,progress,cwd=scratch)
+            for p,n,directory in rows:
+                cancel();dest=scratch/n
+                if directory:dest.mkdir(parents=True,exist_ok=True);continue
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                with p.open("rb") as f:copy_stream(f,dest,cancel,MAX_TOTAL)
+                update(p.stat().st_size)
+            out.unlink(missing_ok=True)
+            run_program([exe,"a","-t7z","-mx=5","-y","--",str(out),*[v.name for v in scratch.iterdir()]],cancel,progress,cwd=scratch)
     else:raise ValueError("RAR 仅支持解压")
-    return []
+    progress(100);return []
 
 def extract(path,out,cancel,progress,settings):
     from .registry import extension

@@ -295,10 +295,10 @@ Window {
                 anchors.centerIn:parent;width:ring.holeR*1.88;spacing:3
                 Label{
                     width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight
-                    text:ring.meta.preview?"布局预览":ring.meta.title||"格式转换";font.pixelSize:15;font.bold:true;color:Theme.ink
+                    text:ring.meta.preview?"布局预览":ring.meta.title||"格式转换";font.pixelSize:text.length>5?12:15;font.bold:true;color:Theme.ink
                 }
                 Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight
-                    text:ring.subHover>=0&&ring.childrenOfGroup[ring.subHover]?ring.childrenOfGroup[ring.subHover].label:ring.hovered>=0&&ring.sectors[ring.hovered]?ring.sectors[ring.hovered].label:(ring.meta.files||1)+" 个文件";font.pixelSize:13;font.bold:true;color:Theme.accent;textFormat:Text.PlainText}
+                    text:ring.subHover>=0&&ring.childrenOfGroup[ring.subHover]?ring.childrenOfGroup[ring.subHover].label:ring.hovered>=0&&ring.sectors[ring.hovered]?ring.sectors[ring.hovered].label:(ring.meta.packOnly?"仅可打包":(ring.meta.types||"文件")+" · "+(ring.meta.files||1));font.pixelSize:11;font.bold:true;color:Theme.accent;textFormat:Text.PlainText}
                 Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;text:ring.hasBack?(ring.face?"2/2":"1/2")+" · "+(ring.tabAvailable?"Tab":"")+(ring.tabAvailable&&converter.settings.flip_wheel?"/":"")+(converter.settings.flip_wheel?"滚轮":""):ring.clickMode?"点击转换":"拖入格式";font.pixelSize:10;color:Theme.secondary}
                 Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;visible:true;text:"中心 / Esc 取消";font.pixelSize:9;color:Theme.secondary}
             }

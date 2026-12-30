@@ -202,7 +202,7 @@ def data_read(path,settings):
         try:dialect=csv.Sniffer().sniff(text[:8192],delimiters=",;\t")
         except csv.Error:dialect=csv.excel
         result=row_records(csv.reader(io.StringIO(text,newline=""),dialect))
-    elif kind=="xlsx":
+    elif kind in ("xlsx","xlsm"):
         import openpyxl
         # Read workbook, not formulas or hyperlinks over the network.
         import zipfile

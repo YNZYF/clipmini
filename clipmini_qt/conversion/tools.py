@@ -27,6 +27,17 @@ def find_tool(name,settings):
     if not local_file(p):raise ValueError(f"本机没有可用的 {name} 引擎")
     return str(p)
 
+def expanded_media_available(settings):
+    # Only a matching built-in curated engine advertises the expanded output set.
+    # Versioned capability marker is sealed/verified again by worker find_tool.
+    root=Path(sys.executable).resolve().parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parents[2]
+    marker=root/"conversion_tools"/"ffmpeg"/"capabilities.json"
+    try:
+        if marker.stat().st_size>8192:return False
+        d=json.loads(marker.read_text(encoding="utf8"))
+        return d.get("schema")==1 and d.get("expanded_media") is True
+    except (OSError,ValueError,AttributeError):return False
+
 def verified_folder(group):
     # Large native engines live next to the EXE, not in its one-file startup extraction.
     root=Path(sys.executable).resolve().parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parents[2]
@@ -71,10 +82,10 @@ def close_job(handle):
         from ctypes import wintypes as W
         C.windll.kernel32.CloseHandle(W.HANDLE(handle))
 
-def run_program(args,cancel,progress,cwd=None,duration=0):
+def run_program(args,cancel,progress,cwd=None,duration=0,timeout=None,env=None):
     """Cancel and reap the owned child; no shell, and no source paths written to diagnostics."""
     p=sp.Popen([str(x) for x in args],cwd=cwd,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.DEVNULL,
-               creationflags=getattr(sp,"CREATE_NO_WINDOW",0),text=True,encoding="utf-8",errors="replace")
+               creationflags=getattr(sp,"CREATE_NO_WINDOW",0),text=True,encoding="utf-8",errors="replace",env=env)
     job=process_job(p)
     latest=[0.]
     def drain():
@@ -84,9 +95,11 @@ def run_program(args,cancel,progress,cwd=None,duration=0):
                 try:latest[0]=int(line.split("=",1)[1])/1_000_000
                 except ValueError:pass
     th=threading.Thread(target=drain,daemon=True);th.start()
+    deadline=time.monotonic()+timeout if timeout else None
     try:
         while p.poll() is None:
             cancel()
+            if deadline is not None and time.monotonic()>deadline:raise ValueError("转换引擎超时")
             if duration>0:progress(min(98,int(latest[0]*100/duration)))
             time.sleep(.15)
         if p.returncode!=0:raise ValueError("转换引擎无法处理此编码或文件")

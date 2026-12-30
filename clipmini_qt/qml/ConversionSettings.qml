@@ -8,6 +8,8 @@ ColumnLayout {
     FolderDialog{id:ringOutDir;title:"选择环形转换专属目录";onAccepted:c.setRingDirectoryUrl(String(selectedFolder))}
     FolderDialog{id:outDir;title:"选择本机转换结果目录";onAccepted:c.setDirectoryUrl(String(selectedFolder))}
     FileDialog{id:ff;title:"选择已安装且可信的 ffmpeg.exe";nameFilters:["FFmpeg (ffmpeg.exe)"];onAccepted:c.setFFmpegUrl(String(selectedFile))}
+    FileDialog{id:officeSelect;title:"选择已安装、可信的 LibreOffice 程序";nameFilters:["LibreOffice (soffice.exe soffice.com)"];onAccepted:c.setEngineUrl("office",String(selectedFile))}
+    FileDialog{id:hwpSelect;title:"选择已安装、可信的 rhwp CLI";nameFilters:["rhwp (rhwp.exe)"];onAccepted:c.setEngineUrl("rhwp",String(selectedFile))}
     component Card:FrostPane{
         id:card
         required property string heading
@@ -88,13 +90,30 @@ ColumnLayout {
     }
     Card{
         heading:"环形菜单布局";number:"02"
-        Hint{text:"预览和实环使用相同扇区方向。拖动排序；点扇区后替换，点中心或＋添加可新增功能。每种文件类别独立保存，工作台始终保留完整目录；混合文件只显示共同支持的目标。"}
+        Hint{text:"预览和实环使用相同扇区方向。拖动排序；点扇区后替换，点中心或＋添加可新增功能。每次真实拖入自动按扩展名匹配独立类别，不继承上次手选类别。适用格式根据实际引擎过滤；无匹配自定义项时使用兼容默认菜单。混合文件仅显示共同支持的目标。"}
         ConversionLayoutEditor{Layout.fillWidth:true;converter:root.c}
         RowLayout{
             visible:c.settings.hidden.length>0||c.settings.hidden_groups.length>0;Layout.fillWidth:true
             Hint{Layout.fillWidth:true;text:"之前保存了全局隐藏的格式或类别。"}
             GlassButton{text:"恢复全部隐藏项";quiet:true;onClicked:c.configure({hidden:[],hidden_groups:[]})}
         }
+    }
+    Card{
+        heading:"本机办公与韩文转换引擎";number:""
+        Hint{text:"不自动下载或常驻运行大型引擎。安装或选择可信本机程序后，相关版式转换才会出现；转换使用独立临时进程，不使用原 Office 用户配置。"}
+        RowLayout{
+            Layout.fillWidth:true
+            Hint{text:c.engineStatus.office?"LibreOffice · 已检测到":"LibreOffice · 未安装 / 未选择"}
+            GlassButton{text:"选择程序";onClicked:officeSelect.open()}
+            GlassButton{text:"官网";quiet:true;onClicked:Qt.openUrlExternally("https://www.libreoffice.org/download/download-libreoffice/")}
+        }
+        RowLayout{
+            Layout.fillWidth:true
+            Hint{text:c.engineStatus.rhwp?"rhwp · 已检测到":"rhwp · 未安装 / 未选择"}
+            GlassButton{text:"选择程序";onClicked:hwpSelect.open()}
+            GlassButton{text:"官方发布";quiet:true;onClicked:Qt.openUrlExternally("https://github.com/edwardkim/rhwp/releases/tag/v0.9.3")}
+        }
+        GlassButton{text:"重新检测本机引擎";quiet:true;onClicked:c.refreshEngines()}
     }
     Card{
         heading:"输出与批处理";number:"03"

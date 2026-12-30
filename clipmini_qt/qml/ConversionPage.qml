@@ -17,20 +17,33 @@ Item {
     readonly property int totalFormats: converter.catalog.reduce((n,g)=>n+g.actions.length,0)
     readonly property int fileCount: converter.files.length
     readonly property bool selectedReady: converter.choices.some(row=>row.action===selectedAction)
-    readonly property var filtered: category==="all" ? converter.catalog : converter.catalog.filter(row=>row.id===category)
+    readonly property var filtered: category==="all" ? converter.catalog : category==="compatible" ?
+        converter.catalog.filter(row=>row.available>0).map(row=>({id:row.id,group:row.group,title:row.title,source:row.source,hint:row.hint,available:row.available,actions:row.actions.filter(a=>a.ready)})) :
+        converter.catalog.filter(row=>row.id===category)
     readonly property var savedPresets: converter.settings.presets.filter(p=>p.group===selectedGroup)
     function choose(action,group) {
         selectedAction=action.action;selectedLabel=action.label;selectedGroup=group;selectedHint=action.hint
     }
     function setCategory(key) { category=key;scroll.contentItem.contentY=0 }
-    function acceptFiles(urls){
-        if(quick){if(!converter.quickUrls(urls)&&converter.files.length)setCategory("all")}
+    function acceptFiles(urls, freshDrag=false){
+        // A real new drop always starts its own selection and actual-profile ring.
+        // Choosing "添加文件" remains an intentional multi-file batch.
+        if(freshDrag||quick){if(!converter.quickUrls(urls)&&converter.files.length)setCategory("compatible")}
         else converter.addUrls(urls)
+    }
+    Connections{
+        target:converter
+        function onProfileMatched(profile){
+            if(root.advanced&&!root.selectedReady){root.selectedAction="";root.setCategory("compatible")}
+        }
     }
     FileDialog {
         id:chooser;title:"选择要在本机转换的文件";fileMode:FileDialog.OpenFiles
         onAccepted:root.acceptFiles(Array.from(selectedFiles).map(x=>String(x)))
     }
+    FileDialog{id:officeSelect;title:"选择可信的本机 LibreOffice 程序";nameFilters:["LibreOffice (soffice.exe soffice.com)"];onAccepted:converter.setEngineUrl("office",String(selectedFile))}
+    FileDialog{id:hwpSelect;title:"选择可信的本机 rhwp CLI";nameFilters:["rhwp (rhwp.exe)"];onAccepted:converter.setEngineUrl("rhwp",String(selectedFile))}
+    FolderDialog{id:folderChooser;title:"选择要打包的本机文件夹";onAccepted:root.acceptFiles([String(selectedFolder)],true)}
     FolderDialog{id:outDir;title:"选择本机输出文件夹";onAccepted:converter.setDirectoryUrl(String(selectedFolder))}
     component SmallLabel: Label {
         color:Theme.secondary;font.pixelSize:11;textFormat:Text.PlainText
@@ -107,7 +120,7 @@ Item {
                         required property var modelData
                         objectName:"formatTarget-"+modelData.action
                         text:modelData.label
-                        enabled:root.fileCount===0||modelData.ready
+                        enabled:modelData.engineReady&&(root.fileCount===0||modelData.ready)
                         accent:root.selectedAction===modelData.action
                         implicitHeight:32;padding:9
                         Accessible.name:"转换为 "+modelData.label
@@ -149,15 +162,16 @@ Item {
                         Layout.fillWidth:true;text:drop.containsDrag?(root.quick?"松手，直接选择转换格式":"松手添加文件"):root.fileCount?"已选择 "+root.fileCount+" 个文件":root.quick?"拖入文件即转换":"添加需要转换的文件"
                         font.pixelSize:16;font.weight:Font.DemiBold;color:Theme.ink;elide:Text.ElideRight
                     }
-                    SmallLabel{objectName:"conversionHotkeyHint";Layout.fillWidth:true;elide:Text.ElideRight;text:root.fileCount?root.converter.choices.length+" 项共同支持 · 保留源文件":root.quick?"资源管理器按住 "+converter.settings.modifier+" 拖动 · "+converter.settings.hotkey:"支持 "+root.totalFormats+" 项操作 · 本地离线 · "+converter.settings.hotkey}
+                    SmallLabel{objectName:"conversionHotkeyHint";Layout.fillWidth:true;elide:Text.ElideRight;text:root.fileCount?(root.converter.selectedProfile||"本地文件")+" · "+root.converter.choices.length+" 项共同支持":root.quick?"资源管理器按住 "+converter.settings.modifier+" 拖动 · "+converter.settings.hotkey:"支持 "+root.totalFormats+" 项操作 · 本地离线 · "+converter.settings.hotkey}
                 }
                 GlassButton{objectName:"formatChoose";text:root.quick?"选择文件":"添加文件";accent:root.quick;onClicked:chooser.open()}
+                GlassButton{objectName:"formatChooseFolder";text:root.width>630?"文件夹":"目录";quiet:true;onClicked:folderChooser.open()}
                 GlassButton{objectName:"formatClipboard";text:"剪贴板";glyph:root.width>580?"clip":"";onClicked:{if(root.quick){if(!converter.quickClipboard()&&converter.files.length)root.setCategory("all")}else converter.fromClipboard()}}
             }
             DropArea {
                 id:drop;objectName:"conversionDropZone";anchors.fill:parent
                 onEntered:e=>{if(e.hasUrls)e.accept(Qt.CopyAction);else e.accepted=false}
-                onDropped:e=>{if(e.hasUrls){const paths=Array.from(e.urls).map(x=>String(x));e.accept(Qt.CopyAction);Qt.callLater(()=>root.acceptFiles(paths))}}
+                onDropped:e=>{if(e.hasUrls){const paths=Array.from(e.urls).map(x=>String(x));e.accept(Qt.CopyAction);Qt.callLater(()=>root.acceptFiles(paths,true))}}
             }
         }
         SheetSurface {
@@ -190,7 +204,8 @@ Item {
         Flow {
             id:tabs;Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height;spacing:3
             CategoryChip{key:"quick";text:"快速转换"}
-            CategoryChip{key:"all";text:"全部格式 "+root.totalFormats}
+            CategoryChip{key:"all";text:"全部操作 "+root.totalFormats}
+            CategoryChip{key:"compatible";text:"适配当前文件";visible:root.fileCount>0}
             Repeater{
                 model:root.advanced?converter.catalog:[]
                 delegate:CategoryChip{
@@ -222,14 +237,23 @@ Item {
                 RowLayout {
                     visible:root.advanced;Layout.fillWidth:true
                     Label{
-                        text:root.category==="all"?"格式能力目录":"目标格式";color:Theme.ink;font.pixelSize:14;font.bold:true
+                        text:root.category==="all"?"格式能力目录":root.category==="compatible"?"自动匹配 · "+root.converter.selectedProfile:"目标格式";color:Theme.ink;font.pixelSize:14;font.bold:true
                     }
                     Item{Layout.fillWidth:true}
                     SmallLabel{text:root.fileCount?"高亮目标可使用 · 灰色暂不兼容":"先选择格式或添加文件"}
                 }
+                SheetSurface{
+                    visible:root.advanced&&(!converter.engineStatus.office||!converter.engineStatus.rhwp)
+                    Layout.fillWidth:true;implicitHeight:54;radius:12
+                    RowLayout{
+                        anchors.fill:parent;anchors.margins:9
+                        SmallLabel{Layout.fillWidth:true;wrapMode:Text.Wrap;text:(!converter.engineStatus.office?"办公版式互转需本机 LibreOffice。 ":"")+(!converter.engineStatus.rhwp?"HWP/HWPX 版式互转需本机 rhwp。":"")}
+                        GlassButton{text:"转换设置";quiet:true;onClicked:parameters.open()}
+                    }
+                }
                 GridLayout {
                     visible:root.advanced
-                    Layout.fillWidth:true;columns:root.category==="all"&&root.width>=565?2:1;columnSpacing:9;rowSpacing:9
+                    Layout.fillWidth:true;columns:(root.category==="all"||root.category==="compatible")&&root.width>=565?2:1;columnSpacing:9;rowSpacing:9
                     Repeater {
                         model:root.advanced?root.filtered:[]
                         delegate:FormatCard{required property var modelData;groupData:modelData;Layout.preferredWidth:1}
@@ -420,6 +444,20 @@ Item {
                         SectionTitle{text:"表格"}
                         StringField{Layout.fillWidth:true;title:"工作表名称";key:"sheet";hint:"留空保留全部工作表"}
                     }
+                    SectionTitle{text:"本机办公引擎"}
+                    RowLayout{
+                        Layout.fillWidth:true
+                        SmallLabel{Layout.fillWidth:true;text:converter.engineStatus.office?"LibreOffice 已检测到":"LibreOffice 未检测到";wrapMode:Text.Wrap}
+                        GlassButton{text:"选择";onClicked:officeSelect.open()}
+                        GlassButton{text:"官网";quiet:true;onClicked:Qt.openUrlExternally("https://www.libreoffice.org/download/download-libreoffice/")}
+                    }
+                    RowLayout{
+                        Layout.fillWidth:true
+                        SmallLabel{Layout.fillWidth:true;text:converter.engineStatus.rhwp?"rhwp 已检测到":"rhwp 未检测到";wrapMode:Text.Wrap}
+                        GlassButton{text:"选择";onClicked:hwpSelect.open()}
+                        GlassButton{text:"官方发布";quiet:true;onClicked:Qt.openUrlExternally("https://github.com/edwardkim/rhwp/releases/tag/v0.9.3")}
+                    }
+                    GlassButton{text:"重新检测";quiet:true;onClicked:converter.refreshEngines()}
                     SectionTitle{text:"输出与批处理"}
                     SmallLabel{Layout.fillWidth:true;text:converter.settings.directory||"生成在源文件旁边（剪贴板图片保存到转换结果文件夹）";wrapMode:Text.Wrap}
                     RowLayout{

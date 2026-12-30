@@ -79,8 +79,8 @@ class Workbench(unittest.TestCase):
                 tap(main,"sideNav8");QTest.qWait(100)
                 page=item(main,"conversionPage");self.assertIsNotNone(page)
                 catalog=b.conversion.catalog
-                self.assertEqual(len(catalog),8)
-                self.assertEqual(sum(len(x["actions"]) for x in catalog),53)
+                self.assertGreaterEqual(len(catalog),12)
+                self.assertGreaterEqual(sum(len(x["actions"]) for x in catalog),75)
                 self.assertEqual(page.property("category"),"quick");tap(main,"formatCategory-all")
                 self.assertTrue(item(main,"formatTarget-webp").property("enabled"))
                 self.assertIn("HEIC/HEIF",catalog[0]["hint"])

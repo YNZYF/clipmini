@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from PySide6.QtCore import QObject,Signal,Slot,Property,QUrl,QTimer,QProcess,QRect,QPoint
 from PySide6.QtGui import QGuiApplication,QCursor,QDesktopServices,QRegion
-from .registry import options,targets,suffix,QUALITY,local_file,DIR_ACTIONS,GROUP_ACTIONS,LABELS,IMAGE,AUDIO,VIDEO,TEXT,DATA,ARCHIVES,GROUPS,group_for,capability_catalog,extension
+from .registry import options,targets,suffix,QUALITY,local_file,local_source,OFFICE_ACTIONS,HWP_ACTIONS,MEDIA_PRESETS,MEDIA_EXPANDED,DIR_ACTIONS,GROUP_ACTIONS,LABELS,IMAGE,AUDIO,VIDEO,TEXT,DATA,ARCHIVES,GROUPS,group_for,capability_catalog,extension
 from .outputs import staging,publish
 from .gesture import DragGesture,MODS,trace,held
 from . import profiles
@@ -17,9 +17,9 @@ DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",paral
               gif_fps=12,gif_width=640,hardware=True,ffmpeg_path="",order=[],hidden_groups=[],template="{name}",
               clipboard_output="path",hotkey="Ctrl+Alt+Y",prefer_system=True,late_modifier=True,ring_size=460,
               clipboard_ring=True,flip_wheel=True,flip_tab=True,ring_profiles={},ring_groups={},ring_mixed_enabled=True,ring_directory="",
-              ring_collision="rename",ring_template="{name}")
+              ring_collision="rename",ring_template="{name}",ring_schema=2,ring_extension_map={},office_path="",rhwp_path="")
 class ConversionManager(QObject):
-    changed=Signal();settingsChanged=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
+    changed=Signal();settingsChanged=Signal();selectionChanged=Signal();profileMatched=Signal(str);ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
         self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status="";self._pointer_diagnostics=0
@@ -70,14 +70,14 @@ class ConversionManager(QObject):
             paths=[u.toLocalFile() for u in mime.urls() if u.isLocalFile()]
             valid,_,_=self.get_options(paths,menu=False)
             if valid:
-                self._selected=list(valid);self._clipboard_source={str(p):sequence for p in valid};self.selectionChanged.emit();self.message(f"已从剪贴板选择 {len(valid)} 个文件");return True
+                self._selected=list(valid);self._clipboard_source={str(p):sequence for p in valid};self._selected_changed();self.message(f"已从剪贴板选择 {len(valid)} 个文件");return True
         elif mime.hasImage():
             image=self.host.clipboard.image()
             if image.isNull() or image.width()*image.height()>80_000_000:self.message("剪贴板图片过大");return
             if self._clipboard_temp is None:self._clipboard_temp=tempfile.TemporaryDirectory(prefix="QY-clipboard-image-")
             p=Path(self._clipboard_temp.name)/("剪贴板图片-"+uuid.uuid4().hex[:8]+".png")
             if image.save(str(p),"PNG"):
-                self._selected=[str(p)];self._clipboard_source={str(p):sequence};self.selectionChanged.emit();self.message("已读取剪贴板图片");return True
+                self._selected=[str(p)];self._clipboard_source={str(p):sequence};self._selected_changed();self.message("已读取剪贴板图片");return True
         if report:self.message("剪贴板没有本地文件或图片")
         return False
 
@@ -91,12 +91,64 @@ class ConversionManager(QObject):
         for k in ("order","pinned","hidden","hidden_groups","presets"):
             if not isinstance(v[k],list):v[k]=[]
         if not isinstance(v["hotkey"],str):v["hotkey"]="Ctrl+Alt+Y"
-        v["ring_groups"]=profiles.normalized_groups(v.get("ring_groups"));v["ring_profiles"]=profiles.normalized(v.get("ring_profiles"),v["ring_groups"],v["presets"])
+        try:old_schema=int(raw.get("ring_schema",1))
+        except (TypeError,ValueError):old_schema=1
+        v["ring_extension_map"]=profiles.normalized_mapping(v.get("ring_extension_map"))
+        layouts,groups=profiles.migrate_layouts(v.get("ring_profiles"),v.get("ring_groups"),old_schema)
+        v["ring_schema"]=2;v["ring_groups"]=profiles.normalized_groups(groups,v["ring_extension_map"])
+        v["ring_profiles"]=profiles.normalized(layouts,v["ring_groups"],v["presets"],v["ring_extension_map"])
         try:
             v["parallel"]=max(1,min(4,int(v["parallel"])))
             v["ring_size"]=max(380,min(560,int(v["ring_size"])))
         except (TypeError,ValueError):v["parallel"]=2;v["ring_size"]=460
         return v
+    def _engines(self,cfg=None):
+        from .office_adapter import available
+        from .tools import expanded_media_available
+        cfg=cfg if cfg is not None else self.settings
+        return (*available(cfg),expanded_media_available(cfg))
+    @Property("QVariantMap",notify=settingsChanged)
+    def engineStatus(self):
+        from .office_adapter import engine_path
+        cfg=self.settings
+        office=engine_path(cfg,"office");rhwp=engine_path(cfg,"rhwp")
+        return {"office":bool(office),"rhwp":bool(rhwp),"officePath":office or "","rhwpPath":rhwp or ""}
+    @Slot()
+    def refreshEngines(self):
+        self.settingsChanged.emit();self.selectionChanged.emit()
+    @Slot(str,str,result=bool)
+    def setEngineUrl(self,name,url):
+        from .office_adapter import engine_path
+        if name not in ("office","rhwp"):return False
+        key=name+"_path";q=QUrl(url)
+        if not q.isLocalFile() or not engine_path({key:q.toLocalFile()},name):
+            self.message("请选择可信的本机引擎程序（soffice 或 rhwp）");return False
+        if name=="rhwp":
+            from .office_adapter import check_rhwp
+            try:check_rhwp(q.toLocalFile())
+            except (OSError,ValueError):self.message("请选择官方 rhwp v0.9.3 x64 可执行文件（校验失败）");return False
+        return self.configure({key:q.toLocalFile()})
+    def _profile(self,paths):
+        return profiles.profile_for(paths,self.settings["ring_extension_map"])
+    @Property(str,notify=selectionChanged)
+    def selectedProfile(self):return self._profile(self._selected) if self._selected else ""
+    def _selected_changed(self):
+        self.selectionChanged.emit()
+        if self._selected:self.profileMatched.emit(self.selectedProfile)
+    @Slot(str,str,result=bool)
+    def setProfileExtensions(self,group,raw):
+        if group not in profiles.INPUT_TYPES or group=="文件夹":return False
+        import re
+        chosen=[x.strip().lower().lstrip(".") for x in re.split(r"[,，;；\s]+",raw) if x.strip()]
+        old=self.settings["ring_extension_map"]
+        vals={k:g for k,g in old.items() if g!=group}
+        for x in chosen:
+            kind=extension("f."+x);default=profiles.default_profile(kind)
+            if default==group:continue
+            if profiles.normalized_mapping({kind:group}).get(kind)!=group:
+                self.message("扩展名 "+x+" 与该类别没有实际转换能力");return False
+            vals[kind]=group
+        return self.configure({"ring_extension_map":vals})
     @Slot(str,result=bool)
     def setDirectoryUrl(self,url):
         q=QUrl(url)
@@ -120,7 +172,9 @@ class ConversionManager(QObject):
             if not isinstance(v.get(key),str) or len(v[key])>80:return False
             trial=v[key].replace("{name}","文件").replace("{format}","PNG").replace("{date}","2026-12-29")
             if not trial.strip() or any(c in trial for c in '<>:"/\\|?*{}') or trial.endswith((" ",".")):return False
-        v["ring_groups"]=profiles.normalized_groups(v.get("ring_groups"));v["ring_profiles"]=profiles.normalized(v.get("ring_profiles"),v["ring_groups"],v["presets"])
+        v["ring_extension_map"]=profiles.normalized_mapping(v.get("ring_extension_map"))
+        v["ring_groups"]=profiles.normalized_groups(v.get("ring_groups"),v["ring_extension_map"])
+        v["ring_profiles"]=profiles.normalized(v.get("ring_profiles"),v["ring_groups"],v["presets"],v["ring_extension_map"])
         try:
             v["ring_size"]=max(380,min(560,int(v["ring_size"])))
             v["parallel"]=max(1,min(4,int(v["parallel"])));v["quality"]=max(1,min(100,int(v["quality"])));v["max_size"]=max(0,min(16000,int(v["max_size"])))
@@ -146,7 +200,7 @@ class ConversionManager(QObject):
         except Exception:self.notice.emit("格式转换设置未保存");return False
         self.settingsChanged.emit();self.selectionChanged.emit();self.changed.emit();return True
     @Property("QVariantList",notify=selectionChanged)
-    def files(self):return [{"name":Path(x).name,"path":x,"type":extension(x).upper(),"clipboard":x in self._clipboard_source} for x in self._selected]
+    def files(self):return [{"name":Path(x).name,"path":x,"type":"文件夹" if extension(x)=="@folder" else extension(x).upper() or "文件","clipboard":x in self._clipboard_source} for x in self._selected]
     @Property("QVariantList",constant=True)
     def groups(self):return GROUPS
     @Property("QVariantList",notify=settingsChanged)
@@ -195,10 +249,13 @@ class ConversionManager(QObject):
         result.sort(key=lambda r:(0 if r["action"] in pinned else 1,order.index(r["action"]) if r["action"] in order else len(order)))
         return result
     def get_options(self,paths,menu=True):
-        valid,skipped,result=options(paths)
+        valid,skipped,result=options(paths,*self._engines())
         return valid,skipped,self._filter_menu(result) if menu else result
     def _sample_rows(self,group,all_possible=False):
-        ids=profiles.possible(group) if all_possible else profiles.sample_actions(group)
+        ids=profiles.possible(group,self.settings["ring_extension_map"]) if all_possible else profiles.sample_actions(group,*self._engines())
+        if all_possible:
+            office,rhwp,media=self._engines()
+            ids={a for a in ids if (a not in OFFICE_ACTIONS or office) and (a not in HWP_ACTIONS or rhwp) and (a not in MEDIA_EXPANDED or media)}
         return self._filter_menu([{"action":a,"label":v[0],"hint":v[1],"quality":a in ("jpg","webp","avif")}
                                   for a,v in LABELS.items() if a in ids])
     def _profile_ids(self,group):
@@ -207,24 +264,25 @@ class ConversionManager(QObject):
         rows,front=self._ring_rows(self._sample_rows(group),group)
         return {"front":[r["id"] for r in rows[:front]],"back":[r["id"] for r in rows[front:]]}
     def _extras(self,group):
-        settings=self.settings;return profiles.extras(group,settings["ring_groups"],settings["presets"])
-    def _allowed_profile(self,group):return profiles.possible(group)|set(self._extras(group))
+        settings=self.settings;return profiles.extras(group,settings["ring_groups"],settings["presets"],settings["ring_extension_map"])
+    def _allowed_profile(self,group):return profiles.possible(group,self.settings["ring_extension_map"])|set(self._extras(group))
     @Property("QVariantList",notify=selectionChanged)
     def profileLayouts(self):
-        hidden=self.settings["hidden"];hidden_groups=self.settings["hidden_groups"]
+        cfg=self.settings;hidden=cfg["hidden"];hidden_groups=cfg["hidden_groups"];mapping=cfg["ring_extension_map"];office,rhwp,media=self._engines(cfg)
         out=[]
         for group in profiles.PROFILES:
             layout=self._profile_ids(group);extra=self._extras(group)
-            allowed=profiles.possible(group)|set(extra)
+            allowed=profiles.possible(group,mapping)|set(extra)
             valid_ids=[a for a in LABELS if a in allowed]+([profiles.PACK] if profiles.PACK in allowed else [])+list(extra)
             active=set(layout["front"]+layout["back"])
             def detail(a):
                 d=dict(extra[a]) if a in extra else profiles.describe(a)
                 actual=d.get("action",a);d["hidden"]=actual in hidden or d["category"] in hidden_groups
-                d["assigned"]=a in active;return d
-            kinds=profiles.INPUT_TYPES.get(group)
-            source=" · ".join(sorted(k.upper() for k in kinds)) if kinds else "真实共同支持的混合文件" if group=="混合文件" else "普通本地文件"
-            out.append({"group":group,"source":source,"customized":group in self.settings["ring_profiles"],
+                d["assigned"]=a in active;d["engineReady"]=office if actual in OFFICE_ACTIONS else rhwp if actual in HWP_ACTIONS else media if actual in MEDIA_EXPANDED else True
+                d["engine"]=("LibreOffice" if actual in OFFICE_ACTIONS else "rhwp" if actual in HWP_ACTIONS else "扩展FFmpeg" if actual in MEDIA_EXPANDED else "");return d
+            kinds=profiles.input_types(group,mapping)
+            source=" · ".join(sorted("文件夹" if k=="@folder" else k.upper() for k in kinds)) if kinds else "真实共同支持的混合文件" if group=="混合文件" else "普通本地文件"
+            out.append({"group":group,"display":profiles.DISPLAY.get(group,group),"source":source,"description":profiles.DESCRIPTION.get(group,""),"overrideExtensions":", ".join(k for k,g in mapping.items() if g==group),"editableExtensions":group in profiles.INPUT_TYPES and group!="文件夹","customized":group in self.settings["ring_profiles"],
                         "front":[detail(a) for a in layout["front"] if a in allowed],
                         "back":[detail(a) for a in layout["back"] if a in allowed],
                         "catalog":[detail(a) for a in valid_ids],
@@ -233,7 +291,7 @@ class ConversionManager(QObject):
     @Slot(str,str,"QVariantList",result=bool)
     def createRingGroup(self,group,name,actions):
         if group not in profiles.PROFILES or not name.strip():return False
-        allowed=profiles.possible(group)
+        allowed=profiles.possible(group,self.settings["ring_extension_map"])
         actions=list(dict.fromkeys(a for a in actions if isinstance(a,str) and a in allowed and a in LABELS))
         if not 2<=len(actions)<=7:self.message("分组请选择 2–7 个实际功能");return False
         groups=dict(self.settings["ring_groups"]);rows=list(groups.get(group,[]))
@@ -281,7 +339,7 @@ class ConversionManager(QObject):
     @Property("QVariantList",notify=selectionChanged)
     def choices(self):return self.get_options(self._selected,menu=False)[2]
     @Property("QVariantList",notify=selectionChanged)
-    def catalog(self):return capability_catalog(self._selected)
+    def catalog(self):return capability_catalog(self._selected,*self._engines())
     @Property(str,notify=changed)
     def status(self):return self._status
     def message(self,s):self._status=s;self.changed.emit();self.notice.emit(s)
@@ -301,14 +359,14 @@ class ConversionManager(QObject):
     def addUrls(self,urls):
         valid,skipped,_=self.get_options(self.from_urls(urls),menu=False)
         self._selected=list(dict.fromkeys(self._selected+valid))
-        self.selectionChanged.emit()
+        self._selected_changed()
         self.message(f"已选择 {len(self._selected)} 个本地文件"+(f"，跳过 {len(skipped)} 个不支持文件" if skipped else ""))
     @Slot()
     def clear(self):self._selected=[];self._clipboard_source={};self.selectionChanged.emit();self.message("已清空待转换文件")
     @Slot(int)
     def remove(self,index):
         if 0<=index<len(self._selected):
-            self._clipboard_source.pop(self._selected.pop(index),None);self.selectionChanged.emit();self.changed.emit()
+            self._clipboard_source.pop(self._selected.pop(index),None);self._selected_changed();self.changed.emit()
     @Property(int,notify=ringChanged)
     def ringStage(self):return self._stage
     @Property(bool,notify=ringChanged)
@@ -412,25 +470,26 @@ class ConversionManager(QObject):
     @Slot("QVariantList",result=bool)
     def quickUrls(self,urls):
         valid,skipped,_=self.get_options(self.from_urls(urls),menu=False)
-        if not valid:self.message("请选择实际存在的本地文件");return False
-        self._selected=list(valid);self._clipboard_source={};self.selectionChanged.emit()
+        if not valid:
+            self._selected=[];self._clipboard_source={};self.selectionChanged.emit();self.message("请选择实际存在的安全本地文件或文件夹");return False
+        self._selected=list(valid);self._clipboard_source={};self._selected_changed()
         self.message(f"已选择 {len(valid)} 个本地文件"+(f"，跳过 {len(skipped)} 个不支持文件" if skipped else ""))
         return self.showSelectionRing()
     @Slot(result=bool)
     def quickClipboard(self):
         return bool(self._from_clipboard(True) and self.showSelectionRing())
-    def _ring_rows(self,rows,profile=None):
+    def _ring_rows(self,rows,profile=None,force_default=False):
         """Profile faces are explicit; incompatible actual targets never appear."""
         result=[]
         cfg=self.settings
-        if profile in profiles.QUICK_ORDER and not cfg["order"] and profile not in cfg["ring_profiles"]:
+        if profile in profiles.QUICK_ORDER and (force_default or not cfg["order"] and profile not in cfg["ring_profiles"]):
             priority=profiles.QUICK_ORDER[profile]
             rows=sorted(rows,key=lambda r:(r["action"] not in cfg["pinned"],priority.index(r["action"]) if r["action"] in priority else len(priority)))
         for row in rows:
             a=dict(row);children=[]
             if a["quality"]:
                 children += [{"action":a["action"],"quality":k,"label":k,"hint":str(v)+"%"} for k,v in QUALITY.items()]
-            for p in self.settings["presets"]:
+            for p in cfg["presets"]:
                 if not isinstance(p,dict) or p.get("group")!=group_for(a["action"]) or not isinstance(p.get("id"),str):continue
                 if len(children)>=7:break
                 children.append({"action":a["action"],"quality":"preset:"+p["id"],"label":str(p.get("name","预设"))[:10],"hint":"已保存预设"})
@@ -439,7 +498,7 @@ class ConversionManager(QObject):
             return {"id":ident,"action":"","label":label,"hint":hint,"group_only":True,"quality":False,
                     "children":[child for r in items for child in (r["children"] if r["group_only"] else [{"action":r["action"],"label":r["label"],"hint":r["hint"],"quality":"默认"}])]}
         arc=[r for r in result if r["action"] in ARCHIVES]
-        layout=self.settings["ring_profiles"].get(profile)
+        layout=cfg["ring_profiles"].get(profile) if not force_default else None
         if layout is not None:
             by_id={r["id"]:r for r in result}
             if arc:by_id[profiles.PACK]=group(profiles.PACK,"打包","展开归档格式",arc)
@@ -451,7 +510,9 @@ class ConversionManager(QObject):
                     if members:by_id[ident]=group(ident,d["label"],"展开分组",members)
             front=[by_id[a] for a in layout["front"] if a in by_id]
             back=[by_id[a] for a in layout["back"] if a in by_id]
-            return front+back,len(front)
+            if front or back:return front+back,len(front)
+            if result:return self._ring_rows(rows,profile,True)
+            return [],0
         if len(result)>6 and len(arc)>1 and len(arc)<len(result):
             first=result.index(arc[0]);result=[r for r in result if r not in arc]
             result.insert(min(first,len(result)),group(profiles.PACK,"打包","展开归档格式",arc))
@@ -459,9 +520,11 @@ class ConversionManager(QObject):
             result=result[:13]+[group("@more","更多","展开其余兼容目标",result[13:])]
         return result,min(6,len(result))
     def _menu_meta(self,valid,skipped,front,preview=False,profile=None):
-        types=sorted({extension(p).upper() for p in valid})
-        title=(types[0] if len(types)==1 else "混合文件" if types else "本地文件")
-        return {"title":title,"files":len(valid),"skipped":len(skipped),"preview":preview,"frontCount":front,"profile":profile or profiles.profile_for(valid)}
+        profile=profile or self._profile(valid)
+        engine_flags=self._engines()
+        types=sorted({"文件夹" if extension(p)=="@folder" else extension(p).upper() or "无扩展名" for p in valid})
+        return {"title":profiles.DISPLAY.get(profile,profile),"types":" · ".join(types),"files":len(valid),"skipped":len(skipped),"preview":preview,"frontCount":front,"profile":profile,
+                "description":profiles.DESCRIPTION.get(profile,""),"packOnly":all(set(targets(p,*engine_flags)).issubset(set(ARCHIVES)) for p in valid) if valid and not preview else False}
     def prepare_drag_press(self):
         # The old progress/result overlay cannot be allowed to take the next real Explorer press.
         # This is a single modifier-qualified press, not work done on every low-level mouse move.
@@ -488,16 +551,16 @@ class ConversionManager(QObject):
         if self._stage==2:return valid==self._ring_paths
         if not rows:
             self.close_ring();return False
-        profile=profiles.profile_for(valid)
+        profile=self._profile(valid)
         if profile=="混合文件" and not self.settings["ring_mixed_enabled"]:self.message("已关闭混合类型环形布局，可使用工作台");self.close_ring();return False
         menu,front=self._ring_rows(rows,profile)
         if not menu:self.message("当前自定义圆环没有共同支持的格式，请使用工作台或编辑布局");self.close_ring();return False
         self._ring_paths=valid;self._ring_options=menu;self._ring_meta=self._menu_meta(valid,skipped,front,profile=profile)
-        self._entered=QCursor.pos();self._stage=2;self.ringChanged.emit()
-        trace(f"real OLE entered {len(valid)} generated/local files at {self._entered}")
+        self._entered=QCursor.pos();self._stage=2;self.ringChanged.emit();self.profileMatched.emit(profile)
+        trace(f"real OLE entered profile={profile}, {len(valid)} generated/local files at {self._entered}")
         return True
     def _show_click(self,valid,rows,skipped=(),preview=False,profile=None,initial_face="front"):
-        profile=profile or profiles.profile_for(valid)
+        profile=profile or self._profile(valid)
         if not preview and profile=="混合文件" and not self.settings["ring_mixed_enabled"]:return False
         menu,front=self._ring_rows(rows,profile)
         if not menu:self.message("当前自定义圆环没有共同支持的格式");return False
@@ -505,7 +568,9 @@ class ConversionManager(QObject):
         size=self.settings["ring_size"];self._geometry=self.geometry(QCursor.pos(),size,size)
         self._ring_options=menu;self._ring_meta=self._menu_meta(valid,skipped,front,preview,profile)
         self._ring_meta["initialFace"]=1 if len(menu)>front and (front==0 or initial_face=="back") else 0
-        self._stage=2;self.ringChanged.emit();return True
+        self._stage=2;self.ringChanged.emit()
+        if not preview:self.profileMatched.emit(profile)
+        return True
     @Slot(result=bool)
     def showSelectionRing(self):
         valid,skipped,rows=self.get_options(self._selected)
@@ -606,7 +671,7 @@ class ConversionManager(QObject):
         if not valid:return False
         if action=="ring":return self._show_click(valid,self.get_options(valid)[2],skipped)
         if action!="panel" and action in [r["action"] for r in rows]:return self.enqueue(valid,action,"默认")
-        self._selected=list(valid);self._clipboard_source={};self.selectionChanged.emit()
+        self._selected=list(valid);self._clipboard_source={};self._selected_changed()
         self.message("已选择文件，请选择共同支持的目标格式")
         self.panelRequested.emit();return True
     def enqueue(self,paths,action,quality="默认",ring=False):
@@ -635,9 +700,11 @@ class ConversionManager(QObject):
             elif from_clip and self._clipboard_temp and first.parent==Path(self._clipboard_temp.name):
                 directory=Path(self.host.folder)/"转换结果";directory.mkdir(exist_ok=True)
             else:directory=first.parent
-            stem=settings["template"].replace("{name}",first.stem).replace("{format}",action).replace("{date}",date.today().isoformat())
-            stem=stem+(" - 优化" if action=="image_edit" else " - 合并" if action=="pdf_merge" else " - 压缩" if action=="pdf_compress" else "")
+            stem=settings["template"].replace("{name}",first.name if first.is_dir() else first.stem).replace("{format}",action).replace("{date}",date.today().isoformat())
+            stem=stem+(" - 720p" if action=="video_mp4_720" else " - 1080p" if action=="video_mp4_1080" else " - 小体积" if action=="video_mp4_small" else " - 128k" if action=="audio_mp3_128" else " - 正文" if action=="docx_text" else " - 优化" if action=="image_edit" else " - 合并" if action=="pdf_merge" else " - 压缩" if action=="pdf_compress" else "")
             wanted=directory/(stem+suffix(extension(first) if action=="image_edit" else action))
+            if any(Path(p).is_dir() and wanted.resolve().is_relative_to(Path(p).resolve()) for p in paths):
+                self.message("输出不能位于被打包文件夹内部");return False
             j=dict(id=uuid.uuid4().hex,paths=paths,action=action,wanted=wanted,settings=settings,percent=0,
                    from_clip=from_clip,clip_sequence=self._clipboard_source.get(str(first)))
             if settings["collision"]=="ask" and wanted.exists():self._conflicts.append(j)

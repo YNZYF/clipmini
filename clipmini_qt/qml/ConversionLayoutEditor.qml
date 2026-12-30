@@ -16,13 +16,13 @@ Item{
     property var groupActions:[]
     readonly property bool wide:width>=630
     readonly property bool medium:width>=455
-    implicitHeight:wide?560:medium?750:1060
+    implicitHeight:wide?620:medium?830:1140
     readonly property var model:converter.profileLayouts
     readonly property var layoutData:model.find(row=>row.group===profileName)||({front:[],back:[],catalog:[],available:[],source:"",customized:false})
     readonly property var slots:faceName==="front"?layoutData.front:layoutData.back
     readonly property int cap:faceName==="front"?6:8
     readonly property var chosen:selectedSlot>=0&&selectedSlot<slots.length?slots[selectedSlot]:null
-    readonly property var profiles:model.filter(row=>!categorySearch||[row.group,row.source].join(" ").toLowerCase().includes(categorySearch.toLowerCase()))
+    readonly property var profiles:model.filter(row=>!categorySearch||[row.group,row.display,row.source].join(" ").toLowerCase().includes(categorySearch.toLowerCase()))
     readonly property var functions:layoutData.catalog.filter(a=>{
         if(createMode==="group"&&!(a.kind==="format"||a.kind==="tool"))return false
         if(filterName!=="all"&&createMode!=="group"&&a.kind!==filterName)return false
@@ -42,6 +42,7 @@ Item{
             groupActions=next
         }else assign(selectedSlot,action)
     }
+    Connections{target:converter;function onProfileMatched(profile){if(editor.model.some(r=>r.group===profile))editor.selectProfile(profile)}}
     function selectProfile(name){profileName=name;faceName="front";selectedSlot=-1;groupActions=[];createMode="";filterName="all"}
     function switchFace(name){faceName=name;selectedSlot=-1}
     onSlotsChanged:if(selectedSlot>slots.length)selectedSlot=slots.length
@@ -51,7 +52,7 @@ Item{
         SheetSurface{
             id:profilePane
             Layout.row:0;Layout.column:0;Layout.columnSpan:editor.wide?1:editor.medium?2:1
-            Layout.preferredWidth:editor.wide?137:editor.width;Layout.fillWidth:!editor.wide
+            Layout.preferredWidth:editor.wide?149:editor.width;Layout.fillWidth:!editor.wide
             Layout.preferredHeight:editor.wide?editor.height:165;Layout.fillHeight:editor.wide;radius:14
             ColumnLayout{
                 anchors.fill:parent;anchors.margins:9;spacing:7
@@ -65,7 +66,7 @@ Item{
                         width:profileList.width-5;implicitHeight:34
                         objectName:"layoutProfile-"+modelData.group
                         Accessible.name:"配置 "+modelData.group
-                        text:modelData.group+"  "+modelData.front.length+" · "+modelData.back.length
+                        text:modelData.display+"  "+modelData.front.length+" · "+modelData.back.length
                         accent:editor.profileName===modelData.group;quiet:!accent;padding:7
                         onClicked:editor.selectProfile(modelData.group)
                     }
@@ -88,7 +89,7 @@ Item{
                 }
                 RingLayoutPreview{
                     id:visual;Layout.fillWidth:true;Layout.preferredHeight:Math.min(300,Math.max(205,editor.wide?editor.width-365:editor.medium?editor.width*.48:editor.width-30))
-                    slots:editor.slots;capacity:editor.cap;caption:editor.profileName;selected:editor.selectedSlot
+                    slots:editor.slots;capacity:editor.cap;caption:editor.layoutData.display||editor.profileName;selected:editor.selectedSlot
                     onSelectSlot:index=>editor.selectedSlot=index
                     onReceiveFunction:(index,action)=>editor.assign(index,action)
                     onMoveSlot:(fromIndex,toIndex)=>{
@@ -108,8 +109,14 @@ Item{
                     GlassButton{objectName:"profileRemove";text:"移除";quiet:true;destructive:true;enabled:!!editor.chosen;onClicked:converter.removeProfileSlot(editor.profileName,editor.faceName,editor.selectedSlot)}
                 }
                 Rectangle{Layout.fillWidth:true;height:1;color:Theme.divider}
-                Label{text:editor.layoutData.customized?"已保存自定义布局":"自动兼容布局";font.pixelSize:12;font.bold:true;color:Theme.ink}
+                Label{text:editor.layoutData.customized?"已保存自定义布局 · 按文件自动启用":"按扩展名自动匹配布局";font.pixelSize:12;font.bold:true;color:Theme.ink}
                 Label{Layout.fillWidth:true;text:editor.layoutData.source;wrapMode:Text.Wrap;font.pixelSize:11;color:Theme.secondary;maximumLineCount:3;elide:Text.ElideRight}
+                Label{Layout.fillWidth:true;visible:!!editor.layoutData.description;text:editor.layoutData.description||"";wrapMode:Text.Wrap;font.pixelSize:11;color:Theme.secondary}
+                RowLayout{
+                    Layout.fillWidth:true;visible:editor.layoutData.editableExtensions===true
+                    GlassField{id:extensionBox;Layout.fillWidth:true;placeholderText:"额外扩展名，如 svg";text:editor.layoutData.overrideExtensions||"";font.pixelSize:11}
+                    GlassButton{text:"应用";quiet:true;onClicked:converter.setProfileExtensions(editor.profileName,extensionBox.text)}
+                }
                 RowLayout{
                     Layout.fillWidth:true;visible:editor.profileName==="混合文件"
                     Label{Layout.fillWidth:true;wrapMode:Text.Wrap;text:"启用跨类别混合布局";color:Theme.ink;font.pixelSize:12}
@@ -171,7 +178,7 @@ Item{
                         id:functionRow;required property var modelData
                         property string actionId:modelData.id
                         readonly property bool grouping:editor.createMode==="group"
-                        readonly property bool allowed:grouping||!modelData.assigned
+                        readonly property bool allowed:modelData.engineReady!==false&&(grouping||!modelData.assigned)
                         readonly property bool picked:editor.groupActions.includes(actionId)
                         width:available.width-5;height:45;radius:10;color:picked?Theme.highlight:Theme.card;border.color:picked?Theme.ring:Theme.outline
                         objectName:"layoutAction-"+actionId
@@ -181,7 +188,7 @@ Item{
                             ColumnLayout{
                                 Layout.fillWidth:true;spacing:2
                                 Label{Layout.fillWidth:true;text:modelData.label;elide:Text.ElideRight;color:Theme.ink;font.pixelSize:12;font.weight:Font.Medium}
-                                Label{Layout.fillWidth:true;text:modelData.assigned&&!grouping?"已在布局中":modelData.hint;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:10}
+                                Label{Layout.fillWidth:true;text:modelData.engineReady===false?"需要 "+modelData.engine:modelData.assigned&&!grouping?"已在布局中":modelData.hint;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:10}
                             }
                             Label{text:grouping?(picked?"✓":"＋"):modelData.assigned?"✓":"＋";color:Theme.accent;font.pixelSize:17}
                         }

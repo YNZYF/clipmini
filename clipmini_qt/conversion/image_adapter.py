@@ -7,7 +7,11 @@ MAX_TOTAL=400_000_000
 FORMATS={"png":"PNG","jpg":"JPEG","webp":"WEBP","gif":"GIF","bmp":"BMP","tiff":"TIFF","ico":"ICO","avif":"AVIF","pdf":"PDF","apng":"PNG","tga":"TGA","ppm":"PPM","qoi":"QOI"}
 
 def read_safe_svg(path):
-    data=Path(path).read_bytes()
+    if Path(path).suffix.lower()==".svgz":
+        import gzip
+        with gzip.open(path,"rb") as f:data=f.read(16*1024*1024+1)
+    else:
+        with Path(path).open("rb") as f:data=f.read(16*1024*1024+1)
     if len(data)>16*1024*1024:raise ValueError("SVG 文件过大")
     text=data.decode("utf-8-sig")
     if re.search(r"<!\s*(DOCTYPE|ENTITY)\b",text,re.I):raise ValueError("拒绝包含外部实体的 SVG")
@@ -59,7 +63,7 @@ def frames(path,settings,all_frames,cancel):
                 out=Image.merge("RGBA",(gray,gray,gray,out.getchannel("A")))
             images[i]=out
         return images,duration,n
-    if ext==".svg":source=svg_image(path,max_size)
+    if ext in (".svg",".svgz"):source=svg_image(path,max_size)
     else:
         Image.MAX_IMAGE_PIXELS=MAX_PIXELS
         source=Image.open(path)
@@ -94,7 +98,7 @@ def rgb(image):
 
 def convert(paths,action,out,settings,cancel,progress):
     from PIL import Image
-    if action=="pdf" and len(paths)==1 and Path(paths[0]).suffix.lower()==".svg" and not settings.get("gray"):
+    if action=="pdf" and len(paths)==1 and Path(paths[0]).suffix.lower() in (".svg",".svgz") and not settings.get("gray"):
         cancel();svg_image(paths[0],int(settings.get("max_size",0)),out);progress(100);return []
     if action=="pdf_merge":
         images=[]

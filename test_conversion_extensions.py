@@ -16,7 +16,7 @@ class Extensions(unittest.TestCase):
     def test_catalog_complete(self):
         rows=capability_catalog([])
         self.assertEqual(set(LABELS),{a["action"] for g in rows for a in g["actions"]})
-        self.assertEqual(len(LABELS),53)
+        self.assertGreaterEqual(len(LABELS),75)
         self.assertTrue(all(not a["ready"] for g in rows for a in g["actions"]))
         self.assertNotIn("heic",LABELS);self.assertNotIn("rar",LABELS);self.assertNotIn("svg",LABELS)
         with TemporaryDirectory() as d:

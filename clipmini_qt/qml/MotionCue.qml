@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 Item{
     id:cue
     property string mode:"spark"
@@ -28,12 +29,35 @@ Item{
         d-=quarterArc;if(d<straightH)return Qt.point(x,y+spanH-cornerR-d)
         d-=straightH;let b=Math.PI+d/cornerR;return Qt.point(x+cornerR+cornerR*Math.cos(b),y+cornerR+cornerR*Math.sin(b))
     }
-    // Same paths, timings, line widths and rounded end caps as the reference
-    // implementation, now retained scene-graph geometry rather than repainting
-    // and uploading an ARGB Canvas texture each animation frame.
+    // GPU path consumes one phase uniform per rendered frame, not forty
+    // per-segment JavaScript geometry bindings or an uploaded Canvas texture.
+    // Retained equivalent rounded stroke geometry remains for software/error.
     Item{
         objectName:cue.mode==="spark"?"clickSparkCanvas":"shineBeamCanvas"
         anchors.fill:parent
+        Loader{
+            id:native;anchors.fill:parent;anchors.margins:-28
+            active:GraphicsInfo.api!==GraphicsInfo.Software
+            sourceComponent:Component{
+                ShaderEffect{
+                    objectName:cue.mode==="spark"?"nativeSparkShader":"nativeShineShader"
+                    readonly property bool compiled:status===ShaderEffect.Compiled
+                    property real phasePos:cue.phase
+                    property real kind:cue.mode==="spark"?0:1
+                    property real cornerSize:cue.radius
+                    property vector2d span:Qt.vector2d(cue.width,cue.height)
+                    property vector2d clickOrigin:Qt.vector2d(cue.hotspot.x,cue.hotspot.y)
+                    property color accentColor:Theme.accent
+                    property color shineColor:cue.ink
+                    fragmentShader:backend.tools.cueShader
+                }
+            }
+        }
+        Loader{
+            anchors.fill:parent
+            active:!native.active||!!native.item&&native.item.status===ShaderEffect.Error
+            sourceComponent:Component{
+            Item{
         Repeater{
             model:cue.mode==="spark"?10:20
             delegate:Item{
@@ -60,6 +84,9 @@ Item{
                     anchors.centerIn:parent;width:beam.width+height;height:beam.innerWidth;radius:height/2;antialiasing:true
                     color:beam.spark?Qt.rgba(1,1,1,beam.alpha*.82):Qt.rgba(cue.ink.r,cue.ink.g,cue.ink.b,beam.alpha*.98)
                 }
+            }
+        }
+            }
             }
         }
     }

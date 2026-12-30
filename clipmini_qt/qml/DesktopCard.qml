@@ -95,14 +95,14 @@ Window {
                     if(card.folded){card.folded=false;card.height=card.fullHeight}
                     else{card.fullHeight=card.height;card.folded=true;card.height=56}
                 }}
-                GlassButton{visible:card.note;quiet:true;text:"•••";Accessible.name:"文字操作";onClicked:actions.open()
+                GlassButton{visible:card.note;quiet:true;text:"工具";Accessible.name:"文字操作";onClicked:actions.open()
                     GlassMenu{id:actions
                         GlassMenuItem{text:"收藏到记忆窗格";onTriggered:if(card.flushNote())feedback.text=backend.desktopPins.favoriteText(card.row.id)?"已收藏":"未能收藏"}
                         GlassMenuItem{text:"转为待办";onTriggered:if(card.flushNote())backend.tools.transfer("tasks",editor.text)}
                         GlassMenuItem{text:"加入今日记录";onTriggered:if(card.flushNote())backend.tools.transfer("notes",editor.text)}
                     }
                 }
-                GlassButton{visible:card.zone;quiet:true;text:"•••";Accessible.name:"分区设置";onClicked:{
+                GlassButton{visible:card.zone;quiet:true;text:"设置";Accessible.name:"分区设置";onClicked:{
                     if(card.folded){card.folded=false;card.height=card.fullHeight}
                     zoneMenu.open()
                 }

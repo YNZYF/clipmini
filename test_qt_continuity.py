@@ -2011,6 +2011,16 @@ class Continuity(unittest.TestCase):
         move(self.panel,"miniTaskActionGrip")
         self.assertEqual([r["text"] for r in b.tasks],["上午","中午","晚上"])
 
+    def test_note_grips_kept_across_navigation(self):
+        self.b.editNote("保留测试第一条\n第二条\n第三条");self.b.flush()
+        self.b.tools.configure(dict(reduce_motion=True));self.load();self.main.show();QTest.qWait(180)
+        first=self.visual(self.main,"noteActionGrip1")
+        for _ in range(3):
+            self.main.setProperty("section","clips");QTest.qWait(60)
+            self.main.setProperty("section","workspace");QTest.qWait(130)
+            self.assertIs(self.visual(self.main,"noteActionGrip1"),first,"stable unchanged visible note delegate")
+        self.assertEqual(self.b.noteText,"保留测试第一条\n第二条\n第三条")
+
     def test_rail_exact_full_width_across_sizing(self):
         b=self.b;b.selectPage("@tasks")
         for title in ("主窗和迷你等宽验收","第二条合成任务","第三条合成任务"):

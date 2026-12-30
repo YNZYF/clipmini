@@ -539,7 +539,7 @@ Window {
                 }
                 GlassButton{
                     implicitHeight:29;padding:6;font.pixelSize:12;objectName:"switchMode"
-                    text:"•••";Accessible.name:"窗口工具";onClicked:modes.open()
+                    text:"工具";Accessible.name:"窗口工具";onClicked:modes.open()
                     GlassMenu{
                         id:modes
                         x:Math.min((parent.width-width)/2,floating.width-parent.mapToItem(null,0,0).x-width-9)

@@ -189,18 +189,29 @@ def capture():
             b.conversion.addUrls([QUrl.fromLocalFile(str(original_file)).toString()]);QTest.qWait(250)
             btn=visual(w,"formatStart");assert btn.property("enabled")
             QTest.mouseMove(w,QPoint(8,8));QTest.qWait(120);grab(w,OUT/"07_shine",0);QTest.mouseMove(w,center(btn))
-            shine=[]
-            series(w,"07_shine",lambda i:shine.append(bool(visual(w,"shineBeamCanvas",False))),n=23,start=1)
+            shine=[];native_shine=[]
+            def shine_sample(i):
+                shine.append(bool(visual(w,"shineBeamCanvas",False)))
+                native=visual(w,"nativeShineShader",False)
+                native_shine.append(bool(native and native.property("compiled")))
+            series(w,"07_shine",shine_sample,n=23,start=1)
             if not BASELINE:assert any(shine),shine
-            REPORT["magic_ui"]={"shine_frames":sum(shine)}
+            REPORT["magic_ui"]={"shine_frames":sum(shine),"native_shader_frames":sum(native_shine)}
+            if not BASELINE and "Software" not in gpu:assert any(native_shine),"GPU shine shader not compiled in actual app"
             QTest.mouseMove(w,QPoint(8,8));QTest.qWait(880);grab(w,OUT/"06_spark",0);click(w,btn)
-            spark=[];series(w,"06_spark",lambda i:spark.append(bool(visual(w,"clickSparkCanvas",False))),n=18,start=1)
+            spark=[];native_spark=[]
+            def spark_sample(i):
+                spark.append(bool(visual(w,"clickSparkCanvas",False)))
+                native=visual(w,"nativeSparkShader",False)
+                native_spark.append(bool(native and native.property("compiled")))
+            series(w,"06_spark",spark_sample,n=18,start=1)
             if not BASELINE:assert any(spark),spark
             for _ in range(100):
                 if not b.conversion.active:break
                 QTest.qWait(70)
             assert (root/"synthetic.webp").is_file() and original_file.read_bytes()==original_bytes
-            REPORT["react_bits"]={"spark_frames":sum(spark),"actual_conversion_preserved_source":True}
+            REPORT["react_bits"]={"spark_frames":sum(spark),"native_shader_frames":sum(native_spark),"actual_conversion_preserved_source":True}
+            if not BASELINE and "Software" not in gpu:assert any(native_spark),"GPU sparkle shader not compiled in actual app"
             # 08. Bézier entrance and real conversion menu highlight catch up
             # on successive pointer moves. The highlighted face hit always stays correct.
             b.conversion.close_ring();QTest.qWait(100)

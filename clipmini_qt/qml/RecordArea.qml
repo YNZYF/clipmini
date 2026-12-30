@@ -28,9 +28,9 @@ TextArea{
         try{backend.notebook.spaceEntries(textDocument,gapPercent,entrySpace)}finally{spacingBusy=false}
     }
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
-    onVisibleChanged:{if(visible)spaceDelay.restart();else cancelDrag()}
+    onVisibleChanged:{if(visible){spaceDelay.restart();syncHandles()}else cancelDrag()}
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
-    Component.onCompleted:{spaceDelay.restart();handleMarks=marks}
+    Component.onCompleted:{spaceDelay.restart();syncHandles()}
     onLineCountChanged:spaceDelay.restart()
     leftPadding:!showNumbers?(snippets?20:rightPadding):compactPage?25:slim?32:46
     rightPadding:snippets?34:compactPage?8:slim?12:22
@@ -115,7 +115,19 @@ TextArea{
     // Keep the actual pressed delegate alive through auto-scroll. Geometry
     // for the moving copy still uses the latest visible document marks.
     property var handleMarks:[]
-    onMarksChanged:{let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close();if(!arranging)handleMarks=marks}
+    function syncHandles(){
+        // A page switch used to destroy/recreate every visible record grip
+        // because marks transiently becomes empty when the page is hidden.
+        // Keep the bounded visible snapshot until geometry actually changes.
+        if(!snippets||arranging||!visible||!Window.window||!Window.window.visible)return
+        const next=marks,previous=handleMarks||[]
+        if(!next.length&&offsets.length)return
+        if(next.length===previous.length&&next.every((v,i)=>{
+            let o=previous[i];return o.num===v.num&&o.pos===v.pos&&o.end===v.end&&o.top===v.top&&o.h===v.h&&o.span===v.span
+        }))return
+        handleMarks=next
+    }
+    onMarksChanged:{let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close();syncHandles()}
     signal noteAction(string command,string value,string key)
     property var handleDragRow:null
     property int sortFrom:-1
@@ -145,7 +157,7 @@ TextArea{
     readonly property bool arranging:sortFrom>=0
     function cancelDrag(){
         land.stop()
-        sortFrom=-1;sortTo=-1;landing=false;dragRows=[];dragKey="";handleDragRow=null;handleMarks=marks
+        sortFrom=-1;sortTo=-1;landing=false;dragRows=[];dragKey="";handleDragRow=null;syncHandles()
     }
     function resolveLine(pos){
         return backend.tools.lineKey(text.slice(0,pos).split("\n").length)

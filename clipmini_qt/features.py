@@ -278,6 +278,7 @@ class Features(QObject):
         flow=Path(self._temp.name)/"liquid.frag.qsb"
         flow.write_bytes(base64.b64decode((Path(__file__).parent/"qml/liquid.qsb.b64").read_bytes()))
         self._liquid=QUrl.fromLocalFile(str(flow))
+        self._cue_shader=None
         self.removed = []
         self.last_backup = None
         self._layout_state=(self.prefs,deepcopy(self.data.get("dock_profiles",{})))
@@ -300,6 +301,16 @@ class Features(QObject):
 
     @Property(QUrl,constant=True)
     def liquidShader(self):return self._liquid
+
+    @Property(QUrl,constant=True)
+    def cueShader(self):
+        # Load only when the first real animated button needs the GPU cue.
+        if self._cue_shader is None:
+            path=Path(self._temp.name)/"motioncue.frag.qsb"
+            path.write_bytes(base64.b64decode((Path(__file__).parent/"qml/motioncue.qsb.b64").read_bytes()))
+            self._cue_shader=QUrl.fromLocalFile(str(path))
+        return self._cue_shader
+
 
     @Property(QUrl,notify=changed)
     def wallpaperUrl(self):

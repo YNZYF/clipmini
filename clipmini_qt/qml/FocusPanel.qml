@@ -19,9 +19,16 @@ Popup{
     readonly property string stage:state.active?(state.rest?(plan.stage==="long"?"long":"short"):"work"):next
     readonly property color tint:stage==="work"?Theme.accent:Theme.success
     function refresh(){if(visible){summary=clock.stats(days);today=days===1?summary:clock.stats(1)}}
+    // A closed popup must not rebuild a ComboBox model of every task.
+    // Keep a single JS snapshot so delegate textAt() does not cross into
+    // Python once per choice on each unrelated page selection.
+    property var taskOptions:[{text:"自由专注",id:""}]
+    function refreshTasks(selected){
+        taskOptions=[{text:"自由专注",id:""}].concat(clock.choices)
+        picker.currentIndex=Math.max(0,taskOptions.findIndex(t=>t.id===selected))
+    }
     function begin(key){
-        let selected=key||plan.link
-        picker.currentIndex=Math.max(0,picker.model.findIndex(t=>t.id===selected))
+        refreshTasks(key||plan.link)
         editing=false;error="";open()
     }
     function result(ok){error=ok?"":"未能保存，请检查待办是否仍有效。";refresh()}
@@ -31,8 +38,10 @@ Popup{
         autoRest.checked=plan.autoRest;autoWork.checked=plan.autoWork;editing=true
     }
     onOpened:refresh()
+    onClosed:taskOptions=[{text:"自由专注",id:""}]
     onDaysChanged:refresh()
     Connections{target:panel.clock
+        function onTasksChanged(){if(panel.visible)panel.refreshTasks(picker.currentValue||"")}
         function onProgramChanged(){panel.refresh()}
         function onChanged(){if(!panel.clock.state.active)panel.refresh()}
     }
@@ -77,7 +86,7 @@ Popup{
                 id:dashboard;width:parent.width-7;visible:!panel.editing;spacing:8
                 GlassChoice{
                     id:picker;Layout.fillWidth:true;visible:!panel.state.active
-                    model:[{text:"自由专注",id:""}].concat(panel.clock.choices);textRole:"text";valueRole:"id"
+                    model:panel.taskOptions;textRole:"text";valueRole:"id"
                 }
                 Label{visible:!!panel.state.active;Layout.fillWidth:true;text:panel.state.title||"";color:Theme.secondary;textFormat:Text.PlainText;elide:Text.ElideRight;horizontalAlignment:Text.AlignHCenter}
                 Item{

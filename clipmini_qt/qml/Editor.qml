@@ -105,10 +105,31 @@ ColumnLayout {
     property bool restoring: true
     property bool surfaceVisible: Window.window ? Window.window.visible : false
     property bool ready: false
-    Component.onCompleted: { ready=true; restoreDraft() }
+    property string noteDocumentKey:""
+    property bool syncingNote:false
+    // The task page exposes an empty noteText. Do not erase and re-layout
+    // the last notes document merely because the user is viewing tasks.
+    // Hidden surfaces reconcile from the shared draft before becoming usable.
+    function syncNote(){
+        if(!ready||!surfaceVisible||!visible||backend.kind!=="notes")return
+        const key=backend.pageId+":"+backend.day
+        const value=backend.noteText
+        if(editor.text!==value || noteDocumentKey!==key){
+            let pos=editor.cursorPosition
+            syncingNote=true
+            try{
+                if(noteDocumentKey!==key && editor.text===value && value)editor.text=""
+                noteDocumentKey=key
+                editor.text=value
+                editor.cursorPosition=Math.min(pos,editor.length)
+            }finally{syncingNote=false}
+        }
+    }
+    Component.onCompleted: { ready=true; restoreDraft();syncNote() }
+    onVisibleChanged:if(visible)syncNote()
     onSurfaceVisibleChanged:{
         if(!ready)return
-        if(surfaceVisible)restoreDraft()
+        if(surfaceVisible){restoreDraft();syncNote()}
         else if(assistantSheet.visible)assistantSheet.close()
     }
     function stage(){
@@ -146,13 +167,7 @@ ColumnLayout {
     }
     Connections {
         target: backend
-        function onTextChanged() {
-            if (editor.text !== backend.noteText) {
-                var pos = editor.cursorPosition
-                editor.text = backend.noteText
-                editor.cursorPosition = Math.min(pos, editor.length)
-            }
-        }
+        function onTextChanged() {view.syncNote()}
         function onChanged() {
             if(view.previousPage!==backend.pageId){
                 view.finding=false;findField.clear()
@@ -211,11 +226,11 @@ ActionShelf{id:noteTools;label:"记录工具"
                         if(r.id===key)noteMenu.begin(r)
                     }
                 }
-                snippets:true;compactPage:view.compact
+                snippets:true;compactPage:view.compact;indexStamp:view.compact
                 onSelectedTextChanged:selectionDelay.restart()
                 textFormat: TextEdit.PlainText
                 objectName: view.compact ? "floatingEditor" : "mainEditor"
-                text: backend.noteText
+                text: ""
                 placeholderText: view.compact?"随手记一笔…":"写下今天的第一条记录…"
                 placeholderTextColor: Theme.hint
                 color: Theme.ink
@@ -229,7 +244,7 @@ ActionShelf{id:noteTools;label:"记录工具"
                 selectByMouse: true
                 persistentSelection: true
                 background: null
-                onTextChanged: if (!spacingBusy && activeFocus && text !== backend.noteText) {view.quickEdited();backend.editNote(text)}
+                onTextChanged: if (!view.syncingNote && !spacingBusy && activeFocus && text !== backend.noteText) {view.quickEdited();backend.editNote(text)}
             }
         }
         Timer{id:selectionDelay;interval:220;onTriggered:selectionBar.settled=!!editor.selectedText.trim()}

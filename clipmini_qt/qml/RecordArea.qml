@@ -12,6 +12,7 @@ TextArea{
     // the themed row operations. All edit commands remain available below.
     ContextMenu.menu:null
     property bool compactPage:false
+    property bool indexStamp:false
     property int gapPercent:compactPage?138:158
     onGapPercentChanged:spaceDelay.restart()
     onLengthChanged:if(length===1)spaceDelay.restart()
@@ -36,7 +37,7 @@ TextArea{
     readonly property real indexCellWidth:Math.max(8,Math.min(14,Math.round(font.pixelSize*.58)))
     readonly property real indexPlateHeight:Math.max(14,Math.min(23,Math.round(font.pixelSize*.96)))
     leftPadding:!showNumbers?(snippets?20:rightPadding):
-        Math.max(compactPage?25:slim?32:46,indexDigits*indexCellWidth+(indexDigits-1)+9)
+        Math.max(compactPage?25:slim?32:46,indexDigits*indexCellWidth+(indexDigits-1)+(indexStamp?13:9))
     rightPadding:snippets?34:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
@@ -283,7 +284,7 @@ TextArea{
                 objectName:"recordIndex"+modelData.num
                 visible:field.showNumbers||gutterHover.hovered
                 anchors.left:parent.left;width:parent.width-3;height:modelData.h
-                value:modelData.num;initialValue:modelData.oldNum||modelData.num;initialAt:modelData.flipAt||0
+                value:modelData.num;initialValue:modelData.oldNum||modelData.num;initialAt:modelData.flipAt||0;stamp:field.indexStamp
                 slots:field.indexDigits;digitWidth:field.indexCellWidth
                 plateHeight:Math.min(modelData.h,field.indexPlateHeight)
                 emphasized:mark.current
@@ -381,7 +382,7 @@ TextArea{
                     width:field.leftPadding-6;height:copyRow.modelData.h
                     value:copyRow.modelData.num+(copyRow.lifted?field.sortTo-field.sortFrom:
                         index>field.sortFrom&&index<=field.sortTo?-1:index<field.sortFrom&&index>=field.sortTo?1:0)
-                    initialValue:copyRow.modelData.num
+                    initialValue:copyRow.modelData.num;stamp:field.indexStamp
                     slots:field.indexDigits;digitWidth:field.indexCellWidth
                     plateHeight:Math.min(copyRow.modelData.h,field.indexPlateHeight)
                     emphasized:copyRow.lifted

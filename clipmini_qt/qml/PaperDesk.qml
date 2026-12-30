@@ -17,6 +17,24 @@ ColumnLayout {
     }
     required property var host
     readonly property var db:backend.notebook
+    // One QVariant snapshot per visible desk. The hidden detail rail no
+    // longer instantiates a duplicate list of the wall's entire model.
+    readonly property var catalogRows:visible?db.rows:[]
+    readonly property var filteredRows:{
+        if(!visible)return []
+        const needle=search.text.toLowerCase().trim(), group=groups.currentText
+        const kind=scope.currentText, mode=scope.currentIndex, groupOn=groups.currentIndex>0
+        return catalogRows.filter(r=>{
+            if(r.book!==(memo&&!collecting)||r.trash!==(mode===3)||(mode===1&&!r.star)||(groupOn&&r.group!==group))return false
+            if(collecting&&memo){
+                if(mode===2&&!r.links.length)return false
+                return !needle||[r.title,r.body,r.tags].join(" ").toLowerCase().includes(needle)
+            }
+            if(mode===2&&!(r.links.length||r.floats?.length||r.rich?.includes("<img")))return false
+            if(mode>=4&&r.kind!==kind)return false
+            return !needle||[r.title,r.body,r.tags,r.group,r.links.map(a=>a.name).join(" ")].join(" ").toLowerCase().includes(needle)
+        })
+    }
     property bool small:false
     readonly property bool interacting:body.inputMethodComposing||formatShelf.opened||swatches.visible||picker.visible||!!dragRow
     readonly property bool memo:small || host.section==="备忘录"
@@ -289,16 +307,22 @@ ColumnLayout {
             model:{
                 if(!visible)return []
                 let order=backend.tools.cardOrder
-                if(!order.length)return list.model
+                if(!order.length)return desk.filteredRows
                 let ranks=new Map(order.map((k,i)=>[k,i]))
-                return list.model.slice().sort((a,b)=>Number(b.star)-Number(a.star)||(ranks.get(a.uid)??-1)-(ranks.get(b.uid)??-1))
+                return desk.filteredRows.slice().sort((a,b)=>Number(b.star)-Number(a.star)||(ranks.get(a.uid)??-1)-(ranks.get(b.uid)??-1))
             }
             cellWidth:Math.max(1,(width-8)/Math.max(1,Math.floor((width-8)/(desk.small?142:desk.density?216:170))))
             cellHeight:desk.small?112:desk.density?174:138
+            // Keep a modest prefetch band; avoid instantiating several
+            // screens of card actions before the first grid is usable.
+            cacheBuffer:Math.round(cellHeight*.75)
+            reuseItems:true
             ScrollBar.vertical:ScrollBar{}
             Label{anchors.centerIn:parent;visible:!wall.count;text:desk.memo&&!desk.collecting?"暂无笔记 · 点「新建」开始书写":"暂无卡片 · 选中内容按 "+backend.services.sparkHotkey;color:Theme.secondary}
             delegate:Item{
                 id:tileCard;required property int index;required property var modelData
+                GridView.onPooled:{single.stop();cardRail.cancelSort();cardRail.close();hit.moved=false}
+                GridView.onReused:{single.stop();cardRail.close();hit.moved=false}
                 width:wall.cellWidth;height:wall.cellHeight
                 z:cardRail.moving?15:1
                 transform:OrderShift{rail:cardRail}
@@ -406,10 +430,10 @@ ColumnLayout {
             }
             Label{visible:desk.collecting;text:"拖入正文或点按插入";font.pixelSize:11;color:Theme.secondary}
             GlassChoice{id:groups;visible:model.length>1;Layout.fillWidth:true
-                model:["分类筛选 · 全部"].concat([...new Set(desk.db.rows.filter(r=>r.book===(desk.memo&&!desk.collecting)&&r.group).map(r=>r.group))].sort())}
+                model:["分类筛选 · 全部"].concat([...new Set(desk.catalogRows.filter(r=>r.book===(desk.memo&&!desk.collecting)&&r.group).map(r=>r.group))].sort())}
             ListView{
                 id:list;Layout.fillWidth:true;Layout.fillHeight:true;spacing:5;clip:true
-                model:desk.collecting&&desk.memo?desk.db.rows.filter(r=>!r.book&&r.trash===(scope.currentIndex===3)&&(scope.currentIndex!==1||r.star)&&(scope.currentIndex!==2||r.links.length>0)&&(groups.currentIndex<=0||r.group===groups.currentText)&&[r.title,r.body,r.tags].join(' ').toLowerCase().includes(search.text.toLowerCase())):desk.db.rows.filter(r=>r.book===desk.memo && r.trash===(scope.currentIndex===3) && (scope.currentIndex!==1||r.star) && (scope.currentIndex!==2||r.links.length>0||r.floats?.length>0||r.rich?.includes("<img")) && (scope.currentIndex<4||r.kind===scope.currentText) && (groups.currentIndex<=0||r.group===groups.currentText) && [r.title,r.body,r.tags,r.group,r.links.map(a=>a.name).join(" ")].join(" ").toLowerCase().includes(search.text.toLowerCase().trim()))
+                model:visible?desk.filteredRows:[]
                 ScrollBar.vertical:ScrollBar{}
                 Label{anchors.centerIn:parent;visible:!list.count;text:"暂无内容";color:Theme.secondary}
                 delegate:Rectangle{

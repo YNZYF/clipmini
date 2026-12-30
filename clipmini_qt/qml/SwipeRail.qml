@@ -38,8 +38,20 @@ Item {
         if(group.activeRail&&group.activeRail!==rail&&typeof group.activeRail.close==="function")group.activeRail.close()
         group.activeRail=rail
     }
+    // Closed rows have no action surface/menu in the scene graph. Build it
+    // on first actual interaction and keep it for this delegate's lifetime.
+    // Dynamic items stay parented to the original rail, preserving geometry.
+    property var overflowMenu:null
+    property var trayItem:null
+    function ensureTray(){if(!trayItem)trayItem=trayFactory.createObject(rail)}
+    onProgressChanged:if(progress>0)ensureTray()
     function invoke(label){
-        if(label==="更多"){timeout.stop();overflowMenu.open();return}
+        if(label==="更多"){
+            timeout.stop()
+            if(!overflowMenu)overflowMenu=menuFactory.createObject(rail)
+            if(overflowMenu)overflowMenu.open()
+            return
+        }
         if(label==="删除"&&!armed){armed=true;timeout.restart();return}
         close()
         if(label==="删除"||label==="恢复")remove()
@@ -76,8 +88,8 @@ Item {
     z:20
     clip:true
     function close(){progress=0;armed=false;timeout.stop();if(overflowMenu&&overflowMenu.opened)overflowMenu.close();if(group&&group.activeRail===rail)group.activeRail=null}
-    function open(){claim();prepare();progress=1;timeout.restart()}
-    function slide(dx){if(dx<0)claim();progress=Math.max(0,Math.min(1,(start-dx)/Math.max(1,extent)))}
+    function open(){claim();prepare();ensureTray();progress=1;timeout.restart()}
+    function slide(dx){if(dx<0){claim();ensureTray()}progress=Math.max(0,Math.min(1,(start-dx)/Math.max(1,extent)))}
     function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
     onVisibleChanged:if(!visible)close()
     Component.onDestruction:if(group&&group.activeRail===rail)group.activeRail=null
@@ -88,8 +100,9 @@ Item {
         acceptedButtons:Qt.RightButton
         onTapped:if(rail.reveal>0)rail.close();else rail.open()
     }
-    GlassMenu{
-        id:overflowMenu
+    Component{
+        id:menuFactory
+        GlassMenu{
         x:Math.max(0,rail.width-width);y:rail.height
         onClosed:if(rail.reveal)timeout.restart()
         Repeater{
@@ -101,8 +114,11 @@ Item {
                 onTriggered:rail.invoke(modelData)
             }
         }
+        }
     }
-    SheetSurface{
+    Component{
+        id:trayFactory
+        SheetSurface{
         id:tray;objectName:rail.tag+"Tray"
         Accessible.role:Accessible.Pane;Accessible.name:"行操作面板"
         width:rail.width;height:rail.height
@@ -144,6 +160,7 @@ Item {
             width:28;height:Math.max(1,Math.min(30,parent.height-4));quiet:true;padding:0
             text:"×";font.pixelSize:18;Accessible.name:"收起操作"
             onClicked:rail.close()
+        }
         }
     }
 }

@@ -225,8 +225,19 @@ ApplicationWindow {
                       "恢复中心":"recovery","格式转换":"conversion","工作报表":"reports","常用语":"snippets"}[main.section]||"")
                 Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
                 Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
-                Loader{visible:main.section==="格式转换";active:visible;Layout.fillWidth:true;Layout.fillHeight:true
-                    sourceComponent:Component{ConversionPage{}}}
+                Loader{
+                    id:conversionLoader
+                    visible:main.section==="格式转换"
+                    property bool retained:false
+                    active:visible||retained
+                    Layout.fillWidth:true;Layout.fillHeight:true
+                    onVisibleChanged:{
+                        if(visible){releaseConversion.stop();retained=true}
+                        else if(retained)releaseConversion.restart()
+                    }
+                    Timer{id:releaseConversion;interval:4500;onTriggered:conversionLoader.retained=false}
+                    sourceComponent:Component{ConversionPage{}}
+                }
                 // Settings contain dozens of controls and ten animated dock
                 // previews. Do not create them on every cold launch. Retain
                 // the page after the first real visit, including any draft.

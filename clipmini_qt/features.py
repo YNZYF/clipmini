@@ -283,6 +283,7 @@ class Features(QObject):
         flow.write_bytes(base64.b64decode((Path(__file__).parent/"qml/liquid.qsb.b64").read_bytes()))
         self._liquid=QUrl.fromLocalFile(str(flow))
         self._cue_shader=None
+        self._recovery_excerpts={}
         self.removed = []
         self.last_backup = None
         self._layout_state=(self.prefs,deepcopy(self.data.get("dock_profiles",{})))
@@ -989,14 +990,23 @@ class Features(QObject):
         db=self.host.work.store.db
         pages={p["id"]:p["title"] for p in self.host.pages}
         result=[]
-        for uid,stamp,page,day,kind,body in db.execute("SELECT * FROM recovery ORDER BY id DESC"):
-            rows=json.loads(body)
+        metadata=db.execute("SELECT id,stamp,page,day,kind FROM recovery ORDER BY id DESC").fetchall()
+        # Recovery rows are append-only; cache only small excerpts, not
+        # full personal documents. Entries deleted/pruned from SQLite are
+        # discarded before reuse. Names continue to reflect current pages.
+        current={row[0] for row in metadata}
+        self._recovery_excerpts={k:v for k,v in self._recovery_excerpts.items() if k in current}
+        needle=query.casefold()
+        for uid,stamp,page,day,kind in metadata:
             task=kind=="已删除待办"
             title=pages.get(page,"原页面已移除") if page else ("待办事项" if task else "今日记录")
-            text=rows[0]["text"] if task else journal.page_text(journal.page_rows(rows,dict(kind="notes",id=page),day))
-            if query.casefold() not in (title+day+kind+text).casefold():continue
-            result.append(dict(uid=uid,title=title,day=day,kind=kind,excerpt=" ".join(text[:100].split())[:72],
-                               stamp=datetime.fromtimestamp(stamp).strftime("%m-%d %H:%M:%S")))
+            hit=self._recovery_excerpts.get(uid)
+            if hit is None or needle:
+                text=self.versionText(uid)
+                hit=(" ".join(text[:100].split())[:72],datetime.fromtimestamp(stamp).strftime("%m-%d %H:%M:%S"))
+                self._recovery_excerpts[uid]=hit
+                if needle and needle not in (title+day+kind+text).casefold():continue
+            result.append(dict(uid=uid,title=title,day=day,kind=kind,excerpt=hit[0],stamp=hit[1]))
         return result
 
     @Slot(int,result=str)

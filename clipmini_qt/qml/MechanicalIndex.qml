@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 
 // H / Mechanical flip board: independent plates and a physical center seam.
 // The label never participates in document text, pointer routing or persistence.
@@ -12,14 +13,15 @@ Item {
     property real digitWidth:9
     property real plateHeight:16
     property bool emphasized:false
-    readonly property bool animate:Theme.motion && visible && !!Window.window && Window.window.visible
+    property bool stamp:false
+    readonly property bool animate:!stamp&&Theme.motion && visible && !!Window.window && Window.window.visible
     readonly property string formatted:String(Math.max(1,value)).padStart(2,"0")
-    readonly property color plate:Theme.dark?"#4c493f":"#eee0c1"
+    readonly property color plate:stamp?(Theme.dark?"#f3e8cd":"#493e32"):(Theme.dark?"#4c493f":"#eee0c1")
     readonly property color rim:Theme.dark?"#b6afa0":"#786b57"
     readonly property color hinge:Theme.dark?"#74766a":"#b5a88b"
-    readonly property color ink:Theme.dark?"#f3e8cd":"#493e32"
+    readonly property color ink:stamp?(Theme.dark?"#2e2d28":"#fbf5e8"):(Theme.dark?"#f3e8cd":"#493e32")
     readonly property real gap:1
-    implicitWidth:slots*digitWidth+(slots-1)*gap
+    implicitWidth:slots*digitWidth+(slots-1)*gap+(stamp?5:0)
     implicitHeight:plateHeight
     Accessible.role:Accessible.StaticText
     Accessible.name:"第"+value+"条"
@@ -29,12 +31,49 @@ Item {
         let j=i-(slots-t.length)
         return j>=0?t.charAt(j):""
     }
+    // Approved C / letterpress: a single chamfered impression with two
+    // irregular edge marks, inverted for the dark theme. It follows the
+    // same document gutter but has no independent flip-animation objects.
+    Loader{
+        anchors.centerIn:parent
+        active:counter.stamp
+        width:counter.implicitWidth;height:counter.plateHeight
+        sourceComponent:Component{
+            Item{
+                id:imprint;objectName:"letterpressFace"
+                readonly property real corner:Math.max(2,Math.min(3,width*.12,height*.17))
+                Shape{
+                    anchors.fill:parent
+                    ShapePath{
+                        strokeWidth:0;fillColor:counter.plate
+                        startX:imprint.corner;startY:0
+                        PathLine{x:imprint.width-imprint.corner;y:0}
+                        PathLine{x:imprint.width;y:imprint.corner}
+                        PathLine{x:imprint.width;y:imprint.height-imprint.corner}
+                        PathLine{x:imprint.width-imprint.corner*.7;y:imprint.height}
+                        PathLine{x:imprint.corner*.7;y:imprint.height}
+                        PathLine{x:0;y:imprint.height-imprint.corner}
+                        PathLine{x:0;y:imprint.corner}
+                        PathLine{x:imprint.corner;y:0}
+                    }
+                }
+                Rectangle{x:Math.max(1.5,imprint.corner*.9);y:parent.height*.2;width:1;height:Math.max(2,parent.height*.21);radius:.5;color:counter.ink;opacity:.8}
+                Rectangle{x:parent.width-Math.max(2.5,imprint.corner);y:parent.height*.65;width:1;height:Math.max(2,parent.height*.15);radius:.5;color:counter.ink;opacity:.72}
+                Text{
+                    anchors.centerIn:parent;text:counter.formatted;color:counter.ink
+                    font.family:"Consolas";font.weight:Font.DemiBold
+                    font.pixelSize:Math.min(Math.max(8,Math.round(imprint.height*.70)),Math.floor((imprint.width-4)/Math.max(2,text.length)/.64))
+                    Accessible.ignored:true
+                }
+            }
+        }
+    }
     // Keep a column for the third digit without displaying a spurious leading zero.
     Row{
         anchors.centerIn:parent
         spacing:counter.gap
         Repeater{
-            model:counter.slots
+            model:counter.stamp?0:counter.slots
             delegate:Item{
                 id:tile
                 required property int index

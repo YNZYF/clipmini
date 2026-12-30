@@ -8,7 +8,7 @@ CATEGORIES = ("全部", "文字", "图片", "链接", "收藏")
 def clip_kind(text):
     if text.startswith("[图片] "):
         return "图片"
-    if text.strip().lower().startswith(("https://","http://")):
+    if text.lstrip()[:8].lower().startswith(("https://","http://")):
         return "链接"
     return "文字"
 
@@ -39,7 +39,10 @@ def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=(
         dates.update((day-timedelta(days=i)).isoformat() for i in range(day.weekday()+1))
     page_names={p["id"]:p["title"] for p in pages}
     def match(value, when=""):
-        return (not dates or when in dates) and all(t in value.casefold() for t in terms)
+        if dates and when not in dates:return False
+        if not terms:return True
+        folded=value.casefold()
+        return all(t in folded for t in terms)
     result=[]
     for n in sorted(notes,key=lambda n:(n["date"],n["time"]),reverse=True):
         tags=" ".join("#"+t for t in n["tags"])
@@ -47,16 +50,20 @@ def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=(
         detail=f'{n["date"]}  {page}  {tags}'
         if match(n["text"]+" "+detail,n["date"]):
             result.append(Result("记录",n["text"],detail,n["id"]))
+            if limit>=0 and len(result)>=limit:return result[:limit]
     for t in tasks:
         detail=(("已完成  " + t["completed"]) if t["completed"] else ("待处理  "+ t["due"]))
         if match(t["text"]+" "+detail+" "+page_names.get(t.get("page",""),""), t["completed"] or t["created"]):
             result.append(Result("待办",t["text"],detail,t["id"]))
+            if limit>=0 and len(result)>=limit:return result[:limit]
     for item in snippets:
         detail = item["group"] or "未分类"
         if match(item["title"]+" "+item["text"]+" "+detail):
             result.append(Result("常用",item["title"],detail,item["id"]))
+            if limit>=0 and len(result)>=limit:return result[:limit]
     for text,pinned in clips:
         detail=("收藏  " if pinned else "")+clip_kind(text)+" "+" ".join("#"+t for t in tags_for(text))
         if match(text+" "+detail):
             result.append(Result("剪贴板",text,detail,text))
+            if limit>=0 and len(result)>=limit:return result[:limit]
     return result[:limit]

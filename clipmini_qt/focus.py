@@ -27,8 +27,8 @@ class Focus(QObject):
         self.seq,self.link,self.stage=row[1:] if row else (0,"","idle")
         self.current=self.db.execute("SELECT task,duration,remaining,deadline,rest FROM focus_clock WHERE id=1").fetchone()
         self.last=None
-        host.changed.connect(self.changed)
-        host.changed.connect(self.tasksChanged)
+        host.taskCatalogChanged.connect(self.changed)
+        host.taskCatalogChanged.connect(self.tasksChanged)
 
     @Property("QVariantList",notify=tasksChanged)
     def choices(self):

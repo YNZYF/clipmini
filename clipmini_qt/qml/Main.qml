@@ -304,7 +304,7 @@ ApplicationWindow {
         property bool used:false
         active:used||backend.conversion.active.length>0||backend.conversion.conflicts.length>0
         source:active?"ConversionProgress.qml":""
-        onLoaded:{used=true;item.suppressIdle=Qt.binding(()=>main.visible&&main.section==="settings")}
+        onLoaded:{item.suppressIdle=Qt.binding(()=>main.visible&&main.section==="settings");Qt.callLater(()=>{if(item)used=true})}
     }
     Connections{target:backend.conversion;function onPanelRequested(){main.restoreMain();main.section="格式转换"}
         function onNotice(value){if(main.visible){toast.text=value;toastTimer.restart()}}}

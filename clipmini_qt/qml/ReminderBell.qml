@@ -9,7 +9,7 @@ GlassButton {
     property bool compact: false
     implicitHeight:compact?29:33;padding:compact?6:9;font.pixelSize:compact?12:13
     readonly property int pending:backend.inbox.length
-    text: !pending?"日程":compact ? "提醒 "+backend.inbox.length : "待处理提醒  "+backend.inbox.length
+    text: !pending?"日程":compact ? "提醒 "+pending : "待处理提醒  "+pending
     accent: pending>0
     onClicked:{panel.reminders=!!pending;panel.open()}
     Popup {

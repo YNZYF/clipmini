@@ -27,6 +27,9 @@ import search_center
 
 class Controller(QObject):
     changed = Signal()
+    clipsChanged = Signal()
+    tasksChanged = Signal()
+    taskCatalogChanged = Signal()
     clipArrived = Signal(str)
     copySucceeded = Signal()
     textChanged = Signal()
@@ -129,13 +132,16 @@ class Controller(QObject):
         self.clipboard = QGuiApplication.clipboard()
         self.clipboard.dataChanged.connect(self.capture)
         self._ignore_clip = False
+        self._native_clip_sequence = None
+        self._native_clip_owner = None
         self._last_cleanup = 0
         self._scan = None
         self.cleanupTimer = QTimer(self,interval=20,singleShot=True)
         self.cleanupTimer.timeout.connect(self.cleanupBatch)
         self._next_second = 0
         self._minute = None
-        self.changed.connect(self.invalidateReminders)
+        self._projection_state=self._projection_values()
+        self.changed.connect(self._refresh_projections)
         self._retry_cloud = 0
         self._calendar_day = journal.today()
         self._tools = Features(self)
@@ -151,10 +157,28 @@ class Controller(QObject):
         self._desktop = DesktopGlass(self)
         self._backup_at = 0
         self._undo = {"tasks": [], "clips": []}
-        self.changed.connect(self.inboxChanged)
         self._drafts = {}
         self.draftTimer = QTimer(self, interval=320, singleShot=True)
         self.draftTimer.timeout.connect(self.persistDrafts)
+
+    def _projection_values(self):
+        d=self.work.data
+        # Store commits replace their validated snapshot; field tuples
+        # compare exact values even when unchanged fields are freshly copied.
+        return ((d["history"],d["pinned"],d.get("clip_slots"),d.get("clip_tags"),d.get("image_cleanup")),
+                (self.work.kind,self.work.page,d["tasks"],d["task_options"],d.get("row_pins")),
+                (d["tasks"],d["task_options"],d.get("dismissed"),d.get("repeat_sent")))
+
+    def _refresh_projections(self):
+        current=self._projection_values()
+        old=self._projection_state
+        self._projection_state=current
+        if current[0]!=old[0]:self.clipsChanged.emit()
+        if current[1]!=old[1]:self.tasksChanged.emit()
+        if current[2]!=old[2]:
+            self.taskCatalogChanged.emit()
+            self.invalidateReminders()
+            self.inboxChanged.emit()
 
     @Slot(str,"QVariantMap")
     def stageDraft(self,page,value):
@@ -220,13 +244,13 @@ class Controller(QObject):
     def syncStatus(self): return self._sync
     @Property(str, notify=statusChanged)
     def errorText(self): return self._error
-    @Property("QVariantList", notify=changed)
+    @Property("QVariantList", notify=tasksChanged)
     def tasks(self):
         opts = self.work.data["task_options"]
         return [dict(t, options=opts.get(t["id"],{}), clock=opts.get(t["id"],{}).get("reminder",""),
                      lead=opts.get(t["id"],{}).get("lead_minutes",0))
                 for t in sorted(self.work.rows(), key=lambda t: (t["id"] not in self.work.data.get("row_pins",[]),t.get("position",10**9),bool(t["completed"]),t["due"] or "9999"))] if self.kind=="tasks" else []
-    @Property("QVariantList", notify=changed)
+    @Property("QVariantList", notify=clipsChanged)
     def clips(self):
         data = self.work.data
         slots=data.get("clip_slots",[])
@@ -237,6 +261,16 @@ class Controller(QObject):
         return [dict(text=t,pinned=i in positions,image=self.image_url(t),category=search_center.clip_kind(t),
                      detail=classify(t),tags=data.get("clip_tags",{}).get(t,[]))
                 for i in range(count) for t in (next(fixed if i in positions else normal),)]
+    @Slot(str,result="QVariantList")
+    def searchClipPositions(self,query):
+        terms=query.lower().split()
+        if not terms:return list(range(len(self.work.data["history"])+len(self.work.data["pinned"])))
+        found=[]
+        for i,row in enumerate(self.clips):
+            body=(row["text"]+" "+" ".join(row["tags"])).lower()
+            if all(word in body for word in terms):found.append(i)
+        return found
+
     @Property(bool, notify=changed)
     def paused(self): return bool(self.work.data.get("capture_paused"))
 
@@ -480,7 +514,23 @@ class Controller(QObject):
     @Property(QObject,constant=True)
     def notebook(self):return self._book
 
+    def ignoreNativeClipboard(self,sequence,owner=None):
+        # Windows may notify after native SetClipboardData, and synthesize
+        # another clipboard format on demand. Only our exact sequence or
+        # continued native panel ownership suppresses capture; other writers
+        # are processed normally, not ignored for an arbitrary time window.
+        self._native_clip_sequence=sequence
+        self._native_clip_owner=owner
+
     def capture(self):
+        if self._native_clip_sequence is not None:
+            from .clip_target import clipboard_sequence,clipboard_owner
+            current=clipboard_sequence()
+            if current==self._native_clip_sequence or (self._native_clip_owner is not None and clipboard_owner()==self._native_clip_owner):
+                self._native_clip_sequence=current
+                return
+            self._native_clip_sequence=None
+            self._native_clip_owner=None
         if getattr(self,"_book",None) and self._book.busy:return
         if self.paused or self._ignore_clip or self.assistant.configuring: return
         try:
@@ -612,7 +662,7 @@ class Controller(QObject):
                     self.sync_status("同步异常 · 30 秒后重试")
             if time.monotonic()>=self._backup_at:
                 self._backup_at=time.monotonic()+900
-                try: self.tools.automatic()
+                try: self.tools.scheduleAutomatic()
                 except Exception as exc: failure(self.log,"backup",exc)
             now=datetime.now()
             report=self.tools.prefs["report_time"]

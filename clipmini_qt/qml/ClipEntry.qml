@@ -3,6 +3,9 @@ Rectangle{
     id:row
     required property var modelData
     required property int index
+    // List rendering is deliberately bounded; all copy/paste, search and
+    // full-preview actions still use the original complete modelData.text.
+    readonly property string previewText:modelData.text.length>640?modelData.text.slice(0,640)+"…":modelData.text
     readonly property alias sortingRail:clipRail
     readonly property bool sorting:clipRail.moving
     z:sorting?15:1
@@ -19,7 +22,7 @@ Rectangle{
         rowIndex:row.index;orderBoard:row.ListView.view?row.ListView.view.orderBoard:null
         anchors.fill:parent
         tag:"clip"
-        caption:row.modelData.image?"图片":row.modelData.text
+        caption:row.modelData.image?"图片":row.previewText
         tools:(row.modelData.image?["复制","贴桌面"]:["复制","转待办","转记录","贴桌面"]).concat(row.stored?[]:["收藏"],row.quick?[]:row.modelData.image?["提字","标注"]:["AI","标签"])
         onAction:label=>{
             let t=row.modelData.text

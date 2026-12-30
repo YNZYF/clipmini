@@ -59,6 +59,7 @@ def normalized_zoom(raw):
 
 class Features(QObject):
     changed = Signal()
+    automaticDone=Signal(object,str)
     zoomChanged = Signal()
 
     @Property("QVariantMap", notify=zoomChanged)
@@ -286,6 +287,8 @@ class Features(QObject):
         self._recovery_excerpts={}
         self.removed = []
         self.last_backup = None
+        self._automatic_busy=False
+        self.automaticDone.connect(self._automatic_finished)
         self._layout_state=(self.prefs,deepcopy(self.data.get("dock_profiles",{})))
         host.changed.connect(self._refresh_layout)
         host.changed.connect(self.changed)
@@ -1047,6 +1050,40 @@ class Features(QObject):
             with db:db.execute("DELETE FROM recovery WHERE id=?",(uid,))
             return True
         except Exception:return False
+
+    def scheduleAutomatic(self):
+        """Copy a private allowlisted snapshot on the GUI thread; do JSON
+        encoding, digest and durable backup I/O on one background worker."""
+        if self._automatic_busy:return
+        import threading
+        snap=self.host.work.snapshot()
+        snips=self.snippets
+        opts=deepcopy(self.data["task_options"])
+        folder=self.folder
+        previous=self.last_backup
+        self._automatic_busy=True
+        def work():
+            key=None;error=""
+            try:
+                body=prod.payload(snap,snips,opts)
+                key=(journal.today(),journal.digest(body))
+                if key!=previous:prod.write_backup(folder,body)
+            except Exception as exc:
+                error=type(exc).__name__
+            try:self.automaticDone.emit(key,error)
+            except RuntimeError:pass
+        # Finish an already started atomic backup when Python exits. No Qt
+        # widgets or SQLite connection are touched on this worker.
+        try:threading.Thread(target=work,name="local-automatic-backup").start()
+        except Exception:
+            self._automatic_busy=False
+            raise
+
+    @Slot(object,str)
+    def _automatic_finished(self,key,error):
+        self._automatic_busy=False
+        if error:self.host.log.warning("automatic backup failed %s",error)
+        elif key:self.last_backup=key
 
     def automatic(self):
         data=self.payload()

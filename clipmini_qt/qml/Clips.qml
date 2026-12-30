@@ -51,14 +51,16 @@ ActionShelf{label:"剪贴板工具"
     readonly property bool foldPins:backend.tools.prefs.fold_pins
     property var groups:Array.from(new Set(library.filter(c=>c.pinned).reduce((groups,c)=>groups.concat(c.tags),[])))
     property var results:{
-        let words=query.text.toLowerCase().trim().split(/\s+/)
-        return library.filter(c=>{
+        let needle=query.text.toLowerCase().trim()
+        // Filter the complete local text once in Python and return only
+        // compact row positions; don't lowercase every long clip in QML.
+        let hits=needle?new Set(backend.searchClipPositions(needle)):null
+        return library.filter((c,i)=>{
             if(c.pinned && foldPins && filter.currentIndex===0 && !query.text.trim())return false
             if(filter.currentIndex>=9){
                 if(!c.pinned || !c.tags.includes(filter.currentText.slice(5)))return false
             }else if(filter.currentIndex>0 && filter.currentText!==c.category && filter.currentText!==c.detail && !(filter.currentIndex===4 && c.pinned))return false
-            let body=(c.text+" "+c.tags.join(" ")).toLowerCase()
-            return words.every(w=>body.includes(w))
+            return !hits || hits.has(i)
         })
     }
     property var selectable:Array.from(new Set(results.filter(c=>c.category!=="图片").map(c=>c.text)))
@@ -142,6 +144,7 @@ ActionShelf{label:"处理选中内容"
         boundsBehavior:Flickable.StopAtBounds
         ScrollBar.vertical:ScrollBar{}
         model:root.results
+        cacheBuffer:96
         Label{anchors.centerIn:parent;visible:!root.results.length;text:query.text?"没有匹配的内容":root.foldPins && root.pinCount?"置顶内容已收起":"暂无内容";color:Theme.secondary}
         delegate:ClipEntry {
             fresh:root.newest!=="" && modelData.text===root.newest
@@ -155,7 +158,7 @@ ActionShelf{label:"处理选中内容"
             }
             onRemoving:value=>root.chosen=root.chosen.filter(t=>t!==value)
             readonly property bool selected:root.chosen.includes(modelData.text)
-            readonly property var link:/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim())
+            readonly property var link:modelData.category==="链接"&&modelData.text.length<=4096?/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim()):null
             readonly property string pathText:link ? (link[2]||"").replace(/[?#].*$/,"") : ""
             width:ListView.view.width-8
             height:modelData.image?74:link || summary.lineCount>1?(root.slim?61:67):(root.slim?46:53)
@@ -179,7 +182,7 @@ ActionShelf{label:"处理选中内容"
                         Text{
                             id:summary;width:parent.width
                             text:entry.modelData.image?"截图  ·  "+entry.modelData.text.slice(5,13)+"  "+entry.modelData.text.slice(14,16)+":"+entry.modelData.text.slice(16,18)
-                                :entry.link?entry.link[1]:entry.modelData.text
+                                :entry.link?entry.link[1]:entry.previewText
                             textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:entry.link?1:2
                             elide:Text.ElideRight;color:Theme.ink;font.pixelSize:root.slim?13:14;lineHeight:1.15
                         }

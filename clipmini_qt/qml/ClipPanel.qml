@@ -157,6 +157,7 @@ Window {
             id:list;property var orderBoard:HoldOrder{host:list}
             objectName:"quickClips";Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             spacing:6;model:panel.rows;boundsBehavior:Flickable.StopAtBounds
+            cacheBuffer:96
             ScrollBar.vertical:ScrollBar{}
             Label{anchors.centerIn:parent;visible:list.count===0;text:backend.paused?"已暂停记录":"复制文字或图片后会出现在这里";color:Theme.secondary}
             delegate:ClipEntry{
@@ -167,7 +168,7 @@ Window {
                 readonly property bool picture:modelData.category==="图片"
                 readonly property int order:panel.chosen.indexOf(modelData.text)
                 objectName:"quickClip"+index
-                readonly property var link:/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim())
+                readonly property var link:modelData.category==="链接"&&modelData.text.length<=4096?/^https?:\/\/([^\/?#\s@]+)([\/?#]\S*)?$/i.exec(modelData.text.trim()):null
                 readonly property string pathText:link ? (link[2]||"").replace(/[?#].*$/,"") : ""
                 width:list.width-8;height:picture?84:(link || summary.lineCount>1?62:52);radius:10
                 color:order>=0?Theme.hoverTint:Theme.card
@@ -188,7 +189,7 @@ Window {
                             width:parent.width;anchors.verticalCenter:parent.verticalCenter;spacing:3
                             Text{
                                 id:summary;width:parent.width
-                                text:row.picture?"图片已失效":row.link?row.link[1]:row.modelData.text
+                                text:row.picture?"图片已失效":row.link?row.link[1]:row.previewText
                                 textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:row.link?1:2
                                 elide:Text.ElideRight;color:Theme.ink;font.pixelSize:14;lineHeight:1.14
                             }

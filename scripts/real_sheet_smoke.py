@@ -1,4 +1,4 @@
-"""Use the actual frozen app and real external cell targets in a disposable Windows session."""
+"""Run the source or frozen app against synthetic external targets on a disposable Windows runner."""
 import ctypes as C
 from ctypes import wintypes as W
 import os, subprocess as sp, time, tempfile, pathlib, zipfile, sys, xml.etree.ElementTree as ET
@@ -9,8 +9,10 @@ if os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":
 U=C.windll.user32
 U.GetForegroundWindow.restype=W.HWND
 U.SetProcessDpiAwarenessContext(C.c_void_p(-4))
-ONE="轻延-青花瓷-2701"
+SOURCE_MODE="--source" in sys.argv
+ONE="轻延-青花瓷-2701"+("🙂" if SOURCE_MODE else "")
 MULTI="甲\t乙\n丙\t丁"
+LONG="合成长文本🙂\t单元格\n"+("完整中文记录 "*2400)+"唯一尾部标记"
 def until(f,secs,what):
     end=time.monotonic()+secs
     while time.monotonic()<end:
@@ -49,7 +51,7 @@ def own(h):
     if U.GetForegroundWindow()!=h:
         r=rect(h);click(h, min(180,(r.right-r.left)//2),min(120,(r.bottom-r.top)//2))
     until(lambda:U.GetForegroundWindow()==h,4,"fixture foreground")
-def pick(h,which=0):
+def pick(h,which=0,lock_root=None):
     if U.GetForegroundWindow()!=h:raise RuntimeError("Expected original focused target")
     chord((18,56),(86,47))
     panel=until(lambda:window("轻延 · 剪贴板"),7,"open Alt+V in exact portable")
@@ -58,8 +60,24 @@ def pick(h,which=0):
     # Existing source tests exercise this same visible UI using real mouse coordinates.
     r=rect(panel)
     scale=U.GetDpiForWindow(W.HWND(panel))/96.0
-    click(panel,int(100*scale),int((83+which*58)*scale))
-    until(lambda:not window("轻延 · 剪贴板"),5,"successful single dispatch and panel close")
+    locker=None
+    try:
+        if lock_root is not None:
+            # A separate process genuinely holds the Win32 clipboard lock
+            # during the real row click. It does not read or replace content.
+            ready=lock_root/("lock-"+str(time.time_ns())+".ready")
+            code=("import ctypes,time,pathlib,sys; u=ctypes.windll.user32; "
+                  "end=time.monotonic()+2; "
+                  "exec('while not u.OpenClipboard(None):\\n assert time.monotonic()<end\\n time.sleep(.03)'); "
+                  "pathlib.Path(sys.argv[1]).touch(); time.sleep(.85); u.CloseClipboard()")
+            locker=sp.Popen([sys.executable,"-c",code,str(ready)],creationflags=sp.CREATE_NO_WINDOW)
+            until(ready.exists,3,"independent Win32 clipboard lock held")
+        click(panel,int(100*scale),int((83+which*58)*scale))
+        until(lambda:not window("轻延 · 剪贴板"),5,"successful single dispatch and panel close")
+    finally:
+        if locker:
+            try:locker.wait(timeout=4)
+            except sp.TimeoutExpired:terminate(locker)
 def terminate(p):
     if p and p.poll() is None:
         sp.run(["taskkill","/F","/T","/PID",str(p.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=12)
@@ -99,10 +117,15 @@ def browser_test(root,browser,label):
     # native keyboard target. No Feishu account, network, SDK or private data.
     page.write_text(r"""<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
     <title>QY_GRID_READY</title><style>body{font:18px sans-serif}canvas{border:1px solid #048}
-    textarea{position:absolute;left:1px;top:1px;width:1px;height:1px;opacity:.01;resize:none}</style>
-    <canvas id=canvas width=640 height=320 aria-label="Synthetic test grid"></canvas><textarea id=receiver aria-label="Grid keyboard target"></textarea>
+    #receiver{position:absolute;left:1px;top:1px;width:1px;height:1px;opacity:.01;resize:none}
+    #ordinary{display:block;width:500px;height:38px;margin:12px;resize:none}</style>
+    <textarea id=ordinary aria-label="Synthetic ordinary input"></textarea><canvas id=canvas width=640 height=320 aria-label="Synthetic test grid"></canvas><textarea id=receiver aria-label="Grid keyboard target"></textarea>
     <script>let count=0, key=false, selected=false, cells=[['KEEP','B1','C1'],['A2','B2','C2'],['A3','B3','C3']];
-    const view=document.getElementById('canvas'), input=document.getElementById('receiver'), ctx=view.getContext('2d');
+    const view=document.getElementById('canvas'), input=document.getElementById('receiver'), ordinary=document.getElementById('ordinary'), ctx=view.getContext('2d');
+    const one=__ONE__, longText=__LONG__;
+    let ordinaryEvents=0, ordinaryKey=false;
+    ordinary.onfocus=()=>document.title='QY_ORDINARY_FOCUS';
+    ordinary.oninput=()=>document.title=(ordinary.value===(ordinaryEvents===2?longText:one)&&ordinaryEvents>=1&&ordinaryKey?'QY_ORDINARY_OK_':'QY_ORDINARY_BAD_')+ordinaryEvents;
     function draw(){ctx.clearRect(0,0,640,320);ctx.font='18px sans-serif';
     for(let r=0;r<3;r++)for(let c=0;c<3;c++){
       ctx.fillStyle=selected&&r===1&&c===1?'#d4efff':'#fff';ctx.fillRect(c*190,r*95,190,95);
@@ -111,12 +134,13 @@ def browser_test(root,browser,label):
     view.onclick=()=>{selected=true;draw();input.focus({preventScroll:true});document.title='QY_GRID_READY_FOCUSED';};
     document.addEventListener('keydown',e=>{if(e.code==='KeyV')key=(e.ctrlKey&&!e.shiftKey&&!e.altKey);},true);
     document.addEventListener('paste',e=>{
+      if(document.activeElement===ordinary){ordinaryEvents++;ordinaryKey=key;key=false;return;}
       e.preventDefault();let t=e.clipboardData.getData('text/plain').replace(/\r\n/g,'\n'), rows=t.split('\n').map(s=>s.split('\t'));
-      let good=key&&document.hasFocus()&&document.activeElement===input&&selected&&(count===0?t==='轻延-青花瓷-2701':JSON.stringify(rows)===JSON.stringify([['甲','乙'],['丙','丁']]));
+      let good=key&&document.hasFocus()&&document.activeElement===input&&selected&&(count===0?t===one:JSON.stringify(rows)===JSON.stringify([['甲','乙'],['丙','丁']]));
       rows.forEach((row,r)=>row.forEach((v,c)=>{if(c<2&&r<2)cells[1+r][1+c]=v;}));
-      good=good&&cells[0][0]==='KEEP'&&cells[1][0]==='A2'&&cells[2][0]==='A3'&&(count===0?cells[1][1]==='轻延-青花瓷-2701'&&cells[1][2]==='C2':cells[1][1]==='甲'&&cells[1][2]==='乙'&&cells[2][1]==='丙'&&cells[2][2]==='丁');
+      good=good&&cells[0][0]==='KEEP'&&cells[1][0]==='A2'&&cells[2][0]==='A3'&&(count===0?cells[1][1]===one&&cells[1][2]==='C2':cells[1][1]==='甲'&&cells[1][2]==='乙'&&cells[2][1]==='丙'&&cells[2][2]==='丁');
       draw();document.title=(good?'QY_GRID_OK_':'QY_GRID_BAD_')+(++count);key=false;
-    },true);draw();document.title='QY_GRID_READY_SCRIPT';</script>""",encoding="utf-8")
+    },true);draw();document.title='QY_GRID_READY_SCRIPT';</script>""".replace("__ONE__",__import__("json").dumps(ONE,ensure_ascii=False)).replace("__LONG__",__import__("json").dumps(LONG if SOURCE_MODE else "",ensure_ascii=False)),encoding="utf-8")
     p=sp.Popen([str(browser),"--user-data-dir="+str(profile),"--no-first-run","--disable-sync","--disable-background-networking","--no-default-browser-check","--force-renderer-accessibility","--new-window","--start-maximized",page.as_uri()])
     try:
         h=until(lambda:window("QY_GRID_READY_SCRIPT"),30,label+" web fixture script running")
@@ -125,6 +149,28 @@ def browser_test(root,browser,label):
         # synthetic DOM event or a guessed screen position.
         from clipmini_qt.selection import automation
         client,api=automation();element=client.ElementFromHandle(h)
+        if "--source" in sys.argv:
+            ordinary_condition=client.CreatePropertyCondition(30005,"Synthetic ordinary input")
+            def ordinary():
+                found=element.FindFirst(4,ordinary_condition)
+                if not found:return None
+                q=found.CurrentBoundingRectangle
+                return q if q.right-q.left>100 else None
+            q=until(ordinary,10,label+" ordinary editable text field")
+            r=rect(h);click(h,int((q.left+q.right)/2-r.left),int((q.top+q.bottom)/2-r.top))
+            until(lambda:"QY_ORDINARY_FOCUS" in title(h),5,"ordinary native browser input focused")
+            pick(h,0,root)
+            until(lambda:"QY_ORDINARY_OK_1" in title(h),6,"ordinary input pastes once after real lock releases")
+            time.sleep(.35);assert "QY_ORDINARY_OK_1" in title(h)
+            print("SOURCE:",label,"native Win32 lock released, ordinary input received exact Unicode once",flush=True)
+            # Actual Ctrl+A, actual Alt+V and pointer clicks; no DOM injection.
+            for n in range(2,10):
+                chord((17,29),(65,30))
+                pick(h,2 if n==2 else 0,root if n in (2,6) else None)
+                until(lambda:f"QY_ORDINARY_OK_{n}" in title(h),7,f"exact ordinary input choice {n}")
+                time.sleep(.10)
+                assert f"QY_ORDINARY_OK_{n}" in title(h)
+            print("SOURCE:",label,"9 consecutive real Unicode choices, long text with unique tail, three independent actual locks, each exactly once",flush=True)
         condition=client.CreatePropertyCondition(30005,"Synthetic test grid")
         def canvas():
             found=element.FindFirst(4,condition)
@@ -140,18 +186,19 @@ def browser_test(root,browser,label):
         until(lambda:"QY_GRID_READY_FOCUSED" in title(h),5,label+" real selected canvas cell and focused keyboard receiver")
         pick(h,0)
         until(lambda:"QY_GRID_OK_1" in title(h),5,"actual single-cell output")
-        print("PACKAGED:",label,"actual ordinary tab selected canvas cell received one and only one native Unicode paste",flush=True)
+        print("SOURCE:" if "--source" in sys.argv else "PACKAGED:",label,"actual ordinary tab selected canvas cell received one and only one native Unicode paste",flush=True)
         pick(h,1)
         until(lambda:"QY_GRID_OK_2" in title(h),6,"actual 2x2 TSV cells")
         time.sleep(.4)
         assert "QY_GRID_OK_2" in title(h)
-        print("PACKAGED:",label,"canvas-backed 2x2 selected grid received original tabs/newlines in exactly one paste; neighboring cells unchanged",flush=True)
+        print("SOURCE:" if "--source" in sys.argv else "PACKAGED:",label,"canvas-backed 2x2 selected grid received original tabs/newlines in exactly one paste; neighboring cells unchanged",flush=True)
     except Exception:
-        # Screenshots of only the isolated synthetic test browser and panel.
-        from PIL import ImageGrab
-        where=pathlib.Path(os.environ.get("QY_UI_PREVIEW","sheet-preview"))
-        where.mkdir(parents=True,exist_ok=True)
-        ImageGrab.grab().save(where/(label+"-failure.png"))
+        # No screenshot capture or upload from the source-only public CI path.
+        if not SOURCE_MODE:
+            from PIL import ImageGrab
+            where=pathlib.Path(os.environ.get("QY_UI_PREVIEW","sheet-preview"))
+            where.mkdir(parents=True,exist_ok=True)
+            ImageGrab.grab().save(where/(label+"-failure.png"))
         print("Synthetic browser state:",title(h) if "h" in locals() else "not found",flush=True)
         raise
     finally:terminate(p)
@@ -167,18 +214,21 @@ def calc_test(root):
         chord((17,29),(83,31))
         v=until(lambda:(v if v and v[0] and v[0][0]==ONE else None) if (v:=read_ods(file)) else None,18,"actual Calc saved first cell from quick panel")
         assert v[0][1]=="DO-NOT-TOUCH" and v[1][0]=="SECOND-ROW",v
-        print("PACKAGED: real LibreOffice Calc saved the selected A1 cell; adjacent cells unchanged",flush=True)
+        print(("SOURCE:" if "--source" in sys.argv else "PACKAGED:")+" real LibreOffice Calc saved the selected A1 cell; adjacent cells unchanged",flush=True)
         U.PostMessageW(W.HWND(h),0x10,0,0);time.sleep(.45)
     finally:terminate(p)
 def main():
-    exe=pathlib.Path(sys.argv[1]).resolve()
+    source_mode="--source" in sys.argv
+    exe=None if source_mode else pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True,prefix="QY-Synthetic-") as temp:
         root=pathlib.Path(temp);data=root/"app";data.mkdir()
         s=Store(data/"clipmini-v3.sqlite",data/"unused.json")
+        if source_mode:s.capture(LONG,[])
         s.capture(MULTI,[]);s.capture(ONE,[])
         d=dict(s.data);d["privacy_mode"]="offline";d["auto_update"]=False;d["floating"]={**d.get("floating",{}),"clip_grid":True,"clip_pinned":False,"reduce_motion":True,"translation_key":False,"text_bar":False,"image_bar":False}
         s.commit(d);s.db.close()
-        p=sp.Popen([str(exe),"--data-dir",str(data)])
+        command=[sys.executable,str(pathlib.Path(__file__).resolve().parents[1]/"run_qt.py")] if source_mode else [str(exe)]
+        p=sp.Popen(command+["--data-dir",str(data)])
         try:
             until(lambda:window("轻延 · 3.0.45"),35,"packaged app main window")
             if "--calc-only" not in sys.argv:

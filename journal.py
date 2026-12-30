@@ -203,7 +203,7 @@ def document(notes, tasks, pages=None):
             raise ValueError("记录格式错误")
         if not isinstance(row["tags"], list) or not all(isinstance(t, str) for t in row["tags"]):
             raise ValueError("标签格式错误")
-        result["notes"].append({k: deepcopy(row[k]) for k in ("id", "date", "time", "text", "tags")})
+        result["notes"].append({**{k:row[k] for k in ("id","date","time","text")}, "tags":list(row["tags"])})
         result["notes"][-1].update(page_fields(row))
     if pages is not None:
         checked = check_pages(pages)

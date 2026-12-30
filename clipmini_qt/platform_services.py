@@ -3,6 +3,7 @@ import ctypes
 import sys
 import subprocess
 import threading
+import time
 from pathlib import Path
 from PySide6.QtCore import Qt, QObject, Signal, Slot, QTimer, QAbstractNativeEventFilter, Property
 from PySide6.QtGui import QGuiApplication, QKeySequence
@@ -450,7 +451,7 @@ class Services(QObject):
 
     @Slot("QVariantList",str,result=bool)
     def insertClips(self,items,separator):
-        from .clip_target import target_state
+        from .clip_target import target_state,clipboard_sequence
         if self.clipPending:return False
         if not WIN or QGuiApplication.platformName()!="windows" or not self.clipHandle:
             self.clipResult.emit("请在 Windows 中使用直接粘贴")
@@ -464,8 +465,10 @@ class Services(QObject):
             return False
         # A pinned panel accepts repeated clicks into the same target. Reopen for another application.
         self.clipPending=dict(target=target,items=list(items),sep=separator,
-                              sequence=None,mode=self.host.tools.prefs["clip_paste_mode"],
-                              restored=False,image=False,value="",ticks=0)
+                              sequence=None,initial_sequence=clipboard_sequence(),
+                              mode=self.host.tools.prefs["clip_paste_mode"],
+                              restored=False,image=False,value="",deadline=time.monotonic()+2.3,
+                              prepared=False,locked=False)
         self.clipTimer.start(20)
         return True
 
@@ -476,73 +479,124 @@ class Services(QObject):
 
     def sendClip(self):
         from .clip_target import (target_state,restore_from_panel,physical_keys_held,
-                                  clipboard_sequence,same_text,materialize_text)
+                                  clipboard_sequence,clipboard_owner,put_unicode_text,probe_unicode_text)
         from .clip_paste import paste_keys
         p=self.clipPending
         if not p:return
-        p["ticks"]+=1
         target=p["target"];written=p["sequence"] is not None
         state=target_state(target,self.clipHandle)
-        if state=="changed" or p["ticks"]>=75:
-            self.finishClip("内容保留在剪贴板，未粘贴；请重新选中单元格" if written else
-                            "粘贴位置已改变或快捷键未松开，请重新选择")
+        if state=="changed":
+            self.finishClip("粘贴位置已改变，未发送粘贴，请重新选中原单元格")
             return
-        # All modifiers, the invoking key (including a custom F-key), and mouse must be up.
+        if time.monotonic()>=p["deadline"]:
+            self.finishClip("剪贴板仍被占用，未发送粘贴；稍后重新点选" if p["locked"] else
+                "已超时，未发送粘贴；请松开快捷键并重新选中原单元格")
+            return
         binding=Keys.parse(self.clipHotkey)
-        if physical_keys_held(binding[2] if binding else 0):return
+        key=binding[2] if binding else 0
+        if physical_keys_held(key):return
         if state=="panel":
             if not p["restored"]:
                 p["restored"]=True
                 if not restore_from_panel(target,self.clipHandle):
                     self.finishClip("未能恢复原输入位置，请重新选中单元格")
             return
-        if written:
-            cb=self.host.clipboard
-            ok=clipboard_sequence()==p["sequence"]
-            if ok:
-                ok=(cb.ownsClipboard() and not cb.image().isNull()) if p["image"] else same_text(p["value"])
-                ok=ok and clipboard_sequence()==p["sequence"]
-            if not ok:
-                self.finishClip("剪贴板内容已变化，请重新选择")
+        try:
+            if written:
+                current=clipboard_sequence()
+                if p["image"]:
+                    if current!=p["sequence"]:
+                        self.finishClip("剪贴板内容已被其他程序改变，未发送粘贴；请重新点选")
+                        return
+                    cb=self.host.clipboard
+                    status="ready" if cb.ownsClipboard() and not cb.image().isNull() else "changed"
+                else:
+                    # Windows may synthesize CF_TEXT/other formats while
+                    # retaining this owner. Re-read exact Unicode for that
+                    # sequence; never rewrite or accept a foreign owner.
+                    if clipboard_owner()!=self.clipHandle:
+                        self.finishClip("剪贴板内容已被其他程序改变，未发送粘贴；请重新点选")
+                        return
+                    status=probe_unicode_text(p["value"],current)
+                    if clipboard_sequence()!=current and clipboard_owner()==self.clipHandle:
+                        return
+                    if status=="ready" and current!=p["sequence"]:
+                        p["sequence"]=current
+                        self.host.ignoreNativeClipboard(current,self.clipHandle)
+                if status=="busy":
+                    p["locked"]=True
+                    return
+                if status!="ready" or clipboard_sequence()!=p["sequence"]:
+                    self.finishClip("剪贴板文字或图片已改变，未发送粘贴；请重新点选")
+                    return
+                # Never send to the wrong caret or while physical keys are held.
+                # A changed focus or clip sequence is an abort, not a blind retry.
+                if target_state(target,self.clipHandle)!="ready" or clipboard_sequence()!=p["sequence"]:
+                    self.finishClip("粘贴位置或剪贴板已改变，未发送粘贴")
+                    return
+                if physical_keys_held(key):return
+                if not paste_keys("standard" if p["image"] and p["mode"]=="values" else p["mode"]):
+                    self.finishClip("内容已复制，但未确认粘贴；请检查窗口及权限")
+                    return
+                self.host.log.info("clipboard paste dispatched mode=%s",p["mode"])
+                self.finishClip("")
                 return
-            # The native focus may change while opening a busy clipboard. Check it one last time.
-            if (target_state(target,self.clipHandle)!="ready" or physical_keys_held(binding[2] if binding else 0)
-                    or not paste_keys("standard" if p["image"] and p["mode"]=="values" else p["mode"])):
-                self.finishClip("内容已复制，但未确认粘贴；请检查窗口及权限")
+            if not p["prepared"]:
+                items,sep=p["items"],p["sep"]
+                allowed=set(self.host.work.data["pinned"])|set(self.host.work.data["history"])
+                if not items or not all(isinstance(t,str) and t in allowed for t in items):
+                    self.finishClip("所选内容已变化，请重新选择")
+                    return
+                image=any(t.startswith("[图片] ") for t in items)
+                if image and (len(items)!=1 or not self.host.image_path(items[0])):
+                    self.finishClip("图片已失效或无法拼接")
+                    return
+                value=sep.join(items)
+                if not image and value.startswith("[图片] "):
+                    self.finishClip("无法粘贴图片标记")
+                    return
+                p.update(value=value,image=image,prepared=True)
+            # A user can delete a row internally while a native lock is held.
+            if not all(t in self.host.work.data["pinned"] or t in self.host.work.data["history"] for t in p["items"]):
+                self.finishClip("所选内容已变化，请重新选择")
                 return
-            self.host.log.info("clipboard paste dispatched mode=%s", p["mode"])
-            self.finishClip("")
-            return
-        items,sep=p["items"],p["sep"]
-        allowed=set(self.host.work.data["pinned"])|set(self.host.work.data["history"])
-        if not items or not all(isinstance(t,str) and t in allowed for t in items):
-            self.finishClip("所选内容已变化，请重新选择")
-            return
-        image=any(t.startswith("[图片] ") for t in items)
-        if image and (len(items)!=1 or not self.host.image_path(items[0])):
-            self.finishClip("图片已失效或无法拼接")
-            return
-        value=sep.join(items)
-        if not image and value.startswith("[图片] "):
-            self.finishClip("无法粘贴图片标记")
-            return
-        if not self.host.copyClip(value):
-            self.finishClip("剪贴板忙，请重新点选")
-            return
-        cb=self.host.clipboard
-        if image:
-            if not cb.ownsClipboard() or cb.image().isNull():
-                self.finishClip("图片剪贴板忙，请重新点选")
+            if clipboard_sequence()!=p["initial_sequence"]:
+                self.finishClip("剪贴板已被其他程序改变，未发送粘贴；请重新点选")
                 return
-        else:
-            # Complete Qt/OLE delayed text rendering before the target sees Ctrl+V.
-            # Qt's ownsClipboard() may legitimately become false after flushing.
-            if cb.ownsClipboard():materialize_text()
-            if not same_text(value):
-                self.finishClip("剪贴板忙或文字已变化，请重新点选")
-                return
-        p.update(sequence=clipboard_sequence(),value=value,image=image)
-        self.clipTimer.start(40)
+            if p["image"]:
+                # Retain the existing image path. Do not rewrite a newer clipboard.
+                if not self.host.copyClip(p["value"]):
+                    self.finishClip("图片剪贴板忙，未发送粘贴")
+                    return
+                cb=self.host.clipboard
+                if not cb.ownsClipboard() or cb.image().isNull():
+                    self.finishClip("图片剪贴板忙，未发送粘贴")
+                    return
+                p["sequence"]=clipboard_sequence()
+            else:
+                # Qt/OLE writes can be delayed, temporarily locked, or flush to
+                # a different sequence. A native materialized Unicode buffer
+                # avoids that race. All transient retries happen before a write.
+                ignored=self.host._ignore_clip
+                self.host._ignore_clip=True
+                try:
+                    status,seq=put_unicode_text(p["value"],self.clipHandle,p["initial_sequence"])
+                    if status=="ready":self.host.ignoreNativeClipboard(seq,self.clipHandle)
+                finally:self.host._ignore_clip=ignored
+                if status=="busy":
+                    p["locked"]=True
+                    return
+                if status!="ready":
+                    self.finishClip("剪贴板内容已被其他程序改变，未发送粘贴" if status=="changed" else
+                                    "无法写入剪贴板，未发送粘贴；请重新点选")
+                    return
+                p["sequence"]=seq
+                self.host.copySucceeded.emit()
+            p["locked"]=False
+            self.clipTimer.start(20)
+        except (OSError,ValueError,TypeError,OverflowError) as exc:
+            self.host.log.warning("clipboard transaction failed %s",type(exc).__name__)
+            self.finishClip("无法写入或验证剪贴板，未发送粘贴")
 
     @Slot(str)
     def paste(self,text):

@@ -14,14 +14,14 @@ TextArea{
     property bool compactPage:false
     property bool indexStamp:false
     property int gapPercent:compactPage?138:158
-    onGapPercentChanged:spaceDelay.restart()
+    onGapPercentChanged:{spaceDelay.restart();scheduleMarks()}
     onLengthChanged:if(length===1)spaceDelay.restart()
     readonly property bool slim:compactPage||width<595
-    onSlimChanged:spaceDelay.restart()
+    onSlimChanged:{spaceDelay.restart();scheduleMarks()}
     property int entrySpace:compactPage?7:slim?11:6
     property bool showNumbers:true
     property bool showRules:slim
-    onEntrySpaceChanged:spaceDelay.restart()
+    onEntrySpaceChanged:{spaceDelay.restart();scheduleMarks()}
     property bool spacingBusy:false
     function spaceEntries(){
         if(!snippets||spacingBusy||inputMethodComposing||!visible)return
@@ -29,10 +29,24 @@ TextArea{
         try{backend.notebook.spaceEntries(textDocument,gapPercent,entrySpace)}finally{spacingBusy=false}
     }
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
-    onVisibleChanged:{if(visible){spaceDelay.restart();syncHandles()}else cancelDrag()}
+    onVisibleChanged:{if(visible){spaceDelay.restart();scheduleMarks()}else {cancelDrag();scheduleMarks()}}
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
-    Component.onCompleted:{spaceDelay.restart();syncHandles()}
-    onLineCountChanged:spaceDelay.restart()
+    Component.onCompleted:{spaceDelay.restart();scheduleMarks()}
+    onLineCountChanged:{spaceDelay.restart();scheduleMarks()}
+    onContentHeightChanged:scheduleMarks()
+    onWidthChanged:scheduleMarks()
+    onHeightChanged:scheduleMarks()
+    onFontChanged:scheduleMarks()
+    onLeftPaddingChanged:scheduleMarks()
+    onPreeditTextChanged:scheduleMarks()
+    onOffsetsChanged:scheduleMarks()
+    Connections{target:field.viewport;ignoreUnknownSignals:true
+        function onContentYChanged(){field.scheduleMarks()}
+        function onHeightChanged(){field.scheduleMarks()}
+    }
+    Connections{target:field.Window.window;ignoreUnknownSignals:true
+        function onVisibleChanged(){field.scheduleMarks()}
+    }
     readonly property int indexDigits:Math.max(2,String(Math.max(1,offsets.length)).length)
     readonly property real indexCellWidth:Math.max(8,Math.min(14,Math.round(font.pixelSize*.58)))
     readonly property real indexPlateHeight:Math.max(14,Math.min(23,Math.round(font.pixelSize*.96)))
@@ -63,11 +77,21 @@ TextArea{
         }
         return lines
     }
-    readonly property var marks:{
+    // Force visible block geometry once per layout transaction, rather
+    // than repeatedly as text, height, wrapping and scrolling all emit.
+    property var marks:[]
+    Timer{id:markLayout;interval:0;onTriggered:field.refreshMarksNow()}
+    function scheduleMarks(){if(markLayout)markLayout.restart()}
+    function refreshMarksNow(){
+        markLayout.stop()
+        marks=buildMarks()
+        syncHandles()
+    }
+    function buildMarks(){
         let result=[]
         if(!visible || !Window.window || !Window.window.visible || !width || !offsets.length)return result
+        const body=text
         let scroll=viewport?viewport.contentY:0, limit=scroll+(viewport?viewport.height:height)
-        let layout=entrySpace+gapPercent+leftPadding+contentHeight+width+font.pixelSize+preeditText.length
         let start=Math.max(0,positionAt(leftPadding,scroll))
         let lo=0,hi=offsets.length
         while(lo<hi){
@@ -78,14 +102,13 @@ TextArea{
             if(offsets[i]>length)break
             let rect=positionToRectangle(offsets[i])
             if(rect.y>limit+40)break
-            let newline=text.indexOf("\n",offsets[i]), stop=newline<0?length:newline
+            let newline=body.indexOf("\n",offsets[i]), stop=newline<0?length:newline
             let end=positionToRectangle(Math.min(stop,length))
-            result.push({num:i+1,pos:offsets[i],end:stop+1,identity:bodyAt(offsets[i],stop),
+            result.push({num:i+1,pos:offsets[i],end:stop+1,identity:body.slice(offsets[i],stop),
                          top:rect.y,h:rect.height,span:end.y-rect.y+end.height})
         }
         return result
     }
-    function bodyAt(start,stop){return text.slice(start,stop)}
     function openTextMenu(px,py){
         editContext.x=Math.max(0,Math.min(width-editContext.width,px))
         editContext.y=py
@@ -93,6 +116,7 @@ TextArea{
     }
     function contextAt(px,py){
         if(snippets){
+            if(markLayout.running)refreshMarksNow()
             let at=marks.findIndex(r=>py>=r.top-entrySpace/2&&py<r.top+r.span+entrySpace/2)
             let row=at>=0?rows.itemAt(at):null
             if(row){row.actions.open();return}
@@ -206,6 +230,7 @@ TextArea{
     Shortcut{sequence:"Escape";enabled:field.arranging||!!field.activeRail;onActivated:{field.cancelDrag();if(field.activeRail)field.activeRail.close()}}
     function follow(row,dy){
         if(landing||inputMethodComposing||!viewport)return
+        if(markLayout.running)refreshMarksNow()
         if(!arranging){
             let i=marks.findIndex(r=>r.pos===row.pos)
             if(i<0)return
@@ -263,7 +288,8 @@ TextArea{
         acceptedButtons:Qt.LeftButton
         acceptedModifiers:Qt.NoModifier
         onActiveChanged:{
-            if(active){
+            if(active && field.activeRail){
+                if(markLayout.running)field.refreshMarksNow()
                 let p=point.pressPosition
                 let i=field.marks.findIndex(r=>p.y>=r.top-field.entrySpace/2&&p.y<r.top+r.span+field.entrySpace/2)
                 let item=i>=0?rows.itemAt(i):null

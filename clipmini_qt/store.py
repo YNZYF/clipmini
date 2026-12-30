@@ -13,17 +13,22 @@ import productivity
 def validate(raw):
     if not isinstance(raw, dict):
         raise ValueError("Invalid legacy document")
-    data = deepcopy(raw)
-    notes = data.get("notes", [])
+    # Journal normalization already constructs independent rows. Avoid
+    # copying every historical document twice before validating it.
+    data = deepcopy({k:v for k,v in raw.items() if k not in ("notes","tasks","pages")})
+    notes = raw.get("notes", [])
     if not isinstance(notes, list):
         raise ValueError("Invalid notes")
-    for row in notes:
-        if not isinstance(row, dict) or not isinstance(row.get("text"), str):
+    isolated=[]
+    for item in notes:
+        if not isinstance(item, dict) or not isinstance(item.get("text"), str):
             raise ValueError("Invalid note")
+        row=dict(item)
         row.setdefault("date", "")
         row.setdefault("time", "")
         row.setdefault("tags", [])
-    doc = journal.document(journal.migrate(notes), data.get("tasks", []), data.get("pages", []))
+        isolated.append(row)
+    doc = journal.document(journal.migrate(isolated), raw.get("tasks", []), raw.get("pages", []))
     data.update(notes=doc["notes"], tasks=doc["tasks"], pages=doc.get("pages", []))
     for key in ("history", "pinned"):
         data.setdefault(key, [])
@@ -141,7 +146,12 @@ class Store:
                                 [(k,) for k in self._persisted.keys()-checked.keys()])
         # Keep isolated copies only for fields that actually changed.
         for k in self._persisted.keys()-checked.keys():del self._persisted[k]
-        for k,_ in dirty:self._persisted[k]=deepcopy(checked[k])
+        for k,_ in dirty:
+            # These row shapes are canonical after validate(): immutable
+            # scalars and, for notes only, an independently copied tag list.
+            if k=="notes":self._persisted[k]=[dict(r,tags=list(r["tags"])) for r in checked[k]]
+            elif k in ("tasks","pages"):self._persisted[k]=[dict(r) for r in checked[k]]
+            else:self._persisted[k]=deepcopy(checked[k])
         if any(k in ("notes","tasks","pages") for k,_ in dirty):self.journal_revision+=1
         self.data = checked
 
@@ -235,7 +245,9 @@ class Workspace:
         changed = journal.rewrite_page(old, text, {"id":self.page,"kind":"notes"}, self.day)
         if old == changed:
             return
-        data = deepcopy(self.data)
+        # rewrite_page produces new rows; commit isolates the final data.
+        # Unchanged journal/settings/clipboard fields need no pre-copy.
+        data = dict(self.data)
         ids = {r["id"] for r in old}
         before = data["notes"]
         after = [r for r in before if r["id"] not in ids] + changed
@@ -263,7 +275,7 @@ class Workspace:
     def save_task(self, ident, text, due, clock, lead):
         if self.kind != "tasks":
             raise ValueError("Not a task page")
-        data = deepcopy(self.data)
+        data = dict(self.data,tasks=list(self.data["tasks"]),task_options=dict(self.data["task_options"]))
         old = next((t for t in data["tasks"] if t["id"] == ident), None)
         if ident and old is None:
             raise ValueError("事项已不存在")
@@ -282,21 +294,26 @@ class Workspace:
         self.store.commit(data)
 
     def toggle_task(self, ident):
-        data = deepcopy(self.data)
-        task = next(t for t in data["tasks"] if t["id"] == ident)
-        before = deepcopy(data["tasks"])
+        before=self.data["tasks"]
+        data=dict(self.data,tasks=list(before),task_options=dict(self.data["task_options"]))
+        pos=next(i for i,t in enumerate(data["tasks"]) if t["id"]==ident)
+        task= dict(data["tasks"][pos])
+        data["tasks"][pos]=task
         task["completed"] = "" if task["completed"] else date.today().isoformat()
         productivity.advance_repeating(before, data["tasks"], data["task_options"])
         self.store.commit(data)
 
     def delete_task(self, ident):
-        data = deepcopy(self.data)
+        data = dict(self.data,task_options=dict(self.data["task_options"]))
         data["tasks"] = [t for t in data["tasks"] if t["id"] != ident]
         data["task_options"].pop(ident, None)
         self.store.commit(data)
 
     def apply_cloud(self, doc, sync_state, conflicts=0):
-        data = deepcopy(self.data)
+        # Incoming notes/tasks replace those fields below. Copy only the
+        # metadata we actually mutate before the validated commit.
+        data = dict(self.data,task_options=deepcopy(self.data["task_options"]),
+                    sync_pairs=deepcopy(self.data.get("sync_pairs",{})))
         import uuid
         stamp=time.strftime("%Y-%m-%d %H:%M:%S")
         data["sync_success"]=stamp

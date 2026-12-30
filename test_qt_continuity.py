@@ -1895,6 +1895,103 @@ class Continuity(unittest.TestCase):
         self.assertEqual(self.store.data["clip_tags"],{})
         self.assertEqual(b.work.note_text(),"待保存")
 
+    def test_native_clip_sequence_only_suppresses_our_own_notification(self):
+        from unittest.mock import patch
+        b=self.b
+        b.ignoreNativeClipboard(87)
+        with patch("clipmini_qt.clip_target.clipboard_sequence",return_value=87):
+            b.clipboard.setText("仅合成自身写入")
+        self.assertNotIn("仅合成自身写入",b.work.data["history"])
+        with patch("clipmini_qt.clip_target.clipboard_sequence",return_value=88):
+            b.clipboard.setText("合成外部新复制")
+        self.assertEqual(b.work.data["history"][0],"合成外部新复制")
+        self.assertIsNone(b._native_clip_sequence)
+
+    def test_large_clip_projection_keeps_full_value_without_unrelated_model_reset(self):
+        from PySide6.QtTest import QSignalSpy
+        b=self.b
+        value="中文合成 " * 2400+"不可隐藏尾部标记"
+        b.clipboard.setText(value)
+        b.selectPage("@tasks");b.saveTask("","任务","","",0)
+        clips=QSignalSpy(b.clipsChanged);tasks=QSignalSpy(b.tasksChanged)
+        b.clipboard.setText("第二条合成内容")
+        self.assertEqual(clips.count(),1);self.assertEqual(tasks.count(),0)
+        # Search the exact tail beyond the UI's short visual summary.
+        self.assertEqual(b.searchClipPositions("不可隐藏尾部标记"),[1])
+        self.assertEqual(b.clips[1]["text"],value)
+        b.toggleTask(b.tasks[0]["id"])
+        self.assertEqual(clips.count(),1);self.assertEqual(tasks.count(),1)
+
+    def test_quick_panel_actual_row_click_retries_native_lock_and_dispatches_once(self):
+        # Exercise the genuine QML row, timer, no-activate transaction and
+        # close/feedback lifecycle on the available Qt host. Only Win32
+        # boundary functions are mocked on non-Windows test hosts.
+        from unittest.mock import patch,MagicMock
+        from clipmini_qt import clip_target as native,clip_paste,platform_services as platform
+        from contextlib import ExitStack
+        b=self.b
+        value="合成中文\t列2\n第二行🙂"
+        b.clipboard.setText(value)
+        b.tools.configure(dict(clip_pinned=False,reduce_motion=True))
+        self.load();self.main.show();QTest.qWait(80)
+        b.services.clipRequested.emit();QTest.qWait(120)
+        panel=self.main.property("clipboardPanel")
+        self.assertTrue(panel.isVisible())
+        b.services.clipOrigin=native.Target(901,902,903,904)
+        seq=[10];attempts=[0]
+        def put(v,owner,expected):
+            self.assertEqual(v,value);self.assertEqual(expected,10)
+            attempts[0]+=1
+            if attempts[0]<3:return "busy",None
+            seq[0]=12;return "ready",12
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(platform,"WIN",True))
+            dll=MagicMock();dll.user32.GetAsyncKeyState.return_value=0
+            stack.enter_context(patch.object(platform.ctypes,"windll",dll,create=True))
+            stack.enter_context(patch.object(platform.QGuiApplication,"platformName",return_value="windows"))
+            stack.enter_context(patch.object(native,"target_state",return_value="ready"))
+            stack.enter_context(patch.object(native,"physical_keys_held",return_value=False))
+            stack.enter_context(patch.object(native,"clipboard_sequence",side_effect=lambda:seq[0]))
+            stack.enter_context(patch.object(native,"clipboard_owner",return_value=b.services.clipHandle))
+            stack.enter_context(patch.object(native,"put_unicode_text",side_effect=put))
+            stack.enter_context(patch.object(native,"probe_unicode_text",side_effect=["busy","ready"]))
+            dispatched=stack.enter_context(patch.object(clip_paste,"paste_keys",return_value=True))
+            row=self.visual(panel,"quickClip0")
+            QTest.mouseClick(panel,Qt.LeftButton,Qt.NoModifier,row.mapToScene(QPoint(85,round(row.height()/2))).toPoint())
+            QTest.qWait(300)
+            self.assertFalse(panel.isVisible(),panel.property("feedback"))
+            self.assertEqual(attempts[0],3);dispatched.assert_called_once_with("standard")
+        b._native_clip_sequence=None;b._native_clip_owner=None
+
+    def test_automatic_backup_worker_preserves_snapshot_and_does_not_block_ui(self):
+        import threading
+        from unittest.mock import patch
+        from pathlib import Path
+        import productivity
+        b=self.b;b.editNote("原合成记录");b.flush()
+        started=threading.Event();release=threading.Event()
+        real=productivity.write_backup
+        def slow(folder,data,*args,**kwargs):
+            started.set()
+            if not release.wait(3):raise TimeoutError()
+            return real(folder,data,*args,**kwargs)
+        with patch("productivity.write_backup",side_effect=slow):
+            try:
+                b.tools.scheduleAutomatic()
+                self.assertTrue(started.wait(1))
+                self.assertTrue(b.tools._automatic_busy)
+                b.editNote("新合成记录");b.flush()
+                self.assertEqual(b.noteText,"新合成记录")
+            finally:release.set()
+            for _ in range(100):
+                if not b.tools._automatic_busy:break
+                QTest.qWait(20)
+            self.assertFalse(b.tools._automatic_busy)
+        path=next(b.tools.folder.glob("lenny-*.json"))
+        result=productivity.read_backup(path)
+        self.assertEqual(result["journal"]["notes"][0]["text"],"原合成记录")
+        self.assertNotIn("history",result)
+
     def test_retry_note_undo_after_disk_failure(self):
         self.b.work.write("初稿")
         self.b.work.write("修订")

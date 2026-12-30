@@ -19,7 +19,7 @@ class FrameProvider(QQuickImageProvider):
         self.pins=pins
 
     def requestImage(self, name, size, requestedSize):
-        image=QImage(self.pins._frame)
+        image=QImage(self.pins._preview_frame if name.startswith("preview/") else self.pins._frame)
         size.setWidth(image.width())
         size.setHeight(image.height())
         return image
@@ -39,6 +39,7 @@ class DesktopPins(QObject):
         self.path = self.folder / "cards.json"
         self._temp = tempfile.TemporaryDirectory(prefix="qingyan-capture-")
         self._frame = QImage()
+        self._preview_frame=QImage()
         self._logical = (0, 0)
         self._revision = 0
         self._dragging = False
@@ -55,7 +56,7 @@ class DesktopPins(QObject):
                                   and r.get("kind") in ("text", "image", "task", "zone")][:LIMIT]
         except (OSError, ValueError):
             self.host.log.warning("Desktop card index unavailable")
-        host.changed.connect(self.changed)
+        host.taskCatalogChanged.connect(self.changed)
 
     def install(self,engine):
         engine.addImageProvider("freeze",FrameProvider(self))
@@ -341,6 +342,7 @@ class DesktopPins(QObject):
     @Slot()
     def endCapture(self):
         self._frame = QImage()
+        self._preview_frame=QImage()
         for path in Path(self._temp.name).glob("*.png"):
             try:
                 path.unlink()
@@ -408,6 +410,11 @@ class DesktopPins(QObject):
         if image.isNull():
             return ""
         self._revision+=1
+        if getattr(self,"_provider",False):
+            # Exactly the same rendered pixels, without encoding and reading
+            # a multi-megabyte PNG after every marker. Keep only one frame.
+            self._preview_frame=image
+            return f"image://freeze/preview/{self._revision}"
         path=Path(self._temp.name)/("preview-%s.png" % (self._revision%2))
         return QUrl.fromLocalFile(str(path)).toString() if image.save(str(path),"PNG") else ""
 

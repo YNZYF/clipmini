@@ -96,40 +96,103 @@ def clipboard_sequence():
     return user.GetClipboardSequenceNumber()
 
 
-def same_text(value):
-    """Read only the chosen Unicode value after writing it, not prior clipboard contents."""
+def clipboard_owner():
+    user = C.windll.user32
+    user.GetClipboardOwner.restype = W.HWND
+    return user.GetClipboardOwner() or 0
+
+
+def unicode_clipboard_bytes(value):
+    """CF_UNICODETEXT uses a terminal NUL and Windows line endings."""
+    if not isinstance(value, str) or "\0" in value:
+        raise ValueError("invalid unicode clipboard text")
+    raw=value.replace("\r\n","\n").replace("\n","\r\n").encode("utf-16-le")+b"\0\0"
+    if len(raw)>16*1024*1024:
+        raise ValueError("clipboard value too large")
+    return raw
+
+
+def put_unicode_text(value, owner, expected_sequence):
+    """Materialize one explicit text choice, without Qt/OLE delayed rendering.
+
+    A transient native lock is retryable, but never empty the clipboard if
+    another writer changed it since this click. Ownership of the HGLOBAL
+    transfers to Windows only after SetClipboardData succeeds.
+    """
+    raw=unicode_clipboard_bytes(value)
+    user=C.windll.user32
+    kernel=C.windll.kernel32
+    kernel.GlobalAlloc.argtypes=[W.UINT,C.c_size_t]
+    kernel.GlobalAlloc.restype=W.HANDLE
+    kernel.GlobalLock.argtypes=[W.HANDLE]
+    kernel.GlobalLock.restype=C.c_void_p
+    kernel.GlobalUnlock.argtypes=[W.HANDLE]
+    kernel.GlobalFree.argtypes=[W.HANDLE]
+    kernel.GlobalFree.restype=W.HANDLE
+    user.OpenClipboard.argtypes=[W.HWND]
+    user.SetClipboardData.argtypes=[W.UINT,W.HANDLE]
+    user.SetClipboardData.restype=W.HANDLE
+    if not owner:return ("failed",None)
+    # Avoid allocating a second large block on each busy retry.
+    if not user.OpenClipboard(W.HWND(owner)):
+        return ("busy",None)
+    handle=None
+    transferred=False
+    try:
+        if clipboard_sequence()!=expected_sequence:
+            return ("changed",None)
+        handle=kernel.GlobalAlloc(0x0002|0x0040,len(raw)) # GMEM_MOVEABLE|ZEROINIT
+        if not handle:return ("failed",None)
+        ptr=kernel.GlobalLock(W.HANDLE(handle))
+        if not ptr:return ("failed",None)
+        try:C.memmove(ptr,raw,len(raw))
+        finally:kernel.GlobalUnlock(W.HANDLE(handle))
+        if not user.EmptyClipboard():return ("failed",None)
+        if not user.SetClipboardData(13,W.HANDLE(handle)):return ("failed",None)
+        transferred=True
+    finally:
+        user.CloseClipboard()
+        if handle and not transferred:kernel.GlobalFree(W.HANDLE(handle))
+    # No delayed format and no Qt OLE flush. A different owner here means
+    # another clipboard writer already won the post-close race; do not retry.
+    if clipboard_owner()!=owner:return ("changed",None)
+    return ("ready",clipboard_sequence())
+
+
+def probe_unicode_text(value, expected_sequence=None):
+    """Separate a temporary clipboard lock from an actual changed value."""
     user = C.windll.user32
     kernel = C.windll.kernel32
+    user.GetClipboardData.argtypes=[W.UINT]
     user.GetClipboardData.restype = W.HANDLE
+    kernel.GlobalLock.argtypes=[W.HANDLE]
     kernel.GlobalLock.restype = C.c_void_p
+    kernel.GlobalSize.argtypes=[W.HANDLE]
     kernel.GlobalSize.restype = C.c_size_t
-    if not user.OpenClipboard(None):
-        return False
+    kernel.GlobalUnlock.argtypes=[W.HANDLE]
+    if expected_sequence is not None and clipboard_sequence()!=expected_sequence:return "changed"
+    if not user.OpenClipboard(None):return "busy"
     try:
-        handle = user.GetClipboardData(13)  # CF_UNICODETEXT; requests delayed rendering if needed
-        if not handle:
-            return False
+        if expected_sequence is not None and clipboard_sequence()!=expected_sequence:return "changed"
+        handle = user.GetClipboardData(13)
+        if not handle:return "changed"
         ptr = kernel.GlobalLock(W.HANDLE(handle))
-        if not ptr:
-            return False
+        if not ptr:return "busy"
         try:
             size = kernel.GlobalSize(W.HANDLE(handle))
-            # Bound decoding by the explicitly selected value; clipboard blocks may contain padding.
-            if size < 2 or size > 16 * 1024 * 1024:
-                return False
+            # Bound decoding; compare exactly except Windows CRLF.
+            if size < 2 or size > 16 * 1024 * 1024:return "changed"
             raw = C.string_at(ptr, size - size % 2)
             actual = raw.decode("utf-16-le", errors="replace").split("\0",1)[0]
-            return actual.replace("\r\n","\n") == value.replace("\r\n","\n")
+            if actual.replace("\r\n","\n") != value.replace("\r\n","\n"):return "changed"
         finally:
             kernel.GlobalUnlock(W.HANDLE(handle))
     finally:
         user.CloseClipboard()
+    if expected_sequence is not None and clipboard_sequence()!=expected_sequence:return "changed"
+    return "ready"
 
 
-def materialize_text():
-    """Flush only our newly owned OLE text so other editors can consume it promptly."""
-    try:
-        C.windll.ole32.OleFlushClipboard()
-    except OSError:
-        # Verification of native CF_UNICODETEXT below is authoritative.
-        pass
+def same_text(value):
+    # Keep the existing read-only native QA helper contract.
+    return probe_unicode_text(value)=="ready"

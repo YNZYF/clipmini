@@ -4,7 +4,7 @@ import QtQuick.Layouts
 Rectangle{
     required property var sourceRow
     property bool small:false
-    readonly property bool link:/^https?:/i.test(sourceRow.text)
+    readonly property bool link:sourceRow.category==="链接"
     Layout.preferredWidth:small?28:34;Layout.preferredHeight:small?28:34
     radius:10
     color:Theme.dark?Theme.hoverTint:link?"#d9efed":sourceRow.pinned?"#fae8c5":"#e3ebfa"

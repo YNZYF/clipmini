@@ -19,7 +19,7 @@ DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",paral
               clipboard_ring=True,flip_wheel=True,flip_tab=True,ring_profiles={},ring_groups={},ring_mixed_enabled=True,ring_directory="",
               ring_collision="rename",ring_template="{name}")
 class ConversionManager(QObject):
-    changed=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
+    changed=Signal();settingsChanged=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
         self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status=""
@@ -79,7 +79,7 @@ class ConversionManager(QObject):
         if report:self.message("剪贴板没有本地文件或图片")
         return False
 
-    @Property("QVariantMap",notify=changed)
+    @Property("QVariantMap",notify=settingsChanged)
     def settings(self):
         raw=self.host.work.data.get("conversion_settings",{})
         if not isinstance(raw,dict):raw={}
@@ -142,16 +142,17 @@ class ConversionManager(QObject):
         d=dict(self.host.work.data);d["conversion_settings"]=v
         try:self.host.work.store.commit(d)
         except Exception:self.notice.emit("格式转换设置未保存");return False
-        self.selectionChanged.emit();self.changed.emit();return True
+        self.settingsChanged.emit();self.selectionChanged.emit();self.changed.emit();return True
     @Property("QVariantList",notify=selectionChanged)
     def files(self):return [{"name":Path(x).name,"path":x,"type":extension(x).upper(),"clipboard":x in self._clipboard_source} for x in self._selected]
-    @Property("QVariantList",notify=changed)
+    @Property("QVariantList",constant=True)
     def groups(self):return GROUPS
-    @Property("QVariantList",notify=changed)
+    @Property("QVariantList",notify=settingsChanged)
     def formats(self):
-        order=self.settings.get("order",[])
+        cfg=self.settings
+        order=cfg.get("order",[])
         order=[k for k in order if k in LABELS]+[k for k in LABELS if k not in order]
-        return [{"action":k,"label":LABELS[k][0],"group":group_for(k),"pinned":k in self.settings["pinned"],"hidden":k in self.settings["hidden"]} for k in order]
+        return [{"action":k,"label":LABELS[k][0],"group":group_for(k),"pinned":k in cfg["pinned"],"hidden":k in cfg["hidden"]} for k in order]
     @Slot(str,str)
     def toggleFormat(self,action,field):
         if field not in ("pinned","hidden") or action not in LABELS:return

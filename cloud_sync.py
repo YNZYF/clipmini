@@ -209,7 +209,11 @@ class SyncLoop:
                 return
             cloud, self.state, conflicts = result
             current = self.snapshot()
-            rebased, concurrent = merge(fingerprints(original), current, cloud)
+            # If nothing changed during the worker, the already merged
+            # validated remote document is exactly the three-way rebase.
+            # Avoid hashing every historical row again on the UI thread.
+            if current==original:rebased,concurrent=cloud,0
+            else:rebased, concurrent = merge(fingerprints(original), current, cloud)
             self.apply(rebased, current != rebased, conflicts + concurrent)
             if rebased != cloud:
                 self.schedule()

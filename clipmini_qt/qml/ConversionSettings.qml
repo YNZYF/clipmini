@@ -75,7 +75,7 @@ ColumnLayout {
         }
         Hint{
             objectName:"conversionTriggerHint";Accessible.name:"当前触发修饰键："+c.settings.modifier
-            text:"按住 "+c.settings.modifier+" 拖动资源管理器或桌面的文件，环形菜单会自动出现在光标附近，不需要停留或经过额外入口。拖向格式并松手即可转换；拖出圆环继续原来的 Windows 拖放，松开修饰键或 Esc 取消转换。"
+            text:"按住 "+c.settings.modifier+" 拖动资源管理器或桌面的文件，环形菜单会自动出现在光标附近，不需要停留或经过额外入口。拖向亮起的格式并松手即可转换；继续向外移动可选预设。拖出圆环继续原来的 Windows 拖放，松开修饰键或 Esc 取消。"
         }
         Toggle{title:"先拖拽，再按 "+c.settings.modifier+" 也可触发";key:"late_modifier"}
         Num{title:"环形菜单尺寸（像素）";key:"ring_size";lo:380;hi:560}
@@ -88,7 +88,7 @@ ColumnLayout {
     }
     Card{
         heading:"环形菜单布局";number:"02"
-        Hint{text:"选类别 → 排列正/背面 → 选择真实功能或命名预设。每种文件类别独立保存，工作台始终保留完整目录；混合文件只显示共同支持的目标。"}
+        Hint{text:"预览和实环使用相同扇区方向。拖动排序；点扇区后替换，点中心或＋添加可新增功能。每种文件类别独立保存，工作台始终保留完整目录；混合文件只显示共同支持的目标。"}
         ConversionLayoutEditor{Layout.fillWidth:true;converter:root.c}
         RowLayout{
             visible:c.settings.hidden.length>0||c.settings.hidden_groups.length>0;Layout.fillWidth:true

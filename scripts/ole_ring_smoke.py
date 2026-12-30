@@ -90,7 +90,7 @@ def begin_direct(a,mod=17,late=False):
         x,y=cursor();U.SetCursorPos(x+1,y);time.sleep(.045)
     assert h,"direct donut did not open on genuine OLE file DragEnter"
     assert not win("轻延 · 拖拽识别"),"the invisible probe must have become the actual donut"
-    print("PASS direct real OLE donut",round(time.monotonic()-t,3),"seconds after movement",flush=True)
+    print("PASS direct real OLE donut",round(time.monotonic()-t,3),"seconds after movement","DPI",U.GetDpiForWindow(W.HWND(h)),"physical rect",rect(h),"Qt scale",os.environ.get("QT_SCALE_FACTOR","native"),flush=True)
     return h
 def polar(h,radius,angle):
     x,y=center(h);return round(x+math.cos(angle)*radius),round(y+math.sin(angle)*radius)
@@ -161,6 +161,46 @@ def main():
             progress=until(lambda:win("轻延 · 转换环进度"),3,"in-place progress ring after OLE drop")
             snap(progress,"02-native-progress-ring.png")
             print("PASS direct donut one-motion JPG conversion and in-place progress",flush=True)
+            # Real OLE release on every other visible default front wedge.
+            # The common formats are intentionally on the front, not buried behind BMP/TIFF.
+            for idx,ext in ((1,"webp"),(2,"gif"),(3,"pdf"),(4,"png"),(5,"ico")):
+                prev={q.name for q in source.iterdir()};h=begin()
+                try:
+                    slide(cursor(),target(h,index=idx),16);time.sleep(.15)
+                    snap(h,f"direction-{idx}-{ext}.png")
+                except Exception:escape();raise
+                finish()
+                out=until(lambda:next_output(src,ext,prev),35,"expected direction target "+ext)
+                if ext=="pdf":assert out.read_bytes().startswith(b"%PDF")
+                else:
+                    with Image.open(out) as image:
+                        if ext=="ico":assert image.format=="ICO"
+                        else:assert image.size==(41,27)
+                assert hash(src)==original
+                print("PASS native visible sector",idx,"=>",ext,"source retained",flush=True)
+            # Place the actual cursor close to each working-area corner
+            # before pressing the late modifier. The donut must fit the
+            # monitor, and selecting a painted target still gives the right file.
+            wa=W.RECT();assert U.SystemParametersInfoW(48,0,C.byref(wa),0)
+            for corner,xy in enumerate(((wa.left+9,wa.top+9),(wa.right-10,wa.top+9),
+                                       (wa.left+9,wa.bottom-10),(wa.right-10,wa.bottom-10))):
+                prev={q.name for q in source.iterdir()};a=source_point();start(a,0)
+                try:
+                    slide(a,xy,32);key(17);time.sleep(.08)
+                    deadline=time.monotonic()+6
+                    dx=1 if corner%2==0 else -1;dy=1 if corner<2 else -1
+                    while not (h:=win("轻延 · 格式转换")) and time.monotonic()<deadline:
+                        x0,y0=cursor();U.SetCursorPos(x0+dx,y0+dy);time.sleep(.06)
+                    assert h,"native clamped donut did not open "+str(corner)
+                    l,t,r,b=rect(h);assert l>=wa.left-2 and t>=wa.top-2 and r<=wa.right+2 and b<=wa.bottom+2,(corner,rect(h),tuple(xy))
+                    # A corner can make the starting point lie over the
+                    # ring; move through the hub before explicitly aiming.
+                    slide(cursor(),center(h),22)
+                    slide(cursor(),target(h,index=1),16);time.sleep(.09)
+                    snap(h,f"edge-{corner}-webp.png")
+                except Exception:escape();raise
+                finish();converted(src,"webp",prev);assert hash(src)==original
+                print("PASS real corner",corner,"aligned at physical bbox",(l,t,r,b),flush=True)
             # Tab and wheel both present the back face without a gate. First back action is AVIF
             # with the default six-item front face for a PNG source.
             for flip,name in ((flip_tab,"03-native-back-tab.png"),(flip_wheel,"04-native-back-wheel.png")):
@@ -234,6 +274,29 @@ def main():
             finish(18);converted(src,"qoi",prev)
             assert hash(src)==original and not list(other.iterdir())
             print("PASS persisted custom WebP/QOI fronts and backs actually convert; source-near location independent of workbench; repeats preserve original",flush=True)
+            # Start from an explicit multi-selection (two generated PNGs).
+            # Both outputs must be the exact user-selected target, no source changes.
+            multi=root/"QY_OLE_MULTI";multi.mkdir()
+            files=[multi/"Alpha.png",multi/"Beta.png"]
+            for j,file in enumerate(files):Image.new("RGBA",(41,27),(60+j*80,120,180,200)).save(file)
+            hashes=[hash(file) for file in files]
+            sp.Popen(["explorer.exe","/n,/select,"+str(files[0])]);mh=until(lambda:win(multi.name),20,"multi Explorer")
+            try:
+                activate(mh);U.MoveWindow(W.HWND(mh),sw//6,20,(sw*2)//3,shgt-60,True);time.sleep(.3)
+                a=until(lambda:item(mh,files[0].name),10,"multi synthetic source")
+                move(a);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
+                key(17);key(65);key(65,False);key(17,False);time.sleep(.25)
+                h=begin_direct(a,18)
+                try:slide(cursor(),target(h,count=1),17);time.sleep(.09);snap(h,"multi-native-webp.png")
+                except Exception:escape(18);raise
+                finish(18)
+                for file,v in zip(files,hashes):
+                    until(lambda f=file:f.with_suffix(".webp").is_file(),30,"real multi output")
+                    assert hash(file)==v
+                    with Image.open(file.with_suffix(".webp")) as im:assert im.size==(41,27)
+                print("PASS real Explorer multi-selection converts both files beside their sources",flush=True)
+            finally:U.PostMessageW(W.HWND(mh),0x10,0,0)
+
         finally:
             escape(mod)
             if sh:U.PostMessageW(W.HWND(sh),0x10,0,0)

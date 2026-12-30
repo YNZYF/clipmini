@@ -9,6 +9,19 @@ SAMPLES={"图片":["png"],"PDF":["pdf"],"文字":["md"],"数据":["csv"],"音频
          "视频":["mp4"],"压缩包":["zip"],"字幕":["srt"],"混合文件":["png","pdf"],"其他文件":["bin"]}
 LIMITS={"front":6,"back":8}
 PACK="@pack"
+# Common conversions first; the less frequently used formats and tools remain
+# reachable on the second face. Explicit user ordering and saved profiles win.
+QUICK_ORDER={
+    "图片":("png","jpg","webp","gif","pdf","image_edit","ico","avif","bmp","tiff","apng","tga","ppm","qoi"),
+    "PDF":("pdf_png","pdf_jpg","pdf_merge","pdf_compress","pdf_split"),
+    "文字":("txt","md","html"),
+    "数据":("xlsx","csv","json","tsv","yaml","xml","toml","jsonl"),
+    "音频":("mp3","wav","m4a","flac","aac","ogg"),
+    "视频":("mp4","mov","webm","mkv","extract_mp3","video_gif","avi","extract_aac"),
+    "压缩包":("extract","zip","7z","tar","targz"),
+    "字幕":("srt","vtt","ass","ssa")
+}
+
 
 def profile_for(paths):
     groups={next((g for g,types in INPUT_TYPES.items() if extension(p) in types),"其他文件") for p in paths}

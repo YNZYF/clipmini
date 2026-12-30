@@ -7,7 +7,9 @@ Item {
     id: root
     objectName: "conversionPage"
     property var converter: backend.conversion
-    property string category: "all"
+    property string category: "quick"
+    readonly property bool quick:category==="quick"
+    readonly property bool advanced:category!=="quick"&&category!=="history"
     property string selectedAction: ""
     property string selectedLabel: ""
     property string selectedGroup: ""
@@ -21,9 +23,13 @@ Item {
         selectedAction=action.action;selectedLabel=action.label;selectedGroup=group;selectedHint=action.hint
     }
     function setCategory(key) { category=key;scroll.contentItem.contentY=0 }
+    function acceptFiles(urls){
+        if(quick){if(!converter.quickUrls(urls)&&converter.files.length)setCategory("all")}
+        else converter.addUrls(urls)
+    }
     FileDialog {
         id:chooser;title:"选择要在本机转换的文件";fileMode:FileDialog.OpenFiles
-        onAccepted:converter.addUrls(Array.from(selectedFiles).map(x=>String(x)))
+        onAccepted:root.acceptFiles(Array.from(selectedFiles).map(x=>String(x)))
     }
     FolderDialog{id:outDir;title:"选择本机输出文件夹";onAccepted:converter.setDirectoryUrl(String(selectedFolder))}
     component SmallLabel: Label {
@@ -119,7 +125,7 @@ Item {
         anchors.fill:parent;spacing:9
         FrostPane {
             id:dropCard
-            Layout.fillWidth:true;Layout.preferredHeight:fileCount||root.height<470?77:93;radius:20
+            Layout.fillWidth:true;Layout.preferredHeight:root.quick&&!root.fileCount&&root.height>=480?118:82;radius:20
             border.color:drop.containsDrag?Theme.ring:Theme.outline
             RowLayout {
                 anchors.fill:parent;anchors.margins:13;spacing:10
@@ -140,18 +146,18 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth:true;spacing:4
                     Label{
-                        Layout.fillWidth:true;text:drop.containsDrag?"松手添加到转换工作台":root.fileCount?"已选择 "+root.fileCount+" 个文件":"拖入文件，随心转换"
+                        Layout.fillWidth:true;text:drop.containsDrag?(root.quick?"松手，直接选择转换格式":"松手添加文件"):root.fileCount?"已选择 "+root.fileCount+" 个文件":root.quick?"拖入文件即转换":"添加需要转换的文件"
                         font.pixelSize:16;font.weight:Font.DemiBold;color:Theme.ink;elide:Text.ElideRight
                     }
-                    SmallLabel{objectName:"conversionHotkeyHint";Layout.fillWidth:true;elide:Text.ElideRight;text:root.fileCount?root.converter.choices.length+" 项共同支持的操作 · 不覆盖源文件":"支持 "+root.totalFormats+" 项操作 · 本地离线 · "+converter.settings.hotkey}
+                    SmallLabel{objectName:"conversionHotkeyHint";Layout.fillWidth:true;elide:Text.ElideRight;text:root.fileCount?root.converter.choices.length+" 项共同支持 · 保留源文件":root.quick?"资源管理器按住 "+converter.settings.modifier+" 拖动 · "+converter.settings.hotkey:"支持 "+root.totalFormats+" 项操作 · 本地离线 · "+converter.settings.hotkey}
                 }
-                GlassButton{objectName:"formatChoose";text:"添加文件";accent:false;onClicked:chooser.open()}
-                GlassButton{objectName:"formatClipboard";text:"剪贴板";glyph:root.width>580?"clip":"";onClicked:converter.fromClipboard()}
+                GlassButton{objectName:"formatChoose";text:root.quick?"选择文件":"添加文件";accent:root.quick;onClicked:chooser.open()}
+                GlassButton{objectName:"formatClipboard";text:"剪贴板";glyph:root.width>580?"clip":"";onClicked:{if(root.quick){if(!converter.quickClipboard()&&converter.files.length)root.setCategory("all")}else converter.fromClipboard()}}
             }
             DropArea {
                 id:drop;anchors.fill:parent
                 onEntered:e=>{if(e.hasUrls)e.accept(Qt.CopyAction);else e.accepted=false}
-                onDropped:e=>{if(e.hasUrls){converter.addUrls(Array.from(e.urls).map(x=>String(x)));e.accept(Qt.CopyAction)}}
+                onDropped:e=>{if(e.hasUrls){const paths=Array.from(e.urls).map(x=>String(x));e.accept(Qt.CopyAction);Qt.callLater(()=>root.acceptFiles(paths))}}
             }
         }
         SheetSurface {
@@ -177,15 +183,16 @@ Item {
                         GlassButton{text:"×";quiet:true;implicitWidth:26;implicitHeight:26;onClicked:converter.remove(index);Accessible.name:"移除 "+modelData.name}
                     }
                 }
-                GlassButton{text:"环形选择";glyph:"convert";onClicked:converter.showSelectionRing()}
+                GlassButton{objectName:"formatQuickRing";text:root.quick?"选择格式":"环形选择";glyph:"convert";accent:root.quick;onClicked:if(!converter.showSelectionRing())root.setCategory("all")}
                 GlassButton{text:"清空";objectName:"formatClear";quiet:true;onClicked:converter.clear()}
             }
         }
         Flow {
             id:tabs;Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height;spacing:3
-            CategoryChip{key:"all";text:"全部"}
+            CategoryChip{key:"quick";text:"快速转换"}
+            CategoryChip{key:"all";text:"全部格式 "+root.totalFormats}
             Repeater{
-                model:converter.catalog
+                model:root.advanced?converter.catalog:[]
                 delegate:CategoryChip{
                     required property var modelData
                     key:modelData.id;text:modelData.group
@@ -200,8 +207,20 @@ Item {
             ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
             ColumnLayout {
                 width:Math.max(0,scroll.availableWidth-6);spacing:9
+                SheetSurface{
+                    visible:root.quick&&!root.fileCount;Layout.fillWidth:true;implicitHeight:74;radius:15
+                    RowLayout{
+                        anchors.fill:parent;anchors.margins:12;spacing:9
+                        ColumnLayout{
+                            Layout.fillWidth:true;spacing:4
+                            Label{Layout.fillWidth:true;text:"拖入 → 选择格式 → 完成";color:Theme.ink;font.pixelSize:15;font.bold:true}
+                            SmallLabel{Layout.fillWidth:true;wrapMode:Text.Wrap;text:"默认保存到源文件旁，不覆盖原文件。更多格式、参数与批量操作可在全部格式中设置。"}
+                        }
+                        GlassButton{text:"全部格式";objectName:"formatBrowseAll";quiet:true;onClicked:root.setCategory("all")}
+                    }
+                }
                 RowLayout {
-                    visible:root.category!=="history";Layout.fillWidth:true
+                    visible:root.advanced;Layout.fillWidth:true
                     Label{
                         text:root.category==="all"?"格式能力目录":"目标格式";color:Theme.ink;font.pixelSize:14;font.bold:true
                     }
@@ -209,15 +228,15 @@ Item {
                     SmallLabel{text:root.fileCount?"高亮目标可使用 · 灰色暂不兼容":"先选择格式或添加文件"}
                 }
                 GridLayout {
-                    visible:root.category!=="history"
+                    visible:root.advanced
                     Layout.fillWidth:true;columns:root.category==="all"&&root.width>=565?2:1;columnSpacing:9;rowSpacing:9
                     Repeater {
-                        model:root.category==="history"?[]:root.filtered
+                        model:root.advanced?root.filtered:[]
                         delegate:FormatCard{required property var modelData;groupData:modelData;Layout.preferredWidth:1}
                     }
                 }
                 FrostPane {
-                    visible:root.category!=="all"&&root.category!=="history"&&!!root.selectedAction&&root.filtered.some(g=>g.group===root.selectedGroup)
+                    visible:root.advanced&&root.category!=="all"&&!!root.selectedAction&&root.filtered.some(g=>g.group===root.selectedGroup)
                     Layout.fillWidth:true;implicitHeight:quickParams.implicitHeight+24;radius:18
                     ColumnLayout {
                         id:quickParams;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12;spacing:8
@@ -263,9 +282,13 @@ Item {
                     }
                 }
                 ColumnLayout {
-                    visible:root.category==="history"||root.category==="all";Layout.fillWidth:true;spacing:8
-                    SectionTitle{text:"本机任务";number:"01"}
-                    SmallLabel{visible:!converter.active.length;text:"没有进行中的转换"}
+                    visible:root.quick||root.category==="history"||root.category==="all";Layout.fillWidth:true;spacing:8
+                    RowLayout{
+                        Layout.fillWidth:true;visible:converter.active.length>0
+                        SectionTitle{text:"转换中"}
+                        Item{Layout.fillWidth:true}
+                        SmallLabel{text:converter.active.length+" 个任务"}
+                    }
                     Repeater {
                         model:converter.active
                         delegate:FrostPane{
@@ -286,8 +309,13 @@ Item {
                             }
                         }
                     }
-                    SectionTitle{text:"最近转换";number:"02"}
-                    SmallLabel{visible:!converter.results.length;text:"转换完成后，会在这里显示文件与结果。"}
+                                        RowLayout{
+                        Layout.fillWidth:true
+                        SectionTitle{text:"最近转换"}
+                        Item{Layout.fillWidth:true}
+                        GlassButton{visible:root.quick&&converter.results.length>4;text:"全部记录";quiet:true;onClicked:root.setCategory("history")}
+                    }
+                    SmallLabel{visible:!converter.results.length;text:"转换完成后，直接在这里打开结果或所在文件夹。"}
                     Repeater{
                         model:root.category==="history"?converter.results:converter.results.slice(0,4)
                         delegate:FrostPane{
@@ -305,10 +333,8 @@ Item {
                                 RowLayout{
                                     visible:modelData.ok;Layout.fillWidth:true
                                     GlassButton{text:"打开文件";accent:true;onClicked:converter.openFile(modelData.path)}
-                                    ActionShelf{label:"结果工具";columns:2;cell:104
-                                        GlassButton{text:"打开目录";onClicked:converter.openFolder(modelData.path)}
-                                        GlassButton{text:"复制路径";onClicked:if(converter.copyPath(modelData.path))confirm()}
-                                    }
+                                    GlassButton{text:"打开目录";onClicked:converter.openFolder(modelData.path)}
+                                    GlassButton{text:"复制路径";quiet:true;onClicked:if(converter.copyPath(modelData.path))confirm()}
                                 }
                             }
                         }
@@ -318,7 +344,7 @@ Item {
         }
         FrostPane {
             id:actionBar
-            radius:19;Layout.fillWidth:true;Layout.preferredHeight:77
+            visible:root.advanced;radius:19;Layout.fillWidth:true;Layout.preferredHeight:77
             RowLayout {
                 anchors.fill:parent;anchors.margins:11;spacing:9
                 ColumnLayout{

@@ -51,7 +51,7 @@ def select_wedge(window,index):
     scroll_settings_to(window,"ringLayoutPreview")
     preview=item(window,"ringLayoutPreview")
     radius=preview.property("outerRadius")*.68
-    angle=-math.pi/2+index*2*math.pi/preview.property("capacity")
+    angle=-math.pi/2+index*2*math.pi/preview.property("displayCount")
     p=preview.mapToScene(QPointF(preview.width()/2+math.cos(angle)*radius,preview.height()/2+math.sin(angle)*radius))
     QTest.mouseClick(window,Qt.LeftButton,Qt.NoModifier,QPoint(round(p.x()),round(p.y())))
     QTest.qWait(150)
@@ -81,6 +81,7 @@ class Workbench(unittest.TestCase):
                 catalog=b.conversion.catalog
                 self.assertEqual(len(catalog),8)
                 self.assertEqual(sum(len(x["actions"]) for x in catalog),53)
+                self.assertEqual(page.property("category"),"quick");tap(main,"formatCategory-all")
                 self.assertTrue(item(main,"formatTarget-webp").property("enabled"))
                 self.assertIn("HEIC/HEIF",catalog[0]["hint"])
                 self.assertIn("RAR",catalog[-2]["hint"])
@@ -129,7 +130,7 @@ class Workbench(unittest.TestCase):
                 self.assertTrue((root/"sample.jpg").is_file())
                 b.conversion.close_ring();QTest.qWait(120)
                 tap(main,"formatClear");self.assertFalse(b.conversion.files)
-                tap(main,"formatCategory-subtitle");tap(main,"formatTarget-vtt")
+                tap(main,"formatCategory-all");tap(main,"formatCategory-subtitle");tap(main,"formatTarget-vtt")
                 sub=root/"dialog.srt";sub.write_text("1\n00:00:01,000 --> 00:00:02,500\nSynthetic dialogue\n",encoding="utf-8")
                 b.conversion.addUrls([QUrl.fromLocalFile(str(sub)).toString()]);QTest.qWait(130)
                 self.assertTrue(page.property("selectedReady"))
@@ -162,7 +163,7 @@ class Workbench(unittest.TestCase):
                 wedge=item(main,"ringLayoutPreview")
                 def point(i):
                     r=wedge.property("outerRadius")*.68
-                    a=-math.pi/2+i*2*math.pi/wedge.property("capacity")
+                    a=-math.pi/2+i*2*math.pi/wedge.property("displayCount")
                     q=wedge.mapToScene(QPointF(wedge.width()/2+math.cos(a)*r,wedge.height()/2+math.sin(a)*r))
                     return QPoint(round(q.x()),round(q.y()))
                 front=list(b.conversion.settings["ring_profiles"]["图片"]["front"])
@@ -180,7 +181,7 @@ class Workbench(unittest.TestCase):
                 before_back=list(b.conversion.settings["ring_profiles"]["图片"]["back"]);self.assertTrue(before_back)
                 select_wedge(main,0);scroll_settings_to(main,"profileRemove");tap(main,"profileRemove")
                 self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["back"],before_back[1:])
-                select_wedge(main,len(before_back)-1)
+                scroll_settings_to(main,"profileAddSlot");tap(main,"profileAddSlot")
                 scroll_settings_to(main,"layoutAction-jpg");tap(main,"layoutAction-jpg")
                 self.assertEqual(b.conversion.settings["ring_profiles"]["图片"]["back"][-1],"jpg")
                 scroll_settings_to(main,"profilePin");tap(main,"profilePin")

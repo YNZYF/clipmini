@@ -22,7 +22,7 @@ class ConversionManager(QObject):
     changed=Signal();settingsChanged=Signal();selectionChanged=Signal();ringChanged=Signal();flip=Signal();notice=Signal(str);panelRequested=Signal()
     def __init__(self,host):
         super().__init__(host);self.host=host;self._selected=[];self._ring_paths=[];self._ring_options=[]
-        self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status=""
+        self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status="";self._ring_window=None
         self._drag_active=False;self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set()
         self._ring_timer=QTimer(self,interval=4500,singleShot=True);self._ring_timer.timeout.connect(self.close_ring)
         self.gesture=DragGesture(self);self.key_registered=False;self.key_id=0;self._waiting=[];self._running={}
@@ -202,7 +202,7 @@ class ConversionManager(QObject):
     def _profile_ids(self,group):
         saved=self.settings["ring_profiles"].get(group)
         if saved is not None:return {k:list(v) for k,v in saved.items()}
-        rows,front=self._ring_rows(self._sample_rows(group),None)
+        rows,front=self._ring_rows(self._sample_rows(group),group)
         return {"front":[r["id"] for r in rows[:front]],"back":[r["id"] for r in rows[front:]]}
     def _extras(self,group):
         settings=self.settings;return profiles.extras(group,settings["ring_groups"],settings["presets"])
@@ -332,17 +332,61 @@ class ConversionManager(QObject):
         return {"percent":percent,"count":count,"done":done==count and count>0,
                 "ok":done==count and count>0 and all(j.get("ok") for j in finished),
                 "conflicts":len(conflicts),"active":len(active)}
-    def geometry(self,point,w,h,gate=False):
-        screen=QGuiApplication.screenAt(point) or QGuiApplication.primaryScreen()
-        if not screen:return {"x":point.x(),"y":point.y(),"w":w,"h":h}
-        area=screen.availableGeometry();w=min(w,area.width());h=min(h,area.height())
-        x=point.x()+24 if gate else point.x()-w//2;y=point.y()+20 if gate else point.y()-h//2
+    @staticmethod
+    def fit_geometry(point,area,w,h,gate=False):
+        # A ring is square even on a very small working area. Qt logical
+        # screen rectangles can have negative origins and mixed-DPI gaps.
+        if w==h:w=h=min(w,h,area.width(),area.height())
+        else:w,h=min(w,area.width()),min(h,area.height())
+        x,y=(point.x()+24,point.y()+20) if gate else (point.x()-w//2,point.y()-h//2)
         if gate and x+w>area.right():x=point.x()-w-24
         if gate and y+h>area.bottom():y=point.y()-h-20
-        return dict(x=max(area.left(),min(x,area.right()-w+1)),y=max(area.top(),min(y,area.bottom()-h+1)),w=w,h=h)
+        return dict(x=max(area.left(),min(x,area.right()-w+1)),
+                    y=max(area.top(),min(y,area.bottom()-h+1)),w=w,h=h)
+    def geometry(self,point,w,h,gate=False):
+        screen=QGuiApplication.screenAt(point)
+        if not screen:
+            # Avoid choosing the primary screen just because the pointer lies
+            # on a mixed-DPI virtual-desktop seam.
+            screens=QGuiApplication.screens()
+            def distance(s):
+                a=s.geometry()
+                dx=max(a.left()-point.x(),0,point.x()-a.right())
+                dy=max(a.top()-point.y(),0,point.y()-a.bottom())
+                return dx*dx+dy*dy
+            screen=min(screens,key=distance) if screens else None
+        if not screen:return {"x":point.x()-w//2,"y":point.y()-h//2,"w":w,"h":h}
+        # Choose the Qt screen BEFORE revealing the native window. Moving an
+        # already-active OLE target to another screen can recreate its HWND.
+        if not gate and self._ring_window and not self._ring_window.isVisible() and self._ring_window.screen()!=screen:
+            self._ring_window.setScreen(screen)
+        return self.fit_geometry(point,screen.availableGeometry(),w,h,gate)
+    @Slot(QObject)
+    def registerRingWindow(self,window):self._ring_window=window
+    @Slot(QObject,result="QVariantMap")
+    def ringPointer(self,window):
+        # Native OLE and Qt's QML Canvas must use the same logical local
+        # coordinates. QWindow handles per-monitor scaling; do not rescale a
+        # native point by the current/primary monitor ratio.
+        p=window.mapFromGlobal(QCursor.pos())
+        return {"x":p.x(),"y":p.y()}
+    @Slot("QVariantList",result=bool)
+    def quickUrls(self,urls):
+        valid,skipped,_=self.get_options(self.from_urls(urls),menu=False)
+        if not valid:self.message("请选择实际存在的本地文件");return False
+        self._selected=list(valid);self._clipboard_source={};self.selectionChanged.emit()
+        self.message(f"已选择 {len(valid)} 个本地文件"+(f"，跳过 {len(skipped)} 个不支持文件" if skipped else ""))
+        return self.showSelectionRing()
+    @Slot(result=bool)
+    def quickClipboard(self):
+        return bool(self._from_clipboard(True) and self.showSelectionRing())
     def _ring_rows(self,rows,profile=None):
         """Profile faces are explicit; incompatible actual targets never appear."""
         result=[]
+        cfg=self.settings
+        if profile in profiles.QUICK_ORDER and not cfg["order"] and profile not in cfg["ring_profiles"]:
+            priority=profiles.QUICK_ORDER[profile]
+            rows=sorted(rows,key=lambda r:(r["action"] not in cfg["pinned"],priority.index(r["action"]) if r["action"] in priority else len(priority)))
         for row in rows:
             a=dict(row);children=[]
             if a["quality"]:
@@ -388,7 +432,7 @@ class ConversionManager(QObject):
     def open_probe(self,p):
         if self._stage:self.close_ring()
         self._drag_active=True;self._click_mode=False;self._preview=False
-        self._stage=1;size=self.settings["ring_size"];self._geometry=self.geometry(p,size,size);self.ringChanged.emit()
+        size=self.settings["ring_size"];self._geometry=self.geometry(p,size,size);self._stage=1;self.ringChanged.emit()
     @Slot(QObject)
     def mask(self,window):
         if not window:return
@@ -467,9 +511,10 @@ class ConversionManager(QObject):
     @Slot(str,str,"QVariantList",result=bool)
     def dropRing(self,action,quality,urls):
         valid,_,rows=self.get_options(self.from_urls(urls))
+        delta=QCursor.pos()-self._entered if self._entered is not None else None
         if (self._stage!=2 or self._click_mode or not self.gesture.valid_drop() or valid!=self._ring_paths or
-                action not in [r["action"] for r in rows] or not self._entered or
-                (QCursor.pos()-self._entered).manhattanLength()<15):
+                action not in [r["action"] for r in rows] or delta is None or
+                delta.x()*delta.x()+delta.y()*delta.y()<144):
             self.close_ring();return False
         return self._start_ring_job(valid,action,quality)
     @Slot(str,str,result=bool)

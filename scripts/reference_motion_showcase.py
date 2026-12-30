@@ -197,7 +197,7 @@ def capture():
             QTest.keyClick(w,Qt.Key_Down);series(w,"05_menu",n=14,start=1)
             QTest.keyClick(w,Qt.Key_Escape);QTest.qWait(100)
             # 06/07. Real conversion button shine on hover and spark on actual action.
-            click(w,"sideNav8",300);click(w,"formatCategory-image",180);click(w,"formatTarget-webp",160)
+            click(w,"sideNav8",300);click(w,"formatCategory-all",180);click(w,"formatCategory-image",180);click(w,"formatTarget-webp",160)
             original_file=root/"synthetic.png";Image.new("RGB",(210,140),(34,117,188)).save(original_file)
             original_bytes=original_file.read_bytes()
             b.conversion.addUrls([QUrl.fromLocalFile(str(original_file)).toString()]);QTest.qWait(250)

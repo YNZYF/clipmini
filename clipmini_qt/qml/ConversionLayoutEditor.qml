@@ -8,7 +8,7 @@ Item{
     required property var converter
     property string profileName:"图片"
     property string faceName:"front"
-    property int selectedSlot:0
+    property int selectedSlot:-1
     property string categorySearch:""
     property string functionSearch:""
     property string filterName:"all"
@@ -42,8 +42,8 @@ Item{
             groupActions=next
         }else assign(selectedSlot,action)
     }
-    function selectProfile(name){profileName=name;selectedSlot=0;faceName="front";groupActions=[];createMode="";filterName="all"}
-    function switchFace(name){faceName=name;selectedSlot=0}
+    function selectProfile(name){profileName=name;faceName="front";selectedSlot=-1;groupActions=[];createMode="";filterName="all"}
+    function switchFace(name){faceName=name;selectedSlot=-1}
     onSlotsChanged:if(selectedSlot>slots.length)selectedSlot=slots.length
 
     GridLayout{
@@ -96,11 +96,12 @@ Item{
                     }
                 }
                 Label{
-                    Layout.fillWidth:true;text:editor.chosen?"已选： "+editor.chosen.label:"点选或拖动已有扇区排序，从右侧添加功能"
+                    Layout.fillWidth:true;text:editor.chosen?"替换 / 排序："+editor.chosen.label:editor.slots.length<editor.cap?"从右侧点选，或拖入中心添加":"本面已满，点击扇区替换"
                     color:Theme.accent;font.pixelSize:12;wrapMode:Text.Wrap
                 }
                 Flow{
                     Layout.fillWidth:true;Layout.preferredHeight:childrenRect.height;spacing:4
+                    GlassButton{objectName:"profileAddSlot";text:"＋ 添加";accent:editor.selectedSlot===editor.slots.length;enabled:editor.slots.length<editor.cap;onClicked:editor.selectedSlot=editor.slots.length}
                     GlassButton{objectName:"profileUp";text:"向前";quiet:true;enabled:!!editor.chosen&&editor.selectedSlot>0;onClicked:if(converter.moveProfileSlot(editor.profileName,editor.faceName,editor.selectedSlot,editor.selectedSlot-1))editor.selectedSlot--}
                     GlassButton{objectName:"profileDown";text:"向后";quiet:true;enabled:!!editor.chosen&&editor.selectedSlot<editor.slots.length-1;onClicked:if(converter.moveProfileSlot(editor.profileName,editor.faceName,editor.selectedSlot,editor.selectedSlot+1))editor.selectedSlot++}
                     GlassButton{objectName:"profilePin";text:"置顶";quiet:true;enabled:!!editor.chosen&&editor.selectedSlot>0;onClicked:if(converter.moveProfileSlot(editor.profileName,editor.faceName,editor.selectedSlot,0))editor.selectedSlot=0}
@@ -122,7 +123,7 @@ Item{
                 RowLayout{
                     Layout.fillWidth:true;spacing:6
                     GlassButton{objectName:"conversionRingPreview";Layout.fillWidth:true;text:"实环预览";glyph:"convert";accent:true;onClicked:converter.previewRing(editor.profileName,editor.faceName)}
-                    GlassButton{text:"重置";quiet:true;enabled:editor.layoutData.customized;onClicked:{converter.resetProfile(editor.profileName);editor.selectedSlot=0}}
+                    GlassButton{text:"重置";quiet:true;enabled:editor.layoutData.customized;onClicked:{converter.resetProfile(editor.profileName);editor.selectedSlot=-1}}
                 }
             }
         }
@@ -162,7 +163,7 @@ Item{
                         delegate:GlassButton{required property var modelData;objectName:"layoutFilter-"+modelData.id;text:modelData.name;accent:editor.filterName===modelData.id;quiet:!accent;padding:5;implicitHeight:27;onClicked:editor.filterName=modelData.id}
                     }
                 }
-                Label{Layout.fillWidth:true;wrapMode:Text.Wrap;text:editor.createMode==="group"?"选中功能加入自定义外圈。":"点选或拖到中央扇区：替换/添加。";font.pixelSize:10;color:Theme.secondary}
+                Label{Layout.fillWidth:true;wrapMode:Text.Wrap;text:editor.createMode==="group"?"选中功能加入自定义外圈。":editor.chosen?"点选功能替换 "+editor.chosen.label+"；拖动可精确选择位置。":"点选添加到本面；拖入扇区替换，拖入中心添加。";font.pixelSize:10;color:Theme.secondary}
                 ListView{
                     id:available;objectName:"profileFunctionPalette";Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:editor.functions;spacing:4
                     ScrollBar.vertical:ScrollBar{}

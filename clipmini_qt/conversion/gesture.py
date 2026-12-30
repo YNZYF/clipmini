@@ -51,7 +51,7 @@ class DragGesture(QObject):
     def __init__(self,owner):
         super().__init__(owner);self.owner=owner;self.hook=0;self.callback=None
         self.origin=None;self.point=None;self.moved=0.;self.last=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
-        self.modifier="Ctrl";self.late=False;self.flip_wheel=True;self.flip_tab=True;self.wheels=0;self.opened_at=0.;self.had_modifier=False
+        self.modifier="Ctrl";self.late=False;self.flip_wheel=True;self.flip_tab=True;self.wheels=0;self.last_wheel_flip=0.;self.opened_at=0.;self.had_modifier=False
         self.timer=QTimer(self,interval=16);self.timer.timeout.connect(self.tick)
     def install(self):
         if self.hook or sys.platform!="win32" or QGuiApplication.platformName()!="windows":return
@@ -70,7 +70,7 @@ class DragGesture(QObject):
                     if message==0x201:
                         settings=self.owner.settings
                         self.modifier=settings["modifier"];self.late=settings["late_modifier"]
-                        self.flip_wheel=settings["flip_wheel"];self.flip_tab=settings["flip_tab"] and "Alt" not in self.modifier;self.wheels=0
+                        self.flip_wheel=settings["flip_wheel"];self.flip_tab=settings["flip_tab"] and "Alt" not in self.modifier;self.wheels=0;self.last_wheel_flip=0.
                         if not settings["enabled"] or not(held(self.modifier) or self.late):
                             return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
                         self.had_modifier=held(self.modifier)
@@ -95,7 +95,9 @@ class DragGesture(QObject):
                             else:
                                 self.origin=None
                                 if self.owner.dragActive:QTimer.singleShot(0,self.owner.end_drag)
-                        elif message==0x20a and self.shown and self.flip_wheel:self.wheels+=1
+                        elif message==0x20a and self.shown and self.flip_wheel:
+                            datum=C.cast(param,C.POINTER(Mouse)).contents.data
+                            self.wheels+=C.c_short((datum>>16)&0xffff).value
             except Exception as exc:trace("hook exception "+type(exc).__name__)
             return u.CallNextHookEx(W.HANDLE(self.hook),code,message,param)
         self.callback=callback
@@ -140,8 +142,9 @@ class DragGesture(QObject):
         if self.owner.ringStage==1 and now-self.opened_at>2.0:self.owner.close_ring()
         tab=bool(u.GetAsyncKeyState(9)&0x8000)
         if tab and not self.tab and self.owner.ringStage==2 and self.flip_tab:self.owner.flip.emit()
-        if self.wheels:
-            if self.owner.ringStage==2 and self.wheels%2:self.owner.flip.emit()
+        if abs(self.wheels)>=120:
+            if self.owner.ringStage==2 and now-self.last_wheel_flip>.16:
+                self.last_wheel_flip=now;self.owner.flip.emit()
             self.wheels=0
         self.tab=tab
     def reset(self):

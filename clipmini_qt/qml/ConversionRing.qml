@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
+import "RingGeometry.js" as Geo
 
 Window {
     id:ring
@@ -21,13 +22,17 @@ Window {
     visible:stage>0&&!(stage===3&&progress.done&&suppressIdle)
     readonly property real baseR:Math.min(width,height)*.325
     readonly property real outerR:Math.min(width,height)/2-7
-    readonly property real holeR:baseR*.35
-    readonly property real fanR:baseR+(outerR-baseR)*.57
+    readonly property real holeR:baseR*.42
+    readonly property var mainBand:Geo.measure(width,height,baseR-2,holeR+3)
+    readonly property var fanBand:Geo.measure(width,height,outerR,baseR+8)
+    readonly property real fanR:fanBand.mid
     readonly property var choices:converter.ringOptions
     readonly property int frontCount:meta.frontCount===undefined?Math.min(6,choices.length):meta.frontCount
     readonly property bool hasBack:frontCount>0&&choices.length>frontCount
     readonly property bool tabAvailable:converter.settings.flip_tab&&(clickMode||!converter.settings.modifier.includes("Alt"))
-    property int face:0
+    property int requestedFace:0
+    readonly property int face:frontCount===0?1:hasBack?requestedFace:0
+    property bool userFlipped:false
     readonly property var sectors:face?choices.slice(frontCount):choices.slice(0,frontCount)
     property int hovered:-1
     property real glowAngle:-Math.PI/2
@@ -47,77 +52,122 @@ Window {
     property int subHover:-1
     readonly property var childrenOfGroup:groupIndex>=0&&groupIndex<sectors.length?sectors[groupIndex].children:[]
     readonly property real groupAngle:angleFor(groupIndex)
-    readonly property real spread:Math.min(Math.PI*1.15,Math.max(.55,childrenOfGroup.length*.52))
+    readonly property real subStep:Geo.fanStep(childrenOfGroup.length,sectors.length,fanR)
+    readonly property real spread:childrenOfGroup.length*subStep
+    property int pendingGroup:-1
+    property real pendingRadius:0
     property bool hadFocus:false
     property bool enteredDisk:false
-    function angleFor(index){return -Math.PI/2+Math.max(index,0)*2*Math.PI/Math.max(1,sectors.length)}
-    function normalize(a){return ((a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI}
-    function pointIndex(a,n){
-        if(n<1)return -1
-        return Math.floor(((a+Math.PI/2+2*Math.PI+Math.PI/n)%(2*Math.PI))/(2*Math.PI/n))
-    }
+    property bool dragArmed:false
+    property point entryPoint:Qt.point(0,0)
+    property point lastPoint:Qt.point(0,0)
+    property bool hasPointer:false
+    property bool mainHot:false
+    property double lastFlip:0
+    function angleFor(index){return Geo.angle(Math.max(0,index),sectors.length)}
+    function normalize(a){return Geo.signed(a)}
+    function pointIndex(a,n){return Geo.primaryIndex({r:mainBand.mid,a:a},mainBand,n)}
+    function childAngle(i){return Geo.fanAngle(groupIndex,i,childrenOfGroup.length,sectors.length,fanR)}
     function openGroup(index){
         if(index<0||index>=sectors.length||!sectors[index].children.length)return
-        groupIndex=index;subHover=-1;paint.requestPaint()
+        groupDelay.stop();pendingGroup=-1
+        if(groupIndex!==index){groupIndex=index;subHover=-1;paint.requestPaint()}
     }
-    function clearGroup(){groupDelay.stop();groupIndex=-1;subHover=-1}
+    function clearPending(){groupDelay.stop();pendingGroup=-1}
+    function clearGroup(){clearPending();groupIndex=-1;subHover=-1}
+    function resetHot(){hovered=-1;mainHot=false;clearGroup();paint.requestPaint()}
     function flipPage(){
         if(stage!==2||!hasBack)return
-        face=1-face;hovered=-1;clearGroup()
-        ringReveal.flash(.68);paint.requestPaint()
+        let now=Date.now()
+        if(now-lastFlip<140)return
+        lastFlip=now;userFlipped=true;requestedFace=1-face;resetHot()
+        ringReveal.flash(.82);paint.requestPaint()
+        if(hasPointer&&(clickMode||dragArmed))track(lastPoint.x,lastPoint.y,false)
     }
-    function updateHover(px,py) {
+    function track(px,py,allowExpand=true) {
         if(stage!==2)return
+        lastPoint=Qt.point(px,py)
+        if(!hasPointer){hasPointer=true;entryPoint=lastPoint;dragArmed=clickMode}
+        // At a clamped screen edge the initial drag point may be over a
+        // visible slice rather than the hub. Never choose it on arrival.
+        if(!dragArmed&&!clickMode){
+            dragArmed=Math.hypot(px-entryPoint.x,py-entryPoint.y)>=12
+            if(!dragArmed){resetHot();return}
+        }
         const oldHover=hovered,oldGroup=groupIndex,oldChild=subHover
-        let dx=px-width/2,dy=py-height/2,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx)
-        if(!enteredDisk&&d<=outerR){enteredDisk=true;converter.mask(ring)}
-        if(d<holeR){hovered=-1;clearGroup()}
-        else if(d<=baseR+4){
-            const i=pointIndex(a,sectors.length)
-            if(i!==hovered){clearGroup();hovered=i;if(i>=0&&sectors[i].children.length)groupDelay.restart()}
-            if(hovered>=0&&sectors[hovered].children.length&&d>=baseR*.92)openGroup(hovered)
-            subHover=-1
-        }else if(d<=outerR&&sectors.length){
-            if(groupIndex<0&&hovered>=0&&sectors[hovered].children.length)openGroup(hovered)
-            if(groupIndex>=0&&childrenOfGroup.length){
-                let rel=normalize(a-groupAngle)
-                subHover=rel>=-spread/2&&rel<spread/2?Math.floor((rel+spread/2)/spread*childrenOfGroup.length):-1
-                if(subHover<0)hovered=-1
-                else hovered=groupIndex
-            }else hovered=-1
-        }else{hovered=-1;clearGroup()}
+        let p=Geo.polar(mainBand,px,py),i=Geo.primaryIndex(p,mainBand,sectors.length)
+        if(!enteredDisk&&p.r<=outerR){enteredDisk=true;converter.mask(ring)}
+        subHover=-1;mainHot=i>=0;hovered=i
+        if(p.r<=holeR){resetHot();return}
+        // The open fan is a route, not a dead end. Keep it when moving
+        // diagonally over a neighbour's outer half or the small radial gap.
+        if(groupIndex>=0){
+            let sub=Geo.fanIndex(p,fanBand,groupIndex,childrenOfGroup.length,sectors.length)
+            if(sub>=0){hovered=groupIndex;mainHot=false;subHover=sub;clearPending()}
+            else if(i===groupIndex||
+                    (p.r>=mainBand.mid&&p.r<=fanBand.outer+3&&Geo.towardFan(p,groupIndex,childrenOfGroup.length,sectors.length,fanR))){
+                clearPending()
+            }else clearGroup()
+        }
+        if(groupIndex<0&&allowExpand){
+            if(i>=0&&sectors[i].children.length){
+                if(pendingGroup!==i){clearPending();pendingGroup=i;pendingRadius=p.r;groupDelay.restart()}
+                else pendingRadius=Math.min(pendingRadius,p.r)
+                if(p.r>=mainBand.outer-13||p.r-pendingRadius>=12)openGroup(i)
+            }else if(pendingGroup>=0&&p.r>mainBand.outer&&p.r<=fanBand.outer&&
+                     Geo.towardFan(p,pendingGroup,sectors[pendingGroup].children.length,sectors.length,fanR)){
+                // A quick outward flick along the same parent opens the fan
+                // without waiting, but only on a movement, never on release.
+                const g=pendingGroup
+                openGroup(g)
+                const sub=Geo.fanIndex(p,fanBand,g,childrenOfGroup.length,sectors.length)
+                if(sub>=0){hovered=g;mainHot=false;subHover=sub}
+            }else clearPending()
+        }
         if(oldHover!==hovered||oldGroup!==groupIndex||oldChild!==subHover)paint.requestPaint()
     }
     function hit(){
         if(subHover>=0&&subHover<childrenOfGroup.length)return childrenOfGroup[subHover]
-        if(hovered>=0&&hovered<sectors.length&&!sectors[hovered].group_only&&groupIndex===-1)
-            return {action:sectors[hovered].action,quality:sectors[hovered].selected_quality||"默认"}
-        if(hovered>=0&&hovered<sectors.length&&!sectors[hovered].group_only&&subHover<0&&mainHot)
+        if(mainHot&&hovered>=0&&hovered<sectors.length&&!sectors[hovered].group_only)
             return {action:sectors[hovered].action,quality:sectors[hovered].selected_quality||"默认"}
         return null
     }
-    property bool mainHot:false
-    function track(px,py){
-        mainHot=Math.hypot(px-width/2,py-height/2)<=baseR+4
-        updateHover(px,py)
+    function nativeTrack(allowExpand=true){
+        let p=converter.ringPointer(ring)
+        track(p.x,p.y,allowExpand)
     }
     function urls(event){return Array.from(event.urls||[]).map(x=>String(x))}
     function chooseClick(){
         let h=hit()
         if(h)converter.clickRing(h.action,h.quality)
-        else if(hovered>=0&&sectors[hovered].group_only)openGroup(hovered)
-        else converter.close_ring()
+        else if(mainHot&&hovered>=0&&sectors[hovered].group_only)openGroup(hovered)
+        else if(Geo.polar(mainBand,lastPoint.x,lastPoint.y).r<=holeR)converter.close_ring()
+        // A gap/outside is not a conversion or a confusing close. Move onto
+        // a target; Esc or the hub are the explicit cancel controls.
     }
     function keyboardMove(step) {
-        if(groupIndex>=0&&childrenOfGroup.length)subHover=(subHover+step+childrenOfGroup.length)%childrenOfGroup.length
-        else if(sectors.length){hovered=(hovered+step+sectors.length)%sectors.length;mainHot=true}
+        clearPending()
+        if(groupIndex>=0&&childrenOfGroup.length){
+            subHover=subHover<0?(step>0?0:childrenOfGroup.length-1):(subHover+step+childrenOfGroup.length)%childrenOfGroup.length
+            hovered=groupIndex;mainHot=false
+        }else if(sectors.length){
+            hovered=hovered<0?(step>0?0:sectors.length-1):(hovered+step+sectors.length)%sectors.length;mainHot=true
+        }
         paint.requestPaint()
     }
+    Component.onCompleted:converter.registerRingWindow(ring)
     onStageChanged:{
-        face=0;hovered=-1;groupIndex=-1;subHover=-1;groupDelay.stop();hadFocus=false;enteredDisk=false;mainHot=false
+        requestedFace=0;userFlipped=false;lastFlip=0;resetHot();hadFocus=false;enteredDisk=false;hasPointer=false;dragArmed=false
         leave.stop()
-        if(stage===2){ringReveal.flash(.36);Qt.callLater(()=>{ring.face=(ring.meta.initialFace||ring.frontCount===0)?1:0;paint.requestPaint();converter.mask(ring);if(clickMode){ring.requestActivate();body.forceActiveFocus()}})}
-        else {ringReveal.stop();ringReveal.amount=1;if(stage>0)Qt.callLater(()=>converter.mask(ring))}
+        if(stage===2){
+            ringReveal.flash(.70)
+            Qt.callLater(()=>{
+                if(ring.stage!==2)return
+                if(!userFlipped)requestedFace=ring.meta.initialFace||0
+                paint.requestPaint();converter.mask(ring)
+                if(clickMode){ring.requestActivate();body.forceActiveFocus()}
+            })
+        }else{ringReveal.stop();ringReveal.amount=1;if(stage>0)Qt.callLater(()=>converter.mask(ring))}
         paint.requestPaint();progressPaint.requestPaint()
     }
     onActiveChanged:{
@@ -126,8 +176,9 @@ Window {
     onWidthChanged:if(stage>0)Qt.callLater(()=>converter.mask(ring))
     onHeightChanged:if(stage>0)Qt.callLater(()=>converter.mask(ring))
     onProgressChanged:progressPaint.requestPaint()
+    onSectorsChanged:if(stage===2){resetHot();paint.requestPaint()}
     Connections{target:converter;function onFlip(){if(!ring.clickMode)ring.flipPage()}}
-    Timer{id:groupDelay;interval:230;onTriggered:if(ring.hovered>=0)ring.openGroup(ring.hovered)}
+    Timer{id:groupDelay;interval:160;onTriggered:if(ring.stage===2&&ring.pendingGroup===ring.hovered&&ring.mainHot)ring.openGroup(ring.pendingGroup)}
     Timer{id:leave;interval:85;onTriggered:if(stage===2&&!clickMode&&!dropZone.containsDrag)converter.close_ring()}
 
     // One almost transparent hit layer is present before the file list arrives, not a visible
@@ -162,7 +213,7 @@ Window {
                     ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=border;ctx.lineWidth=1.2;ctx.lineJoin="round";ctx.stroke()
                 }
                 onPaint:{
-                    let c=getContext("2d"),cx=width/2,cy=height/2,n=ring.sectors.length,R=ring.baseR,H=ring.holeR
+                    let c=getContext("2d"),cx=ring.mainBand.cx,cy=ring.mainBand.cy,n=ring.sectors.length,R=ring.baseR,H=ring.holeR
                     c.reset()
                     if(!n||ring.stage!==2)return
                     let shadow=c.createRadialGradient(cx,cy,R-8,cx,cy,R+12)
@@ -171,10 +222,10 @@ Window {
                     let foundation=c.createRadialGradient(cx,cy,0,cx,cy,R)
                     foundation.addColorStop(0,Theme.ground);foundation.addColorStop(.60,Theme.mist);foundation.addColorStop(.90,Theme.card);foundation.addColorStop(1,Theme.ceramicEdge)
                     c.beginPath();c.arc(cx,cy,R,0,2*Math.PI);c.fillStyle=foundation;c.fill()
-                    let d=2*Math.PI/n
+                    let d=Geo.span(n),gap=Geo.gap(d)
                     for(let i=0;i<n;i++){
                         let a=ring.angleFor(i),hot=ring.hovered===i||ring.groupIndex===i
-                        let outer=R-2
+                        let outer=ring.mainBand.outer
                         let g=c.createRadialGradient(cx,cy,H+3,cx,cy,outer)
                         const energy=ring.glowLevel*Math.pow(Math.max(0,Math.cos(ring.normalize(a-ring.glowAngle))),5)
                         g.addColorStop(0,Theme.sheet)
@@ -182,7 +233,7 @@ Window {
                         g.addColorStop(.75,Qt.tint(Theme.ceramicEdge,Qt.rgba(Theme.selected.r,Theme.selected.g,Theme.selected.b,.45*energy)))
                         g.addColorStop(.93,Qt.tint(Theme.mist,Qt.rgba(Theme.accent.r,Theme.accent.g,Theme.accent.b,.66*energy)))
                         g.addColorStop(1,Theme.sheet)
-                        arc(c,cx,cy,outer,H+4,a-d/2+.028,a+d/2-.028,g,hot?Theme.ring:Theme.outline)
+                        arc(c,cx,cy,outer,ring.mainBand.inner,a-d/2+gap,a+d/2-gap,hot&&ring.mainHot&&ring.hovered===i?Theme.highlight:g,hot?Theme.ring:Theme.outline)
                         // A narrow optical lip and reflected glint, drawn only
                         // when selection/theme changes, not on an idle clock.
                         if(backend.tools.prefs.glass){
@@ -197,10 +248,10 @@ Window {
                         }
                     }
                     if(ring.groupIndex>=0&&ring.childrenOfGroup.length){
-                        let step=ring.spread/ring.childrenOfGroup.length
+                        let step=ring.subStep,gap=Geo.gap(step)
                         for(let i=0;i<ring.childrenOfGroup.length;i++){
-                            let a=ring.groupAngle-ring.spread/2+step*i
-                            arc(c,cx,cy,ring.outerR,R+8,a+.02,a+step-.02,
+                            let a=ring.childAngle(i)
+                            arc(c,cx,cy,ring.fanBand.outer,ring.fanBand.inner,a-step/2+gap,a+step/2-gap,
                                 ring.subHover===i?Theme.selected:Theme.sheet,ring.subHover===i?Theme.ring:Theme.outline)
                         }
                     }
@@ -216,27 +267,28 @@ Window {
                 model:ring.sectors
                 delegate:Column{
                     required property int index;required property var modelData
+                    objectName:"ringTarget-"+index
                     readonly property real a:ring.angleFor(index)
-                    readonly property real shift:ring.hovered===index||ring.groupIndex===index?5:0
-                    width:82;spacing:1
-                    x:ring.width/2+Math.cos(a)*(ring.baseR*.69+shift)-width/2
-                    y:ring.height/2+Math.sin(a)*(ring.baseR*.69+shift)-height/2
-                    Behavior on x{enabled:Theme.motion;NumberAnimation{duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
-                    Behavior on y{enabled:Theme.motion;NumberAnimation{duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
-                    Label{width:parent.width;text:modelData.label;font.pixelSize:modelData.label.length>5?13:17;font.bold:true;horizontalAlignment:Text.AlignHCenter;color:ring.hovered===index||ring.groupIndex===index?Theme.accent:Theme.ink;elide:Text.ElideRight}
-                    Label{width:parent.width;text:modelData.group_only?"展开 ›":modelData.children.length?"预设 ›":modelData.hint;font.pixelSize:10;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;color:Theme.secondary}
+                    readonly property var pos:Geo.at(ring.mainBand,ring.mainBand.mid,a)
+                    width:Geo.textWidth(ring.mainBand.mid,Geo.span(ring.sectors.length),106);spacing:2
+                    x:pos.x-width/2;y:pos.y-height/2
+                    // The text is fixed at the mathematical slice centre.
+                    // Motion affects light/opacity, not the selectable position.
+                    Label{width:parent.width;text:modelData.label;font.pixelSize:modelData.label.length>5?12:16;font.bold:true;horizontalAlignment:Text.AlignHCenter;color:ring.hovered===index||ring.groupIndex===index?Theme.accent:Theme.ink;elide:Text.ElideRight;textFormat:Text.PlainText}
+                    Label{width:parent.width;text:modelData.group_only?"展开 ›":modelData.children.length?"预设 ›":"";visible:!!text;font.pixelSize:10;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;color:Theme.secondary}
                 }
             }
             Repeater{
                 model:ring.childrenOfGroup
                 delegate:Column{
                     required property int index;required property var modelData
-                    readonly property real a:ring.groupAngle-ring.spread/2+(index+.5)*ring.spread/ring.childrenOfGroup.length
-                    width:75;spacing:1
-                    x:ring.width/2+Math.cos(a)*ring.fanR-width/2
-                    y:ring.height/2+Math.sin(a)*ring.fanR-height/2
-                    Label{width:parent.width;text:modelData.label;font.pixelSize:12;font.bold:true;horizontalAlignment:Text.AlignHCenter;color:ring.subHover===index?"white":Theme.ink;elide:Text.ElideRight}
-                    Label{width:parent.width;text:modelData.hint;font.pixelSize:10;horizontalAlignment:Text.AlignHCenter;color:ring.subHover===index?"white":Theme.secondary;elide:Text.ElideRight}
+                    objectName:"ringPreset-"+index
+                    readonly property real a:ring.childAngle(index)
+                    readonly property var pos:Geo.at(ring.fanBand,ring.fanR,a)
+                    width:Geo.textWidth(ring.fanR,ring.subStep,101);spacing:2
+                    x:pos.x-width/2;y:pos.y-height/2
+                    Label{width:parent.width;text:modelData.label;font.pixelSize:12;font.bold:true;horizontalAlignment:Text.AlignHCenter;color:ring.subHover===index?"white":Theme.ink;elide:Text.ElideRight;textFormat:Text.PlainText}
+                    Label{width:parent.width;text:modelData.hint;font.pixelSize:10;horizontalAlignment:Text.AlignHCenter;color:ring.subHover===index?"white":Theme.secondary;elide:Text.ElideRight;textFormat:Text.PlainText}
                 }
             }
             Column{
@@ -246,15 +298,15 @@ Window {
                     text:ring.meta.preview?"布局预览":ring.meta.title||"格式转换";font.pixelSize:15;font.bold:true;color:Theme.ink
                 }
                 Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight
-                    text:ring.subHover>=0&&ring.childrenOfGroup[ring.subHover]?ring.childrenOfGroup[ring.subHover].label:ring.hovered>=0&&ring.sectors[ring.hovered]?ring.sectors[ring.hovered].label:(ring.meta.files||1)+" 个文件";font.pixelSize:11;color:Theme.accent}
-                Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;text:ring.hasBack?(ring.face?"背面":"正面")+" · "+(ring.tabAvailable?"Tab":"")+(ring.tabAvailable&&converter.settings.flip_wheel?"/":"")+(converter.settings.flip_wheel?"滚轮":""):"中心取消";font.pixelSize:10;color:Theme.secondary}
-                Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;visible:ring.hasBack;text:"中心 / Esc 取消";font.pixelSize:9;color:Theme.secondary}
+                    text:ring.subHover>=0&&ring.childrenOfGroup[ring.subHover]?ring.childrenOfGroup[ring.subHover].label:ring.hovered>=0&&ring.sectors[ring.hovered]?ring.sectors[ring.hovered].label:(ring.meta.files||1)+" 个文件";font.pixelSize:13;font.bold:true;color:Theme.accent;textFormat:Text.PlainText}
+                Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;text:ring.hasBack?(ring.face?"2/2":"1/2")+" · "+(ring.tabAvailable?"Tab":"")+(ring.tabAvailable&&converter.settings.flip_wheel?"/":"")+(converter.settings.flip_wheel?"滚轮":""):ring.clickMode?"点击转换":"拖入格式";font.pixelSize:10;color:Theme.secondary}
+                Label{width:parent.width;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideRight;visible:true;text:"中心 / Esc 取消";font.pixelSize:9;color:Theme.secondary}
             }
         }
         MouseArea{
             anchors.fill:parent;enabled:clickMode;hoverEnabled:true
             onPositionChanged:e=>ring.track(e.x,e.y)
-            onClicked:e=>{ring.track(e.x,e.y);ring.chooseClick()}
+            onClicked:e=>{ring.track(e.x,e.y,false);ring.chooseClick()}
             onWheel:e=>{if(converter.settings.flip_wheel)ring.flipPage()}
         }
     }
@@ -263,18 +315,18 @@ Window {
         onEntered:drag=>{
             leave.stop()
             if(!drag.hasUrls||!converter.enterRing(ring.urls(drag))){drag.accepted=false;return}
-            drag.accept(Qt.CopyAction);ring.track(drag.x,drag.y)
+            drag.accept(Qt.CopyAction);ring.nativeTrack()
         }
         onPositionChanged:drag=>{
             if(stage===2){
-                ring.track(drag.x,drag.y)
+                ring.nativeTrack()
                 if(ring.hit())drag.accept(Qt.CopyAction)
                 else drag.accept(Qt.IgnoreAction)
             }
         }
-        onExited:if(stage===2)leave.restart()
+        onExited:if(stage===2){ring.resetHot();leave.restart()}
         onDropped:drop=>{
-            ring.track(drop.x,drop.y);let h=ring.hit()
+            ring.nativeTrack(false);let h=ring.hit()
             if(h&&converter.dropRing(h.action,h.quality,ring.urls(drop)))drop.accept(Qt.CopyAction)
             else{drop.accepted=false;converter.close_ring()}
         }

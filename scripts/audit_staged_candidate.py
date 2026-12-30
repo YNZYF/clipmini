@@ -1,6 +1,9 @@
 """Source provenance and exact byte manifests; never execute frozen payload."""
 from collections import defaultdict
-import hashlib,json,os,re,shutil,subprocess,sys,zipfile
+import ast,base64,configparser,hashlib,io,json,os,re,shutil,subprocess,sys,zipfile
+from importlib.metadata import distribution
+from pip._vendor import distlib
+from pip._vendor.distlib.scripts import SCRIPT_TEMPLATE
 from pathlib import Path,PureWindowsPath
 from PyInstaller.archive.readers import CArchiveReader
 ROOT=Path(__file__).resolve().parents[1]
@@ -22,7 +25,7 @@ scan=OUT/"scan";scan.mkdir()
 for name in ("clipmini.exe","QingyanMigration.exe",f"Qingyan-v{version}-Setup.exe"):
     shutil.copyfile(DIST/name,payload/name)
 for name in ("conversion_deps","conversion_tools"):shutil.copytree(DIST/name,payload/name)
-wheel_hashes=defaultdict(list);runtime_hashes=defaultdict(list);wheel_report=[]
+wheel_hashes=defaultdict(list);runtime_hashes=defaultdict(list);wheel_report=[];entrypoints=defaultdict(list)
 allowed=set()
 for lock in ("requirements-qt-win.lock","requirements-conversion-win.lock"):
     allowed.update(re.findall(r"--hash=sha256:([a-f0-9]{64})",(ROOT/lock).read_text(encoding="utf8")))
@@ -33,18 +36,96 @@ for p in sorted((ROOT/"build"/"wheels").glob("*.whl")):
         assert z.testzip() is None
         for entry in z.namelist():
             if native(entry):wheel_hashes[digest_bytes(z.read(entry))].append(p.name+":"+entry)
+            elif entry.endswith(".dist-info/entry_points.txt"):
+                parser=configparser.ConfigParser(interpolation=None)
+                parser.optionxform=str
+                parser.read_string(z.read(entry).decode("utf8"))
+                for section in ("console_scripts","gui_scripts"):
+                    if not parser.has_section(section):continue
+                    for cname,target in parser.items(section):
+                        module,func=target.split("[",1)[0].strip().split(":",1)
+                        entrypoints[cname.lower()].append((p.name,module.strip(),func.strip(),section))
 assert len(wheel_report)==len(allowed),("wheel set not exact",len(wheel_report),len(allowed))
 base=Path(sys.base_prefix)
 for p in list(base.glob("*.dll"))+list(base.glob("*.exe"))+list((base/"DLLs").glob("*.pyd"))+list((base/"DLLs").glob("*.dll")):
     runtime_hashes[digest(p)].append("CPython:"+p.name)
 origins=[];unknown=[]
-def origin(name,h,group):
+def member_key(name):return name.replace("\\","/").casefold()
+
+def build_toc(tag):
+    result=defaultdict(list)
+    folder=ROOT/"build"/("clipmini" if tag=="app" else "QingyanMigration")
+    def walk(node):
+        if not isinstance(node,(tuple,list)):return
+        if len(node)>=3 and all(isinstance(x,str) for x in node[:3]) and node[2] in ("BINARY","EXTENSION","DATA","EXECUTABLE"):
+            result[member_key(node[0])].append(Path(node[1]))
+        for part in node:walk(part)
+    for path in (folder/"Analysis-00.toc",folder/"PKG-00.toc"):
+        if path.is_file():walk(ast.literal_eval(path.read_text(encoding="utf8")))
+    assert result,(tag,"missing dependency source TOC")
+    return result
+tocs={tag:build_toc(tag) for tag in ("app","migration")}
+pf=Path(os.environ["ProgramFiles"]);pf86=Path(os.environ.get("ProgramFiles(x86)",str(pf)))
+windows=Path(os.environ["SystemRoot"])
+sdk_roots=[pf86/"Windows Kits"/"10"/"Redist",pf/"Windows Kits"/"10"/"Redist",
+           windows/"System32",windows/"WinSxS"]
+openssl_roots=[pf/"OpenSSL-Win64"/"bin",pf86/"OpenSSL-Win64"/"bin",
+               pf/"Git"/"mingw64"/"bin",pf/"Git"/"usr"/"bin",
+               Path(os.environ.get("ProgramData","C:/ProgramData"))/"chocolatey"/"lib"/"openssl"/"tools"]
+def beneath(p,roots):
+    return any(p.is_relative_to(q.resolve()) for q in roots)
+
+def toc_origin(name,h,group):
+    candidates=tocs.get(group,{}).get(member_key(name),[])
+    basename=PureWindowsPath(name).name.casefold()
+    for source in candidates:
+        if not source.is_file():continue
+        source=source.resolve()
+        if digest(source)!=h:continue
+        if (basename.startswith("api-ms-win-") or basename=="ucrtbase.dll") and beneath(source,sdk_roots):
+            return ["Microsoft Windows SDK/UCRT exact PyInstaller input:"+str(source)]
+        if basename in ("libcrypto-3-x64.dll","libssl-3-x64.dll") and beneath(source,openssl_roots):
+            return ["Hosted Windows image OpenSSL toolchain exact PyInstaller input:"+str(source)]
+    return None
+
+pipdist=distribution("pip");stub_dir=Path(distlib.__file__).resolve().parent
+stubs={}
+for kind in ("t64.exe","w64.exe"):
+    p=stub_dir/kind
+    record=next((f for f in pipdist.files or [] if f.name==kind and "distlib" in str(f)),None)
+    assert record and record.hash and record.hash.mode=="sha256"
+    recorded=base64.urlsafe_b64decode(record.hash.value+"="*(-len(record.hash.value)%4)).hex()
+    assert digest(p)==recorded,("pip launcher RECORD mismatch",kind)
+    stubs[kind]=p.read_bytes()
+
+def generated_launcher(path):
+    key=path.stem.casefold()
+    for wheel,module,func,section in entrypoints.get(key,[]):
+        kind="t64.exe" if section=="console_scripts" else "w64.exe"
+        raw=path.read_bytes();stub=stubs[kind]
+        if not raw.startswith(stub):continue
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            if z.namelist()!=["__main__.py"] or z.testzip() is not None:continue
+            expected=(SCRIPT_TEMPLATE % dict(module=module,import_name=func.split(".")[0],func=func)).encode("utf8")
+            if z.read("__main__.py")!=expected:continue
+            header=z.getinfo("__main__.py").header_offset
+            shebang=raw[len(stub):header]
+            if not shebang.startswith(b"#!") or not shebang.endswith(b"\n"):continue
+            runner=shebang[2:].strip().decode("utf8").strip('"')
+            if Path(runner).resolve()!=Path(sys.executable).resolve():continue
+        return ["pip "+pipdist.version+" verified "+kind+" RECORD + exact locked wheel entrypoint "+wheel+":"+module+":"+func]
+    return None
+
+def origin(name,h,group,path=None):
     found=wheel_hashes.get(h) or runtime_hashes.get(h)
     if not found:
-        system=Path(os.environ["SystemRoot"])/"System32"/PureWindowsPath(name).name
+        system=windows/"System32"/PureWindowsPath(name).name
         if system.is_file() and digest(system)==h:found=["WindowsSystem32:"+system.name]
+    if not found:found=toc_origin(name,h,group)
+    if not found and group=="conversion_deps" and path is not None and path.parent.name.lower()=="bin":
+        found=generated_launcher(path)
     if found:origins.append({"group":group,"member":name,"sha256":h,"origin":found})
-    else:unknown.append({"group":group,"member":name,"sha256":h})
+    else:unknown.append({"group":group,"member":name,"sha256":h,"toc_candidates":[str(p) for p in tocs.get(group,{}).get(member_key(name),[])]})
 records=[]
 def save(group,name,data,index):
     assert isinstance(data,bytes)
@@ -71,7 +152,7 @@ for exe,tag in (("clipmini.exe","app"),("QingyanMigration.exe","migration")):
                     i+=1;save(tag,member+".pyc",code,i)
 for p in files(payload/"conversion_deps"):
     assert_safe(p)
-    if native(p.name):origin(p.relative_to(payload).as_posix(),digest(p),"conversion_deps")
+    if native(p.name):origin(p.relative_to(payload).as_posix(),digest(p),"conversion_deps",p)
 engine_report={}
 for group in ("ffmpeg","heif","7zip"):
     path=payload/"conversion_tools"/group
@@ -83,7 +164,7 @@ for group in ("ffmpeg","heif","7zip"):
         if native(p.name):assert p.parent==path and p.name in manifest,("unsealed native engine",group,p.name)
     engine_report[group]={"manifest_sha256":digest(path/"manifest.json"),"files":manifest}
 report=dict(version=version,commit=git("rev-parse","HEAD"),tree=git("rev-parse","HEAD^{tree}"),
-            python=sys.version,compiler=json.loads((ROOT/"build"/"compiler-provenance.json").read_text(encoding="utf-8-sig")),wheels=wheel_report,engine_report=engine_report,
+            python=sys.version,pip=pipdist.version,compiler=json.loads((ROOT/"build"/"compiler-provenance.json").read_text(encoding="utf-8-sig")),wheels=wheel_report,engine_report=engine_report,
             embedded_entries=records,native_origins=origins,unmatched_native=unknown,
             setup_sha256=digest(payload/f"Qingyan-v{version}-Setup.exe"))
 (OUT/"provenance.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")

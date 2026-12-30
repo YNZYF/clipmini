@@ -2118,6 +2118,42 @@ class Continuity(unittest.TestCase):
             self.assertIs(self.visual(self.main,"noteActionGrip1"),first,"stable unchanged visible note delegate")
         self.assertEqual(self.b.noteText,"保留测试第一条\n第二条\n第三条")
 
+    def test_minibulk_document_real_layout_edit_and_reopen(self):
+        # A shortcut must not appear fast merely because the document was
+        # left in a disabled Qt layout. Validate actual wrap geometry, tail,
+        # native keyboard edits and the shared main/mini persisted document.
+        b=self.b
+        text="\n".join("长文合成 %03d "%i+"清晰换行和正文完整 "*30 for i in range(180))
+        self.assertGreater(len(text),12000)
+        b.editNote(text);b.flush()
+        b.tools.configure(dict(reduce_motion=True,pinned=True,display_mode=1))
+        self.load();self.main.show();QTest.qWait(150)
+        self.main.openPanel();QTest.qWait(450)
+        self.assertTrue(self.panel.isVisible())
+        ed=self.visual(self.panel,"floatingEditor")
+        self.assertEqual(ed.property("text"),text)
+        self.assertGreater(ed.property("lineCount"),180)
+        first=ed.positionToRectangle(0)
+        last=ed.positionToRectangle(len(text)-1)
+        self.assertGreater(last.y(),first.y()+180*12)
+        self.assertGreater(ed.property("contentHeight"),last.y())
+        ed.forceActiveFocus()
+        QTest.keyClick(self.panel,Qt.Key_End,Qt.ControlModifier)
+        QTest.keyClick(self.panel,Qt.Key_X)
+        QTest.qWait(130)
+        self.assertEqual(b.noteText,text+"x")
+        b.flush()
+        self.main.restoreMain();QTest.qWait(180)
+        self.assertEqual(self.visual(self.main,"mainEditor").property("text"),text+"x")
+        self.main.openPanel();QTest.qWait(150)
+        ed=self.visual(self.panel,"floatingEditor")
+        self.assertEqual(ed.property("text"),text+"x")
+        self.assertGreater(ed.property("lineCount"),180)
+        b.tools.configure(dict(mini_size=min(28,b.tools.prefs["mini_size"]+2)))
+        QTest.qWait(200)
+        self.assertGreater(ed.positionToRectangle(len(text)).y(),first.y()+180*12)
+        self.assertEqual(ed.property("text"),text+"x")
+
     def test_navigation_hidden_focus_and_note_retention(self):
         b=self.b
         text="\n".join("合成长行 %03d "%i+"不会消失的记录 "*12 for i in range(80))

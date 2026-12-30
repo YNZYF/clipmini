@@ -28,6 +28,25 @@ TextArea{
         spacingBusy=true
         try{backend.notebook.spaceEntries(textDocument,gapPercent,entrySpace)}finally{spacingBusy=false}
     }
+    function replaceNote(value){
+        let bulk=snippets && compactPage && value.length>12000 && backend.notebook.noteLayout(textDocument,false)
+        let oldWrap=wrapMode
+        try{
+            if(bulk)wrapMode=TextEdit.NoWrap
+            text=value
+            if(bulk){
+                spacingBusy=true
+                try{backend.notebook.spaceEntries(textDocument,gapPercent,entrySpace)}finally{spacingBusy=false}
+            }
+        }finally{
+            if(bulk){
+                backend.notebook.noteLayout(textDocument,true)
+                wrapMode=oldWrap
+                spaceDelay.stop()
+            }
+        }
+        scheduleMarks()
+    }
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
     onVisibleChanged:{if(visible){spaceDelay.restart();scheduleMarks()}else {cancelDrag();scheduleMarks()}}
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()

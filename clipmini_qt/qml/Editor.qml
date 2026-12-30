@@ -120,7 +120,7 @@ ColumnLayout {
             try{
                 if(noteDocumentKey!==key && editor.text===value && value)editor.text=""
                 noteDocumentKey=key
-                editor.text=value
+                editor.replaceNote(value)
                 editor.cursorPosition=Math.min(pos,editor.length)
             }finally{syncingNote=false}
         }

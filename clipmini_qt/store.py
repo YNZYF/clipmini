@@ -176,6 +176,24 @@ class Store:
         self._persisted.update(deepcopy(update))
         return True
 
+    def save_conversion_history(self, rows):
+        """A completed local conversion changes only its bounded history field.
+
+        Preserve the current journal, clipboard and sync baseline without
+        serializing and validating the unrelated large document again on the
+        GUI thread. Keep the same SQLite durability and atomic failure behavior.
+        """
+        if not isinstance(rows,list) or len(rows)>100 or not all(
+                isinstance(r,dict) and isinstance(r.get("name"),str) for r in rows):
+            raise ValueError("Invalid conversion history")
+        checked=deepcopy(rows)
+        if checked==self.data.get("conversion_history"):return
+        body=json.dumps(checked,ensure_ascii=False)
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO fields VALUES (?,?)",("conversion_history",body))
+        self.data={**self.data,"conversion_history":checked}
+        self._persisted["conversion_history"]=deepcopy(checked)
+
     def read_draft(self, page):
         row = self.db.execute("SELECT body FROM local_draft WHERE page=?", (page,)).fetchone()
         return json.loads(row[0]) if row else {}

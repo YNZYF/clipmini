@@ -69,6 +69,33 @@ class QtStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError): Store(self.root/"bad.sqlite",self.old)
         self.assertEqual(self.old.read_text(),"broken")
 
+    def test_conversion_history_commit_only_own_field_and_rollback(self):
+        from unittest.mock import patch
+        import sqlite3
+        self.work.write("合成记录")
+        self.store.capture("剪贴板独立内容")
+        rows=[{"id":"fixture","name":"测试.png","path":"测试.webp","message":"完成","ok":True}]
+        current=self.store.data
+        revision=self.store.journal_revision
+        # A completed conversion must not revalidate every large journal row.
+        with patch("clipmini_qt.store.validate",side_effect=AssertionError("unrelated full validation")):
+            self.store.save_conversion_history(rows)
+        self.assertIs(current["notes"],self.store.data["notes"])
+        self.assertIs(current["history"],self.store.data["history"])
+        self.assertEqual(self.store.journal_revision,revision)
+        rows[0]["name"]="修改外部副本"
+        self.assertEqual(self.store.data["conversion_history"][0]["name"],"测试.png")
+        with self.store.db:
+            self.store.db.execute("CREATE TRIGGER fixture_abort BEFORE INSERT ON fields WHEN new.name='conversion_history' BEGIN SELECT RAISE(ABORT,'synthetic disk failure'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.store.save_conversion_history(rows)
+        self.assertEqual(self.store.data["conversion_history"][0]["name"],"测试.png")
+        opened=Store(self.db,self.old)
+        try:
+            self.assertEqual(opened.data["conversion_history"],self.store.data["conversion_history"])
+            self.assertEqual(opened.data["notes"],current["notes"])
+            self.assertEqual(opened.data["history"],current["history"])
+        finally:opened.close()
+
     def test_sync_keeps_local_clipboard(self):
         self.work.write("local")
         d=self.work.data.copy(); d["history"]=["private"]; self.store.commit(d)

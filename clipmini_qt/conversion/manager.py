@@ -563,16 +563,20 @@ class ConversionManager(QObject):
         j=self._running.get(key)
         if j and j["process"].state()==QProcess.NotRunning:self._finished(key,1)
     def _progress(self):
+        changed=False
         for j in self._running.values():
-            try:j["percent"]=int(json.loads((j["base"]/"progress.json").read_text(encoding="utf-8"))["percent"])
+            try:
+                value=int(json.loads((j["base"]/"progress.json").read_text(encoding="utf-8"))["percent"])
+                if value!=j["percent"]:
+                    j["percent"]=value;changed=True
             except (OSError,ValueError,KeyError):pass
-        self.changed.emit()
+        if changed:self.changed.emit()
     def _record(self,j,ok,message,path=""):
         name=Path(j["paths"][0]).name
         self._results.insert(0,dict(id=j["id"],name=name,path=path,ok=ok,message=message))
         self._results=self._results[:100]
         try:
-            data=dict(self.host.work.data);data["conversion_history"]=self._results;self.host.work.store.commit(data)
+            self.host.work.store.save_conversion_history(self._results)
         except Exception:pass
         for item in ("temp","base"):
             v=j.get(item)

@@ -15,6 +15,27 @@ from clipmini_qt.diagnostics import configure
 from clipmini_qt.conversion.image_adapter import svg_image
 
 class QtConversion(unittest.TestCase):
+    def test_duplicate_progress_does_not_rebuild_qml(self):
+        import json
+        from PySide6.QtTest import QSignalSpy
+        app=QApplication.instance() or QApplication([]);app.setQuitOnLastWindowClosed(False)
+        with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root=Path(tmp);store=Store(root/"test.sqlite",root/"none")
+            b=Controller(Workspace(store),root,configure(root));b.poll.stop();b.cloud.pair=None
+            c=b.conversion
+            try:
+                c._running["fixture"]={"id":"fixture","paths":["test.png"],"action":"jpg","base":root,"percent":0}
+                spy=QSignalSpy(c.changed)
+                c._progress();self.assertEqual(spy.count(),0)
+                (root/"progress.json").write_text(json.dumps({"percent":25}))
+                c._progress();self.assertEqual(spy.count(),1)
+                c._progress();c._progress();self.assertEqual(spy.count(),1)
+                (root/"progress.json").write_text(json.dumps({"percent":72}))
+                c._progress();self.assertEqual(spy.count(),2)
+                self.assertEqual(c.active[0]["percent"],72)
+            finally:
+                c._running.clear();c.stop();b.clipboard.dataChanged.disconnect(b.capture);b.stopCleanup();store.close()
+
     def test_existing_qml_and_worker(self):
         app=QApplication.instance() or QApplication([]);app.setQuitOnLastWindowClosed(False)
         with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

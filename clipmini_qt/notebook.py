@@ -223,6 +223,16 @@ class Notebook(QObject):
     # no layout tokens, hard breaks, paragraph indents or changes to rich spans.
     _gap="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII="
 
+    @Slot(QObject,bool,result=bool)
+    def noteLayout(self,quick,enabled):
+        # A full replacement of a large plain-text document can generate
+        # repeated layout passes before all paragraph metrics are assigned.
+        # Call only for one synchronous bulk transaction, never while typing.
+        doc=quick.textDocument()
+        if not hasattr(doc,"setLayoutEnabled"):return False
+        doc.setLayoutEnabled(enabled)
+        return True
+
     @Slot(QObject,int,int)
     def spaceEntries(self,quick,percent,gap):
         from PySide6.QtGui import QTextCursor,QTextBlockFormat

@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from PIL import Image
-import sys,time,json,os,random,statistics,cProfile,pstats,io,hashlib,math
+import sys,time,json,os,random,statistics,cProfile,pstats,io,hashlib,math,subprocess
+from contextlib import ExitStack
 import journal, cloud_sync
 from clipmini_qt.store import Store,Workspace
 from clipmini_qt.controller import Controller
@@ -58,10 +59,49 @@ def seed(store,work):
     clips=["第%03d条合成剪贴板 "%i+("测试文本 abcXYZ "*1800)+(" 唯一尾部命中42" if i==42 else " 结束") for i in range(200)]
     store.commit(dict(store.data,notes=store.data["notes"]+older,tasks=tasks,history=clips))
 
+def native_clip_producer(folder, cleanup):
+    """A real independent clipboard producer, only on disposable Windows CI."""
+    if sys.platform!="win32":return None
+    if os.getenv("RUNNER_ENVIRONMENT")!="github-hosted":
+        raise RuntimeError("Native performance fixture is restricted to a disposable Windows runner")
+    ready=folder/"synthetic-clipboard-writer.ready"
+    code=r"""
+import json, sys, threading
+sys.stdin.reconfigure(encoding='utf-8')
+from pathlib import Path
+from PySide6.QtCore import QObject,Signal,Slot,Qt
+from PySide6.QtWidgets import QApplication
+app=QApplication([])
+app.setQuitOnLastWindowClosed(False)
+class Bridge(QObject):
+    incoming=Signal(str)
+    @Slot(str)
+    def put(self,text):
+        app.clipboard().setText(text)
+bridge=Bridge()
+bridge.incoming.connect(bridge.put,Qt.QueuedConnection)
+def consume():
+    for line in sys.stdin:
+        bridge.incoming.emit(json.loads(line))
+threading.Thread(target=consume,daemon=True).start()
+Path(sys.argv[1]).touch()
+app.exec()
+"""
+    proc=subprocess.Popen([sys.executable,"-u","-c",code,str(ready)],stdin=subprocess.PIPE,text=True,
+                          encoding="utf-8",creationflags=subprocess.CREATE_NO_WINDOW)
+    def close():
+        if proc.poll() is None:
+            proc.terminate()
+            try:proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+    cleanup.callback(close)
+    wait_until(lambda:ready.exists(),12000)
+    return proc
+
 def main():
     app=QApplication.instance() or QApplication([]);app.setQuitOnLastWindowClosed(False)
     root=Path.cwd();out={};profile=bool(os.getenv("QY48_CPROFILE"))
-    with TemporaryDirectory(ignore_cleanup_errors=True) as tmp,patch("clipmini_qt.features.system_motion_enabled",return_value=True),patch("cloud_sync.exchange",side_effect=AssertionError("No external network allowed")):
+    with TemporaryDirectory(ignore_cleanup_errors=True) as tmp,ExitStack() as cleanup,patch("clipmini_qt.features.system_motion_enabled",return_value=True),patch("cloud_sync.exchange",side_effect=AssertionError("No external network allowed")):
         d=Path(tmp);store=Store(d/"store.sqlite",d/"none");work=Workspace(store);seed(store,work)
         b=stage("controller_init",lambda:Controller(work,d,configure(d)),out,profile)
         b.poll.stop();b.cloud.pair=None
@@ -110,12 +150,26 @@ def main():
         stage("clipboard_search_clear",lambda:field.setProperty("text",""),out,profile)
         wait_until(lambda:rows.property("count")==200)
         captured="合成新复制"+(" 新文本 "*22000)+"不可截断"
-        stage("clipboard_capture_visible",lambda:b.clipboard.setText(captured),out,profile)
+        producer=native_clip_producer(d,cleanup)
+        def capture_to_model(value):
+            if producer:
+                # Actual OS copy notification from a different process.
+                producer.stdin.write(json.dumps(value,ensure_ascii=False)+"\n")
+                producer.stdin.flush()
+            else:b.clipboard.setText(value)
+            # Windows posts its clipboard notifications through the native
+            # event loop. Measure all the way to the persisted model rather
+            # than only the return from SetClipboardData/OLE.
+            try:wait_until(lambda:b.work.data["history"] and b.work.data["history"][0]==value,10000)
+            except AssertionError:
+                print("synthetic capture diagnostic",len(b.clipboard.text()),len(value),b.paused,b._ignore_clip,flush=True)
+                raise
+        stage("clipboard_capture_visible",lambda:capture_to_model(captured),out,profile)
         assert b.clips[0]["text"]==captured
         QTest.qWait(150)
         stage("tasks_open",lambda:click(w,"sideNav1"),out,profile)
         tasks=visible(w,"mainTasks");assert tasks.property("count")==600
-        stage("clipboard_capture_while_tasks",lambda:b.clipboard.setText(captured+"二"),out,profile)
+        stage("clipboard_capture_while_tasks",lambda:capture_to_model(captured+"二"),out,profile)
         assert b.clips[0]["text"].endswith("不可截断二") and tasks.property("count")==600
         firsttask=b.tasks[0]["id"]
         stage("task_toggle",lambda:b.toggleTask(firsttask),out,profile);assert any(r["id"]==firsttask and r["completed"] for r in b.tasks)
@@ -125,9 +179,26 @@ def main():
         QTest.qWait(260);quick=visible(panel,"quickClips");assert quick and quick.property("count")==200
         panel.dismiss();QTest.qWait(180);assert not panel.isVisible()
         click(w,"sideNav0");QTest.qWait(200)
-        stage("mini_open_return",w.openPanel,out,profile);QTest.qWait(330)
-        floating=w.findChild(QObject,"floatingWindow");assert floating and floating.isVisible()
-        assert visible(floating,"floatingEditor").property("text")==b.noteText
+        floating=w.findChild(QObject,"floatingWindow");assert floating is not None
+        mini_frame=[];mini_start=time.perf_counter()
+        def painted_mini():
+            entry=visible(floating,"floatingEditor")
+            if not mini_frame and entry is not None and floating.isVisible() and entry.property("text")==b.noteText and entry.property("lineCount")>=600 and entry.property("contentHeight")>2000:
+                mini_frame.append(time.perf_counter())
+        floating.frameSwapped.connect(painted_mini,Qt.DirectConnection)
+        stage("mini_open_return",w.openPanel,out,profile)
+        try:wait_until(lambda:bool(mini_frame),5000)
+        except AssertionError:
+            ed=visible(floating,"floatingEditor")
+            print("mini diagnostic",ed is not None,ed.property("length") if ed else None,ed.property("lineCount") if ed else None,ed.property("contentHeight") if ed else None,ed.property("contentWidth") if ed else None,ed.property("text")==b.noteText if ed else None, flush=True)
+            raise
+        out["mini_first_populated_frame"]=dict(ms=round((mini_frame[0]-mini_start)*1000,3))
+        QTest.qWait(330)
+        floating.frameSwapped.disconnect(painted_mini)
+        assert floating.isVisible()
+        ed=visible(floating,"floatingEditor");assert ed.property("text")==b.noteText
+        assert ed.property("lineCount")>=600 and ed.property("contentHeight")>2000
+        print("mini full-document layout and first populated frame",out["mini_first_populated_frame"],"lines",ed.property("lineCount"),"height",ed.property("contentHeight"),flush=True)
         stage("mini_clips_open",lambda:click(floating,"miniClips"),out,profile);QTest.qWait(220)
         assert visible(floating,"historyRows").property("count")==200
         stage("mini_notes_return",lambda:click(floating,"miniNotes"),out,profile);QTest.qWait(200)
@@ -158,11 +229,21 @@ def main():
         sha=hashlib.sha256(source.read_bytes()).hexdigest()
         click(w,"sideNav8");QTest.qWait(150)
         b.conversion.addUrls([QUrl.fromLocalFile(str(source)).toString()])
-        stage("conversion_submit",lambda:b.conversion.convert("webp","高清"),out,profile)
-        assert b.conversion.active
-        heart=[];timer=QTimer();timer.setInterval(16);timer.timeout.connect(lambda:heart.append(time.perf_counter()));timer.start()
-        stage("navigate_during_conversion",lambda:click(w,"sideNav0"),out,profile)
-        wait_until(lambda:not b.conversion.active,18000);QTest.qWait(200);timer.stop()
+        actual_record=b.conversion._record
+        record_timing=[]
+        def record(*args,**kwargs):
+            start=time.perf_counter()
+            try:return actual_record(*args,**kwargs)
+            finally:record_timing.append((time.perf_counter()-start)*1000)
+        heart=[];timer=QTimer();timer.setInterval(16);timer.timeout.connect(lambda:heart.append(time.perf_counter()))
+        with patch.object(b.conversion,"_record",side_effect=record):
+            stage("conversion_submit",lambda:b.conversion.convert("webp","高清"),out,profile)
+            assert b.conversion.active
+            timer.start()
+            stage("navigate_during_conversion",lambda:click(w,"sideNav0"),out,profile)
+            wait_until(lambda:not b.conversion.active,18000);QTest.qWait(200);timer.stop()
+        assert len(record_timing)==1
+        out["conversion_record_persistence"]=dict(ms=round(record_timing[0],3))
         assert b.conversion.results[0]["ok"],b.conversion.results
         assert hashlib.sha256(source.read_bytes()).hexdigest()==sha
         assert Image.open(d/"synthetic.webp").size==(1400,900)

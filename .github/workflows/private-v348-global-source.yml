@@ -106,7 +106,7 @@ jobs:
         shell: python
         run: |
           import subprocess,sys
-          for suite in ("test_qt_phase2.PhaseTwo.test_surfaces","test_qt_desktop","test_qt_continuity.Continuity.test_navigation_hidden_focus_and_note_retention","test_qt_continuity.Continuity.test_recovery_excerpt_cache_remains_fresh","test_qt_continuity.Continuity.test_mechanical_index_actual_rows","test_qt_continuity.Continuity.test_dock_face_choices","test_qt_continuity.Continuity.test_rail_exact_full_width_across_sizing","test_qt_continuity.Continuity.test_unified_record_edit_context"):
+          for suite in ("test_qt_phase2.PhaseTwo.test_surfaces","test_qt_desktop","test_qt_continuity.Continuity.test_minibulk_document_real_layout_edit_and_reopen","test_qt_continuity.Continuity.test_navigation_hidden_focus_and_note_retention","test_qt_continuity.Continuity.test_recovery_excerpt_cache_remains_fresh","test_qt_continuity.Continuity.test_mechanical_index_actual_rows","test_qt_continuity.Continuity.test_dock_face_choices","test_qt_continuity.Continuity.test_rail_exact_full_width_across_sizing","test_qt_continuity.Continuity.test_unified_record_edit_context"):
               subprocess.run([sys.executable,"-u","-m","unittest","-v",suite],check=True,timeout=150)
   dpi:
     runs-on: windows-2025

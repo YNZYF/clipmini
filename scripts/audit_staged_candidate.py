@@ -3,7 +3,7 @@ from collections import defaultdict
 import ast,base64,configparser,hashlib,io,json,os,re,shutil,subprocess,sys,zipfile
 from importlib.metadata import distribution
 from pip._vendor import distlib
-from pip._vendor.distlib.scripts import SCRIPT_TEMPLATE
+from pip._internal.operations.install.wheel import PipScriptMaker
 from pathlib import Path,PureWindowsPath
 from PyInstaller.archive.readers import CArchiveReader
 ROOT=Path(__file__).resolve().parents[1]
@@ -49,7 +49,7 @@ assert len(wheel_report)==len(allowed),("wheel set not exact",len(wheel_report),
 base=Path(sys.base_prefix)
 for p in list(base.glob("*.dll"))+list(base.glob("*.exe"))+list((base/"DLLs").glob("*.pyd"))+list((base/"DLLs").glob("*.dll")):
     runtime_hashes[digest(p)].append("CPython:"+p.name)
-origins=[];unknown=[]
+origins=[];unknown=[];host_sources={};launcher_checks={}
 def member_key(name):return name.replace("\\","/").casefold()
 
 def build_toc(tag):
@@ -69,9 +69,15 @@ pf=Path(os.environ["ProgramFiles"]);pf86=Path(os.environ.get("ProgramFiles(x86)"
 windows=Path(os.environ["SystemRoot"])
 sdk_roots=[pf86/"Windows Kits"/"10"/"Redist",pf/"Windows Kits"/"10"/"Redist",
            windows/"System32",windows/"WinSxS"]
+# The two earlier independent Windows builds identified exactly the same
+# 45 distinct native DLL digests. No arbitrary PATH source is accepted.
+pins=json.loads((ROOT/"docs/releases/v3.0.48-host-native-sha256.json").read_text())
+jdk_suffix=Path("Java_Temurin-Hotspot_jdk/17.0.21-100000002/x64/bin")
+jdk_roots=[Path(os.environ.get("RUNNER_TOOL_CACHE","C:/hostedtoolcache/windows"))/jdk_suffix,Path("C:/hostedtoolcache/windows")/jdk_suffix]
+mysql_root=pf/"MySQL"/"MySQL Server 8.4"/"bin"
 openssl_roots=[pf/"OpenSSL-Win64"/"bin",pf86/"OpenSSL-Win64"/"bin",
-               pf/"Git"/"mingw64"/"bin",pf/"Git"/"usr"/"bin",
-               Path(os.environ.get("ProgramData","C:/ProgramData"))/"chocolatey"/"lib"/"openssl"/"tools"]
+               pf/"Git"/"mingw64"/"bin",pf/"Git"/"usr"/"bin",mysql_root]
+assert len(pins["microsoft_runtime"])==43 and len(pins["openssl_runtime"])==2
 def beneath(p,roots):
     return any(p.is_relative_to(q.resolve()) for q in roots)
 
@@ -82,10 +88,14 @@ def toc_origin(name,h,group):
         if not source.is_file():continue
         source=source.resolve()
         if digest(source)!=h:continue
-        if (basename.startswith("api-ms-win-") or basename=="ucrtbase.dll") and beneath(source,sdk_roots):
-            return ["Microsoft Windows SDK/UCRT exact PyInstaller input:"+str(source)]
-        if basename in ("libcrypto-3-x64.dll","libssl-3-x64.dll") and beneath(source,openssl_roots):
-            return ["Hosted Windows image OpenSSL toolchain exact PyInstaller input:"+str(source)]
+        if pins["microsoft_runtime"].get(basename)==h and beneath(source,sdk_roots+jdk_roots):
+            kind="Microsoft SDK/UCRT" if beneath(source,sdk_roots) else "Hosted Temurin 17.0.21 bundled Microsoft UCRT"
+            host_sources[str(source)]={"kind":kind,"sha256":h}
+            return [kind+" exact source and two independent prior Windows matching SHA256:"+str(source)]
+        if pins["openssl_runtime"].get(basename)==h and beneath(source,openssl_roots):
+            kind="Hosted MySQL Server 8.4 bundled OpenSSL" if beneath(source,[mysql_root]) else "Hosted OpenSSL toolchain"
+            host_sources[str(source)]={"kind":kind,"sha256":h}
+            return [kind+" exact source and two independent prior Windows matching SHA256:"+str(source)]
     return None
 
 pipdist=distribution("pip");stub_dir=Path(distlib.__file__).resolve().parent
@@ -103,16 +113,22 @@ def generated_launcher(path):
     for wheel,module,func,section in entrypoints.get(key,[]):
         kind="t64.exe" if section=="console_scripts" else "w64.exe"
         raw=path.read_bytes();stub=stubs[kind]
-        if not raw.startswith(stub):continue
+        checks={"entrypoint":module+":"+func,"wheel":wheel,"stub_match":raw.startswith(stub)}
+        launcher_checks.setdefault(path.name,[]).append(checks)
+        if not checks["stub_match"]:continue
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            if z.namelist()!=["__main__.py"] or z.testzip() is not None:continue
-            expected=(SCRIPT_TEMPLATE % dict(module=module,import_name=func.split(".")[0],func=func)).encode("utf8")
-            if z.read("__main__.py")!=expected:continue
+            checks["zip_match"]=z.namelist()==["__main__.py"] and z.testzip() is None
+            if not checks["zip_match"]:continue
+            expected=(PipScriptMaker.script_template % dict(module=module,import_name=func.split(".")[0],func=func)).encode("utf8")
+            checks["entry_script_match"]=z.read("__main__.py")==expected
+            if not checks["entry_script_match"]:continue
             header=z.getinfo("__main__.py").header_offset
             shebang=raw[len(stub):header]
-            if not shebang.startswith(b"#!") or not shebang.endswith(b"\n"):continue
+            checks["shebang_format"]=shebang.startswith(b"#!") and shebang.endswith(b"\n")
+            if not checks["shebang_format"]:continue
             runner=shebang[2:].strip().decode("utf8").strip('"')
-            if Path(runner).resolve()!=Path(sys.executable).resolve():continue
+            checks["interpreter_match"]=Path(runner).resolve()==Path(sys.executable).resolve()
+            if not checks["interpreter_match"]:continue
         return ["pip "+pipdist.version+" verified "+kind+" RECORD + exact locked wheel entrypoint "+wheel+":"+module+":"+func]
     return None
 
@@ -125,7 +141,7 @@ def origin(name,h,group,path=None):
     if not found and group=="conversion_deps" and path is not None and path.parent.name.lower()=="bin":
         found=generated_launcher(path)
     if found:origins.append({"group":group,"member":name,"sha256":h,"origin":found})
-    else:unknown.append({"group":group,"member":name,"sha256":h,"toc_candidates":[str(p) for p in tocs.get(group,{}).get(member_key(name),[])]})
+    else:unknown.append({"group":group,"member":name,"sha256":h,"toc_candidates":[str(p) for p in tocs.get(group,{}).get(member_key(name),[])],"launcher_checks":launcher_checks.get(path.name,[]) if path else []})
 records=[]
 def save(group,name,data,index):
     assert isinstance(data,bytes)
@@ -163,9 +179,32 @@ for group in ("ffmpeg","heif","7zip"):
         assert_safe(p)
         if native(p.name):assert p.parent==path and p.name in manifest,("unsealed native engine",group,p.name)
     engine_report[group]={"manifest_sha256":digest(path/"manifest.json"),"files":manifest}
+# Record actual signature status and product metadata for the pinned
+# redistributable input DLLs. Do not perform antivirus sample submission
+# or trust changes. Reject explicitly invalid signatures.
+if host_sources:
+    paths=ROOT/"build"/"host-native-paths.json"
+    paths.write_text(json.dumps(list(host_sources)),encoding="utf8")
+    script=r"""
+$paths = Get-Content -LiteralPath 'build/host-native-paths.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+$result=@(foreach ($p in $paths) {
+    $s=Get-AuthenticodeSignature -LiteralPath $p
+    $i=(Get-Item -LiteralPath $p).VersionInfo
+    $publisher=if($s.SignerCertificate){$s.SignerCertificate.Subject}else{""}
+    @{path=$p;status=[string]$s.Status;publisher=$publisher;version=$i.FileVersion;product=$i.ProductName}
+})
+$result | ConvertTo-Json -Depth 4 -Compress
+"""
+    signed=json.loads(subprocess.check_output(["pwsh","-NoProfile","-NonInteractive","-Command",script],cwd=ROOT,encoding="utf8"))
+    for row in signed:
+        assert row["path"] in host_sources
+        host_sources[row["path"]].update({k:v for k,v in row.items() if k!="path"})
+        if row["status"] in ("HashMismatch","NotTrusted"):
+            raise SystemExit("Invalid source-file publisher signature: "+Path(row["path"]).name)
+    assert len(signed)==len(host_sources)
 report=dict(version=version,commit=git("rev-parse","HEAD"),tree=git("rev-parse","HEAD^{tree}"),
             python=sys.version,pip=pipdist.version,compiler=json.loads((ROOT/"build"/"compiler-provenance.json").read_text(encoding="utf-8-sig")),wheels=wheel_report,engine_report=engine_report,
-            embedded_entries=records,native_origins=origins,unmatched_native=unknown,
+            embedded_entries=records,native_origins=origins,host_native_inputs=host_sources,launcher_checks=launcher_checks,unmatched_native=unknown,
             setup_sha256=digest(payload/f"Qingyan-v{version}-Setup.exe"))
 (OUT/"provenance.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 print("Locked wheels:",len(wheel_report),"archive entries:",len(records),"native origins:",len(origins),"unknown:",len(unknown),flush=True)

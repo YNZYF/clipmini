@@ -13,7 +13,7 @@ Window{
     property bool suppressIdle:false
     readonly property var result:c.results.length?c.results[0]:null
     // A lingering result is not an OLE drop target; it must never obscure a new drag.
-    visible:!c.dragActive&&c.ringStage===0&&!dismissed&&(c.active.length>0||c.conflicts.length>0||linger.running&&!suppressIdle)
+    visible:!c.dragActive&&!c.progressGuard&&c.ringStage===0&&!dismissed&&(c.active.length>0||c.conflicts.length>0||linger.running&&!suppressIdle)
     onVisibleChanged:if(visible){let p=c.progressPlacement();x=p.x;y=p.y}
     Timer{id:linger;interval:6500;onTriggered:panel.dismissed=false}
     Connections{target:c;function onChanged(){

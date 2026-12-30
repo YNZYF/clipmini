@@ -173,7 +173,11 @@ def main():
             assert out.suffix.lower()==".jpg" and hash(src)==original
             progress=until(lambda:win("轻延 · 转换环进度"),3,"in-place progress ring after OLE drop")
             snap(progress,"02-native-progress-ring.png")
-            print("PASS direct donut one-motion JPG conversion and in-place progress",flush=True)
+            # At enlarged Qt scales the old progress ring physically covered
+            # this source row, swallowing the next genuine mouse-down.
+            a=source_point();pl,pt,pr,pb=rect(progress)
+            assert not (pl<=a[0]<pr and pt<=a[1]<pb),("progress obscures actual next source",a,rect(progress))
+            print("PASS direct donut one-motion JPG conversion and near-release progress away from source",flush=True)
             # Real OLE release on every other visible default front wedge.
             # The common formats are intentionally on the front, not buried behind BMP/TIFF.
             for idx,ext in ((1,"webp"),(2,"gif"),(3,"pdf"),(4,"png"),(5,"ico")):

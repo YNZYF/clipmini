@@ -61,6 +61,13 @@ class Geometry(unittest.TestCase):
                     r=ConversionManager.fit_geometry(pt,area,s,s)
                     self.assertEqual(r["w"],r["h"]);self.assertTrue(area.contains(QRect(r["x"],r["y"],r["w"],r["h"])))
         print("Mixed-DPI logical work-area simulations: 60 placements",flush=True)
+        for area in layouts[:3]:
+            for origin in (area.topLeft(),area.topRight(),area.bottomLeft(),area.bottomRight(),area.center()):
+                release=QPoint(origin.x()+3,origin.y()-8)
+                p=ConversionManager.safe_progress_point(release,origin,area)
+                r=ConversionManager.fit_geometry(p,area,144,144)
+                self.assertFalse(QRect(r["x"],r["y"],r["w"],r["h"]).adjusted(-24,-24,24,24).contains(origin))
+        print("Progress-source overlap regression: 15 logical monitor/edge placements",flush=True)
 
     def test_visible_targets_match_qt_pointer_fan_and_quick_workflow(self):
         app=QApplication.instance() or QApplication([]);app.setQuitOnLastWindowClosed(False)

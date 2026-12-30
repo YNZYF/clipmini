@@ -50,7 +50,7 @@ def shell_at(x,y):
 class DragGesture(QObject):
     def __init__(self,owner):
         super().__init__(owner);self.owner=owner;self.hook=0;self.callback=None
-        self.origin=None;self.point=None;self.moved=0.;self.last=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
+        self.origin=None;self.logical_origin=None;self.point=None;self.moved=0.;self.last=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
         self.modifier="Ctrl";self.late=False;self.flip_wheel=True;self.flip_tab=True;self.wheels=0;self.last_wheel_flip=0.;self.opened_at=0.;self.had_modifier=False
         self.timer=QTimer(self,interval=16);self.timer.timeout.connect(self.tick)
     def install(self):
@@ -78,7 +78,7 @@ class DragGesture(QObject):
                         elif self.timer.isActive() and self.shown:QTimer.singleShot(0,self.owner.end_drag)
                         self.timer.stop()
                         p=C.cast(param,C.POINTER(Mouse)).contents.point
-                        self.origin=(p.x,p.y);self.point=self.origin;self.last=time.monotonic()
+                        self.origin=(p.x,p.y);self.logical_origin=QCursor.pos();self.point=self.origin;self.last=time.monotonic()
                         self.moved=0.;self.released=0.;self.shell=None;self.shown=False;self.tab=False
                         # Windows' native drag loop may omit mouse-move hooks. Only while the actual button
                         # is held, poll for a late modifier; the idle desktop has no running poll timer.
@@ -148,7 +148,7 @@ class DragGesture(QObject):
             self.wheels=0
         self.tab=tab
     def reset(self):
-        self.timer.stop();self.origin=None;self.shell=None;self.shown=False;self.had_modifier=False;self.released=0.
+        self.timer.stop();self.origin=None;self.logical_origin=None;self.shell=None;self.shown=False;self.had_modifier=False;self.released=0.
         self.owner.end_drag()
     def stop(self):
         self.reset()

@@ -5,11 +5,11 @@ import tempfile
 import uuid
 import shutil
 from pathlib import Path
-from PySide6.QtCore import QObject,Signal,Slot,Property,QUrl,QTimer,QProcess,QRect
+from PySide6.QtCore import QObject,Signal,Slot,Property,QUrl,QTimer,QProcess,QRect,QPoint
 from PySide6.QtGui import QGuiApplication,QCursor,QDesktopServices,QRegion
 from .registry import options,targets,suffix,QUALITY,local_file,DIR_ACTIONS,GROUP_ACTIONS,LABELS,IMAGE,AUDIO,VIDEO,TEXT,DATA,ARCHIVES,GROUPS,group_for,capability_catalog,extension
 from .outputs import staging,publish
-from .gesture import DragGesture,MODS,trace
+from .gesture import DragGesture,MODS,trace,held
 from . import profiles
 
 DEFAULTS=dict(enabled=True,modifier="Ctrl",directory="",collision="rename",parallel=2,quality=80,max_size=0,gray=False,strip=True,
@@ -25,6 +25,8 @@ class ConversionManager(QObject):
         self._stage=0;self._geometry={"x":0,"y":0,"w":460,"h":460};self._entered=None;self._status="";self._ring_window=None;self._pointer_diagnostics=0
         self._drag_active=False;self._click_mode=False;self._preview=False;self._ring_meta={};self._ring_jobs=set()
         self._ring_timer=QTimer(self,interval=4500,singleShot=True);self._ring_timer.timeout.connect(self.close_ring)
+        self._progress_guard=False;self._progress_wait_release=False;self._progress_modifier="Ctrl"
+        self._progress_watcher=QTimer(self,interval=16);self._progress_watcher.timeout.connect(self.watch_progress_modifier)
         self.gesture=DragGesture(self);self.key_registered=False;self.key_id=0;self._waiting=[];self._running={}
         history=host.work.data.get("conversion_history",[])
         self._results=[r for r in history[:100] if isinstance(r,dict) and isinstance(r.get("name"),str)] if isinstance(history,list) else []
@@ -312,6 +314,8 @@ class ConversionManager(QObject):
     @Property(bool,notify=ringChanged)
     def dragActive(self):return self._drag_active
     @Property(bool,notify=ringChanged)
+    def progressGuard(self):return self._progress_guard
+    @Property(bool,notify=ringChanged)
     def ringClickMode(self):return self._click_mode
     @Property(bool,notify=ringChanged)
     def ringPreview(self):return self._preview
@@ -514,17 +518,54 @@ class ConversionManager(QObject):
         self._drag_active=False
         if self._stage in (1,2) and not self._click_mode:self.close_ring()
         self.ringChanged.emit()
+    @staticmethod
+    def safe_progress_point(release,origin,area,side=144):
+        # The first drop often lands next to (or right over) the original
+        # Explorer row on 125/150% displays. A progress window must not eat
+        # the next real button-down, even before the modifier hook runs.
+        g=ConversionManager.fit_geometry(release,area,side,side)
+        margin=24
+        def clear(v):
+            return origin is None or not QRect(v["x"],v["y"],v["w"],v["h"]).adjusted(-margin,-margin,margin,margin).contains(origin)
+        if clear(g):return release
+        gap=side//2+margin+2
+        candidates=(QPoint(origin.x()+gap,release.y()),QPoint(origin.x()-gap,release.y()),
+                    QPoint(release.x(),origin.y()+gap),QPoint(release.x(),origin.y()-gap))
+        fits=[p for p in candidates if clear(ConversionManager.fit_geometry(p,area,side,side))]
+        if not fits:return release
+        return min(fits,key=lambda p:(p.x()-release.x())**2+(p.y()-release.y())**2)
+    def watch_progress_modifier(self):
+        if self._stage!=3 and not self._progress_guard:
+            self._progress_watcher.stop();return
+        down=held(self._progress_modifier)
+        if self._progress_wait_release:
+            if not down:self._progress_wait_release=False
+            return
+        if self._stage==3 and down:
+            # Hide the already-running job's overlay before the next press,
+            # without cancelling work, and don't let the fallback panel
+            # immediately replace it while the modifier remains held.
+            self._progress_guard=True;self.close_ring()
+            trace("progress yielded before next modifier drag")
+        elif self._progress_guard and not down:
+            self._progress_guard=False;self._progress_watcher.stop();self.ringChanged.emit()
     def _start_ring_job(self,paths,action,quality):
         before={j["id"] for j in self.active}|{j["id"] for j in self._conflicts}
-        # Anchor progress at the actual drop point, away from the Explorer item where the
-        # next drag will likely start, rather than covering that item's original position.
+        # Prefer animation at the actual release point. If the progress
+        # window would cover the source row, use the closest clear point.
         release=QCursor.pos()
+        origin=None if self._click_mode else self.gesture.logical_origin
         self.close_ring()
         if not self.enqueue(paths,action,quality,ring=True):return False
         self._ring_jobs=({j["id"] for j in self.active}|{j["id"] for j in self._conflicts})-before
         if self._ring_jobs and not any(j["id"] in self._ring_jobs for j in self._conflicts):
-            self._geometry=self.geometry(release,144,144);self._stage=3;self.ringChanged.emit();self.changed.emit()
+            screen=QGuiApplication.screenAt(release) or QGuiApplication.primaryScreen()
+            anchor=self.safe_progress_point(release,origin,screen.availableGeometry()) if screen else release
+            trace(f"progress release={release} origin={origin} anchor={anchor}")
+            self._geometry=self.geometry(anchor,144,144);self._stage=3;self.ringChanged.emit();self.changed.emit()
             self._ring_timer.start()
+            if sys.platform=="win32" and QGuiApplication.platformName()=="windows":
+                self._progress_modifier=self.settings["modifier"];self._progress_wait_release=held(self._progress_modifier);self._progress_watcher.start()
         return True
     @Slot()
     def cancelRingProgress(self):
@@ -720,7 +761,7 @@ class ConversionManager(QObject):
             import ctypes
             ctypes.windll.user32.UnregisterHotKey(None,self.key_id)
             self.key_registered=False;self.key_id=0
-        self._shutting_down=True;self._ring_timer.stop()
+        self._shutting_down=True;self._ring_timer.stop();self._progress_watcher.stop()
         if self._server:self._server.close()
         self.gesture.stop();self.timer.stop();self._waiting.clear()
         for j in self._conflicts:self._record(j,False,"已取消")

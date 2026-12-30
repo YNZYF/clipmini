@@ -30,7 +30,7 @@ TextArea{
     Timer{id:spaceDelay;interval:16;onTriggered:field.spaceEntries()}
     onVisibleChanged:{if(visible)spaceDelay.restart();else cancelDrag()}
     onInputMethodComposingChanged:if(!inputMethodComposing)spaceDelay.restart()
-    Component.onCompleted:spaceDelay.restart()
+    Component.onCompleted:{spaceDelay.restart();handleMarks=marks}
     onLineCountChanged:spaceDelay.restart()
     leftPadding:!showNumbers?(snippets?20:rightPadding):compactPage?25:slim?32:46
     rightPadding:snippets?34:compactPage?8:slim?12:22
@@ -112,9 +112,12 @@ TextArea{
     }
     // Observe the original editor press without replacing its native IME or click handling.
     property var activeRail:null
-    onMarksChanged:{let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close()}
+    // Keep the actual pressed delegate alive through auto-scroll. Geometry
+    // for the moving copy still uses the latest visible document marks.
+    property var handleMarks:[]
+    onMarksChanged:{let r=activeRail;activeRail=null;if(r&&typeof r.close==="function")r.close();if(!arranging)handleMarks=marks}
     signal noteAction(string command,string value,string key)
-    property var slidingRail:null
+    property var handleDragRow:null
     property int sortFrom:-1
     property int sortTo:-1
     property real liftY:0
@@ -123,7 +126,7 @@ TextArea{
     property real fingerY:0
     Timer{
         interval:22;repeat:true
-        running:observe.holding&&field.arranging&&!field.landing&&Math.abs(field.mouseDelta)>8
+        running:!!field.handleDragRow&&field.arranging&&!field.landing&&!!field.viewport&&Math.abs(field.mouseDelta)>8&&(field.fingerY+field.mouseDelta<22||field.fingerY+field.mouseDelta>field.viewport.height-22)
         onTriggered:{
             let v=field.viewport,p=field.fingerY+field.mouseDelta
             let step=p<22?-Math.min(13,(22-p)*.45):p>v.height-22?Math.min(13,(p-v.height+22)*.45):0
@@ -131,7 +134,7 @@ TextArea{
             let y=Math.max(0,Math.min(v.contentHeight-v.height,v.contentY+step))
             if(Math.abs(y-v.contentY)<.5)return
             v.contentY=y
-            field.follow(observe.pressedRow,field.mouseDelta)
+            field.follow(field.handleDragRow,field.mouseDelta)
         }
     }
     property real travel:0
@@ -142,11 +145,28 @@ TextArea{
     readonly property bool arranging:sortFrom>=0
     function cancelDrag(){
         land.stop()
-        sortFrom=-1;sortTo=-1;landing=false;dragRows=[];dragKey=""
+        sortFrom=-1;sortTo=-1;landing=false;dragRows=[];dragKey="";handleDragRow=null;handleMarks=marks
     }
     function resolveLine(pos){
         return backend.tools.lineKey(text.slice(0,pos).split("\n").length)
     }
+    function beginHandleSort(row,scene){
+        if(!viewport||arranging||inputMethodComposing)return false
+        if(activeRail)activeRail.close()
+        handleDragRow=row
+        let p=mapFromItem(null,scene.x,scene.y)
+        fingerY=p.y-viewport.contentY
+        deselect();follow(row,0)
+        if(!arranging)handleDragRow=null
+        return arranging
+    }
+    function stepRow(row,delta){
+        let i=offsets.indexOf(row.pos),dest=i+delta
+        if(i<0||dest<0||dest>=offsets.length)return
+        let from=resolveLine(row.pos),to=resolveLine(offsets[dest])
+        if(from&&to)backend.tools.arrangeRow(from,to,"move")
+    }
+    Shortcut{sequence:"Escape";enabled:field.arranging||!!field.activeRail;onActivated:{field.cancelDrag();if(field.activeRail)field.activeRail.close()}}
     function follow(row,dy){
         if(landing||inputMethodComposing||!viewport)return
         if(!arranging){
@@ -155,7 +175,6 @@ TextArea{
             let key=resolveLine(row.pos)
             if(!key)return
             originY=viewport.contentY
-            fingerY=observe.point.pressPosition.y-originY
             dragKey=key;dragText=text;dragRows=marks.slice()
             travel=row.span+entrySpace
             sortFrom=i;sortTo=i
@@ -206,63 +225,18 @@ TextArea{
         enabled:field.snippets&&!field.inputMethodComposing&&!field.landing
         acceptedButtons:Qt.LeftButton
         acceptedModifiers:Qt.NoModifier
-        property var pressedRow:null
-        property bool holding:false
-        onCanceled:{holdDelay.stop();holding=false;field.cancelDrag();field.slidingRail=null}
-
         onActiveChanged:{
             if(active){
                 let p=point.pressPosition
-
                 let i=field.marks.findIndex(r=>p.y>=r.top-field.entrySpace/2&&p.y<r.top+r.span+field.entrySpace/2)
                 let item=i>=0?rows.itemAt(i):null
-                if(field.activeRail&&(!item||field.activeRail!==item.actions)&&typeof field.activeRail.close==="function")field.activeRail.close()
-                if(!item||p.x>=field.leftPadding)return
-                let rail=item.actions
-                if(rail.reveal>0)return
-                field.slidingRail=rail
-                pressedRow=item.modelData
-                holdDelay.restart()
-            }else{
-                holdDelay.stop()
-                if(holding){
-                    holding=false
-                    field.deselect()
-                    field.dropRow()
-                }
-                field.slidingRail=null
+                if(field.activeRail&&(!item||field.activeRail!==item.actions))field.activeRail.close()
             }
-        }
-        onPointChanged:{
-            if(!active||(!holding&&!field.slidingRail))return
-            let dx=point.position.x-point.pressPosition.x,dy=point.position.y-point.pressPosition.y
-            if(holding){
-                field.deselect()
-                field.follow(pressedRow,point.scenePosition.y-point.scenePressPosition.y)
-                return
-            }
-            if(Math.hypot(dx,dy)>7)holdDelay.stop()
-            if(Math.abs(dy)>5&&Math.abs(dy)>Math.abs(dx)){
-                holdDelay.stop()
-                field.deselect()
-                field.follow(pressedRow,dy)
-                holding=field.arranging
-            }else if(Math.abs(dx)>10){field.slidingRail=null;holdDelay.stop()}
-        }
-    }
-    Timer{
-        id:holdDelay;interval:340
-        onTriggered:{
-            if(field.activeRail&&typeof field.activeRail.close==="function")field.activeRail.close()
-            if(!observe.active||!field.slidingRail||!field.visible)return
-            field.deselect()
-            field.follow(observe.pressedRow,0)
-            observe.holding=field.arranging
         }
     }
     Repeater{
         id:rows
-        model:field.marks
+        model:field.handleMarks
         delegate:Item{
             required property var modelData
             id:mark
@@ -273,7 +247,7 @@ TextArea{
                 visible:field.showNumbers||gutterHover.hovered
                 anchors.left:parent.left;anchors.leftMargin:0;width:parent.width-7;height:modelData.h
                 horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter
-                text:gutterHover.hovered?"⠿":field.slim?String(modelData.num):String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
+                text:field.slim?String(modelData.num):String(modelData.num).padStart(2,"0");font.family:"Consolas";font.pixelSize:11;minimumPixelSize:8;fontSizeMode:Text.HorizontalFit
                 opacity:parent.current?1:.7;font.bold:parent.current;color:parent.current?Theme.accent:Theme.secondary
             }
             Rectangle{
@@ -292,7 +266,9 @@ TextArea{
                 bodySwipe:false
                 surface:mark
                 group:field
-                width:field.width-3
+                customSort:({begin:scene=>field.beginHandleSort(mark.modelData,scene),
+                    update:(dx,dy)=>{if(field.handleDragRow)field.follow(field.handleDragRow,dy)},finish:()=>field.dropRow(),cancel:()=>field.cancelDrag(),step:delta=>field.stepRow(mark.modelData,delta)})
+                width:field.width
                 y:-field.entrySpace/2
                 height:mark.height+field.entrySpace
                 readonly property string value:field.text.slice(mark.modelData.pos,mark.modelData.end-1)
@@ -315,7 +291,7 @@ TextArea{
                 }
                 onPin:if(key)backend.tools.arrangeRow(key,"","pin")
                 onRemove:if(key)backend.tools.arrangeRow(key,"","remove")
-                ActionGrip{
+                MoveGrip{
                     rail:toolsRail
                     objectName:"noteActionGrip"+mark.modelData.num
                     anchors.right:parent.right;anchors.rightMargin:2
@@ -323,9 +299,9 @@ TextArea{
                     height:Math.max(20,Math.min(28,toolsRail.height-2))
                 }
             }
-            HoverHandler{id:gutterHover;enabled:field.snippets;cursorShape:Qt.OpenHandCursor}
+            HoverHandler{id:gutterHover;enabled:field.snippets;cursorShape:Qt.PointingHandCursor}
             ToolTip.visible:gutterHover.hovered&&!field.arranging
-            ToolTip.delay:450;ToolTip.text:"上下拖动排序 · 点击选择整条"
+            ToolTip.delay:450;ToolTip.text:"点击选择整条 · 右侧六点按钮排序"
             readonly property alias actions:toolsRail
             TapHandler{enabled:field.showNumbers&&!field.arranging;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }

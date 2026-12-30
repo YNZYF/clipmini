@@ -349,10 +349,11 @@ ColumnLayout {
                     SwipeRail{
                         id:cardRail;rowIndex:tileCard.index;orderBoard:wall.orderBoard;tag:"paper";grid:true
                         width:parent.width;height:Math.min(parent.height,39);anchors.bottom:parent.bottom
-                        tools:tileCard.modelData.body?["复制","转待办","转记录","贴桌面"]:["复制","转记录"]
+                        tools:["编辑"].concat(tileCard.modelData.body?["复制","转待办","转记录","贴桌面"]:["复制","转记录"])
                         onAction:label=>{
                             let r=tileCard.modelData,v=[r.title,r.body].filter(Boolean).join("\n")||(tileCard.first?tileCard.first.url:"")
-                            if(label==="复制")backend.copyPlain(v)
+                            if(label==="编辑")desk.inspect(r)
+                            else if(label==="复制")backend.copyPlain(v)
                             else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(v,"",a.cx,a.cy)}
                             else backend.tools.transfer(label==="转待办"?"tasks":"notes",v)
                         }
@@ -388,8 +389,7 @@ ColumnLayout {
                     }
                     Row{
                         anchors.top:parent.top;anchors.right:parent.right;anchors.margins:4
-                        ActionGrip{rail:cardRail;permitted:!desk.collecting;objectName:"paperActionGrip"+tileCard.index;width:24;height:26}
-                        MoveGrip{rail:cardRail;objectName:"cardMove"+tileCard.index;visible:!desk.collecting&&cardRail.reveal===0;width:24;height:26}
+                        MoveGrip{rail:cardRail;permitted:!desk.collecting;objectName:"paperActionGrip"+tileCard.index;width:24;height:26}
                         GlassButton{objectName:"setHue";text:"";Rectangle{radius:12;color:tileCard.tone;border.width:2;border.color:"#adffffff";anchors.centerIn:parent;width:13;height:13} font.pixelSize:15;quiet:true;height:26;width:25;padding:1;ToolTip.visible:hovered;ToolTip.text:"选择卡片颜色";onClicked:{swatches.row=tileCard.modelData;swatches.open()}}
                         GlassButton{objectName:"editSpark";text:desk.collecting?"插入":"编辑";font.pixelSize:11;height:26;quiet:true;leftPadding:5;rightPadding:5;onClicked:desk.collecting?desk.include(tileCard.modelData,0):desk.inspect(tileCard.modelData)}
                     }

@@ -4,15 +4,17 @@ import QtQuick.Controls
 Item {
     id:rail
     property Item surface:parent
-    property bool bodySwipe:true
+    property bool bodySwipe:true // right-click context only; no body drag
+    property var customSort:null
     property bool grid:false
     property bool pinned:false
     property bool restore:false
     property string extra:""
     property string more:""
     property string tag:""
-    property real reveal:0
-    Behavior on reveal {enabled:Theme.motion&&!rail.swiping;NumberAnimation{duration:Theme.duration;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
+    property real progress:0
+    readonly property real reveal:width*progress
+    Behavior on progress {enabled:Theme.motion&&!rail.swiping;NumberAnimation{duration:Theme.duration;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
     property bool armed:false
     property bool swiping:false
     property bool handleHeld:false
@@ -28,7 +30,7 @@ Item {
     property bool canDelete:true
     signal action(string label)
     readonly property var full:restore?["恢复"]:(canPin?[pinned?"取消置顶":"置顶"]:[]).concat(tools,canDelete?["删除"]:[])
-    readonly property int capacity:Math.max(3,Math.min(6,Math.floor((width-12)/54)))
+    readonly property int capacity:Math.max(2,Math.min(6,Math.floor((width-38)/54)))
     readonly property var shown:full.length<=capacity?full:full.slice(0,capacity-2).concat(["更多",full[full.length-1]])
     readonly property var overflow:full.slice(capacity-2,full.length-1)
     function claim(){
@@ -52,48 +54,39 @@ Item {
     signal first()
     signal second()
     signal dropped(int destination)
-    readonly property real extent:Math.min(width,shown.length*54+6)
+    readonly property real extent:width
+    readonly property real openFraction:Math.max(0,Math.min(1,progress))
+    readonly property real actionWidth:Math.min(Math.max(0,width-38),shown.length*54+6)
+    function beginSort(scene){
+        if(customSort)return customSort.begin(scene)
+        if(!orderBoard||orderBoard.owner)return false
+        const at=orderBoard.host.mapFromItem(null,scene.x,scene.y)
+        orderBoard.begin(rail,at.y,true)
+        return orderBoard.owner===rail
+    }
+    function dragSort(dx,dy){if(customSort){customSort.update(dx,dy);return};if(orderBoard&&orderBoard.owner===rail)orderBoard.update(dx,dy)}
+    function finishSort(){
+        if(customSort){customSort.finish();return}
+        if(!orderBoard||orderBoard.owner!==rail)return
+        if(orderBoard.targetIndex===orderBoard.source&&Math.abs(orderBoard.dy)+Math.abs(orderBoard.dx)<4)orderBoard.reset()
+        else orderBoard.finish()
+    }
+    function cancelSort(){if(customSort){customSort.cancel();return};if(orderBoard&&orderBoard.owner===rail)orderBoard.reset()}
+
     z:20
     clip:true
-    function close(){reveal=0;armed=false;timeout.stop();if(overflowMenu&&overflowMenu.opened)overflowMenu.close();if(group&&group.activeRail===rail)group.activeRail=null}
-    function open(){claim();prepare();reveal=extent;timeout.restart()}
-    function slide(dx){if(dx<0)claim();reveal=Math.max(0,Math.min(extent,start-dx))}
+    function close(){progress=0;armed=false;timeout.stop();if(overflowMenu&&overflowMenu.opened)overflowMenu.close();if(group&&group.activeRail===rail)group.activeRail=null}
+    function open(){claim();prepare();progress=1;timeout.restart()}
+    function slide(dx){if(dx<0)claim();progress=Math.max(0,Math.min(1,(start-dx)/Math.max(1,extent)))}
     function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
     onVisibleChanged:if(!visible)close()
     Component.onDestruction:if(group&&group.activeRail===rail)group.activeRail=null
     Timer{id:timeout;interval:5500;onTriggered:rail.close()}
-    PointHandler{
-        id:hold
-        parent:rail.surface
-        enabled:!!rail.orderBoard&&rail.visible&&rail.bodySwipe
-        acceptedButtons:Qt.LeftButton
-        acceptedModifiers:Qt.NoModifier
-        onActiveChanged:{
-            if(active){
-                if(!rail.handleHeld&&!rail.reveal&&!rail.orderBoard.owner){rail.orderBoard.dismiss();delay.restart()}
-            }else{
-                delay.stop()
-                if(rail.moving&&!rail.direct)rail.orderBoard.finish()
-            }
-        }
-        onPointChanged:{
-            if(!active)return
-            let dx=point.scenePosition.x-point.scenePressPosition.x
-            let dy=point.scenePosition.y-point.scenePressPosition.y
-            if(Math.hypot(dx,dy)>7)delay.stop()
-            if(rail.moving&&!rail.direct)rail.orderBoard.update(dx,dy)
-        }
-        onCanceled:{delay.stop();if(rail.moving&&!rail.direct)rail.orderBoard.reset()}
-    }
-    Timer{
-        id:delay;interval:340
-        onTriggered:if(hold.active&&!rail.handleHeld&&!rail.swiping&&rail.orderBoard&&!rail.orderBoard.owner)rail.orderBoard.begin(rail,rail.orderBoard.host.mapFromItem(rail.surface,hold.point.position.x,hold.point.position.y).y)
-    }
     TapHandler{
         parent:rail.surface
         enabled:rail.bodySwipe&&rail.visible
         acceptedButtons:Qt.RightButton
-        onTapped:rail.open()
+        onTapped:if(rail.reveal>0)rail.close();else rail.open()
     }
     GlassMenu{
         id:overflowMenu
@@ -111,21 +104,23 @@ Item {
     }
     SheetSurface{
         id:tray;objectName:rail.tag+"Tray"
-        width:rail.caption?rail.width:rail.extent
-        height:Math.min(parent.height,rail.caption?36:38);anchors.verticalCenter:parent.verticalCenter
-        x:parent.width-width+Math.max(0,rail.extent-rail.reveal)
+        Accessible.role:Accessible.Pane;Accessible.name:"行操作面板"
+        width:rail.width;height:rail.height
+        x:Math.max(0,rail.width-rail.reveal);y:0
         visible:rail.reveal>0
-        radius:Math.min(12,height/3)
+        radius:Math.min(rail.surface&&rail.surface.radius!==undefined?rail.surface.radius:12,height/2)
         MouseArea{anchors.fill:parent;onClicked:rail.close()}
         Text{
-            visible:!!rail.caption
+            visible:!!rail.caption&&width>=66
             x:9;anchors.verticalCenter:parent.verticalCenter
-            width:Math.max(0,parent.width-rail.extent-16);text:rail.caption;textFormat:Text.PlainText
+            width:Math.max(0,parent.width-displays.width-38-16);text:rail.caption;textFormat:Text.PlainText
             elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:13
         }
         Row{
-            anchors.right:parent.right;anchors.rightMargin:2;anchors.verticalCenter:parent.verticalCenter
-            width:rail.extent-4;height:Math.max(1,parent.height-4);spacing:3
+            id:displays
+            anchors.right:closer.left;anchors.rightMargin:4;anchors.verticalCenter:parent.verticalCenter
+            width:rail.caption&&parent.width>=rail.actionWidth+110?rail.actionWidth:Math.max(1,parent.width-38)
+            height:Math.max(1,Math.min(34,parent.height-4));spacing:3
             Repeater{
                 id:actions
                 model:rail.reveal>0?rail.shown:[]
@@ -137,11 +132,18 @@ Item {
                     width:(parent.width-3*(actions.count-1))/actions.count;height:parent.height;padding:0
                     accent:(!danger&&index===0)||(danger&&rail.armed);destructive:danger&&!rail.armed
                     text:danger&&rail.armed?"确认删除":modelData
-                    font.pixelSize:12
+                    font.pixelSize:width<42?10:12
                     Accessible.name:danger&&rail.armed?"确认删除":modelData
                     onClicked:rail.invoke(modelData)
                 }
             }
+        }
+        GlassButton{
+            id:closer;objectName:rail.tag+"Close"
+            anchors.right:parent.right;anchors.rightMargin:3;anchors.verticalCenter:parent.verticalCenter
+            width:28;height:Math.max(1,Math.min(30,parent.height-4));quiet:true;padding:0
+            text:"×";font.pixelSize:18;Accessible.name:"收起操作"
+            onClicked:rail.close()
         }
     }
 }

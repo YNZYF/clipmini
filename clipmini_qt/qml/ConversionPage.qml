@@ -145,7 +145,7 @@ Item {
                     }
                     SmallLabel{objectName:"conversionHotkeyHint";Layout.fillWidth:true;elide:Text.ElideRight;text:root.fileCount?root.converter.choices.length+" 项共同支持的操作 · 不覆盖源文件":"支持 "+root.totalFormats+" 项操作 · 本地离线 · "+converter.settings.hotkey}
                 }
-                GlassButton{objectName:"formatChoose";text:"添加文件";accent:true;onClicked:chooser.open()}
+                GlassButton{objectName:"formatChoose";text:"添加文件";accent:false;onClicked:chooser.open()}
                 GlassButton{objectName:"formatClipboard";text:"剪贴板";glyph:root.width>580?"clip":"";onClicked:converter.fromClipboard()}
             }
             DropArea {
@@ -304,9 +304,11 @@ Item {
                                 SmallLabel{visible:modelData.ok;Layout.fillWidth:true;text:modelData.path;elide:Text.ElideMiddle}
                                 RowLayout{
                                     visible:modelData.ok;Layout.fillWidth:true
-                                    GlassButton{text:"打开文件";quiet:true;onClicked:converter.openFile(modelData.path)}
-                                    GlassButton{text:"打开目录";quiet:true;onClicked:converter.openFolder(modelData.path)}
-                                    GlassButton{text:"复制路径";quiet:true;onClicked:if(converter.copyPath(modelData.path))confirm()}
+                                    GlassButton{text:"打开文件";accent:true;onClicked:converter.openFile(modelData.path)}
+                                    ActionShelf{label:"结果工具";columns:2;cell:104
+                                        GlassButton{text:"打开目录";onClicked:converter.openFolder(modelData.path)}
+                                        GlassButton{text:"复制路径";onClicked:if(converter.copyPath(modelData.path))confirm()}
+                                    }
                                 }
                             }
                         }
@@ -322,7 +324,7 @@ Item {
                 ColumnLayout{
                     Layout.fillWidth:true;spacing:3
                     Label{
-                        Layout.fillWidth:true;text:root.selectedAction?"目标 · "+root.selectedLabel:"选择目标格式后开始转换"
+                        Layout.fillWidth:true;text:!root.fileCount?"第一步 · 添加文件":!root.selectedReady?"第二步 · 选择兼容格式":"第三步 · "+root.selectedLabel
                         color:Theme.ink;font.pixelSize:14;font.weight:Font.DemiBold;elide:Text.ElideRight
                     }
                     SmallLabel{

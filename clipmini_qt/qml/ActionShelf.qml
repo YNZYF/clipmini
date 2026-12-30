@@ -9,17 +9,17 @@ GlassButton {
     readonly property bool opened:tray.visible
     property int columns:2
     property int cell:110
-    text:"•••"
+    text:opened?"收起":"工具"
     font.pixelSize:13
-    font.letterSpacing:1
+    font.letterSpacing:0
     padding:5
-    implicitWidth:38
+    implicitWidth:48
     implicitHeight:30
     focusPolicy:Qt.NoFocus
     accent:opened
     Accessible.name:label
     ToolTip.visible:hovered&&!opened
-    ToolTip.text:label
+    ToolTip.text:label+" · 点击展开"
     onClicked:if(opened)tray.close();else tray.open()
     onEnabledChanged:if(!enabled&&tray)tray.close()
     onVisibleChanged:if(!visible&&tray)tray.close()
@@ -38,12 +38,6 @@ GlassButton {
             let p=trigger.mapToItem(parent,trigger.width,trigger.height)
             x=Math.max(6,Math.min(parent.width-width-6,p.x-width))
             y=p.y+height+10<=parent.height?p.y+5:Math.max(6,p.y-trigger.height-height-5)
-            for(let action of group.children){
-                if(action.clicked){
-                    action.clicked.disconnect(tray.dismiss)
-                    action.clicked.connect(tray.dismiss)
-                }
-            }
         }
         property real opening:1
         onOpened:if(!Theme.motion)opening=1
@@ -59,7 +53,12 @@ GlassButton {
             GridLayout{
                 id:group;enabled:trigger.enabled;width:parent.width;columns:trigger.columns
                 columnSpacing:5;rowSpacing:5;
-                onChildrenChanged:{for(let action of children)if(action.clicked){action.Layout.fillWidth=true}}
+                property var wired:[]
+                function wire(){
+                    for(let action of children)if(action.clicked){action.Layout.fillWidth=true;if(wired&&!wired.includes(action)){action.clicked.connect(tray.dismiss);wired=wired.concat([action])}}
+                }
+                onChildrenChanged:wire()
+                Component.onCompleted:wire()
                 opacity:.45+.55*tray.opening
             }
             ScrollBar.vertical:ScrollBar{}

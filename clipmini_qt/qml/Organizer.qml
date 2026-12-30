@@ -97,7 +97,7 @@ ColumnLayout {
             }
             EntryRule{visible:root.library}
             RowLayout {
-                anchors.fill:parent;anchors.margins:12;spacing:12;opacity:searchActions.reveal?0:1
+                anchors.fill:parent;anchors.margins:12;spacing:12;opacity:1-searchActions.openFraction
                 Rectangle{visible:!root.library;implicitWidth:56;implicitHeight:26;radius:8;color:modelData.kind==="待办"?Theme.pinButton:Theme.field
                     Label{anchors.centerIn:parent;text:resultRow.modelData.kind||"";font.pixelSize:12;color:resultRow.modelData.kind==="待办"?Theme.success:Theme.accent}}
                 ColumnLayout {
@@ -105,8 +105,7 @@ ColumnLayout {
                     Label {Layout.fillWidth:true;text:modelData.title;wrapMode:Text.Wrap;maximumLineCount:root.library?1:3;lineHeight:1.16;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
                     Label {Layout.fillWidth:true;text:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):(modelData.detail||"");textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:13;visible:!!text}
                 }
-                ActionGrip{rail:searchActions;objectName:"searchActionGrip"+resultRow.index}
-                MoveGrip{rail:searchActions;objectName:"searchMove"+resultRow.index}
+                MoveGrip{rail:searchActions;objectName:"searchActionGrip"+resultRow.index}
                 GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {
                     quiet:!root.library;accent:!root.library;text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"

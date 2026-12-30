@@ -162,7 +162,7 @@ ActionShelf{label:"处理选中内容"
             radius:10
             color:selected?Theme.hoverTint:Theme.card
             RowLayout {
-                opacity:entry.opened?0:1
+                opacity:1-entry.sortingRail.openFraction
                 anchors.fill:parent;anchors.leftMargin:7;anchors.rightMargin:6;spacing:root.slim?4:8
                 GlassCheck{
                     visible:!root.compact&&entry.modelData.category!=="图片";checked:entry.selected
@@ -196,8 +196,7 @@ ActionShelf{label:"处理选中内容"
                     spacing:2
                     PinDrag{visible:!root.slim;pinKind:"clip";key:entry.modelData.text;Layout.preferredWidth:30;objectName:"historyDesktopPin"}
                     KeepButton{visible:!root.slim;quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
-                    ActionGrip{rail:entry.sortingRail;objectName:"historyActionGrip"+entry.index;Layout.preferredWidth:26}
-                    MoveGrip{rail:entry.sortingRail;objectName:"historyMove"+entry.index;Layout.preferredWidth:26}
+                    MoveGrip{rail:entry.sortingRail;objectName:"historyActionGrip"+entry.index;Layout.preferredWidth:28}
                     GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:false;Layout.preferredWidth:42;font.pixelSize:12;implicitHeight:30;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
                     
                 }

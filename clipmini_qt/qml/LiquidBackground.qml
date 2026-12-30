@@ -37,6 +37,7 @@ Item {
     property bool ready:false
     property real time:0
     property real mixTime:1
+    property double mixStarted:0
     property real surge:0
     property real ring:1
     property point sampled:Qt.point(-2,-2)
@@ -47,7 +48,7 @@ Item {
     function stopEffects(){hitLife=0;trailLife=0;mixTime=1;surge=0;ring=1;sampled=Qt.point(-2,-2)}
     onNightModeChanged:if(ready && playing){
         center=Theme.themeOrigin
-        mixTime=0
+        mixStarted=Date.now();mixTime=0
     }
     onPlayingChanged:{
         previous=0
@@ -65,18 +66,19 @@ Item {
             const now=Date.now()
             // QML timers align to display ticks and may fire early after a stall.
             if(root.previous && now>=root.previous && now-root.previous<34)return
-            const dt=root.previous?Math.min(70,Math.max(0,now-root.previous)):Theme.frameMs
+            const elapsed=root.previous?Math.max(0,now-root.previous):Theme.frameMs
+            const dt=Math.min(70,elapsed)
             root.previous=now
             if(root.fade<1){
-                root.fade=Math.min(1,root.fade+dt/Theme.sceneFade)
+                root.fade=Math.min(1,root.fade+elapsed/Theme.sceneFade)
                 if(root.fade>=.5)root.displayed=root.requested
             }
             if(!root.playing)return
             root.time+=dt*Theme.phaseSpeed*(root.level===1?.65:1)
-            if(root.hitLife>0)root.hitLife=Math.max(0,root.hitLife-dt/Theme.magneticMs)
-            if(root.trailLife>0)root.trailLife=Math.max(0,root.trailLife-dt/Theme.trailMs)
-            if(root.mixTime<1)root.mixTime=Math.min(1,root.mixTime+dt/Theme.floodMs)
-            if(root.surge>0)root.surge=Math.max(0,root.surge-dt/Theme.waveMs)
+            if(root.hitLife>0)root.hitLife=Math.max(0,root.hitLife-elapsed/Theme.magneticMs)
+            if(root.trailLife>0)root.trailLife=Math.max(0,root.trailLife-elapsed/Theme.trailMs)
+            if(root.mixTime<1)root.mixTime=Math.min(1,Math.max(0,(now-root.mixStarted)/Theme.floodMs))
+            if(root.surge>0)root.surge=Math.max(0,root.surge-elapsed/Theme.waveMs)
             if(root.level===2){
                 const pt=Theme.flowPointer
                 if(root.ring>=1 && pt.x>=0 && Math.hypot(pt.x-root.sampled.x,pt.y-root.sampled.y)>.002)
@@ -86,7 +88,7 @@ Item {
                     root.trailLife=1
                 }
                 root.sampled=pt
-                if(root.ring<1)root.ring=Math.min(1,root.ring+dt/Theme.rippleMs)
+                if(root.ring<1)root.ring=Math.min(1,root.ring+elapsed/Theme.rippleMs)
             }
         }
     }

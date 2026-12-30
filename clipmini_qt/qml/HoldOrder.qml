@@ -16,17 +16,20 @@ Item {
     property real rawY:0
     property real fingerY:0
     property int buffer:0
+    property var slotIndexes:[]
     function readSlots(){
-        let data=[]
-        for(let n=0;n<host.count;n++){
-            let item=host.itemAtIndex(n)
-            if(item)data[n]={x:item.x,y:item.y,w:item.width,h:item.height}
+        let data={},indexes=[]
+        for(const item of host.contentItem.children){
+            let n=item.index
+            if(Number.isInteger(n)&&n>=0&&n<host.count){data[n]={x:item.x,y:item.y,w:item.width,h:item.height};indexes.push(n)}
         }
+        if(owner&&!data[source]&&slotsData[source]){data[source]=slotsData[source];indexes.push(source)}
+        slotIndexes=indexes
         return data
     }
     Timer{
         interval:22;repeat:true
-        running:!!board.owner&&!board.settling&&Math.abs(board.rawY)>8
+        running:!!board.owner&&!board.settling&&Math.abs(board.rawY)>8&&(board.fingerY+board.rawY<26||board.fingerY+board.rawY>board.host.height-26)
         onTriggered:{
             let v=board.host,p=board.fingerY+board.rawY
             let step=p<26?-Math.min(14,(26-p)*.45):p>v.height-26?Math.min(14,(p-v.height+26)*.45):0
@@ -39,7 +42,7 @@ Item {
             board.update(board.dx,board.rawY)
         }
     }
-    property var slotsData:[]
+    property var slotsData:({})
     function begin(rail,pointY,direct){
         if(owner||!host.visible)return
         let data=readSlots(),i=rail.rowIndex
@@ -51,10 +54,11 @@ Item {
     }
     function update(x,y){
         if(!owner||settling)return
-        rawY=y;dx=owner.grid?x:0;dy=y+host.contentY-baseY
+        rawY=y;const nx=owner.grid?x:0,ny=y+host.contentY-baseY
+        if(dx!==nx)dx=nx;if(dy!==ny)dy=ny
         let from=slotsData[source],cx=from.x+from.w/2+dx,cy=from.y+from.h/2+dy
         let best=Infinity,goal=source
-        for(let i=0;i<slotsData.length;i++){
+        for(const i of slotIndexes){
             let r=slotsData[i]
             if(!r)continue
             let distance=owner.grid?Math.hypot(cx-r.x-r.w/2,cy-r.y-r.h/2):Math.abs(cy-r.y-r.h/2)
@@ -93,13 +97,13 @@ Item {
         if(rail&&rail.rowIndex===from&&i!==from&&i>=0&&i<host.count)rail.dropped(i)
     }
     function cancel(){if(owner)reset()}
-    Shortcut{sequence:"Escape";enabled:!!board.owner;onActivated:board.cancel()}
+    Shortcut{sequence:"Escape";enabled:!!board.owner||!!board.activeRail;onActivated:{board.cancel();board.dismiss()}}
     Connections{target:Theme;function onMotionChanged(){if(!Theme.motion&&board.settling)board.commitDrop()}}
 
     function reset(){
         complete.stop()
         let previous=owner
-        owner=null;directRail=null;source=-1;targetIndex=-1;settling=false;slotsData=[]
+        owner=null;directRail=null;source=-1;targetIndex=-1;settling=false;slotsData=({});slotIndexes=[]
         if(previous&&host)host.cacheBuffer=buffer
     }
     Connections{

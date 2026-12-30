@@ -65,10 +65,9 @@ ColumnLayout {
             width:ListView.view.width;height:82;radius:16;color:"transparent"
             EntryRule{}
             HoverHandler{id:hover}
-            MoveGrip{id:versionMove;rail:versionRail;objectName:"versionMove"+versionRow.index;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter}
-            ActionGrip{rail:versionRail;objectName:"versionActionGrip"+versionRow.index;anchors.right:versionMove.left;anchors.rightMargin:3;anchors.verticalCenter:parent.verticalCenter}
+            MoveGrip{rail:versionRail;objectName:"versionActionGrip"+versionRow.index;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter}
             ColumnLayout{
-                anchors.fill:parent;anchors.margins:12;anchors.rightMargin:67
+                anchors.fill:parent;anchors.margins:12;anchors.rightMargin:38
                 RowLayout{
                     Label{text:modelData.kind;color:Theme.accent;font.bold:true}
                     Label{text:modelData.title+"  "+modelData.day;Layout.fillWidth:true;textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary}

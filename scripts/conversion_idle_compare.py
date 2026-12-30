@@ -36,7 +36,7 @@ def cycle(exe,v):
             sp.run(["taskkill","/F","/T","/PID",str(p.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL);time.sleep(2)
 if __name__=="__main__":
     paths=[Path(p).resolve() for p in sys.argv[1:]]
-    if len(paths)==3: versions=["3.0.38","3.0.43","3.0.44"]
+    if len(paths)==3: versions=["3.0.38","3.0.44",(Path(__file__).resolve().parents[1]/"VERSION").read_text().strip()]
     else: versions=["3.0.38",(Path(__file__).resolve().parents[1]/"VERSION").read_text().strip()]
     assert len(paths)==len(versions)
     samples={v:[] for v in versions}

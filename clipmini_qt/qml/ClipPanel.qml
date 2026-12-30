@@ -174,7 +174,7 @@ Window {
                 border.color:order>=0?Theme.ring:"transparent"
                 Behavior on border.color {enabled:Theme.motion;ColorAnimation{duration:Theme.duration}}
                 RowLayout{
-                    id:contents;opacity:row.opened?0:1;anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:4;spacing:4
+                    id:contents;opacity:1-row.sortingRail.openFraction;anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:4;spacing:4
                     scale:hit.pressed ? Theme.press : 1
                     Behavior on scale {enabled:Theme.motion && !hit.pressed;NumberAnimation{duration:Theme.duration;easing.type:Easing.OutCubic}}
                     Label{visible:panel.joining && !row.picture;text:row.order<0?"○":row.order+1;color:Theme.accent;font.bold:true;Layout.preferredWidth:22;horizontalAlignment:Text.AlignHCenter}
@@ -204,8 +204,7 @@ Window {
                         onVisibleChanged:if(visible)pop.restart()
                         NumberAnimation{id:pop;target:pastedTick;property:"scale";from:Theme.markScale;to:1;duration:Theme.bounce;easing.type:Easing.OutBack;easing.overshoot:Theme.spring}
                     }
-                    ActionGrip{id:actionHandle;rail:row.sortingRail;objectName:"quickActionGrip"+row.index;Layout.preferredWidth:26}
-                    MoveGrip{id:clipHandle;rail:row.sortingRail;objectName:"quickMove"+row.index;Layout.preferredWidth:26}
+                    MoveGrip{id:actionHandle;rail:row.sortingRail;objectName:"quickActionGrip"+row.index;Layout.preferredWidth:28}
                     PinDrag{id:desktopPin;visible:panel.width>=435;pinKind:"clip";key:row.modelData.text;Layout.preferredWidth:30;objectName:"quickDesktopPin"+row.index}
                     KeepButton{id:keep;quiet:true;implicitHeight:30;Layout.preferredWidth:30;font.pixelSize:17;value:row.modelData.text;compact:true
                         onResult:ok=>panel.feedback=ok?"已收藏到记忆窗格":"收藏失败，请检查原图或磁盘空间"}

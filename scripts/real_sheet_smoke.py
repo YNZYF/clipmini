@@ -180,7 +180,7 @@ def main():
         s.commit(d);s.db.close()
         p=sp.Popen([str(exe),"--data-dir",str(data)])
         try:
-            until(lambda:window("轻延 · 3.0.44"),35,"packaged app main window")
+            until(lambda:window("轻延 · 3.0.45"),35,"packaged app main window")
             if "--calc-only" not in sys.argv:
                 chrome=pathlib.Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
                 edge=pathlib.Path(os.environ["ProgramFiles(x86)"])/"Microsoft/Edge/Application/msedge.exe"

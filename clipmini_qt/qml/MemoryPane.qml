@@ -63,8 +63,7 @@ ColumnLayout{
                             else pane.post(r)
                         }
                     }
-                    MoveGrip{id:photoMove;rail:photoRail;objectName:"photoMove"+memoryPhoto.index;anchors.right:parent.right;anchors.top:parent.top}
-                    ActionGrip{rail:photoRail;objectName:"photoActionGrip"+memoryPhoto.index;anchors.right:photoMove.left;anchors.rightMargin:3;anchors.top:parent.top}
+                    MoveGrip{rail:photoRail;objectName:"photoActionGrip"+memoryPhoto.index;anchors.right:parent.right;anchors.top:parent.top}
                     Image{
                         id:image;anchors.fill:parent;source:modelData.image;sourceSize:Qt.size(600,360)
                         cache:false;asynchronous:true;fillMode:Image.PreserveAspectFit
@@ -108,7 +107,7 @@ ColumnLayout{
                 }
                 EntryRule{}
                 RowLayout{
-                    anchors.fill:parent;anchors.margins:8;opacity:memoryRail.reveal?0:1
+                    anchors.fill:parent;anchors.margins:8;opacity:1-memoryRail.openFraction
                     ColumnLayout{
                         id:body;Layout.fillWidth:true
                         Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;color:Theme.ink;maximumLineCount:3;wrapMode:Text.Wrap;elide:Text.ElideRight;font.pixelSize:15}
@@ -116,9 +115,7 @@ ColumnLayout{
                         TapHandler{onTapped:if(!memoryRail.moving)pane.inspect(modelData)}
                     }
                     GlassButton{text:"复制";accent:true;onClicked:backend.memory.copy(modelData.uid)}
-                    GlassButton{text:"删除";destructive:true;onClicked:pane.drop(modelData)}
-                    ActionGrip{rail:memoryRail;objectName:"memoryActionGrip"+memoryRow.index}
-                    MoveGrip{rail:memoryRail;objectName:"memoryMove"+memoryRow.index}
+                    MoveGrip{rail:memoryRail;objectName:"memoryActionGrip"+memoryRow.index}
                 }
             }
         }

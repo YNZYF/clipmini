@@ -29,7 +29,7 @@ Button {
         }
         cueItem.play()
     }
-    onHoveredChanged:if(hovered&&accent&&!quiet)effect("shine")
+    onHoveredChanged:{if(hovered&&accent&&!quiet)effect("shine");else if(cueItem&&cueItem.mode==="shine")stopCue()}
     onClicked:if(accent&&!quiet)effect("spark")
     enum Tone { Neutral, Save, Pin, Post }
     property int tone: GlassButton.Neutral

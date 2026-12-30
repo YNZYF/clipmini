@@ -11,7 +11,7 @@ Windows 本地效率工具：剪贴板悬浮板、表格直贴、记忆窗格、
 ![Windows 回归测试](https://github.com/YNZYF/clipmini/actions/workflows/qt-preview.yml/badge.svg?branch=main)
 
 <!-- stable -->
-**[v3.0.44](docs/motion-references.md)** · 八项原生参考动效体验候选（未正式发布）；v3.0.40 仍是正式下载版本。
+**[v3.0.45](docs/unified-controls.md)** · 单一六点操作、卡片等宽与流畅度体验候选（未正式发布）；v3.0.40 仍是正式下载版本。
 <!-- /stable -->
 
 </div>

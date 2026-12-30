@@ -18,7 +18,7 @@ Popup {
             lanes.indexAt(pointer.x+lanes.contentX,pointer.y)
     }
     Timer{
-        interval:32;repeat:true;running:!!plan.moving && lanes.contentWidth>lanes.width
+        interval:32;repeat:true;running:!!plan.moving && lanes.contentWidth>lanes.width && (plan.pointer.x<25||plan.pointer.x>lanes.width-25)
         onTriggered:{
             let x=plan.pointer.x
             if(x<0 || x>lanes.width)return
@@ -115,8 +115,8 @@ Popup {
                 }
             }
         }
-        Label{visible:plan.calendarMode;color:Theme.secondary;font.pixelSize:12;text:plan.dropDay?"松开改到 "+plan.dropDay:"拖动待办右侧 ⠿ 到上方日期改期，保留提醒时间"}
-        Label{visible:!plan.calendarMode;color:Theme.secondary;text:plan.moving && plan.destination!==plan.origin && plan.destination>=0?["松开排到今天","松开排到明天或保留未来日期","松开标记完成"][plan.destination]:"拖动 ⠿ 排序或跨列 · 点日期改排期";font.pixelSize:12}
+        Label{visible:plan.calendarMode;color:Theme.secondary;font.pixelSize:12;text:plan.dropDay?"松开改到 "+plan.dropDay:"单击六点编辑 · 长按六点拖到日期改期，保留提醒时间"}
+        Label{visible:!plan.calendarMode;color:Theme.secondary;text:plan.moving && plan.destination!==plan.origin && plan.destination>=0?["松开排到今天","松开排到明天或保留未来日期","松开标记完成"][plan.destination]:"单击六点编辑 · 长按拖动排序或跨列 · 点日期改期";font.pixelSize:12}
         ListView{
             id:lanes;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:8
             cacheBuffer:2000;orientation:ListView.Horizontal;snapMode:ListView.SnapToItem
@@ -141,7 +141,7 @@ Popup {
                         delegate:Rectangle{
                             id:card;required property var modelData
                             width:cards.width;height:110;radius:14;color:Theme.card;border.color:grip.pressed?Theme.ring:Theme.stroke
-                            z:grip.pressed?10:1
+                            z:grip.held?10:1
                             ColumnLayout{
                                 anchors.fill:parent;anchors.margins:7;spacing:2
                                 RowLayout{
@@ -152,25 +152,49 @@ Popup {
                                         wrapMode:Text.Wrap;elide:Text.ElideRight;color:Theme.ink;font.strikeout:!!card.modelData.completed
                                         TapHandler{onTapped:{let row=card.modelData;plan.close();plan.edit(row)}}
                                     }
-                                    Label{
-                                        visible:!plan.calendarMode || !card.modelData.completed;text:"⠿";font.pixelSize:20;color:Theme.secondary;padding:5
+                                    Rectangle{
+                                        id:handle;visible:!plan.calendarMode || !card.modelData.completed
+                                        Layout.preferredWidth:28;Layout.preferredHeight:30;radius:8
+                                        color:grip.held?Theme.highlight:grip.containsMouse?Theme.hoverTint:"transparent"
+                                        Accessible.role:Accessible.Button;Accessible.name:"排期与排序"
+                                        Accessible.description:"单击编辑，长按排序或拖到日期改期"
+                                        Accessible.onPressAction:handle.edit()
+                                        activeFocusOnTab:visible
+                                        border.width:activeFocus?2:0;border.color:Theme.ring
+                                        function edit(){let row=card.modelData;plan.close();plan.edit(row)}
+                                        Keys.onReturnPressed:handle.edit()
+                                        Keys.onSpacePressed:handle.edit()
+                                        ToolTip.visible:grip.containsMouse&&!grip.pressed;ToolTip.delay:420;ToolTip.text:"单击编辑 · 长按拖动排序或改期"
+                                        Grid{anchors.centerIn:parent;columns:2;rowSpacing:3;columnSpacing:3;Repeater{model:6;Rectangle{width:3;height:3;radius:1.5;color:grip.held||grip.containsMouse?Theme.accent:Theme.secondary}}}
+                                        Timer{id:holdGrip;interval:340;onTriggered:if(grip.pressed&&!grip.cancelled)grip.begin()}
                                         MouseArea{
-                                            id:grip;objectName:"planGrip"+card.modelData.id;anchors.fill:parent;preventStealing:true;cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
+                                            id:grip;objectName:"planGrip"+card.modelData.id;anchors.fill:parent;preventStealing:true;hoverEnabled:true;cursorShape:held?Qt.ClosedHandCursor:Qt.PointingHandCursor
                                             property real first
-                                            onPressed:event=>{if(plan.calendarMode){plan.dropDay="";return}plan.movingTitle=card.modelData.text;plan.origin=plan.destination=laneBox.index;plan.pointer=mapToItem(lanes,event.x,event.y);first=mapToItem(cards.contentItem,event.x,event.y).y;plan.moving=card.modelData.id}
+                                            property point start
+                                            property bool held:false
+                                            property bool cancelled:false
+                                            function begin(){
+                                                held=true
+                                                if(plan.calendarMode){plan.dropDay="";return}
+                                                plan.movingTitle=card.modelData.text;plan.origin=plan.destination=laneBox.index
+                                                plan.pointer=lanes.mapFromItem(null,start.x,start.y)
+                                                first=cards.contentItem.mapFromItem(null,start.x,start.y).y;plan.moving=card.modelData.id
+                                            }
+                                            onPressed:event=>{start=mapToItem(null,event.x,event.y);held=false;cancelled=false;holdGrip.restart()}
                                             onPositionChanged:event=>{
+                                                if(!pressed)return
+                                                if(!held){let p=mapToItem(null,event.x,event.y);if(Math.hypot(p.x-start.x,p.y-start.y)>7){cancelled=true;holdGrip.stop()};return}
                                                 if(plan.calendarMode){plan.dropDay=dates.hit(mapToItem(dates,event.x,event.y));return}
                                                 plan.pointer=mapToItem(lanes,event.x,event.y);plan.updateTarget()
                                                 let y=mapToItem(cards.contentItem,event.x,event.y).y
                                                 card.y+=y-first;first=y
                                             }
-                                            onCanceled:{plan.dropDay="";if(plan.calendarMode)return;cards.forceLayout();card.y=cards.model.findIndex(t=>t.id===plan.moving)*117;plan.moving=""}
+                                            onCanceled:{holdGrip.stop();plan.dropDay="";if(held&&!plan.calendarMode){cards.forceLayout();card.y=cards.model.findIndex(t=>t.id===plan.moving)*117;plan.moving=""};held=false}
                                             onReleased:event=>{
-                                                if(plan.calendarMode){
-                                                    let target=dates.hit(mapToItem(dates,event.x,event.y))
-                                                    plan.reschedule(card.modelData.id,target)
-                                                    return
-                                                }
+                                                holdGrip.stop()
+                                                if(!held){if(!cancelled&&containsMouse)handle.edit();return}
+                                                held=false
+                                                if(plan.calendarMode){let target=dates.hit(mapToItem(dates,event.x,event.y));plan.reschedule(card.modelData.id,target);return}
                                                 let from=cards.model.findIndex(t=>t.id===plan.moving)
                                                 let to=Math.max(0,Math.min(cards.count-1,Math.round(card.y/117)))
                                                 card.y=from*117

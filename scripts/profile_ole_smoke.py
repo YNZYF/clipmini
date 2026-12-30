@@ -8,7 +8,7 @@ from clipmini_qt.conversion.text_packages import write_docx,plain_text
 from clipmini_qt.conversion.office_adapter import office_convert,rhwp_env
 from clipmini_qt.conversion.tools import find_tool
 from test_conversion_profile_expansion import fixture_odp
-from scripts.ole_ring_smoke import U,W,win,until,item,activate,begin_direct,slide,cursor,target,finish,escape,snap,hash,next_output
+from scripts.ole_ring_smoke import U,W,win,until,item,selected,activate,begin_direct,slide,cursor,target,finish,escape,snap,hash,next_output,move,key
 def nop(*_):pass
 def main():
     if os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":raise RuntimeError("disposable GitHub hosted runner only")
@@ -75,7 +75,30 @@ def main():
                     print("PASS genuine OLE automatic new profile",profile,srcfile.suffix,"->",ext,"original retained",flush=True)
                 finally:
                     escape();U.PostMessageW(W.HWND(wh),0x10,0,0)
-            print("PASS ten consecutive real file-type drops on one instance, never selecting profile manually",flush=True)
+            # Two DIFFERENT actual Office inputs selected together share only
+            # valid targets; the mixed profile's first PDF action writes both.
+            mix=root/"QY-11-mixed";mix.mkdir();a=mix/"A.docx";b=mix/"B.pptx"
+            a.write_bytes(writer.read_bytes());b.write_bytes(slides.read_bytes());before=[hash(a),hash(b)]
+            sp.Popen(["explorer.exe","/n,/select,"+str(a)]);wh=until(lambda:win(mix.name),20,"actual mixed source folder")
+            try:
+                sw,sh=U.GetSystemMetrics(0),U.GetSystemMetrics(1)
+                U.ShowWindow(W.HWND(wh),9);U.MoveWindow(W.HWND(wh),sw//6,20,(sw*2)//3,sh-60,True);time.sleep(.25);activate(wh)
+                aa=until(lambda:item(wh,a.name),12,"mixed Word item")
+                bb=until(lambda:item(wh,b.name),12,"mixed Slide item")
+                move(aa);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
+                key(17);key(65);key(65,False);key(17,False);time.sleep(.25)
+                if not all(selected(wh,p.name) for p in (a,b)):
+                    move(aa);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0)
+                    key(16);move(bb);U.mouse_event(2,0,0,0,0);U.mouse_event(4,0,0,0,0);key(16,False);time.sleep(.25)
+                assert all(selected(wh,p.name) for p in (a,b)),"real Explorer mixed items not selected"
+                ring=begin_direct(aa);slide(cursor(),target(ring),15);time.sleep(.09);snap(ring,"10-mixed-office-pdf.png");finish()
+                for path in (a,b):
+                    out=until(lambda p=path:p.with_suffix(".pdf") if p.with_suffix(".pdf").is_file() else None,65,"shared PDF result")
+                    assert len(PdfReader(out).pages)
+                assert [hash(a),hash(b)]==before
+                print("PASS genuine Explorer mixed DOCX + PPTX, both selected, common PDF output, source bytes retained",flush=True)
+            finally:escape();U.PostMessageW(W.HWND(wh),0x10,0,0)
+            print("PASS ten consecutive real file-type drops plus mixed selection on one instance, never selecting profile manually",flush=True)
         finally:
             escape()
             if p.poll() is None:sp.run(["taskkill","/F","/T","/PID",str(p.pid)],stdout=sp.DEVNULL,stderr=sp.DEVNULL)

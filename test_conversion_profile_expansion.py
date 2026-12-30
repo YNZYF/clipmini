@@ -89,6 +89,12 @@ class ProfilesExpansion(unittest.TestCase):
                 self.assertIn("QY-SYNTHETIC-OFFICE",plain_text(back))
             pdf=op(doc,"office_pdf","doc.pdf");self.assertIn("QY-SYNTHETIC-OFFICE",PdfReader(pdf).pages[0].extract_text())
             editable=d/"pdf-body.docx";convert(pdf,"docx_text",editable,nop,nop);self.assertIn("QY-SYNTHETIC-OFFICE",plain_text(editable))
+            from clipmini_qt.conversion.pdf_slides import convert as pdf_slides
+            deck=d/"from-pdf.odp";pdf_slides(pdf,deck,{},nop,nop)
+            with zipfile.ZipFile(deck) as z:self.assertIn("Pictures/page-0001.png",z.namelist())
+            ppt=op(pdf,"pdf_pptx_images","from-pdf.pptx")
+            with zipfile.ZipFile(ppt) as z:self.assertTrue(any(n.startswith("ppt/media/") for n in z.namelist()))
+            self.assertTrue(len(PdfReader(op(ppt,"office_pdf","roundtrip-pdf-slides.pdf")).pages)==1)
             for ext in ("txt","md","html"):
                 f=d/("text."+ext);f.write_text("QY text route",encoding="utf8")
                 self.assertIn("QY text route",plain_text(op(f,"office_docx","text-"+ext+".docx")))
@@ -166,12 +172,12 @@ class ProfilesExpansion(unittest.TestCase):
             def streams(p):return json.loads(subprocess.check_output([probe,"-v","error","-show_entries","stream=codec_type,codec_name","-of","json",str(p)]))["streams"]
             for ext,codec in (("wmv","wmv2"),("flv","flv1"),("mpg","mpeg1video"),("ts","mpeg2video"),("3gp","mpeg4")):
                 origin=sha(src);out=d/("output."+ext);media(src,ext,out,settings,nop,nop)
-                self.assertIn({"codec_name":codec,"codec_type":"video"},streams(out))
+                self.assertTrue(any(v.get("codec_name")==codec and v.get("codec_type")=="video" for v in streams(out)),streams(out))
                 self.assertEqual(sha(src),origin)
                 back=d/("back-"+ext+".mp4");media(out,"video_mp4_720",back,settings,nop,nop)
                 self.assertTrue(any(v["codec_type"]=="video" for v in streams(back)));print("EXPANDED VIDEO PASS",ext,flush=True)
             for ext,codec in (("wma","wmav2"),("aiff","pcm_s16be"),("ac3","ac3"),("opus","opus")):
-                out=d/("audio."+ext);media(wav,ext,out,settings,nop,nop);self.assertIn({"codec_type":"audio","codec_name":codec},streams(out))
+                out=d/("audio."+ext);media(wav,ext,out,settings,nop,nop);self.assertTrue(any(v.get("codec_name")==codec and v.get("codec_type")=="audio" for v in streams(out)),streams(out))
                 back=d/("back-"+ext+".wav");media(out,"wav",back,settings,nop,nop);self.assertEqual(back.read_bytes()[:4],b"RIFF")
                 print("EXPANDED AUDIO PASS",ext,flush=True)
             text=d/"captions.srt";text.write_text("1\n00:00:00,100 --> 00:00:00,800\nQY synthetic caption\n",encoding="utf8")

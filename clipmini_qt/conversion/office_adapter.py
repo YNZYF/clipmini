@@ -65,7 +65,13 @@ def office_profile(directory):
             ("/org.openoffice.Office.Writer/Content/Update","Link","2"),
             ("/org.openoffice.Office.Calc/Content/Update","Link","1"),
             ("/org.openoffice.Office.Writer/Filter/Import/VBA","Executable","false"),
-            ("/org.openoffice.Office.Calc/Filter/Import/VBA","Executable","false")]
+            ("/org.openoffice.Office.Calc/Filter/Import/VBA","Executable","false"),
+            ("/org.openoffice.Inet/Settings","ooInetProxyType","2"),
+            ("/org.openoffice.Inet/Settings","ooInetHTTPProxyName","127.0.0.1"),
+            ("/org.openoffice.Inet/Settings","ooInetHTTPProxyPort","9"),
+            ("/org.openoffice.Inet/Settings","ooInetHTTPSProxyName","127.0.0.1"),
+            ("/org.openoffice.Inet/Settings","ooInetHTTPSProxyPort","9"),
+            ("/org.openoffice.Inet/Settings","ooInetNoProxy","")]
     root=Element("{"+ns+"}items")
     for group,key,value in values:
         el=SubElement(root,"item",{"{"+ns+"}path":group})
@@ -131,7 +137,10 @@ def office_convert(path,action,out,settings,cancel,progress):
             from .doc_adapter import data_read,data_write
             data,_=data_read(path,settings);source=root/"source.xlsx"
             data_write(data,"xlsx",source,settings);kind="xlsx"
-        elif kind in ("txt","md","html") or action=="pdf_docx_text":
+        elif action=="pdf_pptx_images":
+            from .pdf_slides import convert
+            source=root/"source.odp";convert(path,source,settings,cancel,lambda n:progress(n//2));kind="odp"
+        elif kind in ("txt","md","html"):
             from .text_packages import plain_text
             from .doc_adapter import read_text,safe_html
             if kind=="html":
@@ -141,13 +150,13 @@ def office_convert(path,action,out,settings,cancel,progress):
                 import markdown
                 source=root/"source.html";source.write_text('<!doctype html><meta charset="utf-8">'+str(safe_html(markdown.markdown(read_text(path)))),encoding="utf8");kind="html"
             else:
-                source=root/"source.txt";source.write_text(plain_text(path,cancel) if action=="pdf_docx_text" else read_text(path),encoding="utf8");kind="txt"
+                source=root/"source.txt";source.write_text(read_text(path),encoding="utf8");kind="txt"
         else:shutil.copyfile(path,source)
         target,filter_spec=office_filter(kind,action)
         args=[exe,"-env:UserInstallation="+profile.as_uri(),"--headless","--nologo","--nodefault","--norestore","--nofirststartwizard"]
         if kind=="txt":args.append("--infilter=Text (encoded):UTF8")
         args+=["--convert-to",filter_spec,"--outdir",str(output),str(source)]
-        run_program(args,cancel,lambda x:progress(min(95,x)),cwd=root,timeout=180)
+        run_program(args,cancel,lambda x:progress(min(95,x)),cwd=root,timeout=180,env=rhwp_env(root))
         cancel();produced=output/(source.stem+"."+target)
         if not produced.is_file() or not produced.stat().st_size:raise ValueError("LibreOffice 未生成有效结果；可能为受保护或不支持的文档")
         if target=="pdf":
@@ -167,7 +176,7 @@ def office_convert(path,action,out,settings,cancel,progress):
                         cancel();w.writerow(["'"+v if v.lstrip().startswith(("=","+","-","@")) else v for v in row])
         else:shutil.copyfile(produced,out)
         progress(100)
-    return ["本机 LibreOffice 转换；复杂版式、字体、动画、宏和外部链接可能变化/不保留"]+(["仅导出首个工作表"] if action in ("office_csv","office_tsv") else [])
+    return (["PDF 每页为一张幻灯片图片，非可编辑文字"] if action=="pdf_pptx_images" else ["本机 LibreOffice 转换；复杂版式、字体、动画、宏和外部链接可能变化/不保留"])+(["仅导出首个工作表"] if action in ("office_csv","office_tsv") else [])
 
 def rhwp_convert(path,action,out,settings,cancel,progress):
     exe=engine_path(settings,"rhwp")

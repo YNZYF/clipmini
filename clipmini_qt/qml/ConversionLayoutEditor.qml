@@ -62,11 +62,19 @@ Item{
                     id:profileList;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:editor.profiles;spacing:3
                     ScrollBar.vertical:ScrollBar{}
                     delegate:GlassButton{
-                        required property var modelData
-                        width:profileList.width-5;implicitHeight:34
+                        id:profileButton;required property var modelData
+                        width:profileList.width-5;implicitHeight:modelData.display.length>9?43:34
                         objectName:"layoutProfile-"+modelData.group
                         Accessible.name:"配置 "+modelData.group
-                        text:modelData.display+"  "+modelData.front.length+" · "+modelData.back.length
+                        text:modelData.display
+                        contentItem:RowLayout{
+                            spacing:3
+                            Label{Layout.fillWidth:true;text:profileButton.text;color:profileButton.labelInk;font.pixelSize:11;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
+                            Rectangle{
+                                Layout.preferredWidth:34;Layout.preferredHeight:20;radius:9;color:profileButton.accent?Qt.rgba(1,1,1,.16):Theme.button
+                                Label{anchors.centerIn:parent;text:profileButton.modelData.front.length+"·"+profileButton.modelData.back.length;color:profileButton.labelInk;font.pixelSize:10}
+                            }
+                        }
                         accent:editor.profileName===modelData.group;quiet:!accent;padding:7
                         onClicked:editor.selectProfile(modelData.group)
                     }

@@ -24,7 +24,7 @@ EMBROIDERY={"dst","pes","jef","vp3","exp","xxx","hus","pec"}
 OFFICE_WRITER={"office_doc":"doc","office_docx":"docx","office_odt":"odt","office_rtf":"rtf"}
 OFFICE_CALC={"office_xls":"xls","office_xlsx":"xlsx","office_ods":"ods","office_csv":"csv","office_tsv":"tsv"}
 OFFICE_IMPRESS={"office_ppt":"ppt","office_pptx":"pptx","office_odp":"odp"}
-OFFICE_ACTIONS={**OFFICE_WRITER,**OFFICE_CALC,**OFFICE_IMPRESS,"office_pdf":"pdf","pdf_docx_text":"docx","office_txt":"txt"}
+OFFICE_ACTIONS={**OFFICE_WRITER,**OFFICE_CALC,**OFFICE_IMPRESS,"office_pdf":"pdf","pdf_pptx_images":"pptx","office_txt":"txt"}
 OFFICE_OPTIONAL=set(OFFICE_ACTIONS)
 HWP_ACTIONS={"hwp_pdf":"pdf","hwp_to_hwpx":"hwpx","hwpx_to_hwp":"hwp","pdf_hwpx":"hwpx","pdf_hwp":"hwp"}
 MEDIA_EXPANDED={"wmv":"wmv","flv":"flv","mpg":"mpg","ts":"ts","3gp":"3gp","wma":"wma","aiff":"aiff","ac3":"ac3","opus":"opus","extract_srt":"srt"}
@@ -64,7 +64,7 @@ LABELS.update({
  "office_tsv":("TSV（首表）","制表符分隔 · 本机 LibreOffice"),
  "office_ppt":("PPT","PowerPoint 97-2003 · 本机 LibreOffice"),"office_pptx":("PPTX","PowerPoint 演示 · 本机 LibreOffice"),
  "office_odp":("ODP","OpenDocument 演示 · 本机 LibreOffice"),
- "pdf_text":("提取TXT","仅已有文字层，不是 OCR"),"pdf_docx_text":("DOCX（文字重排）","PDF 文字层重排为可编辑文档，不还原版式 · 本机 LibreOffice"),
+ "pdf_text":("提取TXT","仅已有文字层，不是 OCR"),"pdf_odp_images":("ODP（逐页图）","PDF 每页为一张幻灯片，非可编辑文字"),"pdf_pptx_images":("PPTX（逐页图）","PDF 每页为一张幻灯片 · 本机 LibreOffice"),
  "docx_text":("DOCX（正文）","按段落生成可编辑 Word 文档，不还原版式"),
  "epub":("EPUB（正文）","电子书正文重排，不含原版式/DRM"),
  "hwp_pdf":("PDF（韩文版式）","本机 rhwp 排版导出"),"hwp_to_hwpx":("HWPX","本机 rhwp 韩文文档转换"),
@@ -82,7 +82,7 @@ CATALOG=(
  ("image","图片","图片","PNG · JPG · WebP · GIF · BMP · TIFF · ICO · AVIF · APNG · TGA · PPM · QOI",
   "HEIC/HEIF、SVG、PSD、PCX、JP2/J2K 可读；HEIC/HEIF 与 SVG 不作输出。SVG → PNG / PDF。",(*IMAGE,"pdf","image_edit")),
  ("pdf","PDF","PDF","PDF · 图片 / SVG",
-  "PDF 逐页输出；图片和 PDF 可按选择顺序合并，需至少两个文件。",("pdf_png","pdf_jpg","pdf_merge","pdf_split","pdf_compress","pdf_text","pdf_docx_text")),
+  "PDF 逐页输出；图片和 PDF 可按选择顺序合并，需至少两个文件。",("pdf_png","pdf_jpg","pdf_merge","pdf_split","pdf_compress","pdf_text","pdf_odp_images","pdf_pptx_images")),
  ("document","文档","办公文档","DOC · DOCX · ODT · RTF · DOCM",
   "版式互转需要本机 LibreOffice；宏禁用，部分复杂版式可能变化。",(*OFFICE_WRITER,"office_pdf","office_txt","docx_text")),
  ("spreadsheet","电子表格","办公电子表格","XLS · XLSX · XLSM · ODS · CSV · TSV",
@@ -162,7 +162,7 @@ def office_targets(kind):
     if kind in DOCUMENTS|set(TEXT):return {a for a,v in OFFICE_WRITER.items() if v!=kind}|{"office_pdf","office_txt"}-({"office_txt"} if kind=="txt" else set())
     if kind in SHEETS:return {a for a,v in OFFICE_CALC.items() if v!=kind}|{"office_pdf"}
     if kind in PRESENTATIONS:return {a for a,v in OFFICE_IMPRESS.items() if v!=kind}|{"office_pdf"}
-    if kind=="pdf":return {"pdf_docx_text"}
+    if kind=="pdf":return {"pdf_pptx_images"}
     return set()
 
 def targets(path,office=False,rhwp=False,media=False):
@@ -172,7 +172,7 @@ def targets(path,office=False,rhwp=False,media=False):
         out|=(set(IMAGE)|{"pdf","pdf_merge"})-{kind}
         if kind in IMAGE:out.add("image_edit")
     elif kind in VECTOR:out|={"png","jpg","webp","bmp","tiff","ico","avif","pdf","pdf_merge"}
-    elif kind=="pdf":out|={"pdf_png","pdf_jpg","pdf_merge","pdf_split","pdf_compress","pdf_text","docx_text","epub"}
+    elif kind=="pdf":out|={"pdf_png","pdf_jpg","pdf_merge","pdf_split","pdf_compress","pdf_text","docx_text","epub","pdf_odp_images"}
     elif kind in TEXT:out|=(set(TEXT)-{kind})|{"epub","docx_text"}
     elif kind in {"docx","docm","odt","pptx","pptm","odp","hwpx","epub","fb2"}:out|=set(TEXT)|{"docx_text"}|({"epub"} if kind!="epub" else set())
     elif kind in DATA or kind=="xlsm":out|=set(DATA)-{kind}
@@ -206,6 +206,7 @@ def suffix(action):
     if action in MEDIA_PRESETS:return "."+MEDIA_PRESETS[action][0]
     if action in MEDIA_EXPANDED:return "."+MEDIA_EXPANDED[action]
     if action=="pdf_text":return ".txt"
+    if action=="pdf_odp_images":return ".odp"
     if action=="docx_text":return ".docx"
     return {"pdf_merge":".pdf","pdf_compress":".pdf","pdf_png":"-PNG","pdf_jpg":"-JPG","pdf_split":"-拆分",
             "extract":"-解压","extract_mp3":".mp3","extract_aac":".aac","video_gif":".gif","targz":".tar.gz"}.get(action,"."+action)

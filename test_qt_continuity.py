@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND","software")
 os.environ.setdefault("QT_QUICK_CONTROLS_STYLE","Basic")
 
-from PySide6.QtCore import Qt, QUrl, QObject, QMetaObject, QPoint, QPointF, QCoreApplication
+from PySide6.QtCore import Qt, QUrl, QObject, QMetaObject, QPoint, QPointF, QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage, QColor, QWheelEvent
 from PySide6.QtQuick import QQuickWindow
@@ -42,18 +42,37 @@ class Continuity(unittest.TestCase):
         self.b.poll.stop()
         self.engine=None
 
+    def dispose_test_engine(self):
+        # Mirror application shutdown: close the transient conversion ring and
+        # release wrappers before a new engine; drain Qt deferred deletes.
+        # The headless harness creates >100 native QML contexts in one app.
+        from shiboken6 import isValid
+        engine=self.engine;self.engine=None
+        self.main=None;self.panel=None
+        if engine is not None and isValid(engine):
+            self.b.conversion.close_ring()
+            engine.deleteLater()
+            QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
+            QTest.qWait(60)
     def tearDown(self):
-        if self.engine:
-            self.engine.deleteLater()
-            QTest.qWait(50)
-        self.b.clipboard.dataChanged.disconnect(self.b.capture)
+        # Stop potentially live services while their QML and store still exist.
+        self.b.conversion.stop()
+        self.b.services.stop()
+        self.b.desktop.stop()
+        self.b.desktopPins.beginShutdown()
+        self.b.poll.stop()
         self.b.draftTimer.stop()
         self.b.stopCleanup()
+        self.b.clipboard.dataChanged.disconnect(self.b.capture)
+        self.dispose_test_engine()
         self.b.tools._temp.cleanup()
         self.store.close()
         for handler in self.b.log.handlers[:]:
             handler.close()
             self.b.log.removeHandler(handler)
+        self.b.deleteLater()
+        QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
+        QTest.qWait(20)
 
     def load(self):
         self.engine=QQmlApplicationEngine()
@@ -591,8 +610,7 @@ class Continuity(unittest.TestCase):
             svc.keys.stop()
         for mode in (1,2,0):
             self.panel.setMode(mode)
-            self.engine.deleteLater()
-            QTest.qWait(60)
+            self.dispose_test_engine()
             self.store.close()
             self.store=Store(self.folder/"store.sqlite",self.folder/"none")
             self.b.work.store=self.store

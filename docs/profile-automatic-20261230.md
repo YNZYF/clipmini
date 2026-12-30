@@ -9,7 +9,7 @@
 | 输入 | 可执行输出 | 引擎 / 说明 |
 |---|---|---|
 | PNG/JPEG/WebP/GIF/BMP/TIFF/ICO/AVIF/APNG/TGA/PPM/QOI，以及 HEIC/HEIF/PSD/PCX/JP2/J2K 输入 | 前述可写图像、PDF、同格式优化 | 既有 Pillow/Qt，本地 |
-| PDF | 逐页 PNG/JPG、合并、拆分、压缩、TXT、可编辑 DOCX、EPUB、HWP/HWPX 正文重排 | PDFium/pypdf + 标准 OOXML/EPUB；韩文正文重排可选 rhwp；无 OCR，不保证原版布局 |
+| PDF | 逐页 PNG/JPG、合并、拆分、压缩、TXT、可编辑 DOCX、EPUB、HWP/HWPX 正文重排、ODP/PPTX 逐页图片幻灯片 | PDFium/pypdf + 标准 OOXML/EPUB；韩文正文重排可选 rhwp，PPTX 逐页图片需 LibreOffice；无 OCR，不保证原版布局 |
 | DOC/DOCX/ODT/RTF/DOCM | DOC、DOCX、ODT、RTF、PDF 版式、TXT | 可选已安装 LibreOffice；格式/字体或复杂对象可能变化，不保留宏；DOCX/ODT 内置正文导出 TXT、MD、HTML、DOCX 正文、EPUB |
 | XLS/XLSX/XLSM/ODS/CSV/TSV | XLS、XLSX、ODS、PDF、CSV/TSV 首表，XLSX/CSV/TSV/XLSM 数据到 JSON/YAML/XML/TOML 等 | 本机 LibreOffice 版式；原 openpyxl 数据路由保持，公式作为文本；CSV/TSV 安全引用保护 |
 | PPT/PPTX/PPTM/ODP | PPT、PPTX、ODP、PDF；PPTX/ODP 可直接输出正文 TXT/HTML/MD/DOCX/EPUB | 本机 LibreOffice 版式，动画可能简化 |
@@ -24,8 +24,14 @@
 
 ## 本机可选引擎及安全
 
-LibreOffice 从本机标准安装路径自动识别，也可在设置里手工选择；不自行安装、不执行文档宏。每个任务独立临时文件和用户配置，显式禁用宏、链接更新/外部引用对象；拒绝已识别的外部数据关系和外部公式。LibreOffice 仍是独立程序，对未经信任的恶意文档不承诺操作系统级隔离。用户没有 LibreOffice 时不会把版式转换显示为可执行，内置正文/数据操作仍可用。官网：https://www.libreoffice.org/download/download-libreoffice/ ，LibreOffice MPL-2.0 环境，不随本源码分发。
+LibreOffice 从本机标准安装路径自动识别，也可在设置里手工选择；不自行安装、不执行文档宏。每个任务独立临时文件和用户配置，显式禁用宏、链接更新/外部引用对象，临时配置的 HTTP/HTTPS 代理固定本机无服务地址（不改变系统代理）；拒绝已识别的外部数据关系和外部公式。LibreOffice 仍是独立程序，对未经信任的恶意文档不承诺操作系统级隔离。用户没有 LibreOffice 时不会把版式转换显示为可执行，内置正文/数据操作仍可用。官网：https://www.libreoffice.org/download/download-libreoffice/ ，LibreOffice MPL-2.0 环境，不随本源码分发。
 
 rhwp 0.9.3 官方独立 MIT CLI https://github.com/edwardkim/rhwp/releases/tag/v0.9.3 ，Windows x64 ZIP 32,511,003 字节，SHA-256 `07054649e84507c05bd412fac9c95a45b002b36c6403e2b5efdb53df30b9ae8c`；可执行文件 SHA-256 `2dbc20c86fdf8aa2f7b1309fa197eab79d226c55a30ba8f414955a06cb67c0e7`，运行前复核。独立临时缓存，明确 `RHWP_WEBFONT_OFFLINE=1`（[官方 CLI 说明](https://github.com/edwardkim/rhwp/blob/v0.9.3/mydocs/manual/cli_commands.md)），不下载字体；本机字体可能有差异。PDF → HWP/HWPX 不调用官方 PDF 引擎未具备的沙箱路线，而是 pypdf 已有文字层提取后通过 scaffold 创建新正文；不是版式还原。只执行固定白名单 CLI 子命令。
 
 扩展 FFmpeg 仍用原锁定源码提交、同一 LGPL 2.1+ 配方、禁网络/GPL/nonfree、不新增常驻库；独立构建增加原生 mux/encode 项，产物和对应源码同时验收。旧包没有 capability marker 不会展示扩展输出。后续正式打包必须使用新实际通过验收的引擎及对应源码，不能复用旧二进制冒充支持。此次仅同步授权独立验收分支，不改 main，不发布或打包。
+
+
+## 引擎构建来源（首轮实测）
+
+[qy50 独立源验收运行 52731551473](https://github.com/YNZYF/clipmini/actions/runs/52731551473) 的 LGPL 扩展媒体构建已成功：25,805,381 字节完整运行目录，GitHub 工件 18231539465 (ZIP SHA-256 `1075fa24e0ceeb4d36ce02400c13452d4dbdbfc1da744c8cb033bf1b167211db`)；对应源码和精确配置工件 18231708983 (ZIP SHA-256 `6123140f799a67e2d345e3b8775706e4429558c1ac6e34c021e1238b38515c8b`)。后续最终源码验收下载完全相同的引擎、测试实际新旧输出，不重复构建。
+首轮真实 Windows Office/rhwp 及 10 次连续 Explorer 跨类和三档 Qt 原 OLE 回归通过；全量离屏连续创建大量 Qt Engine 的测试出现 Windows 原生访问冲突，后续完善测试停止服务、清空QML引用和显式 deferred-delete 生命周期，重跑完整测试。仅以最终实测为准。

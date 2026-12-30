@@ -252,7 +252,7 @@ class ConversionManager(QObject):
         valid,skipped,result=options(paths,*self._engines())
         return valid,skipped,self._filter_menu(result) if menu else result
     def _sample_rows(self,group,all_possible=False):
-        ids=profiles.possible(group,self.settings["ring_extension_map"]) if all_possible else profiles.sample_actions(group,*self._engines())
+        ids=profiles.possible(group,self.settings["ring_extension_map"]) if all_possible else profiles.sample_actions(group,*self._engines(),mapping=self.settings["ring_extension_map"])
         if all_possible:
             office,rhwp,media=self._engines()
             ids={a for a in ids if (a not in OFFICE_ACTIONS or office) and (a not in HWP_ACTIONS or rhwp) and (a not in MEDIA_EXPANDED or media)}
@@ -510,7 +510,13 @@ class ConversionManager(QObject):
                     if members:by_id[ident]=group(ident,d["label"],"展开分组",members)
             front=[by_id[a] for a in layout["front"] if a in by_id]
             back=[by_id[a] for a in layout["back"] if a in by_id]
-            if front or back:return front+back,len(front)
+            if front or back:
+                actual=front+back
+                was_conversion=any(a not in ARCHIVES and a!=profiles.PACK for a in layout["front"]+layout["back"])
+                now_conversion=any((r.get("action") and r["action"] not in ARCHIVES) or any(q.get("action") not in ARCHIVES for q in r.get("children",[])) for r in actual)
+                if not force_default and was_conversion and not now_conversion and any(r["action"] not in ARCHIVES for r in rows):
+                    return self._ring_rows(rows,profile,True)
+                return actual,len(front)
             if result:return self._ring_rows(rows,profile,True)
             return [],0
         if len(result)>6 and len(arc)>1 and len(arc)<len(result):
@@ -581,7 +587,7 @@ class ConversionManager(QObject):
     def previewRing(self,group,face="front"):
         if group not in profiles.PROFILES:return False
         rows=self._sample_rows(group,group in self.settings["ring_profiles"])
-        return self._show_click(profiles.sample_paths(group),rows,preview=True,profile=group,initial_face=face)
+        return self._show_click(profiles.sample_paths(group,self.settings["ring_extension_map"]),rows,preview=True,profile=group,initial_face=face)
     @Slot()
     def close_ring(self):
         if self._stage:

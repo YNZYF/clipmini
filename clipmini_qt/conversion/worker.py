@@ -56,6 +56,9 @@ def run(args):
         elif action in ("pdf_merge","pdf_png","pdf_jpg","pdf_split","pdf_compress"):
             from .doc_adapter import pdf
             warnings=pdf(paths,action,out,settings,cancel,progress)
+        elif action=="pdf_odp_images":
+            from .pdf_slides import convert
+            warnings=convert(paths[0],out,settings,cancel,progress)
         elif action in OFFICE_ACTIONS:
             from .office_adapter import office_convert
             warnings=office_convert(paths[0],action,out,settings,cancel,progress)

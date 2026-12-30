@@ -17,7 +17,7 @@ LIMITS={"front":6,"back":8}
 PACK="@pack"
 QUICK_ORDER={
  "图片":("png","jpg","webp","gif","pdf","image_edit","ico","avif","bmp","tiff","apng","tga","ppm","qoi"),
- "PDF":("pdf_png","pdf_jpg","pdf_split","pdf_compress","pdf_text","docx_text","pdf_merge","epub","pdf_docx_text","pdf_hwpx","pdf_hwp"),
+ "PDF":("pdf_png","pdf_jpg","pdf_split","pdf_compress","pdf_text","docx_text","pdf_merge","epub","pdf_pptx_images","pdf_odp_images","pdf_hwpx","pdf_hwp"),
  "文档":("office_pdf","office_docx","office_doc","office_odt","office_rtf","txt","md","html","epub","docx_text","office_txt"),
  "电子表格":("office_pdf","office_xlsx","office_xls","office_ods","csv","xlsx","json","tsv","office_csv","office_tsv","yaml","xml","toml","jsonl"),
  "演示文稿":("office_pdf","office_pptx","office_ppt","office_odp","txt","md","html","docx_text","epub"),
@@ -63,12 +63,16 @@ def input_types(group,mapping=None):
     mapping=mapping or {}
     return {k for k in INPUT_TYPES.get(group,set()) if mapping.get(k,group)==group}|{k for k,g in mapping.items() if g==group}
 
-def sample_paths(group):
-    return ["布局预览-"+str(i)+"."+ext for i,ext in enumerate(SAMPLES.get(group,["bin"]))]
+def sample_paths(group,mapping=None):
+    defaults=SAMPLES.get(group,["bin"])
+    if group in INPUT_TYPES:
+        actual=input_types(group,mapping)
+        defaults=[ext for ext in defaults if ext in actual] or sorted(actual)[:1]
+    return ["布局预览-"+str(i)+"."+ext for i,ext in enumerate(defaults)]
 
-def sample_actions(group,office=False,rhwp=False,media=False):
-    paths=sample_paths(group)
-    actions=set.intersection(*(targets(p,office,rhwp,media) for p in paths))
+def sample_actions(group,office=False,rhwp=False,media=False,mapping=None):
+    paths=sample_paths(group,mapping)
+    actions=set.intersection(*(targets(p,office,rhwp,media) for p in paths)) if paths else set()
     if len(paths)<2:actions.discard("pdf_merge")
     return actions
 

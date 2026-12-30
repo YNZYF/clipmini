@@ -1,0 +1,34 @@
+name: Qingyan exact optimized GPU cue diagnostic
+on:
+  push:
+    branches: ['verify/qy45-shader-diagnostic-20261230']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: rhi
+      QSG_RHI_BACKEND: d3d11
+      QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+      QSG_RENDER_LOOP: basic
+      QY_SHOWCASE: diagnostic-cue
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python -u -m scripts.diagnose_motion_showcase
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cue-diagnostic
+          path: |
+            diagnostic-cue/06_spark/**
+            diagnostic-cue/07_shine/**
+            diagnostic-cue/reference-report.json
+          if-no-files-found: warn

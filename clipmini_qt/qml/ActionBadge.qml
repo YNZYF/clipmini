@@ -10,7 +10,9 @@ Image {
     readonly property bool ready:status===Image.Ready
     width:20;height:20
     opacity:available?1:.43
-    source:kind?Qt.resolvedUrl("action-icons/"+kind+".svg"):""
+    // An inactive page owns no decoded icon reference. Visible badges
+    // share the Qt pixmap cache and reload tiny local art on demand.
+    source:kind&&visible?Qt.resolvedUrl("action-icons/"+kind+".svg"):""
     sourceSize:Qt.size(48,48)
     cache:true;asynchronous:false;smooth:true
     fillMode:Image.PreserveAspectFit

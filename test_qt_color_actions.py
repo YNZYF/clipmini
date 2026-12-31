@@ -63,6 +63,12 @@ class ColorActions(unittest.TestCase):
         self.badge(self.visual(self.main,"noteReport"),"report")
         self.shot(self.main,"03-深色记录和彩色按钮.png")
         self.main.setProperty("section","settings");QTest.qWait(180)
+        # No decoded source is held by the hidden record toolbar.
+        from shiboken6 import isValid
+        if isValid(report):
+            old_badge=report.findChild(QObject,"actionBadge")
+            if old_badge is not None and not old_badge.property("visible"):
+                self.assertTrue(old_badge.property("source").isEmpty())
         settings=self.visual(self.main,"settingsSectionBadge格式转换")
         self.assertEqual(settings.property("kind"),"convert")
         self.assertTrue(settings.property("ready"))

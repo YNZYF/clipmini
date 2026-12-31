@@ -92,6 +92,9 @@ jobs:
           - order: AB
             backend: ''
             mode: d3d11-ab
+          - order: BA
+            backend: ''
+            mode: d3d11-ba
     env:
       PYTHONUTF8: '1'
       PYTHONFAULTHANDLER: '1'

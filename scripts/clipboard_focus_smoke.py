@@ -25,7 +25,7 @@ def focus_info():
 def value(h):
     if U.GetForegroundWindow()!=h:return None
     el=CLIENT.GetFocusedElement()
-    if not el:return None
+    if not el or el.CurrentControlType not in (50004,50003):return None
     pat=el.GetCurrentPattern(10002)
     if not pat:return None
     try:
@@ -196,17 +196,45 @@ def check_address_search(root,exe=None):
         f=root/"QY_EXPLORER_ADDRESS";f.mkdir();(f/"QY-existing.txt").write_text("synthetic")
         sp.Popen(["explorer.exe","/n,"+str(f)])
         h=until(lambda:window(f.name),20,"actual Explorer address search fixture")
-        own(h)
-        for label,keys in (("address",((18,56),(68,32))),("search",((17,29),(69,18)))):
-            chord(*keys);time.sleep(.6)
-            try:shot("EXPLORER "+label+" selected",h)
-            except Exception as exc:print("address/search focus inspection",type(exc).__name__,flush=True)
-            el=CLIENT.GetFocusedElement();print("EXPLORER",label,"focus type",el.CurrentControlType,"class",el.CurrentClassName,"name",el.CurrentName,flush=True)
-            until(lambda:value(h) is not None,5,"actual Explorer "+label+" writable input")
-            chord((17,29),(65,30))
-            before=focus_target();assert before
-            open_panel();assert focus_target()==before
+        own(h);U.ShowWindow(W.HWND(h),3)
+        until(lambda:item(h,"QY-existing.txt"),12,"Explorer fully loaded the synthetic directory")
+        time.sleep(.65)
+        top=CLIENT.ElementFromHandle(h)
+        all_items=top.FindAll(4,CLIENT.CreateTrueCondition())
+        for i in range(min(all_items.Length,350)):
+            el=all_items.GetElement(i)
+            if el.CurrentControlType in (50003,50004,50021):
+                q=el.CurrentBoundingRectangle
+                print("EXPLORER CONTROL",el.CurrentControlType,el.CurrentName,el.CurrentClassName,(q.left,q.top,q.right,q.bottom),flush=True)
+        for label,options in (("address",(((18,56),(68,32)),((17,29),(76,38)))),
+                              ("search",(((17,29),(69,18)),((114,61),)))):
+            for keys in options:
+                own(h);chord(*keys);time.sleep(.45)
+                try:
+                    until(lambda:value(h) is not None,1.5,label+" writable focus")
+                    break
+                except RuntimeError:pass
+            else:
+                # Actual rendered control, not accessibility value injection.
+                el=None
+                for i in range(min(all_items.Length,350)):
+                    e=all_items.GetElement(i);name=e.CurrentName.lower()
+                    if label in name and e.CurrentControlType in (50003,50004,50021):
+                        q=e.CurrentBoundingRectangle
+                        if q.right-q.left>50 and q.bottom-q.top>10:
+                            el=e;break
+                if el:
+                    q=el.CurrentBoundingRectangle;r=rect(h)
+                    x=int(q.right-35 if label=="address" else (q.left+q.right)/2)
+                    click(h,x-r.left,int((q.top+q.bottom)/2-r.top))
+                    time.sleep(.4)
+            shot("EXPLORER "+label+" selected",h)
+            until(lambda:value(h) is not None,3,"actual Explorer "+label+" writable input")
+            chord((17,29),(65,30));time.sleep(.2)
+            before=focus_target();assert before and value(h) is not None
+            open_panel();assert focus_target()==before and value(h) is not None
             panel_pick()
+            shot("EXPLORER "+label+" after paste",h)
             until(lambda:value(h)==VALUE,5,"native Explorer "+label+" exact pasted text")
             assert focus_target()==before,"Explorer "+label+" caret lost"
             U.keybd_event(27,1,0,0);time.sleep(.1);U.keybd_event(27,1,2,0)
@@ -267,9 +295,16 @@ def check_dialog(root,exe=None):
         dialog,h,state=native_dialog(root)
         own(h)
         top=CLIENT.ElementFromHandle(h)
+        def field(name):
+            return top.FindFirst(4,CLIENT.CreatePropertyCondition(30005,name))
+        def contents():
+            def read(name):
+                e=field(name)
+                return str(e.GetCurrentPattern(10002).QueryInterface(API.IUIAutomationValuePattern).CurrentValue)
+            return read("QY-first")+"|"+read("QY-chat")
         def choose(name,select=True):
             def bounds():
-                found=top.FindFirst(4,CLIENT.CreatePropertyCondition(30005,name))
+                found=field(name)
                 if not found:return None
                 q=found.CurrentBoundingRectangle
                 return q if q.right-q.left>10 and q.bottom-q.top>5 else None
@@ -280,14 +315,17 @@ def check_dialog(root,exe=None):
         before=focus_target();assert before and focus_info()[1]==50004
         open_panel();assert focus_target()==before
         panel_pick(False)
-        until(lambda:state.read_text(encoding="utf8")==VALUE+"|QY-neighbor",5,"native single-line text")
+        print("NATIVE_DIALOG_FIRST",contents(),"state",state.read_text(encoding="utf8"),flush=True)
+        shot("NATIVE_DIALOG_FIRST focus",h)
+        until(lambda:contents()==VALUE+"|QY-neighbor",5,"native single-line text")
         assert focus_target()==before
         clear_panel()
         choose("QY-chat")
         before=focus_target();assert before and focus_info()[1]==50004
         open_panel();assert focus_target()==before
         panel_pick(False)
-        until(lambda:state.read_text(encoding="utf8")==VALUE+"|"+VALUE,5,"native multiline chat edit")
+        print("NATIVE_DIALOG_SECOND",contents(),"state",state.read_text(encoding="utf8"),flush=True)
+        until(lambda:contents()==VALUE+"|"+VALUE,5,"native multiline chat edit")
         assert focus_target()==before
         clear_panel()
         # Switch focus to a different edit in the same modal dialog while
@@ -299,7 +337,7 @@ def check_dialog(root,exe=None):
         from clipmini_qt.clip_target import clipboard_sequence
         seq=clipboard_sequence()
         panel_pick(False)
-        assert state.read_text(encoding="utf8")==VALUE+"|"+VALUE and clipboard_sequence()==seq
+        assert contents()==VALUE+"|"+VALUE and clipboard_sequence()==seq
         clear_panel()
         # Native button/no input has no permission to issue Ctrl+V or change the clipboard.
         choose("QY-no-input",False)
@@ -319,13 +357,16 @@ def check_dialog(root,exe=None):
             own(dh);time.sleep(.2);own(h);choose("QY-first")
             assert focus_target()==original
             seq=clipboard_sequence();panel_pick(False)
-            assert clipboard_sequence()==seq and state.read_text(encoding="utf8")==VALUE+"|"+VALUE
+            assert clipboard_sequence()==seq and contents()==VALUE+"|"+VALUE
             assert decoy_file.read_text(encoding="utf8")=="untouched"
         finally:
             close_explorer(dh);terminate(decoy)
         clear_panel()
         print("PASS actual native modal dialog single/multiline, stale same-window and switched-returned foreground, no-input refusal",flush=True)
     finally:
+        log=root/"dialog-app"/"clipmini-v3.log"
+        if log.exists():
+            print("NATIVE_DIALOG_LOG",*[line for line in log.read_text(encoding="utf8").splitlines() if "clipboard" in line][-8:],sep="\n",flush=True)
         close_explorer(h)
         if dialog:terminate(dialog)
         if p:terminate(p)

@@ -67,6 +67,7 @@ jobs:
       - name: Actual native dialog, Notepad, Explorer address and search
         run: python -u -m scripts.clipboard_focus_smoke --extra-only
       - name: Actual native Qt editor, pinned join and toolbar
+        if: always()
         env:
           CHECK_DESKTOP: '1'
         run: python -u -m unittest -v test_qt_desktop.Compositor.test_clip_panel_pastes_into_focused_editor

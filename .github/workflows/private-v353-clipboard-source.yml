@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   focus-native:
-    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') }}
+    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') }}
     runs-on: windows-2025
     timeout-minutes: 14
     strategy:
@@ -34,7 +34,7 @@ jobs:
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
       - run: python -u -m scripts.clipboard_focus_smoke
   core-native:
-    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') }}
+    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') }}
     runs-on: windows-2025
     timeout-minutes: 14
     env:
@@ -49,8 +49,29 @@ jobs:
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
       - run: python -u -m unittest -v test_clip_target test_clip_native_transaction test_qt_desktop
       - run: python -u -m scripts.real_sheet_smoke --source --browser-only
+  native-extra:
+    if: contains(github.ref_name, 'native-extra')
+    runs-on: windows-2025
+    timeout-minutes: 14
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ''
+      QSG_RHI_BACKEND: d3d11
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - name: Actual native dialog, Notepad, Explorer address and search
+        run: python -u -m scripts.clipboard_focus_smoke --extra-only
+      - name: Actual native Qt editor, pinned join and toolbar
+        env:
+          CHECK_DESKTOP: '1'
+        run: python -u -m unittest -v test_qt_desktop.Compositor.test_clip_panel_pastes_into_focused_editor
   virtual-inputs:
-    if: ${{ !contains(github.ref_name, 'prior-baseline') }}
+    if: ${{ !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') }}
     runs-on: windows-2025
     timeout-minutes: 10
     strategy:

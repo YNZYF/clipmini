@@ -25,10 +25,12 @@ def focus_info():
 def value(h):
     if U.GetForegroundWindow()!=h:return None
     el=CLIENT.GetFocusedElement()
-    if not el or el.CurrentControlType!=50004:return None
+    if not el:return None
     pat=el.GetCurrentPattern(10002)
     if not pat:return None
-    try:return str(pat.QueryInterface(API.IUIAutomationValuePattern).CurrentValue)
+    try:
+        v=pat.QueryInterface(API.IUIAutomationValuePattern)
+        return None if v.CurrentIsReadOnly else str(v.CurrentValue)
     except (OSError,AttributeError):return None
 
 def shot(label,h):
@@ -114,6 +116,8 @@ def diagnostic(root,shortcut,app):
 
 def panel_pick(closes=True):
     panel=until(lambda:window(PANEL),7,"visible clipboard panel")
+    U.GetWindowLongPtrW.restype=C.c_ssize_t
+    assert U.GetWindowLongPtrW(W.HWND(panel),-20)&0x08000000,"native quick panel must not accept activation"
     scale=U.GetDpiForWindow(W.HWND(panel))/96.0
     click(panel,int(100*scale),int(83*scale))
     if closes:until(lambda:not window(PANEL),6,"one native paste and panel closes")
@@ -192,11 +196,14 @@ def check_address_search(root,exe=None):
         sp.Popen(["explorer.exe","/n,"+str(f)])
         h=until(lambda:window(f.name),20,"actual Explorer address search fixture")
         own(h)
-        for label,keys in (("address",((17,29),(76,38))),("search",((17,29),(69,18)))):
-            chord(*keys)
-            until(lambda:focus_info()[1]==50004,5,"actual Explorer "+label+" edit")
+        for label,keys in (("address",((18,56),(68,32))),("search",((17,29),(69,18)))):
+            chord(*keys);time.sleep(.6)
+            try:shot("EXPLORER "+label+" selected",h)
+            except Exception as exc:print("address/search focus inspection",type(exc).__name__,flush=True)
+            el=CLIENT.GetFocusedElement();print("EXPLORER",label,"focus type",el.CurrentControlType,"class",el.CurrentClassName,"name",el.CurrentName,flush=True)
+            until(lambda:value(h) is not None,5,"actual Explorer "+label+" writable input")
             chord((17,29),(65,30))
-            before=focus_target()
+            before=focus_target();assert before
             open_panel();assert focus_target()==before
             panel_pick()
             until(lambda:value(h)==VALUE,5,"native Explorer "+label+" exact pasted text")
@@ -235,9 +242,9 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $form=[Windows.Forms.Form]::new()
 $form.Text='QY_NATIVE_EDIT_DIALOG'; $form.Size=[Drawing.Size]::new(560,340)
-$a=[Windows.Forms.TextBox]::new(); $a.Name='QY-first'; $a.Text='QY-original'
+$a=[Windows.Forms.TextBox]::new(); $a.Name='QY-first'; $a.AccessibleName='QY-first'; $a.Text='QY-original'
 $a.Location=[Drawing.Point]::new(30,40); $a.Width=380
-$b=[Windows.Forms.TextBox]::new(); $b.Name='QY-chat'; $b.Multiline=$true; $b.Text='QY-neighbor'
+$b=[Windows.Forms.TextBox]::new(); $b.Name='QY-chat'; $b.AccessibleName='QY-chat'; $b.Multiline=$true; $b.Text='QY-neighbor'
 $b.Location=[Drawing.Point]::new(30,90); $b.Size=[Drawing.Size]::new(380,100)
 $c=[Windows.Forms.Button]::new(); $c.Text='QY-no-input'; $c.Location=[Drawing.Point]::new(30,210)
 $form.Controls.AddRange(@($a,$b,$c))
@@ -258,17 +265,24 @@ def check_dialog(root,exe=None):
         p=start_app(root/"dialog-app","Alt+V",exe=exe,docked=True,pinned=True)
         dialog,h,state=native_dialog(root)
         own(h)
-        def choose(x,y):
-            click(h,x,y);chord((17,29),(65,30))
-        r=rect(h);scale=U.GetDpiForWindow(W.HWND(h))/96.0
-        choose(int(100*scale),int(84*scale))
+        top=CLIENT.ElementFromHandle(h)
+        def choose(name,select=True):
+            def bounds():
+                found=top.FindFirst(4,CLIENT.CreatePropertyCondition(30005,name))
+                if not found:return None
+                q=found.CurrentBoundingRectangle
+                return q if q.right-q.left>10 and q.bottom-q.top>5 else None
+            q=until(bounds,7,"actual native dialog "+name)
+            r=rect(h);click(h,int((q.left+q.right)/2-r.left),int((q.top+q.bottom)/2-r.top))
+            if select:chord((17,29),(65,30))
+        choose("QY-first")
         before=focus_target();assert before and focus_info()[1]==50004
         open_panel();assert focus_target()==before
         panel_pick(False)
         until(lambda:state.read_text(encoding="utf8")==VALUE+"|QY-neighbor",5,"native single-line text")
         assert focus_target()==before
         clear_panel()
-        choose(int(100*scale),int(145*scale))
+        choose("QY-chat")
         before=focus_target();assert before and focus_info()[1]==50004
         open_panel();assert focus_target()==before
         panel_pick(False)
@@ -277,7 +291,7 @@ def check_dialog(root,exe=None):
         clear_panel()
         # Switch focus to a different edit in the same modal dialog while
         # the pinned panel is open, then return to the original. No paste.
-        choose(int(100*scale),int(84*scale))
+        choose("QY-first")
         open_panel()
         chord((9,15));time.sleep(.25)
         chord((16,42),(9,15));time.sleep(.25)
@@ -287,13 +301,29 @@ def check_dialog(root,exe=None):
         assert state.read_text(encoding="utf8")==VALUE+"|"+VALUE and clipboard_sequence()==seq
         clear_panel()
         # Native button/no input has no permission to issue Ctrl+V or change the clipboard.
-        click(h,int(66*scale),int(257*scale))
+        choose("QY-no-input",False)
         assert focus_target() is None,"native ordinary button is not editable"
         open_panel();seq=clipboard_sequence()
         panel_pick(False)
         assert clipboard_sequence()==seq
         clear_panel()
-        print("PASS actual native modal dialog single-line and multiline, stale same-window focus and no-input refusal",flush=True)
+        # Explicitly leave the original foreground and return. Native focus
+        # can look identical afterward: the short-lived event lease is what
+        # prevents replay into an unrelated input.
+        choose("QY-first");original=focus_target();open_panel()
+        decoy_file=root/"QY-decoy-window.txt";decoy_file.write_text("untouched",encoding="utf8")
+        decoy=sp.Popen(["notepad.exe",str(decoy_file)]);dh=None
+        try:
+            dh=until(lambda:window(decoy_file.stem),15,"different native foreground window")
+            own(dh);time.sleep(.2);own(h);choose("QY-first")
+            assert focus_target()==original
+            seq=clipboard_sequence();panel_pick(False)
+            assert clipboard_sequence()==seq and state.read_text(encoding="utf8")==VALUE+"|"+VALUE
+            assert decoy_file.read_text(encoding="utf8")=="untouched"
+        finally:
+            close_explorer(dh);terminate(decoy)
+        clear_panel()
+        print("PASS actual native modal dialog single/multiline, stale same-window and switched-returned foreground, no-input refusal",flush=True)
     finally:
         close_explorer(h)
         if dialog:terminate(dialog)
@@ -379,10 +409,16 @@ def main():
             assert browser.exists()
             check_browser(root,browser,label,exe)
             return
-        check_explorer(root,"Alt+V",root/"visible",exe,animated=True)
-        check_explorer(root,"Alt+V",root/"docked",exe,docked=True,animated=True)
-        check_explorer(root,"Ctrl+Shift+F8",root/"custom",exe,docked=True,animated=True)
-        check_address_search(root,exe)
-        check_notepad(root,exe)
-        check_dialog(root,exe)
+        if "--extra-only" not in sys.argv:
+            check_explorer(root,"Alt+V",root/"visible",exe,animated=True)
+            check_explorer(root,"Alt+V",root/"docked",exe,docked=True,animated=True)
+            check_explorer(root,"Ctrl+Shift+F8",root/"custom",exe,docked=True,animated=True)
+        if "--rename-only" not in sys.argv:
+            failures=[]
+            for check in (check_address_search,check_notepad,check_dialog):
+                try:check(root,exe)
+                except Exception as exc:
+                    import traceback;traceback.print_exc()
+                    failures.append((check.__name__,str(exc)))
+            assert not failures,failures
 if __name__=="__main__":main()

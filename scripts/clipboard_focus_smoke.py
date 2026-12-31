@@ -299,6 +299,70 @@ def check_dialog(root,exe=None):
         if dialog:terminate(dialog)
         if p:terminate(p)
 
+def check_browser(root,browser,label,exe=None):
+    import json
+    p=web=h=None
+    try:
+        p=start_app(root/(label+"-focus-app"),"Alt+V",exe=exe,docked=True,pinned=True)
+        page=root/(label+"-focus.html")
+        page.write_text(r"""<!doctype html><meta charset=utf-8>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>QY_FOCUS_READY</title>
+<style>body{font:18px sans-serif;padding:24px}input,textarea,#chat{display:block;box-sizing:border-box;width:470px;min-height:48px;border:1px solid #678;margin:12px;padding:8px}textarea,#chat{height:90px}</style>
+<input aria-label="Synthetic single input" id=a value="QY-original">
+<textarea aria-label="Synthetic multiline input" id=b>QY-neighbor</textarea>
+<div contenteditable role="textbox" aria-label="Synthetic chat editor" id=c>QY-chat-original</div>
+<script>
+const value=__VALUE__,fields=[a,b,c];
+let key=false, count={a:0,b:0,c:0}, beforeBlur=0, blur=0;
+window.addEventListener('blur',()=>{blur++;document.title='QY_UNEXPECTED_BLUR'});
+document.addEventListener('keydown',e=>{if(e.code==='KeyV')key=e.ctrlKey&&!e.shiftKey&&!e.altKey},true);
+for(const f of fields){
+ f.onfocus=()=>{beforeBlur=blur;document.title='QY_FOCUS_'+f.id};
+ f.onpaste=e=>{f.dataset.valid=(key&&document.hasFocus()&&document.activeElement===f&&blur===beforeBlur&&e.clipboardData.getData('text/plain')===value)?'yes':'no';key=false;count[f.id]++};
+ f.oninput=()=>{let v=f===c?f.innerText:f.value;
+ document.title=(f.dataset.valid==='yes'&&v===value?'QY_WRITTEN_':'QY_BAD_')+f.id+'_'+count[f.id]};
+}
+</script>""".replace("__VALUE__",json.dumps(VALUE,ensure_ascii=False)),encoding="utf8")
+        web=sp.Popen([str(browser),"--user-data-dir="+str(root/(label+"-profile")),
+            "--no-first-run","--disable-sync","--disable-background-networking","--no-default-browser-check",
+            "--force-renderer-accessibility","--new-window","--start-maximized",page.as_uri()])
+        h=until(lambda:window("QY_FOCUS_READY"),35,label+" synthetic input page")
+        own(h);time.sleep(.4)
+        top=CLIENT.ElementFromHandle(h)
+        def select(name,field):
+            def element():
+                found=top.FindFirst(4,CLIENT.CreatePropertyCondition(30005,name))
+                if not found:return None
+                q=found.CurrentBoundingRectangle
+                return q if q.right-q.left>80 and q.bottom-q.top>10 else None
+            q=until(element,7,"native accessible "+name)
+            r=rect(h);click(h,int((q.left+q.right)/2-r.left),int((q.top+q.bottom)/2-r.top))
+            until(lambda:"QY_FOCUS_"+field in title(h),5,"actual focused "+field)
+            chord((17,29),(65,30))
+        for field,name in (("a","Synthetic single input"),("b","Synthetic multiline input"),("c","Synthetic chat editor")):
+            select(name,field);before=focus_target()
+            open_panel();assert focus_target()==before and "QY_FOCUS_"+field in title(h)
+            panel_pick(False)
+            until(lambda:"QY_WRITTEN_"+field+"_1" in title(h),5,"actual exact "+field+" input")
+            assert focus_target()==before
+            clear_panel()
+            print("PASS",label,"actual",field,"focused editable with one Unicode paste and no window blur",flush=True)
+        # Same browser HWND does not imply the same DOM editor. Tab from a
+        # to b after opening, without touching the panel with another mouse.
+        select("Synthetic single input","a")
+        open_panel()
+        chord((9,15));until(lambda:"QY_FOCUS_b" in title(h),4,"tab selected different browser input")
+        from clipmini_qt.clip_target import clipboard_sequence
+        before=clipboard_sequence()
+        panel_pick(False)
+        assert "QY_FOCUS_b" in title(h) and clipboard_sequence()==before,"stale same-window browser input was not refused"
+        clear_panel()
+        print("PASS",label,"same-window accessible focus change refused without clipboard write",flush=True)
+    finally:
+        if web:terminate(web)
+        if p:terminate(p)
+
 def main():
     with tempfile.TemporaryDirectory(prefix="QY-focus-",ignore_cleanup_errors=True) as d:
         root=pathlib.Path(d)
@@ -308,6 +372,13 @@ def main():
             return
         exe=None
         if "--installed" in sys.argv:exe=pathlib.Path(sys.argv[sys.argv.index("--installed")+1])
+        if "--browser" in sys.argv:
+            label=sys.argv[sys.argv.index("--browser")+1]
+            browser=(pathlib.Path(os.environ["ProgramFiles"])/"Google/Chrome/Application/chrome.exe"
+                if label=="Chrome" else pathlib.Path(os.environ["ProgramFiles(x86)"])/"Microsoft/Edge/Application/msedge.exe")
+            assert browser.exists()
+            check_browser(root,browser,label,exe)
+            return
         check_explorer(root,"Alt+V",root/"visible",exe,animated=True)
         check_explorer(root,"Alt+V",root/"docked",exe,docked=True,animated=True)
         check_explorer(root,"Ctrl+Shift+F8",root/"custom",exe,docked=True,animated=True)

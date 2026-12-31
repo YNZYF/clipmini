@@ -6,6 +6,7 @@ GlassButton {
     id:trigger
     default property alias tools:group.data
     property string label:"更多操作"
+    property bool preserveExternalFocus:false
     readonly property bool opened:tray.visible
     property int columns:2
     property int cell:110
@@ -30,7 +31,7 @@ GlassButton {
         margins:6
         modal:true
         dim:false
-        focus:true
+        focus:!trigger.preserveExternalFocus
         width:Math.min(parent.width-12,20+trigger.columns*(trigger.cell+5)-5)
         height:Math.min(parent.height-12,20+group.implicitHeight)
         onAboutToShow:{

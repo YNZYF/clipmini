@@ -31,10 +31,13 @@ class Keys(QAbstractNativeEventFilter):
         msg=MSG.from_address(int(message))
         if msg.message==0x1A:  # WM_SETTINGCHANGE, including OS animation accessibility
             QTimer.singleShot(0,self.services.host.tools.refreshSystemMotion)
-        if msg.message==0x21 and msg.hWnd and self.services.clipHandle:
-            from .clip_target import panel_root
+        if msg.message in (0x21,0x46,0x7c) and msg.hWnd and self.services.clipHandle:
+            from .clip_target import panel_root,protect_panel_message
             if panel_root(msg.hWnd)==self.services.clipHandle:
-                return True,3  # WM_MOUSEACTIVATE / MA_NOACTIVATE: deliver click, keep the caret.
+                if msg.message==0x21:
+                    return True,3  # WM_MOUSEACTIVATE / MA_NOACTIVATE: keep the caret.
+                if msg.hWnd==self.services.clipHandle:
+                    protect_panel_message(msg.message,msg.wParam,msg.lParam)
         if msg.message==0x312 and self.sparkIdent and msg.wParam==self.sparkIdent:
             if self.services.recording:self.services.recorded.emit(self.services.sparkHotkey)
             else:QTimer.singleShot(0,self.services.host.notebook.start)
@@ -44,7 +47,7 @@ class Keys(QAbstractNativeEventFilter):
             return True,0
         if msg.message==0x312 and self.clipIdent and msg.wParam==self.clipIdent:
             if self.services.recording:self.services.recorded.emit(self.services.clipHotkey)
-            else:self.services.clipRequested.emit()
+            else:self.services.requestClipShortcut()
             return True,0
         if msg.message==0x312 and self.screenshotIdent and msg.wParam==self.screenshotIdent:
             if self.services.recording:self.services.recorded.emit(self.services.screenshotHotkey)
@@ -144,6 +147,11 @@ class Services(QObject):
         self.host=host
         self.clipHandle=0
         self.clipOrigin=None
+        self.clipTargetLost=False
+        self.clipShortcutOrigin=None
+        self.clipFromShortcut=False
+        from .clip_target import ForegroundWatch
+        self.clipWatch=ForegroundWatch()
         self.clipPending=None
         self.clipTimer=QTimer(self,interval=20)
         self.clipTimer.timeout.connect(self.sendClip)
@@ -418,23 +426,50 @@ class Services(QObject):
         except OSError as exc:self.host.failed("startup.setting",exc)
         self.changed.emit()
 
+    def requestClipShortcut(self):
+        # Capture the real focused child from WM_HOTKEY, before any QML
+        # window creation, rendering, or activation can change it.
+        from .clip_target import focus_target
+        self.clipShortcutOrigin=focus_target() if WIN and QGuiApplication.platformName()=="windows" else None
+        self.clipFromShortcut=True
+        try:self.clipRequested.emit()
+        finally:
+            self.clipShortcutOrigin=None
+            self.clipFromShortcut=False
+
+    def invalidateClipTarget(self):
+        if self.clipOrigin:
+            self.clipOrigin=None
+            self.clipTargetLost=True
+
     @Slot()
     def rememberClipTarget(self):
+        self.clipWatch.stop()
         self.clipOrigin=None
+        self.clipTargetLost=False
         if WIN and QGuiApplication.platformName()=="windows":
             from .clip_target import focus_target
-            target=focus_target()
-            if target and target.window!=self.clipHandle:self.clipOrigin=target
+            target=self.clipShortcutOrigin if self.clipFromShortcut else focus_target()
+            if target and target.window!=self.clipHandle:
+                self.clipOrigin=target
+                self.clipWatch.start(target,self.invalidateClipTarget)
+
+    @Slot()
+    def cancelClipPanel(self):
+        # Retain the native handle during the fade. Even its last painted
+        # frame must remain non-activating, although no paste may be sent.
+        self.clipWatch.stop()
+        self.clipTimer.stop()
+        self.clipPending=None
+        self.clipOrigin=None
 
     @Slot(QObject)
     def watchClipPanel(self,window):
         self.clipHandle=int(window.winId()) if window else 0
         if self.clipHandle and WIN and QGuiApplication.platformName()=="windows":
             from .clip_target import no_activate
-            no_activate(self.clipHandle)
-        if not window:
-            self.clipTimer.stop()
-            self.clipPending=None
+            if not no_activate(self.clipHandle):self.invalidateClipTarget()
+        if not window:self.cancelClipPanel()
 
     @Slot(result=bool)
     def dismissClipPanel(self):
@@ -458,16 +493,18 @@ class Services(QObject):
             return False
         target=self.clipOrigin
         if not target or target.window==self.clipHandle:
-            self.clipResult.emit("请先选中单元格或输入框，再按快捷键")
+            self.clipResult.emit("原输入位置已改变，未发送粘贴，请重新呼出悬浮板" if self.clipTargetLost else
+                                 "请先选中单元格或输入框，再按快捷键")
             return False
-        if target_state(target,self.clipHandle)=="changed":
-            self.clipResult.emit("粘贴位置已改变，请重新选中单元格并呼出悬浮板")
+        if target_state(target,self.clipHandle)!="ready":
+            self.invalidateClipTarget()
+            self.clipResult.emit("粘贴位置已改变，请重新选中输入位置并呼出悬浮板")
             return False
         # A pinned panel accepts repeated clicks into the same target. Reopen for another application.
         self.clipPending=dict(target=target,items=list(items),sep=separator,
                               sequence=None,initial_sequence=clipboard_sequence(),
                               mode=self.host.tools.prefs["clip_paste_mode"],
-                              restored=False,image=False,value="",deadline=time.monotonic()+2.3,
+                              image=False,value="",deadline=time.monotonic()+2.3,
                               prepared=False,locked=False)
         self.clipTimer.start(20)
         return True
@@ -478,15 +515,16 @@ class Services(QObject):
         self.clipResult.emit(error)
 
     def sendClip(self):
-        from .clip_target import (target_state,restore_from_panel,physical_keys_held,
+        from .clip_target import (target_state,physical_keys_held,
                                   clipboard_sequence,clipboard_owner,put_unicode_text,probe_unicode_text)
         from .clip_paste import paste_keys
         p=self.clipPending
         if not p:return
         target=p["target"];written=p["sequence"] is not None
         state=target_state(target,self.clipHandle)
-        if state=="changed":
-            self.finishClip("粘贴位置已改变，未发送粘贴，请重新选中原单元格")
+        if state!="ready" or self.clipOrigin!=target:
+            self.invalidateClipTarget()
+            self.finishClip("粘贴位置已改变，未发送粘贴，请重新选中原输入位置")
             return
         if time.monotonic()>=p["deadline"]:
             self.finishClip("剪贴板仍被占用，未发送粘贴；稍后重新点选" if p["locked"] else
@@ -495,12 +533,6 @@ class Services(QObject):
         binding=Keys.parse(self.clipHotkey)
         key=binding[2] if binding else 0
         if physical_keys_held(key):return
-        if state=="panel":
-            if not p["restored"]:
-                p["restored"]=True
-                if not restore_from_panel(target,self.clipHandle):
-                    self.finishClip("未能恢复原输入位置，请重新选中单元格")
-            return
         try:
             if written:
                 current=clipboard_sequence()
@@ -531,7 +563,7 @@ class Services(QObject):
                     return
                 # Never send to the wrong caret or while physical keys are held.
                 # A changed focus or clip sequence is an abort, not a blind retry.
-                if target_state(target,self.clipHandle)!="ready" or clipboard_sequence()!=p["sequence"]:
+                if self.clipOrigin!=target or target_state(target,self.clipHandle)!="ready" or clipboard_sequence()!=p["sequence"]:
                     self.finishClip("粘贴位置或剪贴板已改变，未发送粘贴")
                     return
                 if physical_keys_held(key):return
@@ -685,8 +717,7 @@ class Services(QObject):
         self.changed.emit()
 
     def stop(self):
-        self.clipTimer.stop()
-        self.clipPending=None
+        self.cancelClipPanel()
         if self.regionKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C14)
         self.regionKey=False
         if self.commandKey:ctypes.windll.user32.UnregisterHotKey(None,0x4C13)

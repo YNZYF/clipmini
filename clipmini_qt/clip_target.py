@@ -40,7 +40,20 @@ def focus_target():
     # Menus and move/size loops aren't text targets.
     if info.flags & 0x1e:
         return None
-    return Target(hwnd, pid.value, tid, info.focus or hwnd)
+    # A missing focused child is not permission to paste into a top-level
+    # window. In particular a shell rename can have already ended.
+    if not info.focus or panel_root(info.focus) != hwnd:
+        return None
+    if info.active and info.active != hwnd:
+        return None
+    # A native button or static label is not a text destination. Leave
+    # custom editors, document canvases and grids eligible: many of them
+    # deliberately implement their own text/cell input without a Win32 Edit.
+    cls=C.create_unicode_buffer(80)
+    user.GetClassNameW(W.HWND(info.focus),cls,len(cls))
+    if cls.value.lower() in ("button","static") or cls.value.lower().startswith(("windowsforms10.button.","windowsforms10.static.")):
+        return None
+    return Target(hwnd, pid.value, tid, info.focus)
 
 
 def panel_root(hwnd):
@@ -49,39 +62,79 @@ def panel_root(hwnd):
     return user.GetAncestor(W.HWND(hwnd), 2) or hwnd
 
 
+class WindowPosition(C.Structure):
+    _fields_ = [("window",W.HWND),("after",W.HWND),("x",C.c_int),("y",C.c_int),
+                ("width",C.c_int),("height",C.c_int),("flags",W.UINT)]
+
+
+class WindowStyle(C.Structure):
+    _fields_ = [("old",W.DWORD),("new",W.DWORD)]
+
+
+def protect_panel_message(message, wparam, lparam):
+    """Protect the panel on show, resize, restack, and style changes too."""
+    if message==0x0046 and lparam:  # WM_WINDOWPOSCHANGING
+        pos=C.cast(lparam,C.POINTER(WindowPosition)).contents
+        pos.flags |= 0x0010 | 0x0200  # SWP_NOACTIVATE | SWP_NOOWNERZORDER
+    elif message==0x007c and lparam and C.c_ssize_t(wparam).value==-20:
+        # WM_STYLECHANGING / GWL_EXSTYLE; keep NOACTIVATE across DPI changes.
+        C.cast(lparam,C.POINTER(WindowStyle)).contents.new |= 0x08000000
+
+
 def no_activate(hwnd):
     """Keep the panel mouse-interactive without giving it the keyboard caret."""
     user = C.windll.user32
     get = user.GetWindowLongPtrW
     set_ = user.SetWindowLongPtrW
+    get.argtypes=[W.HWND,C.c_int]
+    set_.argtypes=[W.HWND,C.c_int,C.c_ssize_t]
     get.restype = set_.restype = C.c_ssize_t
     style = get(W.HWND(hwnd), -20)
     if not style & 0x08000000:
         set_(W.HWND(hwnd), -20, C.c_ssize_t(style | 0x08000000))
-        user.SetWindowPos(W.HWND(hwnd), W.HWND(0), 0, 0, 0, 0, 0x37)
+        user.SetWindowPos(W.HWND(hwnd), W.HWND(0), 0, 0, 0, 0, 0x237)
+    return bool(get(W.HWND(hwnd),-20)&0x08000000)
+
+
+class ForegroundWatch:
+    """Short-lived native focus events, not a keyboard hook or text reader."""
+    def __init__(self):
+        self.handles=[]
+        self.callback=None
+
+    def start(self, target, lost):
+        self.stop()
+        if not target:return
+        user=C.windll.user32
+        callback_type=C.WINFUNCTYPE(None,W.HANDLE,W.DWORD,W.HWND,W.LONG,W.LONG,W.DWORD,W.DWORD)
+        user.SetWinEventHook.argtypes=[W.DWORD,W.DWORD,W.HMODULE,callback_type,W.DWORD,W.DWORD,W.DWORD]
+        user.SetWinEventHook.restype=W.HANDLE
+        @callback_type
+        def changed(_hook,event,hwnd,_object,child,_thread,_time):
+            if not hwnd:return
+            if event==3:
+                if hwnd!=target.window:lost()
+            elif panel_root(hwnd)==target.window:
+                # A web or other virtual editor can change its accessible
+                # child without changing the top-level or render HWND.
+                if hwnd!=target.focus or child!=0 or focus_target()!=target:lost()
+        self.callback=changed
+        self.handles=[h for h in (
+            user.SetWinEventHook(3,3,None,changed,0,0,0),
+            user.SetWinEventHook(0x8005,0x8005,None,changed,target.process,0,0)
+        ) if h]
+
+    def stop(self):
+        for handle in self.handles:
+            C.windll.user32.UnhookWinEvent(W.HANDLE(handle))
+        self.handles=[]
+        self.callback=None
 
 
 def target_state(target, panel):
-    """Never switch to another app: recovery is allowed only from our panel."""
-    current = focus_target()
-    if current == target:
-        return "ready"
-    if target and panel and native_window() == panel:
-        return "panel"
-    return "changed"
-
-
-def restore_from_panel(target, panel):
-    if target_state(target, panel) != "panel":
-        return False
-    user = C.windll.user32
-    pid = W.DWORD()
-    tid = user.GetWindowThreadProcessId(W.HWND(target.window), C.byref(pid))
-    if tid != target.thread or pid.value != target.process or not user.IsWindow(W.HWND(target.window)):
-        return False
-    # No AttachThreadInput, synthetic clicks, cursor repositioning, or blind focus assignment.
-    user.SetForegroundWindow(W.HWND(target.window))
-    return True
+    """A lost input position must never be brought back by activating a window."""
+    current=focus_target()
+    return "ready" if target and current==target and current.window!=panel else "changed"
 
 
 def physical_keys_held(shortcut_key=0):

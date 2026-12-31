@@ -32,7 +32,7 @@ Window {
         y=Math.max(area.y,Math.min(area.cy+14,area.y+area.h-height))
     }
     function toggle(){
-        if(inserting){backend.services.watchClipPanel(null);inserting=false;hide();return}
+        if(inserting){backend.services.cancelClipPanel();inserting=false;hide();return}
         if(visible && !leaving){dismiss();return}
         leaving=false
         if(visible){backend.services.watchClipPanel(panel);travel.play(true);return}
@@ -51,7 +51,7 @@ Window {
     function dismiss(){
         if(!visible || leaving)return
         // Cancel pending paste immediately even while the panel fades out.
-        backend.services.watchClipPanel(null)
+        backend.services.cancelClipPanel()
         leaving=true
         travel.play(false)
     }
@@ -64,7 +64,7 @@ Window {
         inserting=true
         // Keep the original keyboard target, and wait for one dispatch result.
         backend.services.insertClips(items,sep)
-        // The panel stays until dispatch succeeds, allowing safe focus recovery.
+        // The original caret must remain active from open to dispatch.
         // On success a non-pinned panel closes automatically.
     }
     function pick(value){
@@ -78,7 +78,6 @@ Window {
         chosen=chosen.filter(t=>active.has(t))
     }
     onVisibleChanged:{
-        if(!visible && inserting){travel.stop();return}
         backend.services.watchClipPanel(visible?panel:null)
         if(!visible){inserting=false;travel.stop();pendingValue="";pasted="";leaving=false;joining=false;chosen=[];feedback=""}
     }
@@ -89,7 +88,6 @@ Window {
             panel.feedback=error
             if(error){
                 panel.pendingValue=""
-                if(!panel.visible){travel.amount=1;panel.show()}
                 return
             }
             panel.pasted=panel.pendingValue;panel.pendingValue="";restore.restart()
@@ -130,7 +128,7 @@ Window {
                     onReleased:panel.area=backend.tools.clipArea()
                 }
             }
-            ActionShelf{objectName:"clipTools";label:"剪贴板工具";columns:3;cell:94
+            ActionShelf{objectName:"clipTools";label:"剪贴板工具";preserveExternalFocus:true;columns:3;cell:94
             GlassButton{quiet:true;objectName:"clipStandard";text:"普通粘贴";accent:panel.prefs.clip_paste_mode==="standard"
                 enabled:!panel.inserting
                 ToolTip.visible:hovered;ToolTip.text:"Ctrl+V · 推荐飞书、在线表格及普通应用"

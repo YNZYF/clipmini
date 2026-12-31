@@ -199,3 +199,37 @@ class ClipLease(unittest.TestCase):
         self.seq=13;native.probe_unicode_text.return_value="changed";self.s.sendClip()
         self.assertIn("改变",self.result[-1])
         clip_paste.paste_keys.assert_not_called()
+
+    def test_lease_invalidated_even_when_native_window_returns(self):
+        self.s.invalidateClipTarget()
+        self.assertFalse(self.s.insertClips([self.value],""))
+        self.assertIn("改变",self.result[-1])
+        native.put_unicode_text.assert_not_called()
+        clip_paste.paste_keys.assert_not_called()
+
+    def test_no_reactivation_or_blind_paste_when_panel_receives_focus(self):
+        native.target_state.return_value="changed"
+        self.assertFalse(self.s.insertClips([self.value],""))
+        self.assertTrue(self.s.clipTargetLost)
+        native.put_unicode_text.assert_not_called()
+        clip_paste.paste_keys.assert_not_called()
+
+    def test_invalidated_foreground_during_clipboard_lock_never_retries(self):
+        native.put_unicode_text.return_value=("busy",None)
+        self.assertTrue(self.s.insertClips([self.value],""))
+        self.s.sendClip()
+        self.s.invalidateClipTarget()
+        self.s.sendClip()
+        self.assertIn("位置",self.result[-1])
+        native.put_unicode_text.assert_called_once()
+        clip_paste.paste_keys.assert_not_called()
+
+    def test_cancel_keeps_native_handle_until_window_really_hides(self):
+        self.assertTrue(self.s.insertClips([self.value],""))
+        self.s.cancelClipPanel()
+        self.assertEqual(self.s.clipHandle,101)
+        self.assertIsNone(self.s.clipPending)
+        self.assertIsNone(self.s.clipOrigin)
+        self.assertFalse(self.s.clipTimer.isActive())
+        self.s.watchClipPanel(None)
+        self.assertEqual(self.s.clipHandle,0)

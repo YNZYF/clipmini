@@ -4,7 +4,7 @@ from ctypes import wintypes as W
 import os, pathlib, sys, tempfile, time, subprocess as sp
 from clipmini_qt.clip_target import focus_target
 from clipmini_qt.selection import automation
-from scripts.real_sheet_smoke import U, until, window, click, rect, own, chord, terminate
+from scripts.real_sheet_smoke import U, until, window, click, rect, own, chord, terminate, title
 from scripts.ole_ring_smoke import item, selected
 from clipmini_qt.store import Store
 
@@ -38,16 +38,19 @@ def shot(label,h):
     except OSError as exc:print(label,"UIA changed",type(exc).__name__,flush=True)
     return value(h)
 
-def start_app(data,shortcut,exe=None,docked=False,animated=False):
+def start_app(data,shortcut,exe=None,docked=False,animated=False,pinned=False):
     data.mkdir();s=Store(data/"clipmini-v3.sqlite",data/"unused.json")
     s.capture(VALUE,[])
     d=dict(s.data);d["privacy_mode"]="offline";d["auto_update"]=False
-    d["floating"]={**d.get("floating",{}),"clip_hotkey":shortcut,"clip_pinned":False,
-        "reduce_motion":not animated,"start_docked":docked,"translation_key":False,"text_bar":False,"image_bar":False}
+    d["floating"]={**d.get("floating",{}),"clip_hotkey":shortcut,"clip_pinned":pinned,
+        "reduce_motion":not animated,"start_docked":False,"translation_key":False,"text_bar":False,"image_bar":False}
     s.commit(d);s.db.close()
     p=sp.Popen(([str(exe)] if exe else [sys.executable,str(ROOT/"run_qt.py")])+["--data-dir",str(data)])
-    if docked:time.sleep(5)
-    else:until(lambda:window("轻延 · "+("3.0.52" if exe and "352" in str(exe) else (ROOT/"VERSION").read_text().strip())),40,"app startup")
+    h=until(lambda:window("轻延 · "+("3.0.52" if exe and "352" in str(exe) else (ROOT/"VERSION").read_text().strip())),50,"app startup")
+    if docked:
+        U.PostMessageW(W.HWND(h),0x10,0,0)
+        until(lambda:not U.IsWindowVisible(W.HWND(h)),5,"real close-to-dock")
+        time.sleep(.3)
     return p
 
 def make_explorer(folder,name,is_file=False,new=False):
@@ -109,15 +112,21 @@ def diagnostic(root,shortcut,app):
         if p:terminate(p)
         if not app:U.UnregisterHotKey(None,1234)
 
-def panel_pick():
+def panel_pick(closes=True):
     panel=until(lambda:window(PANEL),7,"visible clipboard panel")
     scale=U.GetDpiForWindow(W.HWND(panel))/96.0
     click(panel,int(100*scale),int(83*scale))
-    until(lambda:not window(PANEL),6,"one native paste and panel closes")
+    if closes:until(lambda:not window(PANEL),6,"one native paste and panel closes")
+    else:time.sleep(.6)
 
-def clear_panel():
+def open_panel(shortcut="Alt+V"):
+    keys=((18,56),(86,47)) if shortcut=="Alt+V" else ((17,29),(16,42),(119,66))
+    chord(*keys);return until(lambda:window(PANEL),7,"actual registered shortcut opens panel")
+
+def clear_panel(shortcut="Alt+V"):
     if not window(PANEL):return
-    chord((18,56),(86,47));until(lambda:not window(PANEL),3,"repeat shortcut closes panel")
+    keys=((18,56),(86,47)) if shortcut=="Alt+V" else ((17,29),(16,42),(119,66))
+    chord(*keys);until(lambda:not window(PANEL),3,"repeat shortcut closes panel")
 
 def check_explorer(root,shortcut,app_dir,exe=None,docked=False,animated=False):
     p=h=None
@@ -153,13 +162,141 @@ def check_explorer(root,shortcut,app_dir,exe=None,docked=False,animated=False):
                 except Exception as exc:print("PASTE FAILED",type(exc).__name__,str(exc),flush=True)
             else:print("FOCUS LOST",kind,"before",repr(before),"after",repr(after),flush=True)
             results.append((kind,preserved,success))
-            if window(PANEL):clear_panel()
+            if window(PANEL):clear_panel(shortcut)
             if value(h):chord((27,1))
             close_explorer(h);h=None
+        # Repeated hotkey and explicit cancellation must not finish the
+        # underlying edit merely because the quick panel is shown/hidden.
+        h,f,another,before=make_explorer(root/("QY_CANCEL_"+app_dir.name),"QY-original")
+        original=focus_target()
+        open_panel(shortcut);clear_panel(shortcut)
+        assert value(h)==before and focus_target()==original,"toggle changed original edit"
+        open_panel(shortcut)
+        U.keybd_event(27,1,0,0);time.sleep(.12);U.keybd_event(27,1,2,0)
+        until(lambda:not window(PANEL),4,"Esc dismisses quick panel")
+        assert f.exists() and another.exists() and value(h) is None,"Esc did not cancel only the synthetic rename"
+        close_explorer(h);h=None
+        print("PASS repeated shortcut preserved original caret and explicit Esc cancelled the edit",flush=True)
+        assert all(passed and pasted for _,passed,pasted in results),results
         print("EXPLORER RESULTS",shortcut,docked,animated,results,flush=True)
         return results
     finally:
         close_explorer(h)
+        if p:terminate(p)
+
+def check_address_search(root,exe=None):
+    p=h=None
+    try:
+        p=start_app(root/"address-search-app","Alt+V",exe=exe,docked=True,animated=True)
+        f=root/"QY_EXPLORER_ADDRESS";f.mkdir();(f/"QY-existing.txt").write_text("synthetic")
+        sp.Popen(["explorer.exe","/n,"+str(f)])
+        h=until(lambda:window(f.name),20,"actual Explorer address search fixture")
+        own(h)
+        for label,keys in (("address",((17,29),(76,38))),("search",((17,29),(69,18)))):
+            chord(*keys)
+            until(lambda:focus_info()[1]==50004,5,"actual Explorer "+label+" edit")
+            chord((17,29),(65,30))
+            before=focus_target()
+            open_panel();assert focus_target()==before
+            panel_pick()
+            until(lambda:value(h)==VALUE,5,"native Explorer "+label+" exact pasted text")
+            assert focus_target()==before,"Explorer "+label+" caret lost"
+            U.keybd_event(27,1,0,0);time.sleep(.1);U.keybd_event(27,1,2,0)
+            print("PASS actual Explorer",label,"edit, no navigation or file modification",flush=True)
+        assert (f/"QY-existing.txt").read_text()=="synthetic"
+    finally:
+        close_explorer(h)
+        if p:terminate(p)
+
+def check_notepad(root,exe=None):
+    p=h=note=None
+    try:
+        p=start_app(root/"notepad-app","Alt+V",exe=exe,docked=True)
+        f=root/"QY-notepad-fixture.txt";f.write_text("QY-original",encoding="utf8")
+        note=sp.Popen(["notepad.exe",str(f)])
+        h=until(lambda:window(f.stem),25,"actual Windows Notepad")
+        own(h);chord((17,29),(65,30))
+        before=focus_target()
+        open_panel();assert focus_target()==before and before
+        panel_pick()
+        assert focus_target()==before
+        chord((17,29),(83,31))
+        until(lambda:f.read_text(encoding="utf-8-sig")==VALUE,7,"real saved Notepad Unicode")
+        print("PASS real Windows Notepad saved the selected exact Unicode",flush=True)
+    finally:
+        close_explorer(h)
+        if note:terminate(note)
+        if p:terminate(p)
+
+def native_dialog(root):
+    path=root/"dialog.ps1";state=root/"dialog-values.txt"
+    script=r"""
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$form=[Windows.Forms.Form]::new()
+$form.Text='QY_NATIVE_EDIT_DIALOG'; $form.Size=[Drawing.Size]::new(560,340)
+$a=[Windows.Forms.TextBox]::new(); $a.Name='QY-first'; $a.Text='QY-original'
+$a.Location=[Drawing.Point]::new(30,40); $a.Width=380
+$b=[Windows.Forms.TextBox]::new(); $b.Name='QY-chat'; $b.Multiline=$true; $b.Text='QY-neighbor'
+$b.Location=[Drawing.Point]::new(30,90); $b.Size=[Drawing.Size]::new(380,100)
+$c=[Windows.Forms.Button]::new(); $c.Text='QY-no-input'; $c.Location=[Drawing.Point]::new(30,210)
+$form.Controls.AddRange(@($a,$b,$c))
+function Save-Values { [IO.File]::WriteAllText('__STATE__', $a.Text+'|'+$b.Text,[Text.UTF8Encoding]::new($false)) }
+$a.add_TextChanged({Save-Values});$b.add_TextChanged({Save-Values})
+$form.add_Shown({$a.Focus();Save-Values})
+[void]$form.ShowDialog()
+"""
+    path.write_text(script.replace("__STATE__",str(state).replace("'","''")),encoding="utf-8-sig")
+    proc=sp.Popen(["powershell.exe","-NoProfile","-STA","-File",str(path)],creationflags=sp.CREATE_NO_WINDOW)
+    h=until(lambda:window("QY_NATIVE_EDIT_DIALOG"),15,"actual Win32 modal edit dialog")
+    until(state.exists,5,"dialog values")
+    return proc,h,state
+
+def check_dialog(root,exe=None):
+    p=dialog=h=None
+    try:
+        p=start_app(root/"dialog-app","Alt+V",exe=exe,docked=True,pinned=True)
+        dialog,h,state=native_dialog(root)
+        own(h)
+        def choose(x,y):
+            click(h,x,y);chord((17,29),(65,30))
+        r=rect(h);scale=U.GetDpiForWindow(W.HWND(h))/96.0
+        choose(int(100*scale),int(84*scale))
+        before=focus_target();assert before and focus_info()[1]==50004
+        open_panel();assert focus_target()==before
+        panel_pick(False)
+        until(lambda:state.read_text(encoding="utf8")==VALUE+"|QY-neighbor",5,"native single-line text")
+        assert focus_target()==before
+        clear_panel()
+        choose(int(100*scale),int(145*scale))
+        before=focus_target();assert before and focus_info()[1]==50004
+        open_panel();assert focus_target()==before
+        panel_pick(False)
+        until(lambda:state.read_text(encoding="utf8")==VALUE+"|"+VALUE,5,"native multiline chat edit")
+        assert focus_target()==before
+        clear_panel()
+        # Switch focus to a different edit in the same modal dialog while
+        # the pinned panel is open, then return to the original. No paste.
+        choose(int(100*scale),int(84*scale))
+        open_panel()
+        chord((9,15));time.sleep(.25)
+        chord((16,42),(9,15));time.sleep(.25)
+        from clipmini_qt.clip_target import clipboard_sequence
+        seq=clipboard_sequence()
+        panel_pick(False)
+        assert state.read_text(encoding="utf8")==VALUE+"|"+VALUE and clipboard_sequence()==seq
+        clear_panel()
+        # Native button/no input has no permission to issue Ctrl+V or change the clipboard.
+        click(h,int(66*scale),int(257*scale))
+        assert focus_target() is None,"native ordinary button is not editable"
+        open_panel();seq=clipboard_sequence()
+        panel_pick(False)
+        assert clipboard_sequence()==seq
+        clear_panel()
+        print("PASS actual native modal dialog single-line and multiline, stale same-window focus and no-input refusal",flush=True)
+    finally:
+        close_explorer(h)
+        if dialog:terminate(dialog)
         if p:terminate(p)
 
 def main():
@@ -169,7 +306,12 @@ def main():
             exe=pathlib.Path(sys.argv[sys.argv.index("--baseline")+1])
             check_explorer(root,"Alt+V",root/"old-352",exe,True,True)
             return
-        check_explorer(root,"Alt+V",root/"visible",animated=True)
-        check_explorer(root,"Alt+V",root/"docked",docked=True,animated=True)
-        check_explorer(root,"Ctrl+Shift+F8",root/"custom",docked=True,animated=True)
+        exe=None
+        if "--installed" in sys.argv:exe=pathlib.Path(sys.argv[sys.argv.index("--installed")+1])
+        check_explorer(root,"Alt+V",root/"visible",exe,animated=True)
+        check_explorer(root,"Alt+V",root/"docked",exe,docked=True,animated=True)
+        check_explorer(root,"Ctrl+Shift+F8",root/"custom",exe,docked=True,animated=True)
+        check_address_search(root,exe)
+        check_notepad(root,exe)
+        check_dialog(root,exe)
 if __name__=="__main__":main()

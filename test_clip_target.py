@@ -12,15 +12,27 @@ class FocusTests(unittest.TestCase):
         with patch.object(native,'focus_target',return_value=target._replace(focus=109)),patch.object(native,'native_window',return_value=101):
             self.assertEqual(native.target_state(target,77),'changed')
         with patch.object(native,'focus_target',return_value=None),patch.object(native,'native_window',return_value=77):
-            self.assertEqual(native.target_state(target,77),'panel')
+            self.assertEqual(native.target_state(target,77),'changed')
         with patch.object(native,'focus_target',return_value=None),patch.object(native,'native_window',return_value=88):
             self.assertEqual(native.target_state(target,77),'changed')
 
-    def test_refuse_restore_from_other_window(self):
+    def test_panel_is_never_a_valid_paste_target_even_after_focus_loss(self):
         target=native.Target(101,12,10,104)
-        with patch.object(native,'target_state',return_value='changed'),patch.object(native.C,'windll',create=True) as dll:
-            self.assertFalse(native.restore_from_panel(target,77))
-            dll.user32.SetForegroundWindow.assert_not_called()
+        with patch.object(native,'focus_target',return_value=native.Target(77,22,11,77)):
+            self.assertEqual(native.target_state(target,77),'changed')
+
+    def test_native_panel_position_and_style_changes_cannot_activate(self):
+        import ctypes as C
+        pos=native.WindowPosition()
+        pos.flags=0x0040
+        native.protect_panel_message(0x0046,0,C.addressof(pos))
+        self.assertEqual(pos.flags,0x0040|0x0010|0x0200)
+        style=native.WindowStyle(old=0x08000000,new=0x00000008)
+        native.protect_panel_message(0x007c,-20,C.addressof(style))
+        self.assertEqual(style.new,0x08000008)
+        style.new=8
+        native.protect_panel_message(0x007c,-16,C.addressof(style))
+        self.assertEqual(style.new,8)
 
     def test_partial_send_releases_only_and_never_retries_v(self):
         dll=MagicMock()

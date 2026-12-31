@@ -5,6 +5,7 @@ import "Expand.js" as Snippets
 // The gutter is a sibling of the rendered glyphs, never part of the document.
 TextArea{
     id:field
+    readonly property var localColors:Theme.forWindow(Window.window)
     property bool snippets:false
     textFormat:TextEdit.PlainText
     // Qt 6.9+ supplies its own default text-edit context menu. Disable it
@@ -13,6 +14,7 @@ TextArea{
     ContextMenu.menu:null
     property bool compactPage:false
     property bool indexStamp:false
+    readonly property bool bookmarkMode:snippets&&!!Window.window&&Window.window.miniStyle===true
     property int gapPercent:compactPage?138:158
     onGapPercentChanged:{spaceDelay.restart();scheduleMarks()}
     onLengthChanged:if(length===1)spaceDelay.restart()
@@ -69,13 +71,13 @@ TextArea{
     readonly property int indexDigits:Math.max(2,String(Math.max(1,offsets.length)).length)
     readonly property real indexCellWidth:Math.max(8,Math.min(14,Math.round(font.pixelSize*.58)))
     readonly property real indexPlateHeight:Math.max(14,Math.min(23,Math.round(font.pixelSize*.96)))
-    leftPadding:!showNumbers?(snippets?20:rightPadding):
+    leftPadding:bookmarkMode?Math.max(29,indexDigits*indexCellWidth+(indexDigits-1)+12):!showNumbers?(snippets?20:rightPadding):
         Math.max(compactPage?25:slim?32:46,indexDigits*indexCellWidth+(indexDigits-1)+(indexStamp?13:9))+(snippets?6:0)
-    rightPadding:snippets?34:compactPage?8:slim?12:22
+    rightPadding:bookmarkMode?7:snippets?34:compactPage?8:slim?12:22
     topPadding:compactPage?8:slim?11:17
     bottomPadding:12
-    color:Theme.ink
-    selectionColor:Theme.selected
+    color:field.localColors.ink
+    selectionColor:field.localColors.selected
     selectedTextColor:"white"
     Keys.onPressed:event=>{
         if(event.key===Qt.Key_Menu||(event.key===Qt.Key_F10&&event.modifiers===Qt.ShiftModifier)){
@@ -328,26 +330,28 @@ TextArea{
             MechanicalIndex{
                 objectName:"recordIndex"+modelData.num
                 visible:field.showNumbers||gutterHover.hovered
-                anchors.left:parent.left;anchors.leftMargin:field.snippets?6:0;width:parent.width-3-anchors.leftMargin;height:modelData.h
+                anchors.left:parent.left;anchors.leftMargin:field.bookmarkMode?1:field.snippets?6:0;width:parent.width-3-anchors.leftMargin;height:modelData.h
                 value:modelData.num;initialValue:modelData.oldNum||modelData.num;initialAt:modelData.flipAt||0;stamp:field.indexStamp
                 slots:field.indexDigits;digitWidth:field.indexCellWidth
-                plateHeight:Math.min(modelData.h,field.indexPlateHeight)
+                miniBookmark:field.bookmarkMode
+                plateHeight:Math.min(modelData.h,field.indexPlateHeight+(field.bookmarkMode&&(mark.current||noteGrip.hovered)?3:0))
                 emphasized:mark.current
             }
             Rectangle{
                 x:parent.width-4;y:4;width:3;height:Math.max(5,modelData.h-8);radius:1.5
-                color:Theme.accent;visible:field.showNumbers&&parent.current
+                color:field.localColors.accent;visible:!field.bookmarkMode&&field.showNumbers&&parent.current
             }
             Rectangle{
                 visible:field.showRules && modelData.num<field.offsets.length
                 x:field.leftPadding;y:parent.height+Math.floor(field.entrySpace/2);height:1;width:Math.max(1,field.width-field.leftPadding-field.rightPadding)
-                color:Theme.outline;opacity:.46
+                color:field.localColors.outline;opacity:.46
             }
             SwipeRail{
                 id:toolsRail
                 visible:field.snippets
                 tag:"note"+mark.modelData.num
                 bodySwipe:false
+                bookmarkMenu:field.bookmarkMode
                 surface:mark
                 group:field
                 customSort:({begin:scene=>field.beginHandleSort(mark.modelData,scene),
@@ -378,16 +382,31 @@ TextArea{
                 MoveGrip{
                     rail:toolsRail
                     objectName:"noteActionGrip"+mark.modelData.num
-                    anchors.right:parent.right;anchors.rightMargin:2
+                    id:noteGrip
+                    borrowedIndex:field.bookmarkMode
+                    anchors.left:field.bookmarkMode?parent.left:undefined
+                    anchors.right:field.bookmarkMode?undefined:parent.right
+                    anchors.rightMargin:2
+                    width:field.bookmarkMode?field.leftPadding-3:implicitWidth
                     y:field.entrySpace/2+Math.max(0,(mark.modelData.h-height)/2)
                     height:Math.max(20,Math.min(28,toolsRail.height-2))
+                    // Do not move the native caret or viewport merely to open
+                    // row actions. Its own geometry update could retire the
+                    // pressed delegate before its popup was even shown.
+                    activateAction:field.bookmarkMode?()=>!field.inputMethodComposing:null
+                    Rectangle{
+                        visible:field.bookmarkMode&&!field.showNumbers&&!gutterHover.hovered
+                        width:10;height:17;radius:4;anchors.centerIn:parent
+                        color:Theme.miniColors.stampPlate
+                        Text{text:"›";anchors.centerIn:parent;color:Theme.miniColors.stampInk;font.pixelSize:13}
+                    }
                 }
             }
             HoverHandler{id:gutterHover;enabled:field.snippets;cursorShape:Qt.PointingHandCursor}
-            ToolTip.visible:gutterHover.hovered&&!field.arranging
+            ToolTip.visible:!field.bookmarkMode&&gutterHover.hovered&&!field.arranging
             ToolTip.delay:450;ToolTip.text:"点击选择整条 · 右侧六点按钮排序"
             readonly property alias actions:toolsRail
-            TapHandler{enabled:field.showNumbers&&!field.arranging;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
+            TapHandler{enabled:!field.bookmarkMode&&field.showNumbers&&!field.arranging;onTapped:{field.forceActiveFocus();field.select(modelData.pos,modelData.end-1)}}
         }
     }
 
@@ -395,7 +414,7 @@ TextArea{
         z:100
         visible:field.arranging
         width:field.width;height:field.height
-        color:Theme.dark?"#1d2b3d":"#f6f9fe"
+        color:field.bookmarkMode?field.localColors.sheet:Theme.dark?"#1d2b3d":"#f6f9fe"
         Repeater{
             model:field.dragRows
             delegate:Item{
@@ -418,23 +437,23 @@ TextArea{
                     visible:copyRow.lifted
                     anchors.fill:parent;anchors.margins:-Math.min(3,field.entrySpace/2)
                     anchors.leftMargin:1;anchors.rightMargin:2
-                    radius:Math.min(11,height/3);color:Theme.sheet
-                    border.color:Theme.accent
+                    radius:Math.min(11,height/3);color:field.localColors.sheet
+                    border.color:field.localColors.accent
                 }
                 RecordTrackMark{
                     visible:field.snippets
                     x:2;width:Math.max(1,parent.width-4);height:parent.height
                     inset:field.leftPadding;rowGap:field.entrySpace
                     first:copyRow.modelData.num===1;last:copyRow.modelData.num===field.offsets.length
-                    current:copyRow.lifted;lifted:copyRow.lifted
+                    current:copyRow.lifted;lifted:copyRow.lifted;bookmark:field.bookmarkMode
                 }
                 MechanicalIndex{
                     objectName:"dragIndex"+copyRow.modelData.num
                     visible:field.showNumbers
-                    x:field.snippets?6:0;width:field.leftPadding-6-x;height:copyRow.modelData.h
+                    x:field.bookmarkMode?1:field.snippets?6:0;width:field.leftPadding-6-x;height:copyRow.modelData.h
                     value:copyRow.modelData.num+(copyRow.lifted?field.sortTo-field.sortFrom:
                         index>field.sortFrom&&index<=field.sortTo?-1:index<field.sortFrom&&index>=field.sortTo?1:0)
-                    initialValue:copyRow.modelData.num;stamp:field.indexStamp
+                    initialValue:copyRow.modelData.num;stamp:field.indexStamp;miniBookmark:field.bookmarkMode
                     slots:field.indexDigits;digitWidth:field.indexCellWidth
                     plateHeight:Math.min(copyRow.modelData.h,field.indexPlateHeight)
                     emphasized:copyRow.lifted
@@ -449,7 +468,7 @@ TextArea{
                 Rectangle{
                     visible:field.showRules&&!copyRow.lifted
                     x:field.leftPadding;y:parent.height+Math.floor(field.entrySpace/2)
-                    height:1;width:Math.max(1,field.width-x-field.rightPadding);color:Theme.outline;opacity:.46
+                    height:1;width:Math.max(1,field.width-x-field.rightPadding);color:field.localColors.outline;opacity:.46
                 }
             }
         }

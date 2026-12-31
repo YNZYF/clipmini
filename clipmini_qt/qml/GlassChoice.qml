@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 ComboBox {
     id: control
+    readonly property var localColors:Theme.forWindow(Window.window)
     implicitHeight:36
     popup:Popup{
         y:control.height+4
@@ -14,7 +15,7 @@ ComboBox {
             clip:true;implicitHeight:contentHeight;model:control.popup.visible?control.delegateModel:null
             currentIndex:control.highlightedIndex
             highlightMoveDuration:Theme.motion?200:0
-            highlight:Rectangle{color:Theme.selected;radius:9;antialiasing:true}
+            highlight:Rectangle{color:control.localColors.selected;radius:9;antialiasing:true}
             ScrollBar.vertical:ScrollBar{}
         }
     }
@@ -30,14 +31,14 @@ ComboBox {
         contentItem:Text{
             text:(control.currentIndex===option.index?"✓  ":"    ")+control.textAt(option.index)
             textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
-            color:option.highlighted?"white":control.currentIndex===option.index?Theme.accent:Theme.ink
+            color:option.highlighted?"white":control.currentIndex===option.index?control.localColors.accent:control.localColors.ink
         }
         background:Rectangle{radius:9;color:"transparent"}
     }
     background:Rectangle {
         radius:Theme.radius
-        color:control.down?Theme.hover:Theme.button
-        border.color:control.visualFocus?Theme.ring:Theme.outline
+        color:control.down?control.localColors.hover:control.localColors.button
+        border.color:control.visualFocus?control.localColors.ring:control.localColors.outline
     }
     indicator:ActionBadge{
         x:control.width-25;anchors.verticalCenter:parent.verticalCenter
@@ -47,6 +48,6 @@ ComboBox {
     }
     contentItem:Text{
         text:control.displayText;verticalAlignment:Text.AlignVCenter
-        leftPadding:12;rightPadding:26;elide:Text.ElideRight;color:Theme.ink;font.pixelSize:13
+        leftPadding:12;rightPadding:26;elide:Text.ElideRight;color:control.localColors.ink;font.pixelSize:13
     }
 }

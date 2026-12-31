@@ -2,20 +2,21 @@ import QtQuick
 import QtQuick.Controls
 Dialog{
     id:dialog
+    readonly property var localColors:Theme.forWindow(dialog.parent?dialog.parent.Window.window:null)
     padding:18
     background:SheetSurface{}
     enter:Transition{
         NumberAnimation{property:"opacity";from:.5;to:1;duration:Theme.feedback;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}
     }
-    palette.windowText:Theme.ink
-    palette.text:Theme.ink
-    palette.buttonText:Theme.ink
-    palette.base:Theme.field
-    palette.highlight:Theme.selected
+    palette.windowText:dialog.localColors.ink
+    palette.text:dialog.localColors.ink
+    palette.buttonText:dialog.localColors.ink
+    palette.base:dialog.localColors.field
+    palette.highlight:dialog.localColors.selected
     header:Label{
         visible:!!dialog.title
         text:dialog.title;textFormat:Text.PlainText
-        font.pixelSize:17;font.weight:Font.DemiBold;color:Theme.ink
+        font.pixelSize:17;font.weight:Font.DemiBold;color:dialog.localColors.ink
         wrapMode:Text.Wrap;leftPadding:18;rightPadding:18;topPadding:18;bottomPadding:3
     }
     footer:DialogButtonBox{

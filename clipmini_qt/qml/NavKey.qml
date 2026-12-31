@@ -30,7 +30,7 @@ GlassButton {
         }
     }
     Connections{target:key;function onClicked(){Qt.callLater(()=>{if(navGlyph.item&&key.visible&&(key.accent||move.containsMouse))navGlyph.item.play()})}}
-    navInk:nav.coverage(navKey,nav.horizontal?x:y)>.56?"white":accent?Theme.accent:Theme.ink
+    navInk:key.localColors===Theme.miniColors?key.localColors.ink:nav.coverage(navKey,nav.horizontal?x:y)>.56?"white":accent?key.localColors.accent:key.localColors.ink
     scale:1 // keep the clickable rectangle fixed while its neighbours move
     Behavior on x{enabled:Theme.motion&&!key.raised;SpringAnimation{spring:4.4;damping:.36;epsilon:.3}}
     Behavior on y{enabled:Theme.motion&&!key.raised;SpringAnimation{spring:4.4;damping:.36;epsilon:.3}}

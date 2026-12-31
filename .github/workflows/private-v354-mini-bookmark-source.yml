@@ -1,0 +1,186 @@
+name: Qingyan mini bookmark Windows source acceptance
+on:
+  push:
+    branches: ['verify/qy54-mini-bookmark-*']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qy54-mini-bookmark-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mini-native:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: '1'
+            backend: ''
+            name: d3d11-100
+          - scale: '1.25'
+            backend: software
+            name: qt-125
+          - scale: '1.5'
+            backend: software
+            name: qt-150
+    env:
+      PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ${{ matrix.backend }}
+      QT_QUICK_CONTROLS_STYLE: Basic
+      QT_SCALE_FACTOR: ${{ matrix.scale }}
+      QSG_RHI_BACKEND: d3d11
+      QY54_BOOKMARK_PREVIEW: qy54-bookmark-evidence
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - name: Actual Windows app click, hold, safe delete, 1200 rows, palette, main-compatibility
+        run: python -u -m unittest -v test_qt_mini_bookmark test_qt_text_layout test_qt_color_actions test_qt_continuity.Continuity.test_full_record_swipe_and_lift test_qt_continuity.Continuity.test_record_rail_copy_and_wrap test_qt_continuity.Continuity.test_mechanical_index_actual_rows test_qt_continuity.Continuity.test_direct_task_grips_both_windows test_qt_continuity.Continuity.test_rail_exact_full_width_across_sizing test_qt_continuity.Continuity.test_note_grips_kept_across_navigation
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qy54-bookmark-ui-${{ matrix.name }}
+          path: qy54-bookmark-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  paired-performance:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - order: AB
+            backend: software
+            mode: qt-ab
+          - order: BA
+            backend: software
+            mode: qt-ba
+          - order: AB
+            backend: ''
+            mode: d3d11-ab
+          - order: BA
+            backend: ''
+            mode: d3d11-ba
+    env:
+      PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ${{ matrix.backend }}
+      QT_QUICK_CONTROLS_STYLE: Basic
+      QT_SCALE_FACTOR: '1'
+      QSG_RHI_BACKEND: d3d11
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, path: current}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 4d9adfbf82bcd59d974d75bca9f663fd46a69785
+          path: official
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r current/requirements-qt-win.lock -r current/requirements-conversion-win.lock
+      - name: A/B same-host private resident memory and real mini-open frame, not a sleep-based synthetic timer
+        shell: pwsh
+        run: |
+          $root=(Get-Location).Path
+          $output="$root/qy54-mini-performance"
+          New-Item -ItemType Directory -Force $output | Out-Null
+          $order=if ('${{ matrix.order }}' -eq 'AB') { @('official','current') } else { @('current','official') }
+          foreach ($variant in $order) {
+            Push-Location "$root/$variant"
+            python -u "$root/current/scripts/qy54_mini_bookmark_profile.py" "$output/$variant.json"
+            if ($LASTEXITCODE -ne 0) { throw "Profile failed $variant" }
+            Pop-Location
+          }
+          python -c "import json,pathlib; p=pathlib.Path('qy54-mini-performance'); a,b=[json.loads((p/(k+'.json')).read_text()) for k in ('official','current')]; assert not a['bookmark'] and b['bookmark']; assert b['width']>=a['width']+27; assert a['renderer']==b['renderer']; print('MINI_BOOKMARK_PAIR',json.dumps({'official':a,'current':b,'active_private_delta':round(b['active_private_mib']-a['active_private_mib'],2)}))"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'qy54-bookmark-performance-${{ matrix.mode }}', path: qy54-mini-performance/, if-no-files-found: warn, retention-days: 14}
+  regression:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      QY_MEDIA_TEST: '1'
+      QY_7ZIP_TEST: '1'
+      QY_EXPANDED_MEDIA_TEST: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy50-offline-lgpl-expanded-media-win64
+          path: conversion_tools/ffmpeg
+          run-id: 52731551473
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-heif-readonly-win64
+          path: conversion_tools/heif
+          run-id: 52465888908
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-official-7zip-engine
+          path: conversion_tools/7zip
+          run-id: 52465485581
+          github-token: ${{ github.token }}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python scripts/release.py check
+      - run: python -m unittest discover -s installer -p test_migrate.py
+      - run: python -m unittest discover -s scripts -p test_release.py
+      - name: All original source regression plus selected calendar, zodiac and icon tests
+        shell: python
+        run: |
+          import subprocess,sys
+          for suite in ("test_qt_store","test_qt_ui","test_journal","test_productivity","test_qt_phase2","test_qt_continuity","test_qt_motion","test_updater","test_clip_target","test_clip_native_transaction","test_conversion","test_conversion_batch","test_conversion_extensions","test_conversion_formats","test_conversion_profiles","test_conversion_shell","test_qt_conversion","test_qt_conversion_workbench","test_ring_geometry","test_conversion_profile_expansion","test_qt_auto_profiles","test_review_calendar","test_review_zodiac","test_qt_review_calendar","test_qt_today_designs","test_qt_lean","test_qt_consolidated","test_qt_redesign","test_qt_text_layout","test_qt_color_actions","test_qt_mini_bookmark"):
+              subprocess.run([sys.executable,"-u","-m","unittest","-v",suite],check=True)
+          subprocess.run([sys.executable,"test_clipmini.py"],check=True)
+  native-clipboard:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - name: Real Chrome and Edge native clipboard entry with synthetic inputs
+        run: python -u -m scripts.real_sheet_smoke --source --browser-only
+  native-ole:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+      QT_SCALE_FACTOR: '1.25'
+      QY_UI_PREVIEW: qy54-ring-evidence
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - name: Existing real Explorer-to-OLE drag/drop kept working
+        run: python -u -m scripts.ole_ring_smoke
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy54-bookmark-original-ring, path: qy54-ring-evidence/, if-no-files-found: warn}

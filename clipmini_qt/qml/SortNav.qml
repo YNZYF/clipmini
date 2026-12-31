@@ -1,6 +1,7 @@
 import QtQuick
 Item {
     id:nav
+    readonly property var localColors:Theme.forWindow(Window.window)
     property bool horizontal:false
     property string selection:""
     readonly property real selectedPos:horizontal?pill.x:pill.y
@@ -14,11 +15,11 @@ Item {
         width:nav.horizontal?nav.stride-nav.gap:nav.width
         height:nav.cell;radius:Math.min(height*.46,14)
         antialiasing:true;z:0
-        color:Theme.selected; border.width:1;border.color:Theme.dark?"#f7d5a1":"#83b7f4"
+        color:nav.localColors===Theme.miniColors?nav.localColors.highlight:nav.localColors.selected; border.width:1;border.color:nav.localColors===Theme.miniColors?nav.localColors.ring:Theme.dark?"#f7d5a1":"#83b7f4"
         gradient:Gradient{
-            GradientStop{position:0;color:Qt.lighter(Theme.selected,Theme.dark?1.28:1.35)}
-            GradientStop{position:.56;color:Theme.selected}
-            GradientStop{position:1;color:Qt.darker(Theme.selected,1.14)}
+            GradientStop{position:0;color:nav.localColors===Theme.miniColors?Qt.lighter(nav.localColors.highlight,1.05):Qt.lighter(nav.localColors.selected,Theme.dark?1.28:1.35)}
+            GradientStop{position:.56;color:nav.localColors===Theme.miniColors?nav.localColors.highlight:nav.localColors.selected}
+            GradientStop{position:1;color:nav.localColors===Theme.miniColors?Qt.darker(nav.localColors.highlight,1.02):Qt.darker(nav.localColors.selected,1.14)}
         }
         Behavior on x{enabled:Theme.motion&&nav.visible&&!nav.moving;SpringAnimation{spring:4.4;damping:.32;epsilon:.25}}
         Behavior on y{enabled:Theme.motion&&nav.visible&&!nav.moving;SpringAnimation{spring:4.4;damping:.32;epsilon:.25}}
@@ -41,7 +42,7 @@ Item {
         x:nav.horizontal?nav.dest*nav.stride:0
         y:nav.horizontal?0:nav.dest*nav.stride
         width:nav.horizontal?nav.stride-nav.gap:nav.width;height:nav.cell
-        radius:12;color:Theme.hoverTint;border.width:2;border.color:Theme.accent;z:0
+        radius:12;color:nav.localColors.hoverTint;border.width:2;border.color:nav.localColors.accent;z:0
         Behavior on x{enabled:Theme.motion;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
         Behavior on y{enabled:Theme.motion;NumberAnimation{duration:Theme.reorderTime;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}
     }

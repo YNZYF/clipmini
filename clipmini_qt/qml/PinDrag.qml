@@ -5,13 +5,14 @@ import QtQuick.Layouts
 // Dedicated drag handle preserves selection, scrolling and quick-paste clicks.
 Rectangle {
     id:handle
+    readonly property var localColors:Theme.forWindow(Window.window)
     required property string pinKind
     required property string key
     property string memoryId:""
     property string feedback:""
     signal pinned()
     implicitWidth:30;implicitHeight:30;radius:9;antialiasing:true
-    color:gesture.pressed?Theme.hoverTint:gesture.containsMouse?Theme.mist:"transparent"
+    color:gesture.pressed?handle.localColors.hoverTint:gesture.containsMouse?handle.localColors.mist:"transparent"
     Accessible.role:Accessible.Button
     Accessible.name:"钉到桌面"
     Accessible.onPressAction:handle.drop()

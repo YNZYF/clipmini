@@ -3,8 +3,12 @@ import QtQuick.Controls
 
 Item {
     id:rail
+    readonly property var localColors:Theme.forWindow(Window.window)
     property Item surface:parent
     property bool bodySwipe:true // right-click context only; no body drag
+    property bool bookmarkMenu:false
+    property var bookmarkPopup:null
+    readonly property bool menuOpen:!!bookmarkPopup&&bookmarkPopup.visible
     property var customSort:null
     property bool grid:false
     property bool pinned:false
@@ -87,8 +91,16 @@ Item {
 
     z:20
     clip:true
-    function close(){progress=0;armed=false;timeout.stop();if(overflowMenu&&overflowMenu.opened)overflowMenu.close();if(group&&group.activeRail===rail)group.activeRail=null}
-    function open(){claim();prepare();ensureTray();progress=1;timeout.restart()}
+    function close(){progress=0;armed=false;timeout.stop();if(bookmarkPopup&&bookmarkPopup.visible)bookmarkPopup.close();if(overflowMenu&&overflowMenu.opened)overflowMenu.close();if(group&&group.activeRail===rail)group.activeRail=null}
+    function open(){
+        claim();prepare()
+        if(bookmarkMenu){
+            if(!bookmarkPopup)bookmarkPopup=bookmarkFactory.createObject(rail)
+            if(bookmarkPopup)bookmarkPopup.open()
+            return
+        }
+        ensureTray();progress=1;timeout.restart()
+    }
     function slide(dx){if(dx<0){claim();ensureTray()}progress=Math.max(0,Math.min(1,(start-dx)/Math.max(1,extent)))}
     function settle(){if(reveal>Math.min(44,extent*.30))open();else close()}
     onVisibleChanged:if(!visible)close()
@@ -99,6 +111,39 @@ Item {
         enabled:rail.bodySwipe&&rail.visible
         acceptedButtons:Qt.RightButton
         onTapped:if(rail.reveal>0)rail.close();else rail.open()
+    }
+    Component{
+        id:bookmarkFactory
+        GlassMenu{
+            objectName:rail.tag+"BookmarkMenu"
+            popupType:Popup.Item
+            implicitWidth:Math.min(180,rail.width-12)
+            x:Math.max(0,rail.width-width-4);y:Math.max(0,rail.height/2)
+            height:Math.min(implicitHeight,Math.max(100,rail.Window.height-16))
+            onClosed:{rail.armed=false;if(rail.group&&rail.group.activeRail===rail)rail.group.activeRail=null}
+            Repeater{
+                model:rail.full.filter(v=>v!=="删除").concat(rail.customSort?["向上移动","向下移动"]:[])
+                delegate:GlassMenuItem{
+                    required property string modelData
+                    objectName:rail.tag+"Bookmark-"+modelData
+                    implicitHeight:30;text:modelData
+                    onTriggered:{
+                        if(modelData==="向上移动"||modelData==="向下移动"){
+                            rail.close();rail.customSort.step(modelData==="向上移动"?-1:1)
+                        }else rail.invoke(modelData)
+                    }
+                }
+            }
+            GlassMenu{
+                objectName:rail.tag+"BookmarkDeleteMenu";title:"删除";popupType:Popup.Item
+                enabled:rail.canDelete&&!rail.restore
+                GlassMenuItem{
+                    objectName:rail.tag+"BookmarkConfirmDelete"
+                    text:"确认删除";implicitHeight:32
+                    onTriggered:{rail.armed=true;rail.invoke("删除")}
+                }
+            }
+        }
     }
     Component{
         id:menuFactory
@@ -130,7 +175,7 @@ Item {
             visible:!!rail.caption&&width>=66
             x:9;anchors.verticalCenter:parent.verticalCenter
             width:Math.max(0,parent.width-displays.width-38-16);text:rail.caption;textFormat:Text.PlainText
-            elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:13
+            elide:Text.ElideRight;color:rail.localColors.secondary;font.pixelSize:13
         }
         Row{
             id:displays

@@ -14,12 +14,13 @@ Item {
     property real plateHeight:16
     property bool emphasized:false
     property bool stamp:false
+    property bool miniBookmark:false
     readonly property bool animate:!stamp&&Theme.motion && visible && !!Window.window && Window.window.visible
     readonly property string formatted:String(Math.max(1,value)).padStart(2,"0")
-    readonly property color plate:stamp?(Theme.dark?"#f3e8cd":"#493e32"):(Theme.dark?"#4c493f":"#eee0c1")
+    readonly property color plate:miniBookmark&&stamp?Theme.miniColors.stampPlate:stamp?(Theme.dark?"#f3e8cd":"#493e32"):(Theme.dark?"#4c493f":"#eee0c1")
     readonly property color rim:Theme.dark?"#b6afa0":"#786b57"
     readonly property color hinge:Theme.dark?"#74766a":"#b5a88b"
-    readonly property color ink:stamp?(Theme.dark?"#2e2d28":"#fbf5e8"):(Theme.dark?"#f3e8cd":"#493e32")
+    readonly property color ink:miniBookmark&&stamp?Theme.miniColors.stampInk:stamp?(Theme.dark?"#2e2d28":"#fbf5e8"):(Theme.dark?"#f3e8cd":"#493e32")
     readonly property real gap:1
     implicitWidth:slots*digitWidth+(slots-1)*gap+(stamp?5:0)
     implicitHeight:plateHeight

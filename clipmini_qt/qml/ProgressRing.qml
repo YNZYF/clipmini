@@ -3,6 +3,7 @@ import QtQuick.Controls
 
 Item{
     id:ring;objectName:"progressRing"
+    readonly property var localColors:Theme.forWindow(Window.window)
     property var items:[]
     readonly property int total:items.length
     readonly property int done:items.filter(x=>x.done).length
@@ -12,8 +13,8 @@ Item{
     Canvas{
         anchors.fill:parent
         property real fraction:ring.total?ring.done/ring.total:0
-        property color ink:fraction===1?Theme.success:Theme.accent
-        property color base:Theme.hint
+        property color ink:fraction===1?ring.localColors.success:ring.localColors.accent
+        property color base:ring.localColors.hint
         onInkChanged:requestPaint()
         onBaseChanged:requestPaint()
         onFractionChanged:requestPaint()
@@ -23,5 +24,5 @@ Item{
             if(fraction>0){c.globalAlpha=1;c.strokeStyle=ink;c.beginPath();c.arc(17,17,14,-Math.PI/2,(2*fraction-.5)*Math.PI);c.stroke()}
         }
     }
-    Label{anchors.centerIn:parent;text:ring.done+"/"+ring.total;color:Theme.ink;font.pixelSize:10}
+    Label{anchors.centerIn:parent;text:ring.done+"/"+ring.total;color:ring.localColors.ink;font.pixelSize:10}
 }

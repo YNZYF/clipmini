@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: view
+    readonly property var localColors:Theme.forWindow(Window.window)
     signal reportRequested()
     function placement(){
         if(composing||taskFormOpen)return null
@@ -73,7 +74,7 @@ ColumnLayout {
             }
             Keys.onReturnPressed:event=>{if(view.notes)view.moveHit(event.modifiers & Qt.ShiftModifier?-1:1)}
         }
-        Label{color:Theme.secondary;text:view.notes?(view.hit+1)+"/"+view.matches.length:taskList.count+" 项"}
+        Label{color:view.localColors.secondary;text:view.notes?(view.hit+1)+"/"+view.matches.length:taskList.count+" 项"}
         GlassButton{visible:view.notes;text:"↑";enabled:view.matches.length>0;onClicked:view.moveHit(-1)}
         GlassButton{visible:view.notes;text:"↓";enabled:view.matches.length>0;onClicked:view.moveHit(1)}
         GlassButton{text:"完成";onClicked:view.finishFind()}
@@ -101,6 +102,7 @@ ColumnLayout {
     property bool compact: false
     MarkdownPanel{id:markdown;field:editor}
     property bool popupOpen: noteTools.opened || taskTools.opened || timePicker.visible || taskClock.visible || plan.visible || markdown.visible || finding || assistantSheet.visible || selecting || batchMenu.visible || mode.popup.visible || calendar.visible || taskPanel.visible || noteMenu.visible || datePicker.visible
+    readonly property bool rowMenuOpen:editor.bookmarkMode&&(!!editor.activeRail||editor.arranging)
     property bool composing: findField.inputMethodComposing || editor.inputMethodComposing || quick.inputMethodComposing || taskTitle.inputMethodComposing
     property string previousPage: ""
     property bool restoring: true
@@ -203,9 +205,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: backend.kind === "notes"
-        color: Theme.paper
+        color: view.localColors.paper
         radius: 19
-        border.color: Theme.stroke
+        border.color: view.localColors.stroke
         ScrollView {
             id:paperScroll
             anchors.fill: parent
@@ -229,8 +231,8 @@ ColumnLayout {
                 objectName: view.compact ? "floatingEditor" : "mainEditor"
                 text: ""
                 placeholderText: view.compact?"随手记一笔…":"写下今天的第一条记录…"
-                placeholderTextColor: Theme.hint
-                color: Theme.ink
+                placeholderTextColor: view.localColors.hint
+                color: view.localColors.ink
                 font.pixelSize: view.compact ? backend.tools.prefs.mini_size : backend.tools.prefs.journal_size
                 entrySpace:view.compact?backend.tools.prefs.mini_space:backend.tools.prefs.journal_space
                 showNumbers:view.compact?backend.tools.prefs.mini_numbers:backend.tools.prefs.journal_numbers
@@ -248,8 +250,8 @@ ColumnLayout {
         Rectangle{
             id:selectionBar;objectName:view.compact?"floatSelection":"mainSelection"
             property bool settled:false
-            visible:settled && !view.popupOpen && !view.composing && !!editor.selectedText.trim()
-            color:Theme.sheet;radius:16;border.color:Theme.stroke
+            visible:settled && !view.popupOpen && !view.rowMenuOpen && !view.composing && !!editor.selectedText.trim()
+            color:view.localColors.sheet;radius:16;border.color:view.localColors.stroke
             width:Math.min(parent.width-12,226);height:44
             anchors.horizontalCenter:parent.horizontalCenter
             y:editor.cursorRectangle.y+editor.y>parent.height/2?6:parent.height-height-6
@@ -273,7 +275,7 @@ ColumnLayout {
             Layout.fillWidth:true; implicitHeight:40
             placeholderText:"明天下午三点提醒我开会"
             leftPadding:13; font.pixelSize:15
-            background: Rectangle { radius:14; color:Theme.card; border.color:quick.activeFocus?Theme.ring:Theme.stroke }
+            background: Rectangle { radius:14; color:view.localColors.card; border.color:quick.activeFocus?view.localColors.ring:view.localColors.stroke }
             onAccepted:if(!inputMethodComposing)view.addQuick(false)
         }
         GlassButton { objectName: view.compact ? "floatingNewTask" : "mainNewTask"; text: "设提醒"; accent:true; onClicked: { view.resetForm(); view.pageAtOpen=backend.pageId; view.taskFormOpen=true; taskTitle.text=view.parsed.text||quick.text
@@ -289,7 +291,7 @@ ColumnLayout {
     }
     RowLayout{
         visible:!view.notes && !view.parsed.clock && !view.finding && !view.taskFormOpen && !!quick.text.trim() && !quick.inputMethodComposing
-        Label{visible:!view.compact;text:"快速添加";color:Theme.secondary}
+        Label{visible:!view.compact;text:"快速添加";color:view.localColors.secondary}
         Repeater{
             model:["今天","明天","5 分后","30 分后"]
             GlassButton{
@@ -308,7 +310,7 @@ ColumnLayout {
     }
     RowLayout {
         visible:backend.kind==="tasks" && !view.taskFormOpen
-        Label{visible:!view.compact && view.width>540;text:taskList.sourceRows.length+" 项";font.pixelSize:13;color:Theme.secondary}
+        Label{visible:!view.compact && view.width>540;text:taskList.sourceRows.length+" 项";font.pixelSize:13;color:view.localColors.secondary}
         GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
         GlassButton{visible:view.selecting;text:"取消";onClicked:view.finishSelection()}
         GlassButton{objectName:view.compact?"miniFindTask":"mainFindTask";visible:!view.finding&&!view.selecting&&!view.compact;text:"查找";glyph:"search";onClicked:view.find()}
@@ -405,7 +407,7 @@ ColumnLayout {
             height: Math.max(view.compact?58:66, taskRow.implicitHeight+(view.compact?16:24))*(1-shrink)
             clip:finishing;opacity:1-shrink
             enabled:!finishing
-            border.color: taskRail.moving||view.flashKey===modelData.id?Theme.ring:"transparent"
+            border.color: taskRail.moving||view.flashKey===modelData.id?view.localColors.ring:"transparent"
             border.width: 2
             HoverHandler{id:taskHover}
             SwipeRail{
@@ -443,12 +445,16 @@ ColumnLayout {
                 visible:!tile.modelData.completed && (late || tile.modelData.options.priority==="高")
                 readonly property bool late:!!tile.modelData.due && tile.modelData.due<backend.dateOffset(0)
                 x:3;anchors.verticalCenter:parent.verticalCenter;width:3;height:26;radius:1.5
-                color:late?Theme.warning:Theme.accent
+                color:late?view.localColors.warning:view.localColors.accent
             }
             RowLayout {
                 id: taskRow
                 opacity:taskRail.reveal>0?0:1
-                x:view.compact?11:14;anchors.verticalCenter:parent.verticalCenter;width:parent.width-2*x;spacing:view.compact?5:9
+                readonly property bool bookmark:view.localColors===Theme.miniColors
+                x:bookmark?11+28+5:(view.compact?11:14)
+                anchors.verticalCenter:parent.verticalCenter
+                width:parent.width-x-(bookmark?11:(view.compact?11:14)+28+(view.compact?5:9))
+                spacing:view.compact?5:9
                 height:Math.max(42,implicitHeight)
                 CheckBox {
                     id: check;objectName:"completeTask"+tile.modelData.id
@@ -460,20 +466,20 @@ ColumnLayout {
                     indicator: Rectangle {
                         implicitWidth: 24; implicitHeight:24; radius:12
                         x: (check.width-width)/2; y:(check.height-height)/2
-                        border.width:2; border.color:check.checked?Theme.selected:Theme.hint
-                        color:check.checked?Theme.selected:"transparent"
+                        border.width:2; border.color:check.checked?view.localColors.selected:view.localColors.hint
+                        color:check.checked?view.localColors.selected:"transparent"
                         TickStroke{anchors.fill:parent;marked:check.checked}
                     }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color:modelData.completed?Theme.secondary:Theme.ink; font.strikeout: !!modelData.completed; font.pixelSize:view.compact?15:16;lineHeight:1.15
+                    Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color:modelData.completed?view.localColors.secondary:view.localColors.ink; font.strikeout: !!modelData.completed; font.pixelSize:view.compact?15:16;lineHeight:1.15
                         opacity:1-.65*tile.strike
-                        Rectangle{anchors.verticalCenter:parent.verticalCenter;height:1.5;color:Theme.ink;width:Math.min(parent.width,parent.paintedWidth)*tile.strike}
+                        Rectangle{anchors.verticalCenter:parent.verticalCenter;height:1.5;color:view.localColors.ink;width:Math.min(parent.width,parent.paintedWidth)*tile.strike}
                     }
                     Label {
                         property var opt:modelData.options
-                        visible:!!text; Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:view.compact?11:12; color:Theme.secondary
+                        visible:!!text; Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:view.compact?11:12; color:view.localColors.secondary
                         text:[opt.priority==="高"?"高优先级":"",opt.repeat||"",opt.checklist && opt.checklist.length?opt.checklist.filter(c=>c.done).length+"/"+opt.checklist.length+" 项":""].filter(Boolean).join(" · ")
                     }
                     Label {
@@ -481,15 +487,19 @@ ColumnLayout {
                         Layout.fillWidth:true;elide:Text.ElideRight
                         property bool overdue:!modelData.completed && modelData.due<backend.dateOffset(0)
                         text:(overdue?"已过期 · ":"")+(modelData.due===backend.dateOffset(0)?"今天":modelData.due===backend.dateOffset(1)?"明天":modelData.due)+(modelData.clock?"  "+modelData.clock+(modelData.lead?" · 提前 "+modelData.lead+" 分钟":" · 准时提醒"):"")
-                        color:overdue?Theme.warning:Theme.secondary;font.pixelSize:view.compact?11:13
+                        color:overdue?view.localColors.warning:view.localColors.secondary;font.pixelSize:view.compact?11:13
                     }
                 }
                 ProgressRing{items:modelData.options.checklist||[]}
-                MoveGrip{rail:taskRail;objectName:(view.compact?"miniTaskActionGrip":"taskActionGrip")+tile.modelData.id;Layout.preferredWidth:28}
-
+            }
+            MoveGrip{
+                rail:taskRail;objectName:(view.compact?"miniTaskActionGrip":"taskActionGrip")+tile.modelData.id
+                bookmarkNumber:taskRow.bookmark?tile.index+1:0
+                x:taskRow.bookmark?11:tile.width-(view.compact?11:14)-width
+                anchors.verticalCenter:parent.verticalCenter;width:28
             }
         }
-        Label { anchors.centerIn: parent; visible: parent.count===0; text: findField.text || mode.currentIndex ? "没有符合条件的待办" : "没有待办，给今天安排一件事吧"; color: Theme.hint; font.pixelSize: 13 }
+        Label { anchors.centerIn: parent; visible: parent.count===0; text: findField.text || mode.currentIndex ? "没有符合条件的待办" : "没有待办，给今天安排一件事吧"; color: view.localColors.hint; font.pixelSize: 13 }
     }
     Rectangle {
         visible: backend.kind === "tasks" && view.taskFormOpen
@@ -498,18 +508,18 @@ ColumnLayout {
         Layout.maximumWidth:580
         Layout.alignment:Qt.AlignHCenter
         radius: 17
-        color: Theme.sheet
+        color: view.localColors.sheet
         ColumnLayout {
             id: form
             anchors.fill: parent
             anchors.margins: 11
             spacing: view.compact?3:7
             RowLayout {
-                Label {text:view.taskId?"编辑待办":"新待办";color:Theme.ink;font.pixelSize:18;font.bold:true;Layout.fillWidth:true}
+                Label {text:view.taskId?"编辑待办":"新待办";color:view.localColors.ink;font.pixelSize:18;font.bold:true;Layout.fillWidth:true}
                 GlassButton {text:"清除时间";visible:!!clock.text;onClicked:{view.relativeMinutes=0;clock.clear();lead.value=0}}
             }
             GlassField { id: taskTitle; onTextChanged:view.stage(); objectName: view.compact ? "floatingTaskTitle" : "mainTaskTitle"; Layout.fillWidth: true; placeholderText: "需要做什么？"; onAccepted: if(saveButton.enabled) saveButton.clicked() }
-            Label {text:"快捷提醒";font.pixelSize:12;color:Theme.secondary}
+            Label {text:"快捷提醒";font.pixelSize:12;color:view.localColors.secondary}
             RowLayout {
                 Layout.fillWidth:true
                 Repeater {
@@ -541,7 +551,7 @@ ColumnLayout {
             }
             RowLayout {
                 visible:clock.text.length>0 && view.advancedLead
-                Label { text: "提前（分钟）"; color: Theme.secondary }
+                Label { text: "提前（分钟）"; color: view.localColors.secondary }
                 GlassButton {text:"−";onClicked:lead.value=Math.max(0,lead.value-1)}
                 GlassField {
                     id:lead
@@ -572,7 +582,7 @@ ColumnLayout {
                 Label {
                     Layout.fillWidth:true;wrapMode:Text.Wrap
                     text:view.relativeMinutes && !lead.value ? "保存后 "+view.relativeMinutes+" 分钟提醒" : backend.remindAt(due.text,clock.text,lead.value)
-                    color:text.includes("已过")||text.includes("不正确")?Theme.warning:Theme.success
+                    color:text.includes("已过")||text.includes("不正确")?view.localColors.warning:view.localColors.success
                     font.pixelSize:12
                 }
                 GlassButton{text:view.advancedLead?"收起":"提前提醒";onClicked:view.advancedLead=!view.advancedLead}
@@ -636,6 +646,6 @@ ColumnLayout {
         visible: !!backend.errorText
         Layout.fillWidth: true
         text: backend.errorText
-        color: Theme.warning; wrapMode: Text.Wrap; font.pixelSize: 12
+        color: view.localColors.warning; wrapMode: Text.Wrap; font.pixelSize: 12
     }
 }

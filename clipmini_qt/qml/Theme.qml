@@ -2,6 +2,57 @@ pragma Singleton
 import QtQuick
 
 QtObject {
+    id:theme
+    // Floating mini quick notes have a fixed, clean fog-blue palette.
+    // Other windows still receive this original singleton unchanged.
+    function forWindow(host){return host&&host.miniStyle===true?miniColors:theme}
+    readonly property QtObject miniColors:QtObject {
+        readonly property color porcelain:theme.dark?"#22343e":"#f8fbfc"
+        readonly property color cobalt:theme.dark?"#8fb5c6":"#466d7e"
+        readonly property color lapis:theme.dark?"#1b2a34":"#24343e"
+        readonly property color gold:theme.dark?"#b1cbd3":"#93aeb8"
+        readonly property color jade:theme.dark?"#7aabaa":"#7a9f9e"
+        readonly property color clay:theme.dark?"#708b99":"#92a4b0"
+        readonly property color ground:theme.dark?"#1b2a34":"#f1f7fa"
+        readonly property color ceramicEdge:theme.dark?"#304653":"#e7f1f4"
+        readonly property color mist:theme.dark?"#273946":"#f7fbfd"
+        readonly property color fallback:theme.dark?"#f323343e":"#f5f8fbfc"
+        readonly property color highlight:theme.dark?"#385261":"#e0edf2"
+        readonly property color hoverTint:theme.dark?"#328cb4c6":"#205d8191"
+        readonly property color switchOff:theme.dark?"#5d7884":"#9caeb4"
+        readonly property color glaze:theme.dark?"#7faac4d1":"#7895aab6"
+        readonly property color foot:theme.dark?"#24233e4b":"#0d718a96"
+        readonly property color frost:theme.dark?"#f521333e":"#f7f8fbfc"
+        readonly property color ink:theme.dark?"#e5eef1":"#263d49"
+        readonly property color secondary:theme.dark?"#bbccd2":"#526f7c"
+        readonly property color hint:theme.dark?"#a6bac3":"#6b828d"
+        readonly property color accent:theme.dark?"#a1c0cc":"#466d7e"
+        readonly property color warning:theme.dark?"#ffab9b":"#a33b38"
+        readonly property color success:theme.dark?"#7ae4bf":"#186957"
+        readonly property color sheet:theme.dark?"#263b47":"#f5fafc"
+        readonly property color field:theme.dark?"#22333e":"#eef4f6"
+        readonly property color focused:theme.dark?"#1b2c37":"#fcffffff"
+        readonly property color card:theme.dark?"#ed29404a":"#f6ffffff"
+        readonly property color paper:theme.dark?"#ed20323c":"#e8f8fbfc"
+        readonly property color divider:theme.dark?"#4f6370":"#bcced5"
+        readonly property color outline:theme.dark?"#546f7c":"#bacdd4"
+        readonly property color stroke:theme.dark?"#4b7f929c":"#f7ffffff"
+        readonly property color button:theme.dark?"#344d59":"#e7eff2"
+        readonly property color disabledButton:theme.dark?"#2c394b":"#e6e9ee"
+        readonly property color dangerButton:theme.dark?"#592f39":"#ffdfdb"
+        readonly property color saveButton:theme.dark?"#494135":"#f6eedb"
+        readonly property color saveInk:theme.dark?"#f7ddb1":"#674b2a"
+        readonly property color pinButton:theme.dark?"#1c4841":"#dceee8"
+        readonly property color postButton:theme.dark?"#324c58":"#e0edf2"
+        readonly property color postInk:theme.dark?"#e0eff4":"#405e6e"
+        readonly property color hover:theme.dark?"#d03c5865":"#edffffff"
+        readonly property color pressed:theme.dark?"#344e5d":"#c8dde5"
+        readonly property color selected:theme.dark?"#3f6678":"#4e7486"
+        readonly property color ring:theme.dark?"#aacbd8":"#688c9e"
+        readonly property color shade:theme.dark?"#42071320":"#23153557"
+        readonly property color stampPlate:theme.dark?"#a7bdc6":"#718a96"
+        readonly property color stampInk:theme.dark?"#23343d":"#ffffff"
+    }
     readonly property int tone:["松烟","杏茶","暮紫"].indexOf(backend.tools.prefs.appearance)
     function paint(a,b,c,d){return [a,b,c][tone]||d}
     readonly property bool dark: backend.tools.prefs.appearance==="深色" || (backend.tools.prefs.appearance==="跟随系统" && Qt.styleHints.colorScheme===Qt.Dark)

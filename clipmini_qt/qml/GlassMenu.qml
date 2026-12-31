@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 Menu{
     id:menu
+    readonly property var localColors:Theme.forWindow(menu.parent?menu.parent.Window.window:null)
     implicitWidth:216
     margins:8
     y:parent ? parent.height + 4 : 0
@@ -25,13 +26,13 @@ Menu{
             visible:!!selected
             x:menu.padding;y:menu.padding+(selected?selected.y:0)-(menu.contentItem&&menu.contentItem.contentY?menu.contentItem.contentY:0)+2
             width:parent.width-2*menu.padding;height:selected?Math.max(1,selected.height-4):0
-            color:Theme.selected;radius:10;antialiasing:true
+            color:menu.localColors.selected;radius:10;antialiasing:true
             Behavior on y{enabled:Theme.motion&&menu.opened;SpringAnimation{spring:4.5;damping:.35;epsilon:.3}}
             Behavior on height{enabled:Theme.motion&&menu.opened;NumberAnimation{duration:Theme.feedback}}
         }
     }
-    palette.windowText:Theme.ink
-    palette.text:Theme.ink
-    palette.highlight:Theme.selected
+    palette.windowText:menu.localColors.ink
+    palette.text:menu.localColors.ink
+    palette.highlight:menu.localColors.selected
     palette.highlightedText:"white"
 }

@@ -46,31 +46,31 @@ GlassButton {
                 GlassButton{text:"撤回";onClicked:backend.undoAction()}
                 GlassButton{text:"关闭";onClicked:panel.close()}
             }
-            Label{visible:!panel.reminders;text:"所有页面 · 逾期、今天和未来 7 天";color:Theme.secondary;font.pixelSize:12}
+            Label{visible:!panel.reminders;text:"所有页面 · 逾期、今天和未来 7 天";color:bell.localColors.secondary;font.pixelSize:12}
             ListView {
                 Layout.fillHeight:true;Layout.fillWidth:true;clip:true;spacing:0
                 model:panel.rows
-                Label{visible:!panel.rows.length;anchors.centerIn:parent;text:"近期没有排期";color:Theme.secondary}
+                Label{visible:!panel.rows.length;anchors.centerIn:parent;text:"近期没有排期";color:bell.localColors.secondary}
                 delegate:Item {
                     id:node
                     required property int index
                     required property var modelData
-                    readonly property color ink:modelData.late?Theme.warning:Theme.accent
+                    readonly property color ink:modelData.late?bell.localColors.warning:bell.localColors.accent
                     readonly property int header:modelData.firstDay?34:0
                     width:ListView.view.width;height:header+92
-                    Rectangle{x:9;y:node.index?0:17;width:2;height:node.height-y;color:Theme.outline}
-                    Rectangle{x:3;y:10;visible:node.modelData.firstDay;width:14;height:14;radius:7;color:Theme.sheet;border.width:3;border.color:node.ink}
+                    Rectangle{x:9;y:node.index?0:17;width:2;height:node.height-y;color:bell.localColors.outline}
+                    Rectangle{x:3;y:10;visible:node.modelData.firstDay;width:14;height:14;radius:7;color:bell.localColors.sheet;border.width:3;border.color:node.ink}
                     Label{x:29;y:5;visible:node.modelData.firstDay;font.pixelSize:15;font.bold:true;color:node.ink
                         text:(node.modelData.due===backend.dateOffset(0)?"今天   ":node.modelData.due===backend.dateOffset(1)?"明天   ":"")+(node.modelData.due||node.modelData.dateLabel||"提醒")}
-                    Rectangle{x:10;y:node.header+25;width:18;height:1;color:Theme.outline}
+                    Rectangle{x:10;y:node.header+25;width:18;height:1;color:bell.localColors.outline}
                     Rectangle{x:7;y:node.header+22;width:7;height:7;radius:4;color:node.ink}
-                    Rectangle{x:28;y:node.header;width:node.width-30;height:85;radius:14;color:Theme.field}
+                    Rectangle{x:28;y:node.header;width:node.width-30;height:85;radius:14;color:bell.localColors.field}
                     ColumnLayout {
                         x:39;y:node.header+6;width:node.width-52;height:72;spacing:1
                         Label{Layout.fillWidth:true;elide:Text.ElideRight;textFormat:Text.PlainText
                             text:(modelData.clock||"全天")+(modelData.late?"  ·  已逾期":"")+(modelData.pageTitle?"    "+modelData.pageTitle:"")
                             color:node.ink;font.pixelSize:12;font.weight:Font.DemiBold}
-                        Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink
+                        Label{Layout.fillWidth:true;text:modelData.text;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:bell.localColors.ink
                             HoverHandler{id:inspectTask}
                             ToolTip.visible:inspectTask.hovered;ToolTip.text:text}
                         RowLayout {

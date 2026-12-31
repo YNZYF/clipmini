@@ -4,11 +4,12 @@ import "ActionIcons.js" as ActionIcons
 
 Button {
     id: control
+    readonly property var localColors:Theme.forWindow(Window.window)
     property bool quiet:false
     property bool accent: false
     property bool navSurface:false
     property bool dragArtwork:false
-    property color navInk:Theme.ink
+    property color navInk:control.localColors.ink
     property bool actionEffects:true
     property var cueItem:null
     function stopCue(){
@@ -21,7 +22,7 @@ Button {
         let point=hovered?pointerHover.point.position:Qt.point(width/2,height/2)
         if(!cueItem){
             cueItem=Theme.newCue(control,{mode:kind,radius:Math.min(height/2,quiet?8:12),
-                ink:accent?"#eaffffff":Theme.accent,hotspot:point,z:20})
+                ink:accent?"#eaffffff":control.localColors.accent,hotspot:point,z:20})
             if(!cueItem)return
             cueItem.anchors.fill=control
             cueItem.ended.connect(control.stopCue)
@@ -34,16 +35,16 @@ Button {
     onClicked:if(accent&&!quiet)effect("spark")
     enum Tone { Neutral, Save, Pin, Post }
     property int tone: GlassButton.Neutral
-    readonly property color fill: navSurface?(dragArtwork?Theme.selected:(accent?"transparent":Qt.rgba(Theme.button.r,Theme.button.g,Theme.button.b,.25))):quiet ? (accent ? Theme.hoverTint : "transparent") : !enabled ? Theme.disabledButton
-        : accent ? (tone === GlassButton.Pin ? "#10705d" : Theme.selected) : destructive ? Theme.dangerButton
-        : tone === GlassButton.Save ? Theme.saveButton
-        : tone === GlassButton.Pin ? Theme.pinButton
-        : tone === GlassButton.Post ? Theme.postButton : Theme.button
-    readonly property color labelInk: navSurface?(dragArtwork?"white":navInk):quiet ? (accent || (tone===GlassButton.Save && !enabled) ? Theme.accent : hovered?Theme.ink:Theme.secondary) : !enabled ? Theme.secondary
-        : accent ? "white" : destructive ? Theme.warning
-        : tone === GlassButton.Save ? Theme.saveInk
-        : tone === GlassButton.Pin ? Theme.success
-        : tone === GlassButton.Post ? Theme.postInk : Theme.ink
+    readonly property color fill: navSurface?(dragArtwork?control.localColors.selected:(accent?"transparent":Qt.rgba(control.localColors.button.r,control.localColors.button.g,control.localColors.button.b,.25))):quiet ? (accent ? control.localColors.hoverTint : "transparent") : !enabled ? control.localColors.disabledButton
+        : accent ? (tone === GlassButton.Pin ? "#10705d" : control.localColors.selected) : destructive ? control.localColors.dangerButton
+        : tone === GlassButton.Save ? control.localColors.saveButton
+        : tone === GlassButton.Pin ? control.localColors.pinButton
+        : tone === GlassButton.Post ? control.localColors.postButton : control.localColors.button
+    readonly property color labelInk: navSurface?(dragArtwork?"white":navInk):quiet ? (accent || (tone===GlassButton.Save && !enabled) ? control.localColors.accent : hovered?control.localColors.ink:control.localColors.secondary) : !enabled ? control.localColors.secondary
+        : accent ? "white" : destructive ? control.localColors.warning
+        : tone === GlassButton.Save ? control.localColors.saveInk
+        : tone === GlassButton.Pin ? control.localColors.success
+        : tone === GlassButton.Post ? control.localColors.postInk : control.localColors.ink
     hoverEnabled: true
     property bool destructive:false
     property string glyph:""
@@ -124,8 +125,8 @@ Button {
         scale: control.artScale
         radius: Math.min(height/2,control.quiet?8:12)
         antialiasing:true
-        color: control.navSurface ? (control.dragArtwork?Theme.selected:control.hovered?Theme.hoverTint:control.fill) : control.confirmed ? Theme.confirmed : control.quiet && control.down ? Theme.highlight : control.down ? Qt.darker(control.fill, 1.14)
-            : control.hovered && control.enabled ? Qt.tint(control.fill, Theme.hoverTint)
+        color: control.navSurface ? (control.dragArtwork?control.localColors.selected:control.hovered?control.localColors.hoverTint:control.fill) : control.confirmed ? Theme.confirmed : control.quiet && control.down ? control.localColors.highlight : control.down ? Qt.darker(control.fill, 1.14)
+            : control.hovered && control.enabled ? Qt.tint(control.fill, control.localColors.hoverTint)
             : !control.quiet&&!control.accent&&control.enabled?Qt.tint(control.fill,Theme.dark?"#08ffffff":"#42ffffff"):control.fill
         Rectangle{
             anchors.fill:parent;anchors.margins:1;radius:Math.max(0,parent.radius-1)
@@ -135,8 +136,8 @@ Button {
                 GradientStop{position:1;color:"transparent"}
             }
         }
-        border.color: control.navSurface?(control.dragArtwork?Theme.ring:control.visualFocus?Theme.ring:"transparent"):control.quiet && !control.visualFocus ? "transparent" : control.visualFocus || (control.hovered && control.enabled) ? Theme.ring
-            : control.accent && control.enabled ? control.fill : Qt.rgba(Theme.outline.r,Theme.outline.g,Theme.outline.b,Theme.dark?.22:.13)
+        border.color: control.navSurface?(control.dragArtwork?control.localColors.ring:control.visualFocus?control.localColors.ring:"transparent"):control.quiet && !control.visualFocus ? "transparent" : control.visualFocus || (control.hovered && control.enabled) ? control.localColors.ring
+            : control.accent && control.enabled ? control.fill : Qt.rgba(control.localColors.outline.r,control.localColors.outline.g,control.localColors.outline.b,Theme.dark?.22:.13)
         border.width:control.visualFocus||control.dragArtwork?2:1
         Behavior on color { enabled:control.animated && !control.down && !control.accent; ColorAnimation { duration: Theme.feedback } }
     }

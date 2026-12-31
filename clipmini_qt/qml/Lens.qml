@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 Item {
     id: lens
+    readonly property var localColors:Theme.forWindow(Window.window)
     property bool tracking:true
     property string surface:"main"
     property string underlay:""
@@ -27,8 +28,8 @@ Item {
     onActiveChanged:if(!active)restLight()
     onTrackingChanged:if(!tracking)restLight()
     property bool night: Theme.dark
-    property color sky:Theme.ceramicEdge
-    property color mist:Theme.mist
+    property color sky:lens.localColors.ceramicEdge
+    property color mist:lens.localColors.mist
     readonly property bool secondary:surface==="floating" || surface==="clipboard"
     Loader{
         anchors.fill:parent
@@ -65,7 +66,7 @@ Item {
         gradient:Gradient {
             GradientStop {position:0;color:lens.sky}
             GradientStop {position:.48;color:lens.mist}
-            GradientStop {position:1;color:Theme.ground}
+            GradientStop {position:1;color:lens.localColors.ground}
         }
         Image {
             id:liveImage
@@ -164,7 +165,7 @@ Item {
         opacity:lens.night?.34:.48
         gradient:Gradient{orientation:Gradient.Horizontal
             GradientStop{position:0;color:"transparent"}
-            GradientStop{position:.55;color:Theme.ring}
+            GradientStop{position:.55;color:lens.localColors.ring}
             GradientStop{position:1;color:"transparent"}
         }
     }

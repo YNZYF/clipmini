@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 ColumnLayout {
     id:root
+    readonly property var localColors:Theme.forWindow(Window.window)
     function placement(){
         if(album)return {title:"记忆窗格",scope:albumPane.photos?"pictures":"texts",rows:albumPane.filtered.map(t=>({uid:t.uid,title:t.text,kind:t.date,image:t.image}))}
         return {title:"剪贴板",scope:"clipboard",rows:results.map(t=>({uid:t.text,title:t.text,kind:t.category,image:t.image}))}
@@ -102,18 +103,18 @@ ActionShelf{label:"选择与撤回";text:opened?"收起":"选择"
     }
     RowLayout{
         visible:!root.album && backend.services.queueSize>0
-        Label{text:"切换到目标窗口，Ctrl+Alt+N 逐条粘贴 · 余 "+backend.services.queueSize+" 条";Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.accent}
+        Label{text:"切换到目标窗口，Ctrl+Alt+N 逐条粘贴 · 余 "+backend.services.queueSize+" 条";Layout.fillWidth:true;wrapMode:Text.Wrap;color:root.localColors.accent}
         GlassButton{text:"停止";onClicked:backend.services.stopQueue()}
     }
     Label{
-        visible:!root.album && backend.paused;Layout.fillWidth:true;color:Theme.accent
+        visible:!root.album && backend.paused;Layout.fillWidth:true;color:root.localColors.accent
         text:"剪贴板记录已暂停 · "+(backend.resumeTime?backend.resumeTime+" 自动恢复":"等待手动恢复")
     }
     JoinStrip{values:root.chosen;onReordered:ordered=>root.chosen=ordered}
     Flow {
         Layout.fillWidth:true;spacing:5
         visible:root.chosen.length>0
-        Label{text:"已选 "+root.chosen.length;height:36;verticalAlignment:Text.AlignVCenter;color:Theme.secondary}
+        Label{text:"已选 "+root.chosen.length;height:36;verticalAlignment:Text.AlignVCenter;color:root.localColors.secondary}
         GlassChoice{id:sep;width:96;model:["换行","空格","逗号","无分隔"]}
 ActionShelf{label:"处理选中内容"
         GlassButton{text:"AI";enabled:!backend.assistant.busy;onClicked:clipAssistant.begin(root.chosen.join("\n"))}
@@ -133,8 +134,8 @@ ActionShelf{label:"处理选中内容"
             implicitHeight:30;padding:6
             onClicked:backend.tools.configure({fold_pins:!root.foldPins})
         }
-        Rectangle{Layout.fillWidth:true;height:1;color:Theme.divider}
-        Label{text:"最近复制  "+(root.library.length-root.pinCount);font.pixelSize:12;color:Theme.secondary}
+        Rectangle{Layout.fillWidth:true;height:1;color:root.localColors.divider}
+        Label{text:"最近复制  "+(root.library.length-root.pinCount);font.pixelSize:12;color:root.localColors.secondary}
     }
     ListView {
         id:historyList;property var orderBoard:HoldOrder{host:historyList}
@@ -145,7 +146,7 @@ ActionShelf{label:"处理选中内容"
         ScrollBar.vertical:ScrollBar{}
         model:root.results
         cacheBuffer:96
-        Label{anchors.centerIn:parent;visible:!root.results.length;text:query.text?"没有匹配的内容":root.foldPins && root.pinCount?"置顶内容已收起":"暂无内容";color:Theme.secondary}
+        Label{anchors.centerIn:parent;visible:!root.results.length;text:query.text?"没有匹配的内容":root.foldPins && root.pinCount?"置顶内容已收起":"暂无内容";color:root.localColors.secondary}
         delegate:ClipEntry {
             fresh:root.newest!=="" && modelData.text===root.newest
             id:entry
@@ -163,7 +164,7 @@ ActionShelf{label:"处理选中内容"
             width:ListView.view.width-8
             height:modelData.image?74:link || summary.lineCount>1?(root.slim?61:67):(root.slim?46:53)
             radius:10
-            color:selected?Theme.hoverTint:Theme.card
+            color:selected?root.localColors.hoverTint:root.localColors.card
             RowLayout {
                 opacity:1-entry.sortingRail.openFraction
                 anchors.fill:parent;anchors.leftMargin:7;anchors.rightMargin:6;spacing:root.slim?4:8
@@ -184,12 +185,12 @@ ActionShelf{label:"处理选中内容"
                             text:entry.modelData.image?"截图  ·  "+entry.modelData.text.slice(5,13)+"  "+entry.modelData.text.slice(14,16)+":"+entry.modelData.text.slice(16,18)
                                 :entry.link?entry.link[1]:entry.previewText
                             textFormat:Text.PlainText;wrapMode:Text.Wrap;maximumLineCount:entry.link?1:2
-                            elide:Text.ElideRight;color:Theme.ink;font.pixelSize:root.slim?13:14;lineHeight:1.15
+                            elide:Text.ElideRight;color:root.localColors.ink;font.pixelSize:root.slim?13:14;lineHeight:1.15
                         }
                         Text{
                             width:parent.width;visible:!!entry.link
                             text:entry.pathText+(entry.link && /[?#]/.test(entry.link[2]||"")?" …":"")
-                            textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12
+                            textFormat:Text.PlainText;elide:Text.ElideRight;color:root.localColors.secondary;font.pixelSize:12
                         }
                     }
                     HoverHandler{cursorShape:Qt.PointingHandCursor}
@@ -199,7 +200,7 @@ ActionShelf{label:"处理选中内容"
                     spacing:2
                     PinDrag{visible:!root.slim;pinKind:"clip";key:entry.modelData.text;Layout.preferredWidth:30;objectName:"historyDesktopPin"}
                     KeepButton{visible:!root.slim;quiet:true;compact:true;implicitHeight:30;value:entry.modelData.text;Layout.preferredWidth:30;font.pixelSize:17}
-                    MoveGrip{rail:entry.sortingRail;objectName:"historyActionGrip"+entry.index;Layout.preferredWidth:28}
+                    MoveGrip{rail:entry.sortingRail;objectName:"historyActionGrip"+entry.index;bookmarkNumber:root.localColors===Theme.miniColors?entry.index+1:0;Layout.preferredWidth:28}
                     GlassButton{quiet:true;objectName:"historyCopy";text:"复制";accent:false;Layout.preferredWidth:42;font.pixelSize:12;implicitHeight:30;onClicked:if(backend.copyClip(entry.modelData.text))confirm()}
                     
                 }
@@ -238,7 +239,7 @@ ActionShelf{label:"内容操作"
     GlassDialog {
         id:toTasks;implicitWidth:390;parent:Overlay.overlay;anchors.centerIn:parent;modal:true
         title:"将 "+root.chosen.length+" 条内容转为待办？"
-        contentItem:Label{text:"每条一项，跳过重复的未完成待办。\n保留剪贴板原文。已开启同步时，新增待办会同步。";color:Theme.ink}
+        contentItem:Label{text:"每条一项，跳过重复的未完成待办。\n保留剪贴板原文。已开启同步时，新增待办会同步。";color:root.localColors.ink}
         standardButtons:Dialog.Ok|Dialog.Cancel
         onAccepted:if(backend.tools.clipsToTasks(root.chosen))root.chosen=[]
     }

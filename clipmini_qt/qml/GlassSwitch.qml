@@ -2,13 +2,14 @@ import QtQuick
 import QtQuick.Controls
 Switch {
     id:control
+    readonly property var localColors:Theme.forWindow(Window.window)
     implicitWidth:54;implicitHeight:32
     indicator:Rectangle{
         id:track;objectName:"elasticSwitchTrack"
         width:48;height:28;radius:14;anchors.centerIn:parent
-        color:control.checked?Theme.selected:Theme.switchOff
+        color:control.checked?control.localColors.selected:control.localColors.switchOff
         border.width:control.visualFocus?2:1
-        border.color:control.visualFocus?Theme.ring:Theme.stroke
+        border.color:control.visualFocus?control.localColors.ring:control.localColors.stroke
         Behavior on color {enabled:Theme.motion;ColorAnimation{duration:Theme.duration}}
         Rectangle {
             id:thumb;objectName:"elasticSwitchThumb"
@@ -22,7 +23,7 @@ Switch {
             color:"#fafcff";border.width:1;border.color:"#9be5edf4";antialiasing:true
             Text{
                 anchors.centerIn:parent
-                text:control.checked?"✓":"−";color:control.checked?Theme.selected:"#7890a2"
+                text:control.checked?"✓":"−";color:control.checked?control.localColors.selected:"#7890a2"
                 font.pixelSize:11;font.bold:true
                 opacity:1-thumb.stretch*.75
                 scale:Theme.motion?.7+.3*Math.abs(thumb.travel-.5)*2:1

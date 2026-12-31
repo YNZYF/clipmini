@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 Item {
     id:root
+    readonly property var localColors:Theme.forWindow(Window.window)
     objectName:"liquidBackground"
     readonly property var host:Window.window
     readonly property bool gpuAvailable:GraphicsInfo.api!==GraphicsInfo.Software
@@ -96,10 +97,10 @@ Item {
         radius:Theme.mainCorner;antialiasing:true
         anchors.fill:parent;visible:!root.gpu || !root.compiled
         gradient:Gradient{
-            GradientStop{position:0;color:Theme.ceramicEdge}
-            GradientStop{position:.26;color:Theme.ground}
-            GradientStop{position:.76;color:Theme.ground}
-            GradientStop{position:1;color:Theme.mist}
+            GradientStop{position:0;color:root.localColors.ceramicEdge}
+            GradientStop{position:.26;color:root.localColors.ground}
+            GradientStop{position:.76;color:root.localColors.ground}
+            GradientStop{position:1;color:root.localColors.mist}
         }
     }
     Loader{
@@ -129,12 +130,12 @@ Item {
         property real ripple:root.ring
         property vector2d pointer:Qt.vector2d(root.sampled.x,root.sampled.y)
         property vector2d origin:Qt.vector2d(root.center.x,root.center.y)
-        property color porcelain:Theme.porcelain
-        property color cobalt:Theme.cobalt
-        property color lapis:Theme.lapis
-        property color gold:Theme.gold
-        property color jade:Theme.jade
-        property color clay:Theme.clay
+        property color porcelain:root.localColors.porcelain
+        property color cobalt:root.localColors.cobalt
+        property color lapis:root.localColors.lapis
+        property color gold:root.localColors.gold
+        property color jade:root.localColors.jade
+        property color clay:root.localColors.clay
         fragmentShader:backend.tools.liquidShader
     }
         }

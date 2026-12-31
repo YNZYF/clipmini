@@ -5,18 +5,22 @@ import QtQuick.Layouts
 import QtQuick.Window
 
 Window {
-    palette.window: Theme.sheet
-    palette.windowText: Theme.ink
-    palette.text: Theme.ink
-    palette.base: Theme.field
-    palette.button: Theme.sheet
-    palette.buttonText: Theme.ink
-    palette.placeholderText: Theme.hint
-    palette.highlight: Theme.selected
+    palette.window: floating.localColors.sheet
+    palette.windowText: floating.localColors.ink
+    palette.text: floating.localColors.ink
+    palette.base: floating.localColors.field
+    palette.button: floating.localColors.sheet
+    palette.buttonText: floating.localColors.ink
+    palette.placeholderText: floating.localColors.hint
+    palette.highlight: floating.localColors.selected
     palette.highlightedText: "white"
-    palette.light: Theme.stroke
-    palette.mid: Theme.hint
+    palette.light: floating.localColors.stroke
+    palette.mid: floating.localColors.hint
+    palette.toolTipBase:floating.localColors.sheet
+    palette.toolTipText:floating.localColors.ink
     id: floating
+    readonly property bool miniStyle:displayMode===1
+    readonly property var localColors:Theme.forWindow(floating)
     objectName: "floatingWindow"
     transientParent:null
     property var mainWindow
@@ -126,7 +130,7 @@ Window {
     property bool visited:false
     property bool engaged:false
     readonly property bool quickLeave:quickMode && (passive || (visited && !engaged))
-    readonly property bool protectedInput:miniBoard.visible||(showingClips&&miniClips.item&&miniClips.item.interacting)||(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || bar.popupOpen || editor.composing
+    readonly property bool protectedInput:miniBoard.visible||(showingClips&&miniClips.item&&miniClips.item.interacting)||(writing&&miniDesk.interacting)||floatClock.visible || modes.visible || tabs.moving || aiQuick.visible || showQuick.running || dragging || bell.opened || editor.popupOpen || editor.rowMenuOpen || bar.popupOpen || editor.composing
     readonly property bool busy:protectedInput || editor.taskFormOpen || backend.desktopPins.dragging
     property bool animatingEnabled:true
     function startDocked(){
@@ -282,7 +286,7 @@ Window {
                     }
                 }
             }
-            Label{text:"只填入预览，点击发送才调用接口";font.pixelSize:12;color:Theme.secondary}
+            Label{text:"只填入预览，点击发送才调用接口";font.pixelSize:12;color:floating.localColors.secondary}
         }
     }
     RevealMotion{id:arrival;elastic:floating.quickMode;enterTime:floating.quickMode?Theme.slide:Theme.bounce}
@@ -463,9 +467,9 @@ Window {
                 visible: floating.textTab
                 anchors.centerIn:parent
                 text:backend.inbox.length?"提醒":backend.pageId && backend.pageId!=="@tasks"?backend.tools.spacePages[floating.pageIndex].title.slice(0,2):backend.kind==="tasks"?"待办":"记录"
-                font.bold:true;font.pixelSize:Math.round(13*floating.dockScale);color:Theme.ink
+                font.bold:true;font.pixelSize:Math.round(13*floating.dockScale);color:floating.localColors.ink
             }
-            Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:Math.round(5*floating.dockScale);width:Math.round(8*floating.dockScale);height:width;radius:width/2;color:"#df5540";border.color:Theme.stroke}
+            Rectangle{visible:backend.inbox.length>0;anchors.top:parent.top;anchors.right:parent.right;anchors.margins:Math.round(5*floating.dockScale);width:Math.round(8*floating.dockScale);height:width;radius:width/2;color:"#df5540";border.color:floating.localColors.stroke}
         }
         ColumnLayout {
             id:body
@@ -481,7 +485,7 @@ Window {
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:floating.displayMode===1?"⠿   速记    "+backend.dateOffset(0).slice(5).replace("-"," / "):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:13; color:Theme.secondary; Layout.fillWidth:true; Layout.preferredHeight:floating.displayMode===1?28:36
+                    text:floating.displayMode===1?"速记   "+backend.dateOffset(0).slice(5).replace("-"," / "):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:13; color:floating.localColors.secondary; Layout.fillWidth:true; Layout.preferredHeight:floating.displayMode===1?28:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
                         id:dragTitle;objectName:"dockHandle"
@@ -541,7 +545,7 @@ Window {
                 }
                 GlassButton{
                     implicitHeight:29;padding:6;font.pixelSize:12;objectName:"switchMode"
-                    text:"工具";Accessible.name:"窗口工具";onClicked:modes.open()
+                    text:"工具";glyph:floating.miniStyle?"settings":"";Accessible.name:"窗口工具";onClicked:modes.open()
                     GlassMenu{
                         id:modes
                         x:Math.min((parent.width-width)/2,floating.width-parent.mapToItem(null,0,0).x-width-9)
@@ -559,10 +563,10 @@ Window {
             RowLayout{
                 visible:floating.displayMode===1 && !editor.taskFormOpen
                 Layout.fillWidth:true;spacing:2
-                Rectangle{Layout.fillWidth:true;implicitHeight:32;radius:15;color:Theme.hoverTint
+                Rectangle{Layout.fillWidth:true;implicitHeight:32;radius:15;color:floating.localColors.hoverTint
                 SortNav{anchors.fill:parent;anchors.margins:3;horizontal:true;keys:["今日记录","待办事项","备忘录","剪贴板"];selection:floating.writing?"备忘录":floating.showingClips?"剪贴板":backend.kind==="notes"?"今日记录":"待办事项"
-                    NavKey{objectName:"miniNotes";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"今日记录";accent:!floating.writing&&!floating.showingClips&&backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
-                    NavKey{objectName:"miniTasks";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"待办事项";accent:!floating.writing&&!floating.showingClips&&backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
+                    NavKey{objectName:"miniNotes";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"今日";navKey:"今日记录";glyph:"note";Accessible.name:"今日记录";accent:!floating.writing&&!floating.showingClips&&backend.kind==="notes";onClicked:floating.miniSwitch("notes")}
+                    NavKey{objectName:"miniTasks";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"待办";navKey:"待办事项";glyph:"check";Accessible.name:"待办事项";accent:!floating.writing&&!floating.showingClips&&backend.kind==="tasks";onClicked:floating.miniSwitch("tasks")}
                     NavKey{objectName:"miniMemo";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"备忘录";accent:floating.writing;onClicked:if(!editor.composing&&(!floating.writing||miniDesk.save())&&backend.flush()){floating.miniClipboard=false;floating.miniBook=true;floating.engaged=true}}
                     NavKey{objectName:"miniClips";padding:1;font.pixelSize:width<66?11:12;quiet:!accent;text:"剪贴板";accent:floating.showingClips;onClicked:if(!editor.composing&&(!floating.writing||miniDesk.save())&&backend.flush()){floating.miniClipboard=true;floating.miniBook=false;floating.engaged=true}}
                 }}
@@ -580,10 +584,10 @@ Window {
             }
             RowLayout {
                 visible:!floating.displayMode
-                Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:Theme.secondary;font.pixelSize:11}
-                Label {visible:!backend.desktop.state || backend.status!=="本机已保存";text:backend.status;color:Theme.secondary;font.pixelSize:11}
+                Label {visible:!!backend.desktop.state;text:backend.desktop.state;color:floating.localColors.secondary;font.pixelSize:11}
+                Label {visible:!backend.desktop.state || backend.status!=="本机已保存";text:backend.status;color:floating.localColors.secondary;font.pixelSize:11}
                 Item {Layout.fillWidth:true}
-                Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:Theme.secondary;font.pixelSize:11}
+                Label {Layout.maximumWidth:Math.max(100,floating.width-165);elide:Text.ElideRight;text:backend.syncStatus;color:floating.localColors.secondary;font.pixelSize:11}
                 Item{Layout.preferredWidth:30;Layout.preferredHeight:25}
             }
         }
@@ -595,7 +599,7 @@ Window {
             y:topGrip?0:parent.height-height
             width:floating.mini?28:42;height:floating.mini?28:38
             visible:floating.expanded && floating.progress>.98
-            Label{anchors.centerIn:parent;text:grip.leftGrip?"◣":grip.topGrip?"◥":"◢";color:Theme.secondary}
+            Label{anchors.centerIn:parent;text:grip.leftGrip?"◣":grip.topGrip?"◥":"◢";color:floating.localColors.secondary}
             MouseArea {
                 id:resize;objectName:"resizeArea";anchors.fill:parent;preventStealing:true
                 cursorShape:grip.leftGrip || grip.topGrip?Qt.SizeBDiagCursor:Qt.SizeFDiagCursor
@@ -630,6 +634,6 @@ Window {
                 }
             }
         }
-        Label {anchors.centerIn:parent;visible:floating.moving; text:"松开 · "+floating.previewEdge;padding:12;background:Rectangle{radius:15;color:Theme.sheet}}
+        Label {anchors.centerIn:parent;visible:floating.moving; text:"松开 · "+floating.previewEdge;padding:12;background:Rectangle{radius:15;color:floating.localColors.sheet}}
     }
 }

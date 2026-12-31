@@ -29,7 +29,8 @@ Item {
                 }
                 return last?head:height+rowGap/2
             }
-            current:track.targetEditor.activeFocus&&track.targetEditor.cursorPosition>=modelData.pos&&track.targetEditor.cursorPosition<modelData.end
+            bookmark:track.targetEditor.bookmarkMode
+            current:(track.targetEditor.activeFocus&&track.targetEditor.cursorPosition>=modelData.pos&&track.targetEditor.cursorPosition<modelData.end)|| (track.targetEditor.bookmarkMode&&track.targetEditor.activeRail&&track.targetEditor.activeRail.tag==="note"+modelData.num)
         }
     }
 }

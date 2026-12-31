@@ -2378,7 +2378,12 @@ class Continuity(unittest.TestCase):
         for dx in (15,38,62,88):QTest.mouseMove(w,at-QPoint(dx,0),delay=20)
         QTest.mouseRelease(w,Qt.LeftButton,Qt.NoModifier,at-QPoint(88,0))
         QTest.qWait(300)
-        self.assertTrue(self.visual(w,"note1Remove").isVisible())
+        # Approved A: a quick swipe on the left bookmark must not sort or
+        # reveal; single-click opens the full menu, then hold-to-sort remains.
+        self.assertIsNone(editor.property("activeRail"))
+        QTest.mouseClick(w,Qt.LeftButton,Qt.NoModifier,at);QTest.qWait(160)
+        self.assertTrue(grip.parentItem().property("menuOpen"))
+        QTest.keyClick(w,Qt.Key_Escape);QTest.qWait(140)
         self.assertEqual(self.b.noteText,body)
         g=self.visual(w,"noteActionGrip2");p=g.mapToScene(QPoint(12,int(g.height()/2))).toPoint()
         dest=p-QPoint(0,int(b["top"]-a["top"]))
@@ -2417,6 +2422,12 @@ class Continuity(unittest.TestCase):
         editor.deselect()
         mark=next(child for child in editor.childItems() if child.objectName()=="entryMark2")
         QTest.mouseClick(self.panel,Qt.LeftButton,Qt.NoModifier,mark.mapToScene(QPoint(13,7)).toPoint())
+        QTest.qWait(160)
+        # The left ordinal now opens the approved menu; selecting the row is
+        # still a first-class action, and cannot overwrite clipboard text.
+        action=self.visual(self.panel,"note2Bookmark-选中")
+        QTest.mouseClick(self.panel,Qt.LeftButton,Qt.NoModifier,action.mapToScene(QPointF(action.width()/2,action.height()/2)).toPoint())
+        QTest.qWait(100)
         self.assertEqual(editor.property("selectedText"),"第二条")
 
     def test_memory_retention_and_restart(self):
@@ -3747,7 +3758,7 @@ class Continuity(unittest.TestCase):
         self.assertLessEqual(mini_index.property("implicitWidth"),mini_index.width())
         self.assertTrue(mini_index.property("stamp"))
         self.assertFalse(mini_index.property("animate"))
-        self.assertEqual(mini_index.property("plate").name(),"#493e32")
+        self.assertEqual(mini_index.property("plate").name(),"#718a96")
         self.assertIsNotNone(mini_index.findChild(QObject,"letterpressFace"))
         self.assertEqual(len(plates(mini_index)),0)
         self.assertFalse(field.property("indexStamp"))
@@ -3779,8 +3790,8 @@ class Continuity(unittest.TestCase):
                 self.assertTrue(all(not p.property("turning") for p in plates(index)))
                 if window is self.panel:
                     self.assertTrue(index.property("stamp"))
-                    self.assertEqual(index.property("plate").name(),"#f3e8cd")
-                    self.assertEqual(index.property("ink").name(),"#2e2d28")
+                    self.assertEqual(index.property("plate").name(),"#a7bdc6")
+                    self.assertEqual(index.property("ink").name(),"#23343d")
                     self.assertIsNotNone(index.findChild(QObject,"letterpressFace"))
         self.assertEqual(self.b.noteText,text)
         capture("letterpress-mini-dark-three-digits",self.panel)

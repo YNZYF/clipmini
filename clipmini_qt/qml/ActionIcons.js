@@ -9,7 +9,7 @@ var exact={
  "日历":"calendar","周":"calendar","月":"calendar","今天":"calendar","明天":"calendar","月历":"calendar",
  "查找":"search","搜索":"search","快捷指令":"search","指令":"search","报表":"report","看板":"report","用量":"report",
  "AI":"ai","编辑":"edit","修改":"edit","返回":"back","刷新":"refresh","重置":"refresh","撤回":"restore","撤销":"restore",
- "复制":"copy","恢复":"restore","置顶":"pin","钉到桌面":"pin","删除":"remove","排序":"grip","向前":"up","向后":"down",
+ "复制":"copy","恢复":"restore","置顶":"pin","钉到桌面":"pin","删除":"remove","排序":"grip","向前":"up","向后":"down","向上移动":"up","向下移动":"down",
  "剪贴板":"clip","粘贴":"paste","转换":"convert","格式转换":"convert","全部格式":"convert","全部参数":"settings","设置":"settings","保存":"save","确定":"save",
  "确认":"save","应用":"save","完成":"save","关闭":"close","取消":"close","收起":"close","暂停":"pause","继续":"play",
  "截图":"image","图片":"image","附件":"attach","标签":"tag","收藏":"star","多选":"check","全选":"check",

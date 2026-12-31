@@ -9,6 +9,7 @@ from clipmini_qt.store import Store
 from test_review_calendar import note,task
 from scripts.ole_ring_smoke import U,win,until,activate,rect,snap,key,slide,title
 from scripts.frozen_workbench_smoke import click,find_control,shown_control
+from clipmini_qt.selection import automation
 if os.getenv("RUNNER_ENVIRONMENT")!="github-hosted" or sys.platform!="win32":
     raise SystemExit("Disposable Windows runner only")
 ROOT=Path(__file__).resolve().parents[1]
@@ -42,6 +43,22 @@ def combo(c):
     finally:key(18,False);key(17,False)
 def press(c):
     key(c);time.sleep(.035);key(c,False)
+def top_grip(h):
+    # UIA result order is not a visual row order. Choose the first actual
+    # visible row by native coordinates and physically click its grip.
+    client,_=automation();root=client.ElementFromHandle(h)
+    hits=root.FindAll(4,client.CreatePropertyCondition(30005,"行操作"))
+    l,t,r,b=rect(h);points=[]
+    U.WindowFromPoint.restype=W.HWND;U.GetAncestor.restype=W.HWND
+    for i in range(hits.Length):
+        node=hits.GetElement(i);q=node.CurrentBoundingRectangle
+        x,y=(q.left+q.right)//2,(q.top+q.bottom)//2
+        if q.right<=q.left+2 or q.bottom<=q.top+2 or not (l<=x<=r and t<=y<=b) or node.CurrentIsOffscreen:continue
+        hit=U.WindowFromPoint(W.POINT(x,y))
+        if hit and (hit==h or U.GetAncestor(W.HWND(hit),2)==h):points.append((y,x))
+    assert points,"No exposed native row grip"
+    y,x=min(points);U.SetCursorPos(x,y);time.sleep(.12)
+    U.mouse_event(2,0,0,0,0);time.sleep(.035);U.mouse_event(4,0,0,0,0);time.sleep(.28)
 def by_pid(pid,control,exclude=()):
     hits=[]
     @C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
@@ -80,6 +97,9 @@ def main():
             U.SendMessageTimeoutW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM,W.UINT,W.UINT,C.POINTER(C.c_size_t)]
             U.SendMessageTimeoutW.restype=C.c_ssize_t
             result=C.c_size_t();until(lambda:U.SendMessageTimeoutW(W.HWND(h),0,0,0,3,500,C.byref(result)),20,"Frozen responsive message loop")
+            # Onefile bootstrap Popen PID is not necessarily the GUI child.
+            owner=W.DWORD();U.GetWindowThreadProcessId(W.HWND(h),C.byref(owner))
+            app_pid=owner.value;assert app_pid
             activate(h);sw,sh=U.GetSystemMetrics(0),U.GetSystemMetrics(1)
             U.MoveWindow(W.HWND(h),8,8,min(sw-16,round(1060*SCALE)),min(sh-40,round(710*SCALE)),True);time.sleep(.35)
             click(h,"今日记录")
@@ -87,17 +107,17 @@ def main():
             # row click/copy and original unchanged DB verify interaction.
             exists(h,"报表")
             snap(h,"01-冻结B时序记录.png")
-            click(h,"行操作",kind=0);exists(h,"复制");snap(h,"02-冻结彩色六点操作.png")
+            top_grip(h);exists(h,"复制");snap(h,"02-冻结彩色六点操作.png")
             click(h,"复制",kind=0)
             until(lambda:read_clip()==first,8,"Real frozen row copy exact original")
             assert {r["id"]:r["text"] for r in fields(path,"notes")}==oldnotes
             # Independent window through the actual native menu.
             click(h,"+",kind=0);click(h,"独立悬浮此页",kind=0)
-            sheet=until(lambda:by_pid(p.pid,"关闭",(h,)),8,"Installed detached record")
+            sheet=until(lambda:by_pid(app_pid,"关闭",(h,)),8,"Installed detached record")
             activate(sheet);snap(sheet,"03-冻结独立记录B.png");click(sheet,"关闭",kind=0);activate(h)
             click(h,"待办事项");exists(h,"合成待办番茄计时");exists(h,"合成已完成待办")
             snap(h,"04-冻结C索引待办.png")
-            click(h,"行操作",kind=0)
+            top_grip(h)
             click(h,"番茄计时",kind=0);exists(h,"番茄计时")
             click(h,"专注 25′",kind=0)
             until(lambda:dbread(path,"SELECT task FROM focus_clock WHERE id=1")==[("fresh-task",)],8,"Actual task-specific timer")
@@ -110,12 +130,12 @@ def main():
             until(lambda:not dbread(path,"SELECT task FROM focus_clock WHERE id=1"),8,"Timer ended")
             click(h,"关闭",kind=0)
             click(h,"+",kind=0);click(h,"独立悬浮此页",kind=0)
-            sheet=until(lambda:by_pid(p.pid,"关闭",(h,)),8,"Installed detached task list")
+            sheet=until(lambda:by_pid(app_pid,"关闭",(h,)),8,"Installed detached task list")
             activate(sheet);exists(sheet,"合成待办番茄计时");snap(sheet,"06-冻结独立待办C.png");click(sheet,"关闭",kind=0);activate(h)
             # Registered Windows mini hotkey, actual separate top-level
             # window; all four named buttons are real native controls.
             click(h,"今日记录");combo("M")
-            mini=until(lambda:by_pid(p.pid,"窗口工具",(h,)),12,"Frozen real mini window")
+            mini=until(lambda:by_pid(app_pid,"窗口工具",(h,)),12,"Frozen real mini window")
             activate(mini)
             for name in ("今日记录","待办事项","备忘录","剪贴板"):exists(mini,name)
             click(mini,"今日记录",kind=0);snap(mini,"07-冻结迷你B彩图标.png")

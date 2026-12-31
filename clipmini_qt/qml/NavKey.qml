@@ -3,8 +3,9 @@ import QtQuick
 GlassButton {
     id:key
     readonly property var nav:parent
-    readonly property bool raised:nav.moving===text
-    readonly property real position:nav.positionOf(text)
+    property string navKey:text
+    readonly property bool raised:nav.moving===navKey
+    readonly property real position:nav.positionOf(navKey)
     x:nav.horizontal?position:0;y:nav.horizontal?0:position
     width:nav.horizontal?nav.stride-nav.gap:nav.width
     height:nav.cell
@@ -12,12 +13,29 @@ GlassButton {
     navSurface:true
     dragArtwork:raised
     actionEffects:false
-    navInk:nav.coverage(text,nav.horizontal?x:y)>.56?"white":accent?Theme.accent:Theme.ink
+    customGlyph:!nav.horizontal&&!!glyph
+    leftPadding:customGlyph?(width<120?32:43):padding
+    Loader{
+        id:navGlyph
+        active:key.customGlyph;visible:active&&!key.confirmed
+        anchors.left:parent.left;anchors.leftMargin:key.width<120?6:11;anchors.verticalCenter:parent.verticalCenter
+        width:key.width<120?21:25;height:width
+        scale:key.artScale
+        sourceComponent:Component{
+            ColorNavGlyph{
+                kind:key.glyph;width:navGlyph.width;height:navGlyph.height
+                engaged:move.containsMouse&&!key.raised
+                motionAllowed:Theme.motion&&key.visible&&key.enabled&&!key.raised
+            }
+        }
+    }
+    Connections{target:key;function onClicked(){if(navGlyph.item)navGlyph.item.play()}}
+    navInk:nav.coverage(navKey,nav.horizontal?x:y)>.56?"white":accent?Theme.accent:Theme.ink
     scale:1 // keep the clickable rectangle fixed while its neighbours move
     Behavior on x{enabled:Theme.motion&&!key.raised;SpringAnimation{spring:4.4;damping:.36;epsilon:.3}}
     Behavior on y{enabled:Theme.motion&&!key.raised;SpringAnimation{spring:4.4;damping:.36;epsilon:.3}}
     ToolTip.visible:move.containsMouse&&!move.pressed
-    ToolTip.delay:700
+    ToolTip.delay:key.customGlyph?2400:700
     ToolTip.text:"拖动可调整顺序"
     MouseArea{
         id:move;anchors.fill:parent;hoverEnabled:true;preventStealing:true
@@ -32,8 +50,8 @@ GlassButton {
             if(!pressed)return
             let n=key.nav,d=coord(e.x,e.y)-origin
             if(!key.raised&&Math.abs(d)<6)return
-            let i=n.order.indexOf(key.text)
-            n.moving=key.text
+            let i=n.order.indexOf(key.navKey)
+            n.moving=key.navKey
             n.delta=Math.max(-i*n.stride,Math.min((n.keys.length-1-i)*n.stride,d))
             n.dest=i+Math.round(n.delta/n.stride)
         }

@@ -45,7 +45,7 @@ def main():
             U.MoveWindow(W.HWND(hwnd),8,8,min(sw-16,round(1030*scale)),min(sh-40,round(710*scale)),True)
             time.sleep(.35)
             print("NATIVE CALENDAR window",rect(hwnd),"physical DPI",U.GetDpiForWindow(W.HWND(hwnd)),"Qt scale",scale,"theme",THEME,flush=True)
-            click(hwnd,"每日回顾")
+            click(hwnd,"今时今日")
             # Move to a independently checked Spring Festival. Month buttons are
             # real native clicks, and a dynamic delta avoids assuming runner timezone.
             now=date.today();delta=(2027-now.year)*12+2-now.month
@@ -57,6 +57,8 @@ def main():
             click(hwnd,known,kind=0)
             details=date_info("2027-02-06",detail=True)
             exists(hwnd,"2月6日")
+            exists(hwnd,"水瓶座")
+            click(hwnd,"农历 · 黄历",kind=0)
             exists(hwnd,details["lunar"])
             exists(hwnd,"春节  ·  休假")
             exists(hwnd,details["yi"]);exists(hwnd,details["ji"])

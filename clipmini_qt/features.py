@@ -902,6 +902,12 @@ class Features(QObject):
         try:return self._review_index().day(day,self.data,self.reviewRevision())
         except (ValueError,OverflowError):return dict(day=day,entries=[],hasLunar=False)
 
+    @Slot(str,str,result="QVariantMap")
+    def reviewZodiac(self,day,selected):
+        from .review_zodiac import read_zodiac
+        try:return read_zodiac(day,selected)
+        except (ValueError,TypeError):return {}
+
     @Slot(str,result=str)
     def reviewMaterial(self,day):
         entries=self.reviewDay(day).get("entries",[])

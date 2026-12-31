@@ -155,15 +155,15 @@ ApplicationWindow {
                     id:sideNav;Layout.fillWidth:true;cell:main.height<640?31:35;gap:main.height<640?4:7
                     keys:["今日记录","待办事项","剪贴板","每日回顾","全局搜索","灵机一动","备忘录","恢复中心","格式转换"]
                     selection:main.section==="workspace"?(backend.kind==="notes"?"今日记录":"待办事项"):main.section==="clips"?"剪贴板":main.section
-                    NavKey{objectName:"sideNav0";text:"今日记录";glyph:main.narrow?"":"note";accent:main.section==="workspace"&&backend.kind==="notes";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
-                    NavKey{objectName:"sideNav1";text:"待办事项";glyph:main.narrow?"":"check";accent:main.section==="workspace"&&backend.kind==="tasks";onClicked:if(backend.tools.switchSpace(backend.tools.space,"tasks"))main.section="workspace"}
-                    NavKey{objectName:"sideNav2";text:"剪贴板";glyph:main.narrow?"":"clip";accent:main.section==="clips";onClicked:if(backend.flush())main.section="clips"}
-                    NavKey{objectName:"sideNav3";text:"每日回顾";glyph:main.narrow?"":"report";accent:main.section==="每日回顾";onClicked:if(backend.flush())main.section="每日回顾"}
-                    NavKey{objectName:"sideNav4";text:"全局搜索";glyph:main.narrow?"":"search";accent:main.section==="全局搜索";onClicked:if(backend.flush())main.section="全局搜索"}
-                    NavKey{objectName:"sideNav5";text:"灵机一动";glyph:main.narrow?"":"chat";accent:main.section==="灵机一动";onClicked:if(backend.flush())main.section="灵机一动"}
-                    NavKey{objectName:"sideNav6";text:"备忘录";glyph:main.narrow?"":"report";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:if(backend.flush())main.section="备忘录"}
-                    NavKey{objectName:"sideNav7";text:"恢复中心";glyph:main.narrow?"":"history";accent:main.section==="恢复中心";onClicked:if(backend.flush())main.section="恢复中心"}
-                    NavKey{objectName:"sideNav8";text:"格式转换";glyph:main.narrow?"":"convert";accent:main.section==="格式转换";onClicked:if(backend.flush())main.section="格式转换"}
+                    NavKey{objectName:"sideNav0";text:"今日记录";glyph:"note";accent:main.section==="workspace"&&backend.kind==="notes";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
+                    NavKey{objectName:"sideNav1";text:"待办事项";glyph:"check";accent:main.section==="workspace"&&backend.kind==="tasks";onClicked:if(backend.tools.switchSpace(backend.tools.space,"tasks"))main.section="workspace"}
+                    NavKey{objectName:"sideNav2";text:"剪贴板";glyph:"clip";accent:main.section==="clips";onClicked:if(backend.flush())main.section="clips"}
+                    NavKey{objectName:"sideNav3";text:"今时今日";navKey:"每日回顾";glyph:"review";accent:main.section==="每日回顾";onClicked:if(backend.flush())main.section="每日回顾"}
+                    NavKey{objectName:"sideNav4";text:"全局搜索";glyph:"search";accent:main.section==="全局搜索";onClicked:if(backend.flush())main.section="全局搜索"}
+                    NavKey{objectName:"sideNav5";text:"灵机一动";glyph:"idea";accent:main.section==="灵机一动";onClicked:if(backend.flush())main.section="灵机一动"}
+                    NavKey{objectName:"sideNav6";text:"备忘录";glyph:"memo";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:if(backend.flush())main.section="备忘录"}
+                    NavKey{objectName:"sideNav7";text:"恢复中心";glyph:"history";accent:main.section==="恢复中心";onClicked:if(backend.flush())main.section="恢复中心"}
+                    NavKey{objectName:"sideNav8";text:"格式转换";glyph:"convert";accent:main.section==="格式转换";onClicked:if(backend.flush())main.section="格式转换"}
                 }
                 Item { Layout.fillHeight: true }
                 Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}
@@ -188,7 +188,7 @@ ApplicationWindow {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: main.height<620?8:14
             RowLayout {
                 Layout.fillWidth: true
-                Label { transform:Translate{y:Theme.pageTravel*(1-pageMotion.amount)} text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
+                Label { transform:Translate{y:Theme.pageTravel*(1-pageMotion.amount)} text: main.section==="workspace" ? (backend.kind==="notes" ? "记录" : "待办") : main.section==="clips" ? "剪贴板" : main.section==="settings"?"设置":main.section==="每日回顾"?"今时今日":main.section; font.pixelSize: 25; font.bold:true; color:Theme.ink }
                 Item { Layout.fillWidth: true }
                 Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
                 GlassButton{

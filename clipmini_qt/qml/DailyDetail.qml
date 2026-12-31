@@ -8,6 +8,9 @@ ColumnLayout{
     required property var info
     property var localOrder:[]
     property string category:""
+    property bool showStars:false
+    property string selectedSign:""
+    signal signSelected(string sign)
     readonly property var entries:info.entries||[]
     signal summary(string value)
     signal jump(string kind,string key)
@@ -16,7 +19,7 @@ ColumnLayout{
         if(backend.tools.storePlacement("daily-order:"+day,keys.length?{order:keys}:{}))localOrder=keys
     }
     function placement(){
-        return {title:"每日回顾",scope:"review:"+day,rows:timeline.model.map(t=>({uid:t.key,title:t.title,kind:[t.clock,t.kind].filter(Boolean).join(" · ")}))}
+        return {title:"今时今日",scope:"review:"+day,rows:timeline.model.map(t=>({uid:t.key,title:t.title,kind:[t.clock,t.kind].filter(Boolean).join(" · ")}))}
     }
     function material(){return backend.tools.reviewMaterial(day)}
     function restoreOrder(){
@@ -28,15 +31,7 @@ ColumnLayout{
     RowLayout{
         Layout.fillWidth:true;spacing:6
         GlassButton{objectName:"reviewBackToMonth";text:"‹ 月历";quiet:true;implicitHeight:33;onClicked:review.backRequested()}
-        ColumnLayout{
-            Layout.fillWidth:true;spacing:1
-            Label{
-                objectName:"reviewSelectedDate";Layout.fillWidth:true
-                text:review.day?Number(review.day.slice(5,7))+"月"+Number(review.day.slice(8,10))+"日":""
-                font.pixelSize:21;font.weight:Font.DemiBold;color:Theme.ink
-            }
-            Label{Layout.fillWidth:true;elide:Text.ElideRight;text:(review.day.slice(0,4)+"年 · "+(review.info.weekday||""));font.pixelSize:11;color:Theme.secondary}
-        }
+        Item{Layout.fillWidth:true}
         ActionShelf{label:"回顾操作"
             GlassButton{visible:review.localOrder.length>0;text:"恢复时间顺序";onClicked:review.saveOrder([])}
             GlassButton{quiet:true;text:"AI 日报";enabled:review.entries.length>0&&!backend.assistant.panelOpen;onClicked:review.summary(review.material())}
@@ -45,12 +40,17 @@ ColumnLayout{
             }}
         }
     }
+    RowLayout{
+        Layout.fillWidth:true;spacing:4
+        GlassButton{objectName:"reviewShowAlmanac";text:"农历 · 黄历";quiet:review.showStars;accent:!review.showStars;implicitHeight:28;Layout.fillWidth:true;onClicked:review.showStars=false}
+        GlassButton{objectName:"reviewShowStars";text:"✦ 星座解读";quiet:!review.showStars;accent:review.showStars;implicitHeight:28;Layout.fillWidth:true;onClicked:review.showStars=true}
+    }
     SheetSurface{
         Layout.fillWidth:true;radius:12
-        Layout.preferredHeight:Math.max(90,Math.min(244,almanac.contentHeight+14))
+        Layout.preferredHeight:Math.max(90,Math.min(270,(review.showStars?starScroll.contentHeight:almanac.contentHeight)+14))
         Layout.maximumHeight:Math.max(92,review.height*.44)
         Flickable{
-            id:almanac;objectName:"reviewAlmanacScroll"
+            id:almanac;objectName:"reviewAlmanacScroll";visible:!review.showStars
             anchors.fill:parent;anchors.margins:7;clip:true
             contentWidth:width;contentHeight:almanacBody.implicitHeight+4
             boundsBehavior:Flickable.StopAtBounds
@@ -84,6 +84,21 @@ ColumnLayout{
                     Label{objectName:"reviewJi";Layout.fillWidth:true;text:review.info.ji||"无特别记载";wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.ink;textFormat:Text.PlainText}
                 }
                 Label{objectName:"reviewYiJiDisclaimer";text:"宜忌不作为科学、健康或投资建议";Layout.fillWidth:true;font.pixelSize:10;color:Theme.secondary;wrapMode:Text.Wrap}
+            }
+        }
+        Flickable{
+            id:starScroll;objectName:"reviewStarScroll";visible:review.showStars
+            anchors.fill:parent;anchors.margins:8;clip:true;boundsBehavior:Flickable.StopAtBounds
+            contentWidth:width;contentHeight:starLoader.item?starLoader.item.implicitHeight+4:0
+            ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded}
+            Loader{
+                id:starLoader;width:starScroll.width;active:review.showStars
+                sourceComponent:Component{
+                    ZodiacPanel{
+                        day:review.day;selectedSign:review.selectedSign;compact:width<400
+                        onSignSelected:sign=>review.signSelected(sign)
+                    }
+                }
             }
         }
     }

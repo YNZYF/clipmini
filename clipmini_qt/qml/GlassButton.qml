@@ -46,10 +46,11 @@ Button {
     hoverEnabled: true
     property bool destructive:false
     property string glyph:""
+    property bool customGlyph:false
     leftPadding:glyph?42:padding
     Canvas{
         antialiasing:true
-        scale:control.artScale;visible:!!control.glyph&&!control.confirmed;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
+        scale:control.artScale;visible:!!control.glyph&&!control.confirmed&&!control.customGlyph;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
         width:20;height:20
         property color ink:control.navSurface?control.labelInk:control.accent?"white":Theme.accent
         onInkChanged:requestPaint()

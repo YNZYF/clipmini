@@ -44,6 +44,7 @@ class ReviewCalendarUI(unittest.TestCase):
         self.save("01-month-light-2027-02.png")
         self.click("reviewDay-2027-02-06")
         self.assertTrue(month.property("detailsOpen"))
+        self.click("reviewShowAlmanac")
         self.assertIn("正月初一",self.visual(self.main,"reviewLunar").property("text"))
         self.assertIn("春节",self.visual(self.main,"reviewFestival").property("text"))
         self.assertTrue(self.visual(self.main,"reviewYi").property("text"))

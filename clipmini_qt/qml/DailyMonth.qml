@@ -18,16 +18,16 @@ ColumnLayout{
     readonly property color taskBg:Theme.dark?"#674d30":"#f8e7cc"
 
     RowLayout{
-        Layout.fillWidth:true;spacing:7
+        Layout.fillWidth:true;spacing:monthView.width<420?4:7
         ColumnLayout{
             Layout.fillWidth:true;spacing:0
             Label{
-                text:"每日回顾 · 月历";font.pixelSize:11;color:Theme.secondary
+                text:"时序 · 月历";font.pixelSize:11;color:Theme.secondary
             }
             GlassButton{
                 objectName:"reviewMonthJump"
                 text:monthView.month?(Number(monthView.month.slice(0,4))+"年 "+Number(monthView.month.slice(5,7))+"月 ▾"):"月历"
-                quiet:true;font.pixelSize:23;font.weight:Font.DemiBold
+                quiet:true;font.pixelSize:monthView.width<420?21:27;font.weight:Font.DemiBold
                 implicitHeight:38;Layout.alignment:Qt.AlignLeft
                 onClicked:jumpMonth.open()
                 Accessible.name:"选择年份与月份"
@@ -77,7 +77,8 @@ ColumnLayout{
                             Accessible.name:modelData.day+" "+(modelData.caption||"")+" "+modelData.mark+"，记录 "+modelData.notes+" 条，待办 "+modelData.tasks+" 项"
                             onClicked:monthView.select(modelData.day)
                             background:Rectangle{
-                                radius:9;color:cell.chosen?Theme.highlight:cell.hovered?Theme.hover:Theme.card
+                                radius:7
+                                color:cell.chosen?Theme.highlight:cell.hovered?Theme.hover:Theme.paper
                                 border.width:cell.chosen||cell.visualFocus?1.5:1
                                 border.color:cell.chosen||cell.visualFocus||cell.modelData.today?Theme.accent:Theme.stroke
                             }

@@ -22,3 +22,28 @@ jobs:
         with: {python-version: '3.12.10'}
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
       - run: python -u -m scripts.clipboard_focus_smoke
+  prior-release:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - name: Prior exact hash-qualified manual installation fixture
+        run: |
+          $old=Join-Path $env:RUNNER_TEMP 'Qingyan-Previously-Verified-v3.0.52.exe'
+          Invoke-WebRequest 'https://github.com/YNZYF/clipmini/releases/download/v3.0.52/Qingyan-v3.0.52-Setup.exe' -OutFile $old
+          if ((Get-FileHash $old).Hash.ToLower() -ne '632ce47f6c81573c2ccd64bcb73b534ff63772eb9931834833bf123d347ccbd3') { throw 'Previously verified released v3.0.52 digest mismatch' }
+          $dest=Join-Path $env:RUNNER_TEMP 'QY-Real-352-Clipboard'
+          $common="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dest`" /PRIVACY=offline /TASKS=`"`""
+          $p=Start-Process $old -ArgumentList "$common /FRESH=1" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Prior official installer failed' }
+          if ((Get-Item "$dest/clipmini.exe").VersionInfo.ProductVersion -ne '3.0.52') { throw 'Prior version mismatch' }
+          python -u -m scripts.clipboard_focus_smoke --baseline "$dest/clipmini.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Actual prior test fixture error' }

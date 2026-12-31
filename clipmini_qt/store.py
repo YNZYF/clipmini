@@ -41,6 +41,13 @@ def validate(raw):
         data["note_links"]=[pair for pair in links if isinstance(pair,list) and len(pair)==2
                             and all(isinstance(k,str) and k in ids for k in pair)] if isinstance(links,list) else []
     data["task_options"] = productivity.options(data.get("task_options"))
+    floating=data.get("floating")
+    # Former mode 2 was only a standard floating window that suppresses
+    # auto-collapse. Preserve its effective fixed-window behavior and every
+    # other setting; timer plans/statistics live in their original tables.
+    if isinstance(floating,dict) and floating.get("display_mode")==2:
+        floating["display_mode"]=0
+        floating["pinned"]=True
     return data
 
 
@@ -69,6 +76,12 @@ class Store:
                 if not {"notes","tasks","pages","history","pinned"}.issubset(fields):
                     raise ValueError("Incomplete database")
                 self.data = validate(fields)
+                old_floating=fields.get("floating")
+                if isinstance(old_floating,dict) and old_floating.get("display_mode")==2:
+                    fixed=self.data["floating"]
+                    with self.db:
+                        self.db.execute("UPDATE fields SET body=? WHERE name='floating'",(json.dumps(fixed,ensure_ascii=False),))
+                    fields["floating"]=fixed
                 self._persisted = deepcopy(fields)
                 return
             old = self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='state'").fetchone()

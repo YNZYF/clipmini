@@ -56,7 +56,7 @@ Popup{
     ColumnLayout{
         anchors.fill:parent;spacing:6
         RowLayout{
-            Label{text:panel.editing?"计时设置":"番茄专注";font.bold:true;font.pixelSize:17;color:Theme.ink;Layout.fillWidth:true}
+            Label{text:panel.editing?"计时设置":"番茄计时";font.bold:true;font.pixelSize:17;color:Theme.ink;Layout.fillWidth:true}
             GlassButton{quiet:true;text:panel.editing?"返回":"设置";onClicked:if(panel.editing)panel.editing=false;else panel.options()}
             GlassButton{quiet:true;text:"×";Accessible.name:"关闭";onClicked:panel.close()}
         }
@@ -85,7 +85,7 @@ Popup{
             ColumnLayout{
                 id:dashboard;width:parent.width-7;visible:!panel.editing;spacing:8
                 GlassChoice{
-                    id:picker;Layout.fillWidth:true;visible:!panel.state.active
+                    id:picker;objectName:"focusTaskPicker";Layout.fillWidth:true;visible:!panel.state.active
                     model:panel.taskOptions;textRole:"text";valueRole:"id"
                 }
                 Label{visible:!!panel.state.active;Layout.fillWidth:true;text:panel.state.title||"";color:Theme.secondary;textFormat:Text.PlainText;elide:Text.ElideRight;horizontalAlignment:Text.AlignHCenter}
@@ -117,14 +117,14 @@ Popup{
                     Repeater{
                         model:["work","short","long"]
                         GlassButton{required property string modelData;required property int index
-                            Layout.fillWidth:true;padding:4;font.pixelSize:12;accent:panel.next===modelData
+                            objectName:"focusStart-"+modelData;Layout.fillWidth:true;padding:4;font.pixelSize:12;accent:panel.next===modelData
                             text:["专注","短休","长休"][index]+" "+panel.plan[modelData]+"′";onClicked:panel.start(modelData)}
                     }
                 }
                 RowLayout{
                     visible:!!panel.state.active
-                    GlassButton{text:panel.state.paused?"继续":"暂停";accent:true;Layout.fillWidth:true;onClicked:panel.result(panel.clock.toggle())}
-                    GlassButton{text:panel.state.rest?"跳过休息":"结束并记录";Layout.fillWidth:true;onClicked:panel.result(panel.clock.stop())}
+                    GlassButton{objectName:"focusPause";text:panel.state.paused?"继续":"暂停";accent:true;Layout.fillWidth:true;onClicked:panel.result(panel.clock.toggle())}
+                    GlassButton{objectName:"focusFinish";text:panel.state.rest?"跳过休息":"结束并记录";Layout.fillWidth:true;onClicked:panel.result(panel.clock.stop())}
                 }
                 Label{color:Theme.secondary;font.pixelSize:12;text:"今日目标  "+(panel.today.rounds||0)+" / "+panel.plan.goal+" 轮     ·     "+(panel.today.minutes||0)+" 分钟"}
                 Rectangle{Layout.fillWidth:true;implicitHeight:5;radius:3;color:Theme.outline

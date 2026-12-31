@@ -24,6 +24,20 @@ class Result:
     title: str
     detail: str
     value: object
+    preview: str = ""
+
+
+def excerpt(value,query="",limit=144):
+    """Short plain text around an actual match; full content remains local."""
+    text=value or ""
+    terms=[t for t in query.casefold().split() if t not in ("今天","昨天","本周")]
+    folded=text.casefold() if terms else ""
+    positions=[p for term in terms if (p:=folded.find(term))>=0]
+    start=max(0,min(positions)-max(12,limit//3)) if positions else 0
+    start=min(start,max(0,len(text)-limit))
+    end=min(len(text),start+limit)
+    result=" ".join(text[start:end].split())
+    return ("…" if start else "")+result+("…" if end<len(text) else "")
 
 
 def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=(), kind=""):
@@ -59,7 +73,7 @@ def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=(
     for item in snippets if kind in ("","常用") else ():
         detail = item["group"] or "未分类"
         if match(item["title"]+" "+item["text"]+" "+detail):
-            result.append(Result("常用",item["title"],detail,item["id"]))
+            result.append(Result("常用",item["title"],detail,item["id"],excerpt(item["text"],query,112)))
             if limit>=0 and len(result)>=limit:return result[:limit]
     for text,pinned in clips if kind in ("","剪贴板") else ():
         detail=("收藏  " if pinned else "")+clip_kind(text)+" "+" ".join("#"+t for t in tags_for(text))

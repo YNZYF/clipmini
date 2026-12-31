@@ -32,6 +32,7 @@ Popup {
                 model:cal.cells
                 delegate:Rectangle {
                     required property var modelData
+                    objectName:"calendarDay-"+modelData.day
                     Layout.fillWidth:true;implicitHeight:39;radius:11
                     color:modelData.day===cal.initial?Theme.selected:Theme.card
                     opacity:modelData.day.slice(0,7)===cal.day.slice(0,7)?1:.45

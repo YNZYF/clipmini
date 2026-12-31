@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: view
+    signal reportRequested()
     function placement(){
         if(composing||taskFormOpen)return null
         if(notes)return {title:"今日记录",scope:"notes:"+backend.pageId+":"+backend.day,rows:backend.tools.placementNotes()}
@@ -190,6 +191,7 @@ ColumnLayout {
         GlassButton { text: backend.day; onClicked: calendar.open() }
         GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
         Item { Layout.fillWidth: true }
+        GlassButton{objectName:"noteReport";visible:!view.compact;text:"报表";onClicked:view.reportRequested();ToolTip.visible:hovered;ToolTip.text:"当前日期的日报、周报、月报"}
         GlassButton{objectName:view.compact?"miniFindNote":"mainFindNote";visible:!view.finding;text:"查找";glyph:view.compact?"":"search";onClicked:view.find()}
         ActionShelf{id:noteTools;label:"记录工具";text:opened?"收起":"更多"
             GlassButton{text:"Aa";onClicked:markdown.open();ToolTip.visible:hovered;ToolTip.text:"Markdown 预览与格式"}
@@ -216,7 +218,6 @@ ColumnLayout {
                     else if(command==="转待办")backend.tools.transfer("tasks",value)
                     else if(command==="AI")assistantSheet.begin(value)
                     else if(command==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(value,"",a.cx,a.cy)}
-                    else if(command==="专注")taskClock.begin("")
                     else if(command==="关联"){
                         let r=backend.tools.line(editor.text.slice(0,backend.tools.noteOffset(key)).split("\n").length)
                         if(r.id===key)noteMenu.begin(r)
@@ -414,14 +415,14 @@ ColumnLayout {
                 tag:"task"+tile.modelData.id
                 extra:"详情";more:"编辑"
                 caption:tile.modelData.text
-                tools:["编辑","贴桌面","专注","明天","详情","复制","转记录",tile.modelData.completed?"重开":"完成"]
+                tools:["编辑","贴桌面"].concat(tile.modelData.completed?[]:["番茄计时"],["明天","详情","复制","转记录",tile.modelData.completed?"重开":"完成"])
                 onAction:label=>{
                     let t=tile.modelData
                     if(label==="贴桌面"){
                         let a=backend.tools.clipArea()
                         backend.tools.message(backend.desktopPins.pinTask(t.id,a.cx,a.cy)?"已钉到桌面":backend.desktopPins.cards.length>=20?"已满 20 个，请先关闭一个":"无法创建贴签")
                     }
-                    else if(label==="专注")taskClock.begin(t.id)
+                    else if(label==="番茄计时")taskClock.begin(t.id)
                     else if(label==="明天")backend.tools.moveDue(t.id,backend.dateOffset(1))
                     else if(label==="复制")backend.copyPlain(t.text)
                     else if(label==="转记录")backend.tools.transfer("notes",t.text)

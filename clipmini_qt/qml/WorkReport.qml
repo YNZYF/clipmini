@@ -14,7 +14,9 @@ Popup{
     ColumnLayout{
         anchors.fill:parent;spacing:9
         RowLayout{
-            Label{text:"工作报表 · "+panel.day;Layout.fillWidth:true;font.bold:true;color:Theme.ink;font.pixelSize:18}
+            Label{text:"工作报表";font.bold:true;color:Theme.ink;font.pixelSize:18}
+            GlassButton{objectName:"reportDate";text:panel.day+" ▾";onClicked:datePicker.open();Accessible.name:"选择报表日期"}
+            Item{Layout.fillWidth:true}
             GlassButton{text:"关闭";Accessible.name:"关闭工作报表";objectName:"reportClose";onClicked:panel.close()}
         }
         RowLayout{
@@ -28,5 +30,6 @@ Popup{
             RecordArea{viewport:entryScroll.contentItem;id:report;objectName:"reportText";wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:Theme.card}}
         }
     }
+    CalendarPanel{id:datePicker;objectName:"reportDatePicker";initial:panel.day;onSelected:value=>{panel.day=value;panel.refresh()}}
     FileDialog{id:save;fileMode:FileDialog.SaveFile;defaultSuffix:"txt";onAccepted:backend.tools.exportReport(selectedFile,report.text)}
 }

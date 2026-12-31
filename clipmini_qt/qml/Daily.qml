@@ -29,8 +29,6 @@ Item {
     readonly property bool wide:width>=780
     signal summary(string value)
     signal jump(string kind,string key)
-    LazySurface{id:reports;owner:review;factory:Component{WorkReport{}}}
-    function openReport(){reports.call("openDay",day||backend.dateOffset(0))}
 
     function syncDetail(){
         if(!visible||!detailsOpen||!day)return
@@ -130,7 +128,6 @@ Item {
                     onNavigate:value=>review.changeMonth(value)
                     onToday:review.goToday()
                     onSelect:value=>review.openDate(value)
-                    onReports:review.openReport()
                 }
             }
         }
@@ -174,7 +171,6 @@ Item {
                                 onShowStarsChanged:review.starsFirst=showStars
                                 onSignSelected:sign=>review.setZodiacChoice(sign)
                                 onBackRequested:review.closeDetail()
-                                onReports:review.openReport()
                                 onSummary:value=>review.summary(value)
                                 onJump:(kind,key)=>review.jump(kind,key)
                             }

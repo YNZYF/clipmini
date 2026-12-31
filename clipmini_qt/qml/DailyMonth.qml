@@ -13,7 +13,6 @@ ColumnLayout{
     signal navigate(string value)
     signal today()
     signal select(string value)
-    signal reports()
     readonly property color recordInk:Theme.dark?"#8fe2ca":"#16765e"
     readonly property color taskInk:Theme.dark?"#f8ca8b":"#9b541a"
     readonly property color recordBg:Theme.dark?"#285b54":"#d9f0e8"
@@ -141,7 +140,6 @@ ColumnLayout{
                 Item{Layout.fillWidth:true}
                 Label{text:"休 · 班";font.pixelSize:10;color:Theme.secondary}
                 Label{text:"中国大陆";font.pixelSize:10;color:Theme.secondary}
-                GlassButton{objectName:"monthReport";text:"报表";implicitHeight:26;onClicked:monthView.reports()}
             }
         }
     }

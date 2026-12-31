@@ -314,10 +314,12 @@ class Continuity(unittest.TestCase):
             QTest.qWait(180)
 
         QTest.qWait(150)
-        for target, mode in (("focusMode", 2), ("miniMode", 1), ("normalMode", 0)):
+        self.assertIsNone(w.findChild(QObject,"focusMode"))
+        self.assertIsNone(w.findChild(QObject,"timerMode"))
+        for target, mode in (("pinMode",1),("miniMode",1),("normalMode",0)):
             click(w.findChild(QObject, "switchMode"))
             bottom = 0
-            for name in ("timerMode", "normalMode", "miniMode", "focusMode"):
+            for name in ("pinMode","normalMode","miniMode"):
                 item = w.findChild(QObject, name)
                 self.assertTrue(item.isVisible(), name)
                 self.assertGreaterEqual(item.width(), 160)
@@ -608,7 +610,8 @@ class Continuity(unittest.TestCase):
             self.assertTrue(self.panel.property("expanded"))
             self.assertEqual(self.b.work.note_text(),"切换保留记录")
             svc.keys.stop()
-        for mode in (1,2,0):
+        self.assertFalse(self.b.tools.saveMode(2))
+        for mode in (1,0):
             self.panel.setMode(mode)
             self.dispose_test_engine()
             self.store.close()
@@ -2051,13 +2054,16 @@ class Continuity(unittest.TestCase):
         self.assertTrue(w.isVisible())
         self.assertFalse(w.property("expanded"))
         w.showPanel()
-        for mode in ("miniMode","focusMode","normalMode"):
+        for mode in ("miniMode","normalMode"):
             QMetaObject.invokeMethod(w.findChild(QObject,mode),"triggered")
             QTest.qWait(50)
             self.assertEqual(w.property("mini"),mode=="miniMode")
-            self.assertEqual(w.property("pinned"),mode=="focusMode")
+            self.assertFalse(w.property("pinned"))
             self.assertEqual(self.b.work.note_text(),"切换时保留")
             if mode=="miniMode":self.assertEqual(w.height(),302)
+        QMetaObject.invokeMethod(w.findChild(QObject,"pinMode"),"triggered")
+        self.assertTrue(w.property("pinned"));self.assertTrue(self.b.tools.prefs["pinned"])
+        QMetaObject.invokeMethod(w.findChild(QObject,"pinMode"),"triggered")
         self.assertFalse(self.b.tools.prefs["pinned"])
 
     def test_drag_note_gutter_to_exact_slot(self):
@@ -2668,7 +2674,7 @@ class Continuity(unittest.TestCase):
         QTest.qWait(100)
         self.assertTrue(self.visual(self.main,"homeNotes").isVisible())
         click("mainTools")
-        self.assertTrue(self.visual(self.main,"focusEntry").isVisible())
+        self.assertIsNone(self.main.findChild(QObject,"focusEntry"))
         QTest.keyClick(self.main,Qt.Key_Escape)
         QTest.qWait(180)
         click("editSpark")

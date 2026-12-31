@@ -196,12 +196,43 @@ class Features(QObject):
             d["history"]=[v for v in items if v not in fixed]
         self.change("clipboard.order",apply)
 
+    def _search_clip(self,key):
+        # Search results carry an opaque stable id rather than a whole long
+        # clipboard entry. Revalidate against the current local history.
+        prefix="@search-clip:"
+        if not key.startswith(prefix):return key
+        digest=key[len(prefix):]
+        return next((text for bucket in ("pinned","history") for text in self.data[bucket]
+                     if self.layoutId("剪贴板|"+text)==digest),"")
+
     @Slot(str,str,result=str)
     def resultText(self,kind,key):
-        if kind=="剪贴板":return key
+        if kind=="剪贴板":return self._search_clip(key)
         if kind in ("备忘录","灵机一动"):return self.host.notebook.row(key).get("body","")
         rows=self.snippets if kind=="常用" else self.data["tasks" if kind=="待办" else "notes"]
         return next((r["text"] for r in rows if r["id"]==key),"")
+
+    @Slot(str,str,result=str)
+    @Slot(str,str,str,result=str)
+    def resultPreview(self,kind,key,query=""):
+        if kind in ("备忘录","灵机一动"):
+            row=self.host.notebook.row(key)
+            if not row:return ""
+            links="\n".join(l.get("name","") for l in row.get("links",[]))
+            value="\n\n".join(s for s in (row.get("title",""),row.get("body",""),links) if s)
+        else:value=self.resultText(kind,key)
+        return self._limited_preview(value,query)
+
+    @staticmethod
+    def _limited_preview(value,query):
+        # The preview does not lay out megabytes of wrapped text. The direct
+        # copy/open paths always resolve the complete original on demand.
+        limit=16000
+        if len(value)<=limit:return value
+        folded=value.casefold()
+        hits=[p for t in query.casefold().split() if (p:=folded.find(t))>=0]
+        start=min(max(0,min(hits)-limit//3) if hits else 0,len(value)-limit)
+        return "【仅预览部分内容；复制原内容可取得全文】\n\n"+("…\n" if start else "")+value[start:start+limit]+("\n…" if start+limit<len(value) else "")
 
     @Slot(str,result=bool)
     def rowPinned(self,key):
@@ -383,6 +414,8 @@ class Features(QObject):
         values["clip_paste_mode"]=paste_mode(values["clip_paste_mode"])
         values["dock_size"]=max(75,min(200,values["dock_size"]))
         if values["dock_face"] not in DOCK_FACES:values["dock_face"]="cloud"
+        if values["display_mode"]==2:values.update(display_mode=0,pinned=True)
+        elif values["display_mode"] not in (0,1):values["display_mode"]=0
         return values
 
     def change(self,event,fn,cloud=False):
@@ -416,7 +449,7 @@ class Features(QObject):
 
     @Slot(int,result=bool)
     def saveMode(self,mode):
-        if mode not in (0,1,2):return False
+        if mode not in (0,1):return False
         if self.prefs["display_mode"]==mode:return self.host.flush()
         return self.change("panel.mode",lambda d:d.update(floating={**self.prefs,"display_mode":mode}))
 
@@ -651,11 +684,22 @@ class Features(QObject):
                 # query returns hundreds of matches. No notebook I/O on empty search.
                 for kind in ("备忘录","灵机一动"):
                     result.extend(self.host.notebook.search_results(query,kind,40))
-        return [dict(vars(row),title=row.title[:240],sortKey=self.layoutId(row.kind+'|'+str(row.value))) for row in result]
+        rows=[]
+        for row in result:
+            key=self.layoutId(row.kind+"|"+str(row.value))
+            value="@search-clip:"+key if row.kind=="剪贴板" else row.value
+            rows.append(dict(kind=row.kind,title=search_center.excerpt(row.title,query,164),
+                             detail=search_center.excerpt(row.detail,query,150),preview=row.preview,
+                             value=value,sortKey=key))
+        return rows
 
     @Slot(str,str)
     def jump(self,kind,key):
-        if kind=="剪贴板": self.host.copyClip(key); return
+        if kind=="剪贴板":
+            value=self._search_clip(key)
+            if value:self.host.copyClip(value)
+            else:self.message.emit("该剪贴板内容已移除，请刷新搜索")
+            return
         if kind=="常用":
             for r in self.snippets:
                 if r["id"]==key: self.host.copyClip(r["text"])
@@ -1070,25 +1114,55 @@ class Features(QObject):
         current={row[0] for row in metadata}
         self._recovery_excerpts={k:v for k,v in self._recovery_excerpts.items() if k in current}
         needle=query.casefold()
-        for uid,stamp,page,day,kind in metadata:
+        def read_meta(row):
+            uid,stamp,page,day,kind=row
             task=kind=="已删除待办"
             title=pages.get(page,"原页面已移除") if page else ("待办事项" if task else "今日记录")
+            cached=self._recovery_excerpts.get(uid)
+            if cached and len(cached)==5 and cached[4]==stamp:
+                saved_day,saved_time=cached[2:4]
+            else:
+                saved_day,saved_time=datetime.fromtimestamp(stamp).isoformat(sep=" ",timespec="seconds").split(" ")
+                if cached:self._recovery_excerpts[uid]=(cached[0],saved_day[5:]+" "+saved_time,saved_day,saved_time,stamp)
+            searchable=title+" "+day+" "+kind+" "+saved_day+" "+saved_time
+            return title,saved_day,saved_time,searchable
+        info={row[0]:read_meta(row) for row in metadata}
+        needed={uid for uid,stamp,page,day,kind in metadata
+                if uid not in self._recovery_excerpts or needle and needle not in info[uid][3].casefold()}
+        # Fetch lazily in stable id order; no list of all full version bodies.
+        bodies=iter(db.execute("SELECT id,body FROM recovery ORDER BY id DESC")) if needed else iter(())
+        body=next(bodies,None)
+        for uid,stamp,page,day,kind in metadata:
+            title,saved_day,saved_time,searchable=info[uid]
             hit=self._recovery_excerpts.get(uid)
-            if hit is None or needle:
-                text=self.versionText(uid)
-                hit=(" ".join(text[:100].split())[:72],datetime.fromtimestamp(stamp).strftime("%m-%d %H:%M:%S"))
-                self._recovery_excerpts[uid]=hit
-                if needle and needle not in (title+day+kind+text).casefold():continue
-            result.append(dict(uid=uid,title=title,day=day,kind=kind,excerpt=hit[0],stamp=hit[1]))
+            if uid in needed:
+                while body and body[0]>uid:body=next(bodies,None)
+                text=self._version_text(body[1],kind,page,day) if body and body[0]==uid else ""
+                if not hit:
+                    hit=(search_center.excerpt(text,"",136),saved_day[5:]+" "+saved_time,saved_day,saved_time,stamp)
+                    self._recovery_excerpts[uid]=hit
+                if needle and needle not in (searchable+" "+text).casefold():continue
+                preview=search_center.excerpt(text,query,136) if needle else hit[0]
+            else:preview=hit[0]
+            result.append(dict(uid=uid,title=title,day=day,kind=kind,excerpt=preview,stamp=hit[1],
+                               savedDay=saved_day,savedTime=saved_time,savedStamp=stamp))
         return result
+
+    @staticmethod
+    def _version_text(body,kind,page,day):
+        rows=json.loads(body)
+        if kind=="已删除待办":return rows[0]["text"]
+        return journal.page_text(journal.page_rows(rows,dict(kind="notes",id=page),day))
 
     @Slot(int,result=str)
     def versionText(self,uid):
         row=self.host.work.store.db.execute("SELECT body,kind,page,day FROM recovery WHERE id=?",(uid,)).fetchone()
         if not row:return ""
-        rows=json.loads(row[0])
-        if row[1]=="已删除待办":return rows[0]["text"]
-        return journal.page_text(journal.page_rows(rows,dict(kind="notes",id=row[2]),row[3]))
+        return self._version_text(*row)
+
+    @Slot(int,str,result=str)
+    def versionPreview(self,uid,query):
+        return self._limited_preview(self.versionText(uid),query)
 
     @Slot(int,result=bool)
     def recover(self,uid):

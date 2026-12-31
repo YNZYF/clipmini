@@ -120,7 +120,7 @@ class PhaseTwo(unittest.TestCase):
                 self.assertFalse(main.grabWindow().isNull())
                 if section=="工作报表":
                     QTest.qWait(300)
-                    self.assertEqual(main.property("section"),"每日回顾")
+                    self.assertEqual(main.property("section"),"workspace")
                     report=main.findChild(QObject,"workReports")
                     self.assertTrue(report.property("visible"));report.close();QTest.qWait(150)
                 if os.getenv("SHOTS"):main.grabWindow().save("/tmp/"+section+".png")

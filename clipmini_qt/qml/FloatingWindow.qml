@@ -28,13 +28,12 @@ Window {
     readonly property int dockWidth: Math.round(58*dockScale)
     readonly property int dockHeight: Math.round(36*dockScale)
     readonly property bool textTab: prefs.dock_face === "text"
-    property int displayMode:[0,1,2].includes(prefs.display_mode)?prefs.display_mode:0
-    readonly property bool focusMode:displayMode===2
+    property int displayMode:[0,1].includes(prefs.display_mode)?prefs.display_mode:0
     readonly property bool mini:!floatClock.visible && displayMode===1 && !editor.taskFormOpen && !editor.popupOpen && !aiQuick.visible && !bell.opened
     readonly property bool quickMode:displayMode===1
     readonly property bool reshaping:morph.running
     WindowCorners{id:cornerMask;host:floating;radius:expanded?Theme.miniCorner:Math.round(dockHeight/2);animating:floating.reshaping}
-    property bool pinned: prefs.pinned || focusMode
+    property bool pinned:prefs.pinned
     function setMode(n){
         if(editor.composing || !backend.tools.saveMode(n))return false
         if(morph.running)settle()
@@ -482,7 +481,7 @@ Window {
             RowLayout {
                 Layout.fillWidth:true
                 Label {
-                    text:backend.focusClock.state.active?"⠿   "+(backend.focusClock.state.paused?"已暂停  ":backend.focusClock.state.rest?"休息  ":"专注  ")+backend.focusClock.state.display:floating.displayMode===1?"⠿   速记    "+backend.dateOffset(0).slice(5).replace("-"," / "):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:13; color:Theme.secondary; Layout.fillWidth:true; Layout.preferredHeight:floating.displayMode===1?28:36
+                    text:floating.displayMode===1?"⠿   速记    "+backend.dateOffset(0).slice(5).replace("-"," / "):"⠿";textFormat:Text.PlainText; elide:Text.ElideRight; font.bold:true; font.pixelSize:13; color:Theme.secondary; Layout.fillWidth:true; Layout.preferredHeight:floating.displayMode===1?28:36
                     verticalAlignment:Text.AlignVCenter
                     MouseArea {
                         id:dragTitle;objectName:"dockHandle"
@@ -536,19 +535,22 @@ Window {
                     }
                 }
                 GlassButton{
+                    objectName:"miniFocusStatus";visible:backend.focusClock.state.active;implicitHeight:29;padding:5;font.pixelSize:12
+                    text:(backend.focusClock.state.paused?"暂停 ":backend.focusClock.state.rest?"休息 ":"番茄 ")+backend.focusClock.state.display
+                    Accessible.name:"当前番茄计时";accent:true;onClicked:floatClock.begin("")
+                }
+                GlassButton{
                     implicitHeight:29;padding:6;font.pixelSize:12;objectName:"switchMode"
                     text:"工具";Accessible.name:"窗口工具";onClicked:modes.open()
                     GlassMenu{
                         id:modes
                         x:Math.min((parent.width-width)/2,floating.width-parent.mapToItem(null,0,0).x-width-9)
-                        GlassMenuItem{objectName:"layoutMini";enabled:!editor.taskFormOpen&&!(floating.writing&&miniDesk.detail);implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));text:"自由排布";onTriggered:miniBoard.present(floating.writing?miniDesk:floating.showingClips?miniClips.item:editor)}
-                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));text:"主窗";onTriggered:floating.showMain()}
-                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));text:"日程";onTriggered:bell.clicked()}
-                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));text:floating.pinned?"取消固定":"固定窗口";onTriggered:backend.tools.configure({pinned:!floating.pinned})}
-                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));objectName:"timerMode";text:"番茄计时  "+backend.focusClock.state.display;onTriggered:floatClock.begin("")}
-                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
-                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
-                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/8));objectName:"focusMode";text:"专注 · 暂停自动收起";onTriggered:floating.setMode(2)}
+                        GlassMenuItem{objectName:"layoutMini";enabled:!editor.taskFormOpen&&!(floating.writing&&miniDesk.detail);implicitHeight:Math.min(34,Math.floor((floating.height-34)/6));text:"自由排布";onTriggered:miniBoard.present(floating.writing?miniDesk:floating.showingClips?miniClips.item:editor)}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/6));text:"主窗";onTriggered:floating.showMain()}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/6));text:"日程";onTriggered:bell.clicked()}
+                        GlassMenuItem{objectName:"pinMode";implicitHeight:Math.min(34,Math.floor((floating.height-34)/6));text:floating.pinned?"取消固定":"固定窗口";onTriggered:backend.tools.configure({pinned:!floating.pinned})}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/6));objectName:"normalMode";text:"标准展开";onTriggered:floating.setMode(0)}
+                        GlassMenuItem{implicitHeight:Math.min(34,Math.floor((floating.height-34)/6));objectName:"miniMode";text:"迷你速记";onTriggered:floating.setMode(1)}
                     }
                 }
                 ReminderBell {id:bell;compact:true;visible:pending>0}

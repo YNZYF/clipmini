@@ -23,6 +23,10 @@ ColumnLayout {
     property string snippetId:""
     property bool library:section==="常用语"
     property var results:[]
+    LazySurface{id:preview;owner:root;factory:Component{SearchPreview{onOpenResult:(kind,key)=>root.navigate(kind,key)}}}
+    function showPreview(row){if(row)preview.present(row,query.text)}
+    function refreshNow(){delay.stop();refresh()}
+
     function refresh(){
         if(visible&&section==="全局搜索"){
             let rows=tools.search(query.text,scope)
@@ -36,31 +40,40 @@ ColumnLayout {
         Qt.callLater(refresh)
     }
     onScopeChanged:if(visible)Qt.callLater(refresh)
-    onVisibleChanged:if(!visible){delay.stop();results=[]}else Qt.callLater(refresh)
+    onVisibleChanged:if(!visible){delay.stop();preview.close();results=[]}else Qt.callLater(refresh)
     Connections {target:backend;function onChanged(){if(root.visible)root.refresh()}}
     Connections {target:backend.notebook;function onChanged(){if(root.visible&&root.section==="全局搜索")root.refresh()}}
-    RowLayout {
-        GlassField { id:query;objectName:"globalSearchInput";Accessible.name:"全局搜索输入";Layout.fillWidth:true;placeholderText:root.library?"搜索标题、分类和正文":"搜索记录、待办、剪贴板、灵感与笔记";onTextChanged:delay.restart()
+    RowLayout{
+        Layout.fillWidth:true;spacing:6
+        GlassField{
+            id:query;objectName:"globalSearchInput";Accessible.name:"全局搜索输入";Layout.fillWidth:true;Layout.minimumWidth:90
+            placeholderText:root.library?"搜索标题、分类和正文":"搜索所有本机内容…"
+            onTextChanged:delay.restart()
+            Keys.onDownPressed:event=>{if(matches.count){matches.currentIndex=Math.min(matches.count-1,matches.currentIndex+1);matches.positionViewAtIndex(matches.currentIndex,ListView.Contain);event.accepted=true}}
+            Keys.onUpPressed:event=>{if(matches.count){matches.currentIndex=Math.max(0,matches.currentIndex-1);matches.positionViewAtIndex(matches.currentIndex,ListView.Contain);event.accepted=true}}
+            onAccepted:if(!root.library){if(delay.running)root.refreshNow();if(matches.count)root.showPreview(matches.model[Math.max(0,matches.currentIndex)])}
             Timer{id:delay;interval:160;onTriggered:root.refresh()}
         }
-        GlassButton{objectName:"knowledgeEntry";visible:!root.library;text:"资料问答";onClicked:root.knowledgeRequested()}
-        GlassButton {visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();alias.clear();aliasError.text="";group.clear();body.clear();edit.open()}}
+        GlassButton{objectName:"searchClear";visible:!!query.text;text:"×";quiet:true;implicitWidth:29;Accessible.name:"清空搜索";onClicked:{query.clear();query.forceActiveFocus()}}
+        GlassChoice{objectName:"searchCategory";visible:!root.library;model:["全部","记录","待办","剪贴板","常用","灵机一动","备忘录"];currentIndex:model.indexOf(root.scope);Layout.preferredWidth:root.width<540?94:108;onActivated:root.scope=currentText}
+        GlassButton{objectName:"knowledgeEntry";visible:!root.library;text:"资料问答";quiet:true;onClicked:root.knowledgeRequested()}
+        GlassButton{visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();alias.clear();aliasError.text="";group.clear();body.clear();edit.open()}}
     }
     RowLayout{
-        visible:root.section==="全局搜索"
-        spacing:6
-        GlassChoice{objectName:"searchCategory";model:["全部","记录","待办","剪贴板","常用","灵机一动","备忘录"];currentIndex:model.indexOf(root.scope);Layout.preferredWidth:122;onActivated:root.scope=currentText}
+        visible:!root.library;Layout.fillWidth:true;height:18;spacing:6
+        Label{text:query.text.trim()?"搜索结果":"最近内容";font.pixelSize:12;font.bold:true;color:Theme.ink}
+        Label{text:"显示 "+matches.count+" 条";color:Theme.secondary;font.pixelSize:11}
         Item{Layout.fillWidth:true}
-        Label{text:matches.count+" 条结果";color:Theme.secondary;font.pixelSize:12}
+        Label{visible:root.width>=560;text:"点击预览 · ↑↓ 回车";font.pixelSize:11;color:Theme.hint}
     }
     property string scope:"全部"
     ListView {
         id:matches;objectName:"globalSearchResults"
         property var orderBoard:HoldOrder{host:matches}
-        ScrollBar.vertical:ScrollBar{}
+        ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded}
         Label{visible:root.section==="全局搜索" && !matches.count;anchors.centerIn:parent;color:Theme.secondary;text:query.text.trim()?"没有匹配结果，试试其他关键词或分类":"输入关键词查找内容"}
-        onModelChanged:positionViewAtBeginning()
-        Layout.fillWidth:true; Layout.fillHeight:true;spacing:7;clip:true
+        onModelChanged:{currentIndex=count?0:-1;positionViewAtBeginning()}
+        Layout.fillWidth:true; Layout.fillHeight:true;spacing:2;clip:true;currentIndex:-1
         model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):root.results
         delegate:Rectangle {
             required property var modelData
@@ -68,8 +81,8 @@ ColumnLayout {
             required property int index
             z:searchActions.moving?10:1
             transform:OrderShift{rail:searchActions}
-            width:ListView.view.width-8;height:root.library?76:Math.max(76,summary.implicitHeight+26);radius:14
-            color:root.library?"transparent":hit.hovered?Theme.hover:Theme.card
+            width:ListView.view.width-6;height:root.library?70:56;radius:10
+            color:root.library?"transparent":hit.hovered||matches.currentIndex===index&&query.activeFocus?Theme.hover:Theme.card
             HoverHandler{id:hit}
             SwipeRail{
                 id:searchActions;anchors.fill:parent;orderBoard:matches.orderBoard;rowIndex:resultRow.index
@@ -80,34 +93,43 @@ ColumnLayout {
                 }
                 tag:"search";canPin:false;canDelete:false;visible:!root.library
                 caption:resultRow.modelData.title
-                tools:resultRow.modelData.kind==="剪贴板"?["复制","收藏","贴桌面"]:["打开","复制","转记录","转待办","贴桌面"].filter(t=>!(resultRow.modelData.kind==="待办"&&t==="转待办")&&!(resultRow.modelData.kind==="记录"&&t==="转记录")&&!(resultRow.modelData.kind==="常用"&&t==="打开"))
+                tools:resultRow.modelData.kind==="剪贴板"?["预览","复制","收藏","贴桌面"]:["预览","打开","复制","转记录","转待办","贴桌面"].filter(t=>!(resultRow.modelData.kind==="待办"&&t==="转待办")&&!(resultRow.modelData.kind==="记录"&&t==="转记录")&&!(resultRow.modelData.kind==="常用"&&t==="打开"))
                 onAction:label=>{
-                    let r=resultRow.modelData,v=root.tools.resultText(r.kind,r.value)
-                    if(label==="打开"){root.navigate(r.kind,r.value)}
-                    else if(label==="复制")backend.copyClip(v)
+                    let r=resultRow.modelData
+                    if(label==="预览"){root.showPreview(r);return}
+                    if(label==="打开"){root.navigate(r.kind,r.value);return}
+                    let v=root.tools.resultText(r.kind,r.value)
+                    if(!v){backend.tools.message("原内容已移除或为空");return}
+                    if(label==="复制")backend.copyClip(v)
                     else if(label==="收藏")backend.memory.collect(v)
                     else if(label==="贴桌面"){let a=root.tools.clipArea();backend.desktopPins.pinClip(v,"",a.cx,a.cy)}
                     else root.tools.transfer(label==="转待办"?"tasks":"notes",v)
                 }
             }
             EntryRule{visible:root.library}
-            RowLayout {
-                anchors.fill:parent;anchors.margins:12;spacing:12;opacity:1-searchActions.openFraction
-                Rectangle{visible:!root.library;implicitWidth:56;implicitHeight:26;radius:8;color:modelData.kind==="待办"?Theme.pinButton:Theme.field
-                    Label{anchors.centerIn:parent;text:resultRow.modelData.kind||"";font.pixelSize:12;color:resultRow.modelData.kind==="待办"?Theme.success:Theme.accent}}
-                ColumnLayout {
-                    id:summary;spacing:5;Layout.fillWidth:true
-                    Label {Layout.fillWidth:true;text:modelData.title;wrapMode:Text.Wrap;maximumLineCount:root.library?1:3;lineHeight:1.16;textFormat:Text.PlainText;elide:Text.ElideRight;font.pixelSize:15;color:Theme.ink}
-                    Label {Layout.fillWidth:true;text:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):(modelData.detail||"");textFormat:Text.PlainText;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:13;visible:!!text}
+            RowLayout{
+                anchors.fill:parent;anchors.leftMargin:9;anchors.rightMargin:9;anchors.topMargin:4;anchors.bottomMargin:4;spacing:8;opacity:1-searchActions.openFraction
+                Rectangle{
+                    visible:!root.library;Layout.preferredWidth:54;Layout.preferredHeight:23;radius:6
+                    color:modelData.kind==="待办"?Theme.pinButton:Theme.field
+                    Label{anchors.centerIn:parent;text:resultRow.modelData.kind||"";font.pixelSize:11;font.weight:Font.Medium;color:resultRow.modelData.kind==="待办"?Theme.success:Theme.accent}
                 }
-                MoveGrip{rail:searchActions;objectName:"searchActionGrip"+resultRow.index}
-                GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
-                GlassButton {
-                    objectName:"searchOpen"+resultRow.index;quiet:!root.library;accent:!root.library;text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
-                    onClicked:{
-                        if(root.library) backend.copyClip(modelData.text)
-                        else root.navigate(modelData.kind,modelData.value)
+                ColumnLayout{
+                    id:summary;spacing:2;Layout.fillWidth:true;Layout.minimumWidth:0
+                    SearchMark{objectName:"searchResultTitle"+resultRow.index;Layout.fillWidth:true;plain:modelData.title||"";needle:query.text;font.pixelSize:14;font.weight:Font.Medium}
+                    SearchMark{
+                        objectName:"searchResultDetail"+resultRow.index;Layout.fillWidth:true
+                        plain:root.library?((root.tools.aliases[modelData.id]?"/"+root.tools.aliases[modelData.id]+"  ":"")+modelData.group+" · "+modelData.text):[modelData.detail,modelData.preview].filter(Boolean).join(" · ")
+                        needle:query.text;color:Theme.secondary;font.pixelSize:11
                     }
+                    TapHandler{enabled:!root.library&&!searchActions.moving&&!searchActions.reveal;onTapped:{matches.currentIndex=resultRow.index;root.showPreview(resultRow.modelData)}}
+                }
+                MoveGrip{rail:searchActions;objectName:"searchActionGrip"+resultRow.index;implicitWidth:25;implicitHeight:29}
+                GlassButton{visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
+                GlassButton{
+                    objectName:"searchOpen"+resultRow.index;quiet:true;text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
+                    implicitHeight:28;padding:5;font.pixelSize:12
+                    onClicked:if(root.library)backend.copyClip(modelData.text);else root.navigate(modelData.kind,modelData.value)
                 }
             }
         }

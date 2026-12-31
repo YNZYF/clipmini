@@ -18,7 +18,6 @@ ColumnLayout{
     signal summary(string value)
     signal jump(string kind,string key)
     signal backRequested()
-    signal reports()
     function saveOrder(keys){
         if(backend.tools.storePlacement("daily-order:"+day,keys.length?{order:keys}:{}))localOrder=keys
     }
@@ -36,7 +35,6 @@ ColumnLayout{
         Layout.fillWidth:true;spacing:6
         GlassButton{objectName:"reviewBackToMonth";text:"‹ 月历";quiet:true;implicitHeight:33;onClicked:review.backRequested()}
         Item{Layout.fillWidth:true}
-        GlassButton{objectName:"dayReport";text:"报表";implicitHeight:30;onClicked:review.reports()}
         ActionShelf{label:"回顾操作"
             GlassButton{visible:review.localOrder.length>0;text:"恢复时间顺序";onClicked:review.saveOrder([])}
             GlassButton{quiet:true;text:"AI 日报";enabled:review.entries.length>0&&!backend.assistant.panelOpen;onClicked:review.summary(review.material())}

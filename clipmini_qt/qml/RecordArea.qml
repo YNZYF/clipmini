@@ -357,7 +357,7 @@ TextArea{
                 height:mark.height+field.entrySpace
                 readonly property string value:field.text.slice(mark.modelData.pos,mark.modelData.end-1)
                 caption:reveal>0?value:""
-                tools:["复制","转待办","专注","AI","贴桌面","关联","选中","文字编辑"]
+                tools:["复制","转待办","AI","贴桌面","关联","选中","文字编辑"]
                 canPin:!!key;canDelete:!!key
                 onAction:label=>{
                     if(label==="选中"){field.forceActiveFocus();field.select(mark.modelData.pos,mark.modelData.end-1)}

@@ -43,10 +43,12 @@ ApplicationWindow {
         main.navigate("全局搜索")
         Qt.callLater(()=>knowledge.call("openSearch",searchPage.searchText))
     }
+    LazySurface{id:reports;owner:main;factory:Component{WorkReport{}}}
     function openReports(){
         if(!backend.flush())return
-        main.navigate("每日回顾")
-        Qt.callLater(()=>dayPage.openReport())
+        if(backend.kind!=="notes"&&!backend.tools.switchSpace(backend.tools.space,"notes"))return
+        main.section="workspace"
+        reports.call("openDay",backend.day)
     }
     function openResult(kind,value){
         if(kind==="备忘录"||kind==="灵机一动"){
@@ -217,13 +219,13 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Label { visible:main.width>870; text: backend.syncStatus; font.pixelSize: 11; color:Theme.secondary }
                 GlassButton{
-                    visible:backend.focusClock.state.active
-                    text:(backend.focusClock.state.paused?"暂停 ":backend.focusClock.state.rest?"休息 ":"专注 ")+backend.focusClock.state.display
+                    objectName:"focusStatus";visible:backend.focusClock.state.active
+                    text:(backend.focusClock.state.paused?"暂停 ":backend.focusClock.state.rest?"休息 ":"番茄 ")+backend.focusClock.state.display
                     quiet:true;accent:true;implicitHeight:30;font.pixelSize:12
                     onClicked:main.openFocus()
                 }
                 GlassButton{objectName:"quickCommands";text:main.narrow?"指令":"快捷指令";glyph:main.narrow?"":"search";font.pixelSize:12;implicitHeight:30;onClicked:main.openCommands();ToolTip.visible:hovered;ToolTip.text:"快捷指令 · Ctrl+K"}
-                ActionShelf{id:mainTools;objectName:"mainTools";text:opened?"收起":"更多";label:"布局、AI、专注与日程";cell:125
+                ActionShelf{id:mainTools;objectName:"mainTools";text:opened?"收起":"更多";label:"布局、AI与日程";cell:125
                 GlassButton{
                     objectName:"layoutMain"
                     visible:["workspace","clips","每日回顾","全局搜索","灵机一动","备忘录","恢复中心"].includes(main.section)&&
@@ -234,7 +236,6 @@ ApplicationWindow {
                         main.section==="每日回顾"?dayPage:main.section==="全局搜索"?searchPage:main.section==="恢复中心"?recoveryPage:papers)
                 }
                 GlassButton{text:"AI 对话";onClicked:main.openDesk()}
-                GlassButton{objectName:"focusEntry";visible:!backend.focusClock.state.active;text:backend.focusClock.state.display;onClicked:main.openFocus()}
                 ReminderBell {}
                 GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"复制日报";onClicked:main.copyDaily()}
                 }
@@ -246,7 +247,7 @@ ApplicationWindow {
                 section:main.section==="workspace"?(backend.kind==="notes"?"notes":"tasks"):
                     ({"clips":"clips","每日回顾":"review","全局搜索":"search","灵机一动":"spark","备忘录":"memo",
                       "恢复中心":"recovery","格式转换":"conversion","工作报表":"reports","常用语":"snippets"}[main.section]||"")
-                Editor { id:editor; onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
+                Editor { id:editor; onReportRequested:main.openReports();onQuickEdited:if(waterLayer.item)waterLayer.item.react(); visible:main.section==="workspace"; Layout.fillWidth:true; Layout.fillHeight:true }
                 Clips { id:historyPage;visible:main.section==="clips";Layout.fillWidth:true;Layout.fillHeight:true }
                 Loader{
                     id:conversionLoader

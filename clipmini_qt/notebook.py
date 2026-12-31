@@ -75,7 +75,7 @@ class Notebook(QObject):
     def search_results(self,query,kind="",limit=40):
         if not query.strip():return []
         from datetime import date,datetime,timedelta
-        from search_center import Result
+        from search_center import Result,excerpt
         terms=query.casefold().split();days=set()
         today=date.today()
         for token,day in (("今天",today),("昨天",today-timedelta(days=1))):
@@ -93,8 +93,9 @@ class Notebook(QObject):
             names=" ".join(l.get("name","") for l in r.get("links",[]))
             combined=" ".join((r["title"],r["body"],r["group"],r["tags"],names,day)).casefold()
             if not all(t in combined for t in terms):continue
-            result.append(Result(category,(r["title"] or r["body"] or names or "未命名")[:192],
-                                 " · ".join(x for x in (day,r["group"],r["body"][:144]) if x),r["uid"]))
+            result.append(Result(category,excerpt(r["title"] or r["body"] or names or "未命名",query,144),
+                                 " · ".join(x for x in (day,r["group"],r["tags"]) if x),r["uid"],
+                                 excerpt((r["body"]+" "+names).strip(),query,132)))
             if len(result)>=limit:break
         return result
 

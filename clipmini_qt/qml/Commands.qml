@@ -5,12 +5,12 @@ import QtQuick.Layouts
 Popup {
     id:box
     objectName:"commands"
-    parent:Overlay.overlay;anchors.centerIn:parent;modal:true;padding:16
+    parent:Overlay.overlay;anchors.centerIn:parent;modal:true;focus:true;padding:16
     width:Math.min(610,parent.width-40);height:Math.min(492,parent.height-48)
     property var host
     property var actions:[
         ["今日记录","notes","写记录 日报"],["待办事项","tasks","任务 提醒"],
-        ["剪贴板","clips","复制 图片"],["今时今日","每日回顾","每日回顾 时间轴 日历 星座"],["全局搜索","全局搜索","查找 搜索"],["格式转换","格式转换","转盘 文件"],["恢复中心","恢复中心","版本 找回"],
+        ["剪贴板","clips","复制 图片"],["今时今日","每日回顾","每日回顾 时间轴 日历 星座"],["全局搜索","全局搜索","查找 搜索"],["格式转换","格式转换","转盘 文件 convert conversion"],["恢复中心","恢复中心","版本 找回"],
         ["灵机一动","灵机一动","收集 灵感"],["备忘录","备忘录","笔记"],["常用语","常用语","短语"],["工作报表","工作报表","周报"],
         ["独立 AI 对话","ai","聊天"],["知识库","knowledge","检索"],["截图","screenshot","截取 屏幕"],["番茄专注","focus","计时"],["贴签与分区","pins","桌面"],["复制日报","dailyCopy","报表"],["收起到悬浮窗","float","贴边"],
         ["设置","settings","外观 快捷键"]]
@@ -39,7 +39,13 @@ Popup {
         host.section="workspace"
         host.focusEditor(row.kind,row.value)
     }
-    onOpened:{input.clear();refresh();input.forceActiveFocus()}
+    function focusCommand(){
+        if(!box.visible)return
+        const win=input.Window.window
+        if(win&&win!==box.host){win.raise();win.requestActivate()}
+        input.forceActiveFocus()
+    }
+    onOpened:{input.clear();refresh();focusCommand();Qt.callLater(focusCommand)}
     onClosed:{delay.stop();results.model=[];input.clear()}
     Timer{id:delay;interval:140;onTriggered:if(box.visible)box.refresh()}
     popupType:Qt.platform.os==="windows" && Qt.platform.pluginName==="windows" ? Popup.Window : Popup.Item

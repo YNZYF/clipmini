@@ -34,11 +34,15 @@ class LeanUI(unittest.TestCase):
         box=self.main.findChild(QObject,"commands")
         self.assertTrue(box.property("visible"))
         entry=self.main.findChild(QObject,"commandInput")
-        entry.forceActiveFocus()
-        self.b.clipboard.setText("格式转换");QTest.keyClick(entry.window() or self.main,Qt.Key_V,Qt.ControlModifier)
+        # The native Windows popup is a separate window: type into that
+        # actual focused field, without making the test depend on a global
+        # clipboard update across competing hosted desktop fixtures.
+        win=entry.window() or self.main
+        self.assertTrue(entry.hasActiveFocus())
+        for key in (Qt.Key_C,Qt.Key_O,Qt.Key_N,Qt.Key_V,Qt.Key_E,Qt.Key_R,Qt.Key_T):QTest.keyClick(win,key)
         QTest.qWait(220)
-        self.assertEqual(entry.property("text"),"格式转换")
-        QTest.keyClick(entry.window() or self.main,Qt.Key_Return);QTest.qWait(200)
+        self.assertEqual(entry.property("text"),"convert")
+        QTest.keyClick(win,Qt.Key_Return);QTest.qWait(200)
         self.assertEqual(self.main.property("section"),"格式转换")
         self.click("sideNav0")
         self.click("mainFindNote");QTest.keyClick(self.main,Qt.Key_Escape);QTest.qWait(160)

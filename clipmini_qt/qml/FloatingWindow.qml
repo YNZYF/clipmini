@@ -183,8 +183,8 @@ Window {
     readonly property int restY:Math.min(area.y+area.h-height,Math.max(area.y,dockY+(freeY-dockY)*freeWeight))
     Binding {target:floating;property:"x";value:floating.restX;when:!floating.moving;restoreMode:Binding.RestoreNone}
     Binding {target:floating;property:"y";value:floating.restY;when:!floating.moving;restoreMode:Binding.RestoreNone}
-    LayoutBoard{id:miniBoard;compact:true}
-    FocusPanel{id:floatClock}
+    LazySurface{id:miniBoard;owner:floating;factory:Component{LayoutBoard{compact:true}}}
+    LazyFocus{id:floatClock;owner:floating;objectName:"miniFocusSurface"}
     function showPanel() { openPanel(false) }
     // Only transform the scene. Native geometry changes once per completed toggle.
     property real miniPhase:1

@@ -16,17 +16,56 @@ class Notebook(QObject):
         self.selected.connect(self.finishSelection)
         self.base=host.folder/"qingyan-notebook"
         self.busy=False
-        self.items={}
-        for p in self.base.glob("*.json"):
-            try:
-                row=json.loads(p.read_text("utf-8"))
-                if row["uid"]==p.stem:self.items[p.stem]=row
-            except (OSError,ValueError,KeyError,TypeError):
-                host.log.warning("Unreadable notebook item")
+        self._items=None
+        self._catalog=None
+
+    @property
+    def items(self):
+        # Loading every rich document on startup is unnecessary for notes,
+        # clipboard and screenshot users. Keep the same local source of truth.
+        if self._items is None:
+            rows={}
+            for p in self.base.glob("*.json"):
+                try:
+                    row=json.loads(p.read_text("utf-8"))
+                    if row["uid"]==p.stem:rows[p.stem]=row
+                except (OSError,ValueError,KeyError,TypeError):
+                    self.host.log.warning("Unreadable notebook item")
+            self._items=rows
+        return self._items
 
     @Property("QVariantList",notify=changed)
     def rows(self):
         return sorted(self.items.values(),key=lambda r:(r["star"],r["stamp"]),reverse=True)
+
+    @Property("QVariantList",notify=changed)
+    def catalog(self):
+        # The wall only needs a bounded preview. Do not copy full rich HTML,
+        # floating-image coordinates and long bodies into both QML desks.
+        defaults=dict(uid="",hue=-1,book=False,star=False,trash=False,title="",group="",tags="",kind="文字",links=[],stamp=0)
+        if self._catalog is None:
+            self._catalog=[dict({k:r.get(k,v) for k,v in defaults.items()},body=(r.get("body") or "")[:192],
+                                hasPictures=bool(r.get("floats") or "<img" in r.get("rich",""))) for r in self.rows]
+        return self._catalog
+
+    @Slot(str,result="QVariantMap")
+    def row(self,uid):
+        return self.items.get(uid,{})
+
+    @Slot(str,bool,result="QStringList")
+    def matchingIds(self,query,basic=False):
+        needle=query.strip().lower()
+        if not needle:return list(self.items)
+        def text(r):
+            fields=[r.get("title",""),r.get("body",""),r.get("tags","")]
+            if not basic:fields.extend([r.get("group","")," ".join(l.get("name","") for l in r.get("links",[]))])
+            return " ".join(fields).lower()
+        return [r["uid"] for r in self.items.values() if needle in text(r)]
+
+    @Slot(str,"QVariantMap",result=bool)
+    def patch(self,uid,changes):
+        prior=self.items.get(uid)
+        return bool(prior and self.put(dict(prior,**changes)))
 
     @Slot("QVariantMap",result=str)
     def put(self,data):
@@ -44,6 +83,7 @@ class Notebook(QObject):
             self.notice.emit("保存失败，请检查本机磁盘")
             return ""
         self.items[uid]=row
+        self._catalog=None
         self.changed.emit()
         return uid
 

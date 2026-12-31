@@ -250,24 +250,31 @@ class Controller(QObject):
         return [dict(t, options=opts.get(t["id"],{}), clock=opts.get(t["id"],{}).get("reminder",""),
                      lead=opts.get(t["id"],{}).get("lead_minutes",0))
                 for t in sorted(self.work.rows(), key=lambda t: (t["id"] not in self.work.data.get("row_pins",[]),t.get("position",10**9),bool(t["completed"]),t["due"] or "9999"))] if self.kind=="tasks" else []
-    @Property("QVariantList", notify=clipsChanged)
-    def clips(self):
-        data = self.work.data
+    def _ordered_clips(self):
+        data=self.work.data
         slots=data.get("clip_slots",[])
         count=len(data["history"])+len(data["pinned"])
         positions={i for i in slots if type(i) is int and 0<=i<count} if isinstance(slots,list) else set()
         if len(positions)!=len(data["pinned"]):positions=set(range(len(data["pinned"])))
         fixed,normal=iter(data["pinned"]),iter(data["history"])
-        return [dict(text=t,pinned=i in positions,image=self.image_url(t),category=search_center.clip_kind(t),
-                     detail=classify(t),tags=data.get("clip_tags",{}).get(t,[]))
-                for i in range(count) for t in (next(fixed if i in positions else normal),)]
+        return ((next(fixed if i in positions else normal),i in positions) for i in range(count))
+
+    @Property("QVariantList", notify=clipsChanged)
+    def clips(self):
+        tags=self.work.data.get("clip_tags",{})
+        return [dict(text=t,pinned=pinned,image=self.image_url(t),category=search_center.clip_kind(t),
+                     detail=classify(t),tags=tags.get(t,[])) for t,pinned in self._ordered_clips()]
+
     @Slot(str,result="QVariantList")
     def searchClipPositions(self,query):
         terms=query.lower().split()
         if not terms:return list(range(len(self.work.data["history"])+len(self.work.data["pinned"])))
+        tags=self.work.data.get("clip_tags",{})
+        # Searching needs only text and tags, not image paths, category
+        # classification and an entire QVariant projection for every keystroke.
         found=[]
-        for i,row in enumerate(self.clips):
-            body=(row["text"]+" "+" ".join(row["tags"])).lower()
+        for i,(value,_) in enumerate(self._ordered_clips()):
+            body=(value+" "+" ".join(tags.get(value,[]))).lower()
             if all(word in body for word in terms):found.append(i)
         return found
 

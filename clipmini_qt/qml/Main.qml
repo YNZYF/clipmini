@@ -36,8 +36,14 @@ ApplicationWindow {
         gesturePolicy:TapHandler.DragThreshold
         onPressedChanged:if(pressed)Theme.themeOrigin=Qt.point(point.position.x/main.width,point.position.y/main.height)
     }
-    Knowledge{id:knowledge;onAsk:value=>desk.launch(value,false,12)}
-    Shortcut{sequence:"Ctrl+Shift+F";onActivated:if(backend.flush())knowledge.open()}
+    LazySurface{id:knowledge;owner:main;property int lastRange:1;factory:Component{Knowledge{dateRange:knowledge.lastRange;onAsk:value=>desk.launch(value,false,12)}}
+        onReleasing:surface=>knowledge.lastRange=surface.dateRange}
+    function openKnowledge(){if(backend.flush())knowledge.open()}
+    function openScreenshot(){screenshot.begin()}
+    function openFocus(){clockPanel.begin("")}
+    function openPins(){pinManager.open()}
+    function copyDaily(){if(backend.flush()){backend.copyClip(backend.tools.report("日报"));backend.tools.message("已复制日报")}}
+    Shortcut{sequence:"Ctrl+Shift+F";onActivated:main.openKnowledge()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
     title: "轻延 · 3.0.51"
@@ -73,6 +79,7 @@ ApplicationWindow {
     property var memoTarget:null
     readonly property bool narrow:width<825
     property string section: "workspace"
+    function navigate(target){if(backend.flush())main.section=target}
     onClosing: function(close) {
         close.accepted=false
         if(backend.flush()){main.hide();floating.startDocked();floating.settle()}
@@ -157,22 +164,22 @@ ApplicationWindow {
                     selection:main.section==="workspace"?(backend.kind==="notes"?"今日记录":"待办事项"):main.section==="clips"?"剪贴板":main.section
                     NavKey{objectName:"sideNav0";text:"今日记录";glyph:"note";accent:main.section==="workspace"&&backend.kind==="notes";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
                     NavKey{objectName:"sideNav1";text:"待办事项";glyph:"check";accent:main.section==="workspace"&&backend.kind==="tasks";onClicked:if(backend.tools.switchSpace(backend.tools.space,"tasks"))main.section="workspace"}
-                    NavKey{objectName:"sideNav2";text:"剪贴板";glyph:"clip";accent:main.section==="clips";onClicked:if(backend.flush())main.section="clips"}
-                    NavKey{objectName:"sideNav3";text:"今时今日";navKey:"每日回顾";glyph:"review";accent:main.section==="每日回顾";onClicked:if(backend.flush())main.section="每日回顾"}
-                    NavKey{objectName:"sideNav4";text:"全局搜索";glyph:"search";accent:main.section==="全局搜索";onClicked:if(backend.flush())main.section="全局搜索"}
-                    NavKey{objectName:"sideNav5";text:"灵机一动";glyph:"idea";accent:main.section==="灵机一动";onClicked:if(backend.flush())main.section="灵机一动"}
-                    NavKey{objectName:"sideNav6";text:"备忘录";glyph:"memo";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:if(backend.flush())main.section="备忘录"}
-                    NavKey{objectName:"sideNav7";text:"恢复中心";glyph:"history";accent:main.section==="恢复中心";onClicked:if(backend.flush())main.section="恢复中心"}
-                    NavKey{objectName:"sideNav8";text:"格式转换";glyph:"convert";accent:main.section==="格式转换";onClicked:if(backend.flush())main.section="格式转换"}
+                    NavKey{objectName:"sideNav2";text:"剪贴板";glyph:"clip";accent:main.section==="clips";onClicked:main.navigate("clips")}
+                    NavKey{objectName:"sideNav3";text:"今时今日";navKey:"每日回顾";glyph:"review";accent:main.section==="每日回顾";onClicked:main.navigate("每日回顾")}
+                    NavKey{objectName:"sideNav4";text:"全局搜索";glyph:"search";accent:main.section==="全局搜索";onClicked:main.navigate("全局搜索")}
+                    NavKey{objectName:"sideNav5";text:"灵机一动";glyph:"idea";accent:main.section==="灵机一动";onClicked:main.navigate("灵机一动")}
+                    NavKey{objectName:"sideNav6";text:"备忘录";glyph:"memo";accent:main.section==="备忘录"||papers.dragRow!==null;Component.onCompleted:main.memoTarget=this;onClicked:main.navigate("备忘录")}
+                    NavKey{objectName:"sideNav7";text:"恢复中心";glyph:"history";accent:main.section==="恢复中心";onClicked:main.navigate("恢复中心")}
+                    NavKey{objectName:"sideNav8";text:"格式转换";glyph:"convert";accent:main.section==="格式转换";onClicked:main.navigate("格式转换")}
                 }
                 Item { Layout.fillHeight: true }
                 Rectangle{Layout.fillWidth:true;implicitHeight:1;color:Theme.divider}
                 RowLayout{
                     Layout.fillWidth:true;spacing:4
-                    GlassButton{Layout.fillWidth:true;glyph:main.narrow?"":"settings";text:"设置";quiet:main.section!=="settings";accent:main.section==="settings";onClicked:if(backend.flush())main.section="settings"}
-                    ActionShelf{label:"截图、桌面与窗口";cell:130
-                        GlassButton{text:"截图";onClicked:screenshot.begin()}
-                        GlassButton{text:"贴签与分区 "+pinManager.count+"/20";onClicked:pinManager.open()}
+                    GlassButton{Layout.fillWidth:true;glyph:main.narrow?"":"settings";text:"设置";quiet:main.section!=="settings";accent:main.section==="settings";onClicked:main.navigate("settings")}
+                    ActionShelf{label:"截图、桌面与窗口";text:opened?"收起":"系统";cell:130
+                        GlassButton{text:"截图";onClicked:main.openScreenshot()}
+                        GlassButton{text:"贴签与分区 "+pinManager.count+"/20";onClicked:main.openPins()}
                         GlassButton{text:"收起到悬浮窗";onClicked:main.openPanel()}
                         GlassButton{text:"退出轻延";destructive:true;onClicked:main.quitSafely()}
                     }
@@ -195,7 +202,7 @@ ApplicationWindow {
                     visible:backend.focusClock.state.active
                     text:(backend.focusClock.state.paused?"暂停 ":backend.focusClock.state.rest?"休息 ":"专注 ")+backend.focusClock.state.display
                     quiet:true;accent:true;implicitHeight:30;font.pixelSize:12
-                    onClicked:clockPanel.begin("")
+                    onClicked:main.openFocus()
                 }
                 GlassButton{
                     objectName:"layoutMain"
@@ -206,14 +213,14 @@ ApplicationWindow {
                     onClicked:board.present(main.section==="workspace"?editor:main.section==="clips"?historyPage:
                         main.section==="每日回顾"?dayPage:main.section==="全局搜索"?searchPage:main.section==="恢复中心"?recoveryPage:papers)
                 }
-                ActionShelf{id:mainTools;objectName:"mainTools";label:"快捷指令、知识库、AI、专注与日程";cell:125
-                GlassButton{text:"快捷指令  Ctrl+K";onClicked:main.openCommands()}
-                GlassButton{text:"知识库";onClicked:if(backend.flush())knowledge.open()}
+                GlassButton{objectName:"quickCommands";text:main.narrow?"指令":"快捷指令";glyph:main.narrow?"":"search";font.pixelSize:12;implicitHeight:30;onClicked:main.openCommands();ToolTip.visible:hovered;ToolTip.text:"快捷指令 · Ctrl+K"}
+                ActionShelf{id:mainTools;objectName:"mainTools";text:opened?"收起":"更多";label:"知识库、AI、专注与日程";cell:125
+                GlassButton{text:"知识库";onClicked:main.openKnowledge()}
                 GlassButton{text:"AI 对话";onClicked:main.openDesk()}
-                GlassButton{objectName:"focusEntry";text:backend.focusClock.state.display;accent:backend.focusClock.state.active;onClicked:clockPanel.begin("")}
+                GlassButton{objectName:"focusEntry";visible:!backend.focusClock.state.active;text:backend.focusClock.state.display;onClicked:main.openFocus()}
                 ReminderBell {}
-                GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"工作报表";onClicked:if(backend.flush())main.section="工作报表"}
-                GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"复制日报";onClicked:if(backend.flush()){backend.copyClip(backend.tools.report("日报"));backend.tools.message("已复制日报")}}
+                GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"工作报表";onClicked:main.navigate("工作报表")}
+                GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"复制日报";onClicked:main.copyDaily()}
                 }
             }
             PageBar {onDetach:key=>main.detachPage(key);onQuickMenu:editor.openAssistant();onRequestAssistant:editor.openAssistant(); visible:main.section==="workspace"; Layout.fillWidth:true; }
@@ -243,12 +250,31 @@ ApplicationWindow {
                 // the page after the first real visit, including any draft.
                 Loader{
                     id:preferences;objectName:"settingsLoader"
-                    property bool visited:false
-                    active:main.section==="settings"||visited
+                    property bool retained:false
+                    property string rememberedGroup:""
+                    property real rememberedY:0
+                    active:visible||retained
                     visible:main.section==="settings"
                     Layout.fillWidth:true;Layout.fillHeight:true
                     source:active?"Preferences.qml":""
-                    onLoaded:visited=true
+                    onLoaded:{
+                        retained=true
+                        item.expandedGroup=rememberedGroup
+                        Qt.callLater(()=>{if(item&&visible)item.contentItem.contentY=Math.min(rememberedY,Math.max(0,item.contentItem.contentHeight-item.availableHeight))})
+                    }
+                    onVisibleChanged:{
+                        if(visible){settingsIdle.stop();retained=true}
+                        else if(retained)settingsIdle.restart()
+                    }
+                    Connections{target:preferences.item;ignoreUnknownSignals:true
+                        function onCanReleaseChanged(){if(preferences.item.canRelease&&!preferences.visible)settingsIdle.restart()}
+                    }
+                    Timer{id:settingsIdle;interval:5000;repeat:false;onTriggered:{
+                        if(preferences.visible||!preferences.item||!preferences.item.canRelease)return
+                        preferences.rememberedGroup=preferences.item.expandedGroup
+                        preferences.rememberedY=preferences.item.contentItem.contentY
+                        preferences.retained=false
+                    }}
                 }
                 Daily {
                     id:dayPage
@@ -308,9 +334,9 @@ ApplicationWindow {
     }
     Connections{target:backend.conversion;function onPanelRequested(){main.restoreMain();main.section="格式转换"}
         function onNotice(value){if(main.visible){toast.text=value;toastTimer.restart()}}}
-    LayoutBoard{id:board}
-    FocusPanel{id:clockPanel}
-    Commands{id:commands;host:main}
+    LazySurface{id:board;owner:main;factory:Component{LayoutBoard{}}}
+    LazyFocus{id:clockPanel;owner:main;objectName:"mainFocusSurface"}
+    LazySurface{id:commands;owner:main;factory:Component{Commands{host:main}}}
     function focusEditor(kind,key){
         Qt.callLater(()=>{
             if(kind==="记录")editor.focusNote(key)
@@ -333,16 +359,18 @@ ApplicationWindow {
         Connections{target:backend.tools;function onMessage(value){toast.text=value;toastTimer.restart()}}
     }
     PinManager{id:pinManager}
-    Screenshot{id:screenshot;onAnalyze:mode=>desk.launch("",false,mode)}
+    LazySurface{id:screenshot;owner:main;objectName:"screenshotSurface";property int lastSize:18;property string lastInk:"#ff453a";factory:Component{Screenshot{fontSize:screenshot.lastSize;ink:screenshot.lastInk;onAnalyze:mode=>desk.launch("",false,mode)}}
+        onReleasing:surface=>{screenshot.lastSize=surface.fontSize;screenshot.lastInk=surface.ink}}
     Connections{target:backend.services;function onScreenshotRequested(){screenshot.begin()}}
     Connections{target:backend.desktopPins;function onMessage(value){toast.text=value;toastTimer.restart()}}
-    Region{
-        id:region
+    LazySurface{
+        id:region;owner:main;factory:Component{Region{
         onSelected:box=>{
             if(backend.assistant.panelOpen || backend.assistant.busy)return
             if(!backend.tools.readRegion(box)){backend.tools.message("截图失败，请检查屏幕权限或缩小范围");return}
             desk.launch("",false,11)
         }
+        }}
     }
     Connections{target:backend.services;function onRegionRequested(){region.begin()}}
     Component{id:sheetWindow;PageWindow{}}
@@ -368,7 +396,7 @@ ApplicationWindow {
         w.dismissed.connect(()=>{windows=windows.filter(x=>x!==w)})
         w.show();w.raise();w.requestActivate()
     }
-    DeskChat{id:desk}
+    LazySurface{id:desk;owner:main;factory:Component{DeskChat{}}}
     function openDesk(){desk.launch("",false)}
     Shortcut{sequence:"Ctrl+Shift+J";onActivated:main.openDesk()}
     Connections{target:backend.services;function onSelectionReady(text){desk.launch(text,true)}}

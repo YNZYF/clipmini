@@ -12,27 +12,28 @@ ColumnLayout {
         }))}
     }
     function openPlaced(uid){
-        let row=db.rows.find(r=>r.uid===uid)
-        if(row)inspect(row)
+        let row=db.row(uid)
+        if(row.uid)inspect(row)
     }
     required property var host
     readonly property var db:backend.notebook
     // One QVariant snapshot per visible desk. The hidden detail rail no
     // longer instantiates a duplicate list of the wall's entire model.
-    readonly property var catalogRows:visible?db.rows:[]
+    readonly property var catalogRows:visible?db.catalog:[]
     readonly property var filteredRows:{
         if(!visible)return []
         const needle=search.text.toLowerCase().trim(), group=groups.currentText
         const kind=scope.currentText, mode=scope.currentIndex, groupOn=groups.currentIndex>0
+        const hits=needle?new Set(db.matchingIds(needle,collecting&&memo)):null
         return catalogRows.filter(r=>{
             if(r.book!==(memo&&!collecting)||r.trash!==(mode===3)||(mode===1&&!r.star)||(groupOn&&r.group!==group))return false
             if(collecting&&memo){
                 if(mode===2&&!r.links.length)return false
-                return !needle||[r.title,r.body,r.tags].join(" ").toLowerCase().includes(needle)
+                return !hits||hits.has(r.uid)
             }
-            if(mode===2&&!(r.links.length||r.floats?.length||r.rich?.includes("<img")))return false
+            if(mode===2&&!(r.links.length||r.hasPictures))return false
             if(mode>=4&&r.kind!==kind)return false
-            return !needle||[r.title,r.body,r.tags,r.group,r.links.map(a=>a.name).join(" ")].join(" ").toLowerCase().includes(needle)
+            return !hits||hits.has(r.uid)
         })
     }
     property bool small:false
@@ -89,8 +90,7 @@ ColumnLayout {
         return Theme.dark?Qt.tint(Theme.sheet,Qt.rgba(c.r,c.g,c.b,.4)):tints[h]
     }
     function recolor(row,h){
-        let live=db.rows.find(r=>r.uid===row.uid)
-        if(live&&!db.put(Object.assign({},live,{hue:h})))status="改色未保存"
+        if(!db.patch(row.uid,{hue:h}))status="改色未保存"
     }
     Popup{
         id:swatches;property var row:({})
@@ -122,6 +122,7 @@ ColumnLayout {
         body.cursorPosition=p;touch();images.restart();return true
     }
     function include(row,pos){
+        row=db.row(row.uid);if(!row.uid)return
         if(!current.uid)create()
         if(!current.uid)return
         body.forceActiveFocus()
@@ -170,7 +171,7 @@ ColumnLayout {
     }
     function trash(row){
         if(!save())return
-        if(db.put(Object.assign({},row,{trash:!row.trash}))){
+        if(db.patch(row.uid,{trash:!row.trash})){
             if(current.uid===row.uid)choose({})
             db.notice(row.trash?"已恢复":"已移到最近删除")
         }
@@ -209,12 +210,13 @@ ColumnLayout {
         let data=Object.assign({},current,{title:titleEdit.text,body:plainText(),rich:editingMemo?db.cleanHtml(body.textDocument):"",floats:floats,group:folder.text.trim(),tags:tags.text.trim()})
         let key=db.put(data)
         if(!key){status="未保存，请检查磁盘";return false}
-        current=db.rows.find(r=>r.uid===key)||Object.assign({},data,{uid:key})
+        current=db.row(key)
         dirty=false;status="已保存到本机"
         return true
     }
     function choose(row){
         if(!save())return
+        if(row.uid)row=db.row(row.uid)
         loading=true
         picked=-1;meta=false;photos=[];fitted=[];bottomEdge=0;floats=row.floats||[]
         current=row
@@ -231,17 +233,22 @@ ColumnLayout {
         if(!save())return
         search.clear();scope.currentIndex=0;groups.currentIndex=0
         let key=db.put({book:memo,kind:memo?"笔记":"文字"})
-        if(key){collecting=false;detail=true;choose(db.rows.find(r=>r.uid===key));Qt.callLater(beginEdit)}
+        if(key){collecting=false;detail=true;choose(db.row(key));Qt.callLater(beginEdit)}
     }
     function refresh(){
         if(!visible || !save())return
         collecting=false;expanded=false;detail=false;search.clear();scope.currentIndex=0;groups.currentIndex=0
         if(memo&&pending){
             let row=pending;pending=null;create();include(row,0)
-        }else choose({})
+        }else if(current.uid)choose({})
     }
     Timer{id:reloadDesk;interval:0;onTriggered:desk.refresh()}
-    onVisibleChanged:if(visible)reloadDesk.restart();else save()
+    function releaseSavedView(){
+        if(visible||picker.visible||!save())return
+        reloadDesk.stop();delay.stop();if(current.uid)choose({})
+        images.stop();layoutDelay.stop();reflow.stop();swatches.close();detail=false;dragRow=null
+    }
+    onVisibleChanged:if(visible)reloadDesk.restart();else releaseSavedView()
     onMemoChanged:reloadDesk.restart()
     Component.onCompleted:reloadDesk.restart()
 
@@ -252,8 +259,8 @@ ColumnLayout {
         if(!desk.visible)return
         if(!desk.Window.window?.active)desk.save()
         else if(desk.current.uid&&!desk.dirty){
-            let latest=desk.db.rows.find(r=>r.uid===desk.current.uid)
-            if(latest&&latest.stamp!==desk.current.stamp)desk.choose(latest)
+            let latest=desk.db.row(desk.current.uid)
+            if(latest.uid&&latest.stamp!==desk.current.stamp)desk.choose(latest)
         }
     }}
     Connections{
@@ -315,7 +322,7 @@ ColumnLayout {
             cellHeight:desk.small?112:desk.density?174:138
             // Keep a modest prefetch band; avoid instantiating several
             // screens of card actions before the first grid is usable.
-            cacheBuffer:Math.round(cellHeight*.75)
+            cacheBuffer:Math.round(cellHeight*.30)
             reuseItems:true
             ScrollBar.vertical:ScrollBar{}
             Label{anchors.centerIn:parent;visible:!wall.count;text:desk.memo&&!desk.collecting?"暂无笔记 · 点「新建」开始书写":"暂无卡片 · 选中内容按 "+backend.services.sparkHotkey;color:Theme.secondary}
@@ -349,14 +356,14 @@ ColumnLayout {
                                 Layout.preferredWidth:tileCard.photo?1:36;Layout.preferredHeight:tileCard.photo?1:36
                                 Layout.fillWidth:tileCard.photo;Layout.fillHeight:tileCard.photo
                                 source:tileCard.photo?tileCard.first.url:tileCard.file?desk.db.iconFor(tileCard.first.url):""
-                                fillMode:Image.PreserveAspectFit;sourceSize.width:360;sourceSize.height:240;asynchronous:true;autoTransform:true
+                                fillMode:Image.PreserveAspectFit;sourceSize.width:360;sourceSize.height:240;asynchronous:true;autoTransform:true;cache:!tileCard.photo
                             }
                             ColumnLayout{
                                 visible:!tileCard.photo||thumb.status===Image.Error
                                 Layout.fillWidth:true;Layout.fillHeight:true;spacing:3
                                 Label{
                                     Layout.fillWidth:true;textFormat:Text.PlainText;color:Theme.ink
-                                    text:tileCard.modelData.title||tileCard.modelData.body||(tileCard.modelData.book?(tileCard.modelData.floats?.length||tileCard.modelData.rich?.includes("<img")?"图片笔记":"未命名笔记"):"空白灵感")
+                                    text:tileCard.modelData.title||tileCard.modelData.body||(tileCard.modelData.book?(tileCard.modelData.hasPictures?"图片笔记":"未命名笔记"):"空白灵感")
                                     wrapMode:Text.Wrap;maximumLineCount:tileCard.modelData.title&&summary.visible?1:3;elide:Text.ElideRight
                                     font.pixelSize:14;font.weight:Font.DemiBold
                                 }
@@ -371,12 +378,14 @@ ColumnLayout {
                         Label{Layout.fillWidth:true;color:Theme.dark?Theme.secondary:tileCard.tone;font.pixelSize:11;textFormat:Text.PlainText;elide:Text.ElideRight;text:Qt.formatDateTime(new Date(tileCard.modelData.stamp),"MM/dd  hh:mm")+"   "+(tileCard.modelData.group||tileCard.modelData.tags||"")}
                     }
                     SwipeRail{
-                        id:cardRail;rowIndex:tileCard.index;orderBoard:wall.orderBoard;tag:"paper";grid:true
+                        id:cardRail;objectName:"paperRail"+tileCard.index;rowIndex:tileCard.index;orderBoard:wall.orderBoard;tag:"paper";grid:true
                         width:parent.width;height:Math.min(parent.height,39);anchors.bottom:parent.bottom
-                        tools:["编辑"].concat(tileCard.modelData.body?["复制","转待办","转记录","贴桌面"]:["复制","转记录"])
+                        tools:["编辑","改色"].concat(tileCard.modelData.body?["复制","转待办","转记录","贴桌面"]:["复制","转记录"])
                         onAction:label=>{
-                            let r=tileCard.modelData,v=[r.title,r.body].filter(Boolean).join("\n")||(tileCard.first?tileCard.first.url:"")
+                            let r=desk.db.row(tileCard.modelData.uid);if(!r.uid)return
+                            let v=[r.title,r.body].filter(Boolean).join("\n")||(tileCard.first?tileCard.first.url:"")
                             if(label==="编辑")desk.inspect(r)
+                            else if(label==="改色"){swatches.row=r;swatches.open()}
                             else if(label==="复制")backend.copyPlain(v)
                             else if(label==="贴桌面"){let a=backend.tools.clipArea();backend.desktopPins.pinClip(v,"",a.cx,a.cy)}
                             else backend.tools.transfer(label==="转待办"?"tasks":"notes",v)
@@ -387,7 +396,7 @@ ColumnLayout {
                         restore:!!tileCard.modelData.trash
                         onPin:{
                             let row=tileCard.modelData
-                            if(desk.save())desk.db.put(Object.assign({},row,{star:!row.star}))
+                            if(desk.save())desk.db.patch(row.uid,{star:!row.star})
                         }
                         onRemove:desk.trash(tileCard.modelData)
                         onDropped:i=>{
@@ -395,7 +404,7 @@ ColumnLayout {
                             let keys=wall.model.map(r=>r.uid)
                             keys.splice(i,0,keys.splice(tileCard.index,1)[0])
                             let row=tileCard.modelData,star=!!wall.model[i].star
-                            if(star!==!!row.star&&!desk.db.put(Object.assign({},row,{star:star})))return
+                            if(star!==!!row.star&&!desk.db.patch(row.uid,{star:star}))return
                             backend.tools.sortCards(keys)
                         }
                     }
@@ -414,7 +423,6 @@ ColumnLayout {
                     Row{
                         anchors.top:parent.top;anchors.right:parent.right;anchors.margins:4
                         MoveGrip{rail:cardRail;permitted:!desk.collecting;objectName:"paperActionGrip"+tileCard.index;width:24;height:26}
-                        GlassButton{objectName:"setHue";text:"";Rectangle{radius:12;color:tileCard.tone;border.width:2;border.color:"#adffffff";anchors.centerIn:parent;width:13;height:13} font.pixelSize:15;quiet:true;height:26;width:25;padding:1;ToolTip.visible:hovered;ToolTip.text:"选择卡片颜色";onClicked:{swatches.row=tileCard.modelData;swatches.open()}}
                         GlassButton{objectName:"editSpark";text:desk.collecting?"插入":"编辑";font.pixelSize:11;height:26;quiet:true;leftPadding:5;rightPadding:5;onClicked:desk.collecting?desk.include(tileCard.modelData,0):desk.inspect(tileCard.modelData)}
                     }
                 }
@@ -640,5 +648,6 @@ ColumnLayout {
             }}
         }
     }
-    FileDialog{id:picker;fileMode:FileDialog.OpenFiles;onAccepted:desk.change({links:desk.current.links.concat(desk.db.files(selectedFiles))})}
+    FileDialog{id:picker;fileMode:FileDialog.OpenFiles;onAccepted:{desk.change({links:desk.current.links.concat(desk.db.files(selectedFiles))});Qt.callLater(desk.releaseSavedView)}
+        onRejected:Qt.callLater(desk.releaseSavedView)}
 }

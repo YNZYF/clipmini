@@ -16,6 +16,7 @@ ScrollView {
     readonly property real dockSizeValue: dockSizeSlider.value
     readonly property real tabPreview:tabLevel.pressed?tabLevel.level:-1
     readonly property real panelPreview:panelLevel.pressed?panelLevel.level:-1
+    readonly property bool canRelease:!chooser.visible&&!pair.visible&&!restore.visible&&!syncConsent.visible&&!syncPanel.visible&&!dockSizeAdjusting&&!tabLevel.pressed&&!panelLevel.pressed&&(!conversionSettingsLoader.item||conversionSettingsLoader.item.canRelease)
     component TypeCard:Rectangle{
         id:card
         required property bool mini
@@ -106,6 +107,21 @@ ScrollView {
         }
         Label{text:slider.value.toFixed(1)+"%";Layout.preferredWidth:57;horizontalAlignment:Text.AlignRight;color:Theme.accent}
     }
+    component Option:RowLayout{
+        id:row
+        required property var option
+        Layout.fillWidth:true
+        Label{text:row.option[0];Layout.fillWidth:true}
+        GlassChoice{
+            property var values:row.option[3]||row.option[2]
+            model:row.option[2];Layout.preferredWidth:155
+            currentIndex:values.indexOf(row.option[1]==="retention"?backend.retention:root.prefs[row.option[1]])
+            onActivated:{
+                if(row.option[1]==="retention")backend.setRetention(values[currentIndex])
+                else {let v={};v[row.option[1]]=values[currentIndex];backend.tools.configure(v)}
+            }
+        }
+    }
     property string expandedGroup:""
     component Fold:Rectangle{
         id:sectionCard
@@ -154,7 +170,7 @@ ScrollView {
     ColumnLayout {
         width:root.availableWidth-14; spacing:10
         Fold{id:conversionFold;title:"格式转换";hint:"触发键 · 引擎 · 预设与右键菜单"
-            Loader{Layout.fillWidth:true;active:conversionFold.unfolded;sourceComponent:Component{ConversionSettings{}}}
+            Loader{id:conversionSettingsLoader;Layout.fillWidth:true;active:conversionFold.unfolded;sourceComponent:Component{ConversionSettings{}}}
         }
         Fold{title:"记录排版";hint:"今日记录 · 迷你速记 · 实时预览"
         GridLayout{
@@ -376,20 +392,7 @@ ScrollView {
                 ["迷你悬停后移开","mini_leave_ms",["立即","120 ms","250 ms","沿用隐藏时间"],[0,120,250,-1]],
                 ["离开后隐藏","hide_ms",["0.8 秒","1.25 秒","2.5 秒","5 秒"],[800,1250,2500,5000]]
             ]
-            delegate:RowLayout {
-                required property var modelData
-                Layout.fillWidth:true
-                Label{text:modelData[0];Layout.fillWidth:true}
-                GlassChoice{
-                    property var values:modelData[3]||modelData[2]
-                    model:modelData[2];Layout.preferredWidth:155
-                    currentIndex:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
-                    onActivated:{
-                        if(modelData[1]==="retention") backend.setRetention(values[currentIndex])
-                        else {let v={};v[modelData[1]]=values[currentIndex];backend.tools.configure(v)}
-                    }
-                }
-            }
+            delegate:Option{required property var modelData;option:modelData}
         }
         RowLayout{visible:root.service.windows;Label{text:"开机启动";Layout.fillWidth:true} GlassSwitch {checked:root.service.autostart;onClicked:root.service.startup(checked)}}
         }
@@ -424,64 +427,10 @@ ScrollView {
             Label{text:"跳过疑似验证码、密钥和密码";Layout.fillWidth:true}
             GlassSwitch{checked:root.prefs.sensitive_filter;onClicked:backend.tools.configure({sensitive_filter:checked})}
         }
-        Repeater {
-            model:[
-                ["未置顶图片保留","retention",["1 天","3 天","7 天","15 天","30 天","60 天","90 天","不清理"],[1,3,7,15,30,60,90,0]]
-            ]
-            delegate:RowLayout {
-                required property var modelData
-                Layout.fillWidth:true
-                Label{text:modelData[0];Layout.fillWidth:true}
-                GlassChoice{
-                    property var values:modelData[3]||modelData[2]
-                    model:modelData[2];Layout.preferredWidth:155
-                    currentIndex:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
-                    onActivated:{
-                        if(modelData[1]==="retention") backend.setRetention(values[currentIndex])
-                        else {let v={};v[modelData[1]]=values[currentIndex];backend.tools.configure(v)}
-                    }
-                }
-            }
-        }
+        Option{option:["未置顶图片保留","retention",["1 天","3 天","7 天","15 天","30 天","60 天","90 天","不清理"],[1,3,7,15,30,60,90,0]]}
         Label{Layout.fillWidth:true;text:"记忆窗格的收藏独立保存在本机，不受图片保留天数影响。";color:Theme.secondary;wrapMode:Text.Wrap;font.pixelSize:12}
-        Repeater {
-            model:[
-                ["未处理提醒重复间隔","nag_minutes",["不重复","5 分钟","15 分钟","30 分钟","60 分钟"],[0,5,15,30,60]]
-            ]
-            delegate:RowLayout {
-                required property var modelData
-                Layout.fillWidth:true
-                Label{text:modelData[0];Layout.fillWidth:true}
-                GlassChoice{
-                    property var values:modelData[3]||modelData[2]
-                    model:modelData[2];Layout.preferredWidth:155
-                    currentIndex:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
-                    onActivated:{
-                        if(modelData[1]==="retention") backend.setRetention(values[currentIndex])
-                        else {let v={};v[modelData[1]]=values[currentIndex];backend.tools.configure(v)}
-                    }
-                }
-            }
-        }
-        Repeater {
-            model:[
-                ["日报预览（手动发送）","report_time",["关闭","17:00","18:00","20:00","22:00"],["","17:00","18:00","20:00","22:00"]]
-            ]
-            delegate:RowLayout {
-                required property var modelData
-                Layout.fillWidth:true
-                Label{text:modelData[0];Layout.fillWidth:true}
-                GlassChoice{
-                    property var values:modelData[3]||modelData[2]
-                    model:modelData[2];Layout.preferredWidth:155
-                    currentIndex:values.indexOf(modelData[1]==="retention"?backend.retention:root.prefs[modelData[1]])
-                    onActivated:{
-                        if(modelData[1]==="retention") backend.setRetention(values[currentIndex])
-                        else {let v={};v[modelData[1]]=values[currentIndex];backend.tools.configure(v)}
-                    }
-                }
-            }
-        }
+        Option{option:["未处理提醒重复间隔","nag_minutes",["不重复","5 分钟","15 分钟","30 分钟","60 分钟"],[0,5,15,30,60]]}
+        Option{option:["日报预览（手动发送）","report_time",["关闭","17:00","18:00","20:00","22:00"],["","17:00","18:00","20:00","22:00"]]}
         }
         Fold{title:"AI 与翻译";hint:"工具栏 · 对话历史 · 划词翻译"
         Repeater{

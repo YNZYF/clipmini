@@ -71,6 +71,7 @@ Popup {
     readonly property var actions:["待办","日报","离线","周报","纪要","摘要","润色","西语","中文","自定义","识图","提取文字","对话"]
     readonly property string action:actions[mode.currentIndex]||"待办"
     property bool fromClips:false
+    property alias selectedMode:mode.currentIndex
     function reuse(index){
         service.chat.reset()
         question.clear()

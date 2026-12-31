@@ -14,6 +14,7 @@ Item{
     property string filterName:"all"
     property string createMode:""
     property var groupActions:[]
+    readonly property bool draggingRing:visual.dragging
     readonly property bool wide:width>=630
     readonly property bool medium:width>=455
     implicitHeight:wide?620:medium?830:1140

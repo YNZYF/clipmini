@@ -8,6 +8,7 @@ Popup{
     background:SheetSurface{}
     property var hits:[]
     property var picked:[]
+    property alias dateRange:range.currentIndex
     signal ask(string value)
     function search(){
         picked=[]

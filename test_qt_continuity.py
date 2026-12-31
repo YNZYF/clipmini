@@ -2182,10 +2182,8 @@ class Continuity(unittest.TestCase):
         b.tools.configure(dict(pinned=True,display_mode=1,reduce_motion=True))
         self.load();self.main.show();QTest.qWait(120)
         field=self.visual(self.main,"mainEditor")
-        panels=self.main.findChildren(QObject,"focusPanel")
-        self.assertGreaterEqual(len(panels),2)
+        self.assertFalse(self.main.findChildren(QObject,"focusPanel"),"closed optional focus screens must not be allocated")
         def count(p):return len(p.property("taskOptions").toVariant())
-        self.assertTrue(all(count(p)==1 for p in panels))
         def side(n):
             v=self.visual(self.main,"sideNav"+str(n))
             QTest.mouseClick(self.main,Qt.LeftButton,Qt.NoModifier,v.mapToScene(QPointF(v.width()/2,v.height()/2)).toPoint())
@@ -2193,15 +2191,16 @@ class Continuity(unittest.TestCase):
         field.setProperty("cursorPosition",12)
         side(1);self.assertEqual(b.kind,"tasks")
         self.assertEqual(field.property("text"),text)
-        self.assertTrue(all(count(p)==1 for p in panels))
+        self.assertFalse(self.main.findChildren(QObject,"focusPanel"))
         side(0);self.assertEqual(b.noteText,text)
         self.assertEqual(field.property("text"),text)
         self.assertEqual(field.property("cursorPosition"),12)
-        panel=next(p for p in panels if p.parent() is not None and p.parent().objectName()!="floatingWindow")
-        # Actual focus entry may be inside a popup shelf; open the real panel
-        # through the same begin() endpoint used by every existing entry.
-        panel.begin(b.work.data["tasks"][0]["id"]);QTest.qWait(80)
-        self.assertEqual(count(panel),9)
+        # Actual focus entry is now lazy: call the same begin() endpoint as
+        # the row's focus action, not a precreated hidden FocusPanel.
+        surface=self.main.findChild(QObject,"mainFocusSurface")
+        surface.begin(b.work.data["tasks"][0]["id"]);QTest.qWait(80)
+        panel=self.main.findChild(QObject,"focusPanel")
+        self.assertIsNotNone(panel);self.assertEqual(count(panel),9)
         self.assertTrue(b.selectPage("@tasks"))
         self.assertTrue(b.saveTask("","新加入的待办","","",0));QTest.qWait(60)
         self.assertEqual(count(panel),10)
@@ -2749,7 +2748,16 @@ class Continuity(unittest.TestCase):
             QTest.qWait(15)
         QTest.qWait(300)
         snapshot("cards")
-        click("setHue")
+        grip=self.visual(self.main,"paperActionGrip0")
+        QTest.mouseMove(self.main,grip.mapToScene(QPoint(int(grip.width()/2),int(grip.height()/2))).toPoint())
+        QTest.qWait(80);click("paperActionGrip0")
+        rail=self.visual(self.main,"paperRail0")
+        self.assertGreater(rail.property("reveal"),0,"single click on the shared grip must open its real action tray")
+        shown=rail.property("shown")
+        shown=shown.toVariant() if hasattr(shown,"toVariant") else shown
+        if "改色" in shown:click("paperAction"+str(shown.index("改色")))
+        else:
+            click("paperAction"+str(shown.index("更多")));click("paperOverflow-改色")
         click("hue3")
         self.assertEqual(Notebook(self.b).rows[0]["hue"],3)
         n=self.visual(self.main,"sparkWall").property("count")
@@ -2989,6 +2997,8 @@ class Continuity(unittest.TestCase):
         pins._frame.fill(QColor("#c6dfef"))
         pins._logical=(960,660)
         self.load()
+        self.assertIsNone(self.main.findChild(QObject,"screenshotWindow"))
+        self.main.findChild(QObject,"screenshotSurface").ensure()
         shot=self.main.findChild(QObject,"screenshotWindow")
         source=self.folder/"fixture-ui.png"
         pins._frame.save(str(source))
@@ -3042,6 +3052,7 @@ class Continuity(unittest.TestCase):
         pins._frame=frame
         pins._logical=(320,220)
         self.load()
+        self.main.findChild(QObject,"screenshotSurface").ensure()
         shot=self.main.findChild(QObject,"screenshotWindow")
         source=self.folder/"fixture.png"
         frame.save(str(source))

@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 
 ColumnLayout {
     id:root;objectName:"conversionSettingsPage";property var c:backend.conversion;spacing:10
+    readonly property bool canRelease:!ringOutDir.visible&&!outDir.visible&&!ff.visible&&!officeSelect.visible&&!hwpSelect.visible&&!layoutEditor.createMode&&!layoutEditor.draggingRing
     FolderDialog{id:ringOutDir;title:"选择环形转换专属目录";onAccepted:c.setRingDirectoryUrl(String(selectedFolder))}
     FolderDialog{id:outDir;title:"选择本机转换结果目录";onAccepted:c.setDirectoryUrl(String(selectedFolder))}
     FileDialog{id:ff;title:"选择已安装且可信的 ffmpeg.exe";nameFilters:["FFmpeg (ffmpeg.exe)"];onAccepted:c.setFFmpegUrl(String(selectedFile))}
@@ -91,7 +92,7 @@ ColumnLayout {
     Card{
         heading:"环形菜单布局";number:"02"
         Hint{text:"预览和实环使用相同扇区方向。拖动排序；点扇区后替换，点中心或＋添加可新增功能。每次真实拖入自动按扩展名匹配独立类别，不继承上次手选类别。适用格式根据实际引擎过滤；无匹配自定义项时使用兼容默认菜单。混合文件仅显示共同支持的目标。"}
-        ConversionLayoutEditor{Layout.fillWidth:true;converter:root.c}
+        ConversionLayoutEditor{id:layoutEditor;Layout.fillWidth:true;converter:root.c}
         RowLayout{
             visible:c.settings.hidden.length>0||c.settings.hidden_groups.length>0;Layout.fillWidth:true
             Hint{Layout.fillWidth:true;text:"之前保存了全局隐藏的格式或类别。"}

@@ -24,7 +24,10 @@ ColumnLayout {
         }
         item=null
     }
-    onVisibleChanged:if(visible)refresh()
+    onVisibleChanged:{
+        if(visible)refresh()
+        else {delay.stop();remove.close();item=null;preview.text="";allVersions=[];list.model=[];feedback=""}
+    }
     RowLayout{
         GlassField{id:query;Layout.fillWidth:true;placeholderText:"搜索版本、已删除待办、日期或页面";onTextEdited:delay.restart()
             Timer{id:delay;interval:180;onTriggered:root.refresh()}}

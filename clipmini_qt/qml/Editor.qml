@@ -88,7 +88,7 @@ ColumnLayout {
     function openAssistant(){
         if(!composing && backend.flush())assistantSheet.begin(backend.kind==="notes"?editor.selectedText:"")
     }
-    AssistantSheet{id:assistantSheet;compact:view.compact}
+    LazyAssistant{id:assistantSheet;owner:view;compact:view.compact}
     function focusInput(){
         if(backend.kind==="notes") editor.forceActiveFocus()
         else if(taskFormOpen) taskTitle.forceActiveFocus()
@@ -190,15 +190,11 @@ ColumnLayout {
         GlassButton { text: backend.day; onClicked: calendar.open() }
         GlassButton { text: "›"; onClicked: backend.shiftDay(1) }
         Item { Layout.fillWidth: true }
-ActionShelf{id:noteTools;label:"记录工具"
-        GlassButton { text:"Aa";onClicked:markdown.open();ToolTip.visible:hovered;ToolTip.text:"Markdown 预览与格式" }
-        GlassButton { visible:!view.finding;text:"查找";onClicked:view.find() }
-        GlassButton { text:"行操作";onClicked:{
-            let row=backend.tools.line(editor.text.slice(0,editor.cursorPosition).split("\n").length)
-            if(row.id)noteMenu.begin(row);else backend.tools.message("请先输入一条记录")
-        }}
-        GlassButton { text: "撤回"; onClicked: backend.undoNote() }
-}
+        GlassButton{objectName:view.compact?"miniFindNote":"mainFindNote";visible:!view.finding;text:"查找";glyph:view.compact?"":"search";onClicked:view.find()}
+        ActionShelf{id:noteTools;label:"记录工具";text:opened?"收起":"更多"
+            GlassButton{text:"Aa";onClicked:markdown.open();ToolTip.visible:hovered;ToolTip.text:"Markdown 预览与格式"}
+            GlassButton{text:"撤回";onClicked:backend.undoNote()}
+        }
     }
     Rectangle {
         id:paper
@@ -314,8 +310,9 @@ ActionShelf{id:noteTools;label:"记录工具"
         Label{visible:!view.compact && view.width>540;text:taskList.sourceRows.length+" 项";font.pixelSize:13;color:Theme.secondary}
         GlassChoice {id:mode;onActivated:view.finishSelection();Layout.fillWidth:true;model:["全部","未完成","今天","未来7天","未排期","已完成","高优先级","已过期"]}
         GlassButton{visible:view.selecting;text:"取消";onClicked:view.finishSelection()}
-        ActionShelf{id:taskTools;objectName:view.compact?"floatTaskTools":"mainTaskTools";visible:!view.selecting;label:"待办工具"
-            GlassButton{visible:!view.finding;text:"查找";onClicked:view.find()}
+        GlassButton{objectName:view.compact?"miniFindTask":"mainFindTask";visible:!view.finding&&!view.selecting&&!view.compact;text:"查找";glyph:"search";onClicked:view.find()}
+        ActionShelf{id:taskTools;objectName:view.compact?"floatTaskTools":"mainTaskTools";visible:!view.selecting;label:"待办工具";text:opened?"收起":"更多"
+            GlassButton{visible:view.compact&&!view.finding;text:"查找";onClicked:view.find()}
             GlassButton{text:"看板";onClicked:plan.open()}
             GlassButton{text:"多选";onClicked:view.selecting=true}
             GlassButton{text:"撤回";onClicked:backend.undoAction()}
@@ -602,7 +599,7 @@ ActionShelf{id:noteTools;label:"记录工具"
             clock.text=value;view.stage()
         }
     }
-    FocusPanel{id:taskClock}
+    LazyFocus{id:taskClock;owner:view;objectName:view.compact?"miniTaskFocusSurface":"taskFocusSurface"}
     TaskPanel {id:taskPanel;onStartFocus:key=>taskClock.begin(key)}
     function focusTask(key){
         if(taskFormOpen)return

@@ -21,8 +21,8 @@ ColumnLayout {
     readonly property bool slim:compact||width<530
     readonly property bool interacting:preview.visible||picture.visible||clipAssistant.visible||remove.visible||toTasks.visible||query.activeFocus||!!historyList.orderBoard.owner||!!historyList.orderBoard.activeRail||pauseMenu.visible
     spacing:compact?4:7
-    Rules{id:rules}
-    Picture{id:picture}
+    LazySurface{id:rules;owner:root;retentionMs:-1;factory:Component{Rules{}}}
+    LazySurface{id:picture;owner:root;factory:Component{Picture{}}}
     property bool album:false
     function post(row){
         let a=backend.tools.clipArea()
@@ -32,7 +32,7 @@ ColumnLayout {
         visible:!root.compact
         GlassButton{text:"历史记录";accent:!root.album;onClicked:root.album=false}
         GlassButton{objectName:"albumToggle";text:"记忆窗格";accent:root.album;onClicked:{root.chosen=[];root.album=true}}
-ActionShelf{label:"剪贴板工具"
+ActionShelf{label:"剪贴板工具";text:opened?"收起":"管理"
         GlassButton{text:"悬浮板";onClicked:backend.services.clipRequested()}
         GlassButton{text:"规则";onClicked:rules.open()}
         GlassButton{text:"截图";onClicked:backend.services.screenshotRequested()}
@@ -71,7 +71,7 @@ ActionShelf{label:"剪贴板工具"
     }
     Shortcut{sequence:"Ctrl+F";enabled:root.visible && !root.album && !preview.visible && !clipAssistant.visible && !remove.visible;onActivated:{query.forceActiveFocus();query.selectAll()}}
     property var current:({})
-    AssistantSheet{id:clipAssistant;fromClips:true}
+    LazyAssistant{id:clipAssistant;owner:root;fromClips:true}
     onVisibleChanged:if(!visible){clipAssistant.close();picture.close();preview.close();current={}}
     Connections{
         target:root.Window.window
@@ -93,7 +93,7 @@ ActionShelf{label:"剪贴板工具"
                 GlassMenuItem{text:"暂停至手动恢复";onTriggered:backend.pauseCapture()}
             }
         }
-ActionShelf{label:"选择与撤回"
+ActionShelf{label:"选择与撤回";text:opened?"收起":"选择"
         GlassButton{visible:root.slim;text:backend.paused?"恢复":"暂停";onClicked:if(backend.paused)backend.pauseCapture();else backend.pauseFor(15)}
         GlassButton{visible:root.compact;text:"悬浮板";onClicked:backend.services.clipRequested()}
         GlassButton{text:"全选文字";enabled:root.selectable.length>0;onClicked:root.chosen=root.selectable.slice()}

@@ -2,6 +2,7 @@
 import os,time
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 from PySide6.QtCore import QObject,QPoint,Qt
 from PySide6.QtTest import QTest
 import test_qt_continuity as continuity
@@ -93,8 +94,12 @@ class TodayDesigns(unittest.TestCase):
     def test_selected_star_calendar_actual_dates_and_sign(self):
         d=dict(self.store.data);d.update(demo_fixture());self.store.commit(d)
         self.b.tools.configure(dict(reduce_motion=True,appearance="浅色"))
+        projection=self.b.tools._review_index()
+        meter=patch.object(projection,"day",wraps=projection.day)
+        day_reads=meter.start();self.addCleanup(meter.stop)
         self.load();self.main.show();self.main.setProperty("width",1240);self.main.setProperty("height",820);QTest.qWait(230)
         self.click("sideNav3")
+        self.assertEqual(day_reads.call_count,1,"automatic wide entry must fetch selected-day data only once")
         month=self.visual(self.main,"monthlyReview")
         self.assertEqual(month.metaObject().indexOfProperty("prototypeStyle"),-1)
         self.assertTrue(month.property("wide"))
@@ -107,7 +112,11 @@ class TodayDesigns(unittest.TestCase):
         self.assertEqual(month.property("day"),"2027-02-01")
         self.assertTrue(month.property("detailsOpen"))
         self.assertVisible("reviewNoteMarker-2027-02-06");self.assertVisible("reviewTaskMarker-2027-02-06")
+        reads=day_reads.call_count
         self.click("reviewDay-2027-02-06")
+        self.assertEqual(day_reads.call_count,reads+1)
+        self.click("reviewDay-2027-02-06")
+        self.assertEqual(day_reads.call_count,reads+1,"reselecting unchanged date must not rematerialize the day")
         self.assertEqual(month.property("day"),"2027-02-06")
         self.assertEqual(self.visual(self.main,"dayEntries").property("count"),7)
         self.assertEqual(self.visual(self.main,"reviewZodiacTitle").property("text"),"水瓶座")
@@ -150,8 +159,9 @@ class TodayDesigns(unittest.TestCase):
         self.assertGreater(day_scroll.property("contentHeight"),day_scroll.height())
         day_scroll.setProperty("contentY",day_scroll.property("contentHeight")-day_scroll.height());QTest.qWait(100)
         self.assertEqual(self.visual(self.main,"dayEntries").property("count"),7)
+        # The sticky button stays accessible after scrolling on a small, zoomed viewport.
+        self.click("reviewStickyBack");self.assertFalse(month.property("detailsOpen"))
         self.b.tools.setSectionZoom("review",100);QTest.qWait(120)
-        self.click("reviewBackToMonth");self.assertFalse(month.property("detailsOpen"))
         self.click("reviewDay-2027-02-06");self.assertTrue(month.property("detailsOpen"))
         self.assertEqual(self.visual(self.main,"dayEntries").property("count"),7)
         self.main.setProperty("width",1240);self.main.setProperty("height",820);QTest.qWait(140)

@@ -11,6 +11,9 @@ Item {
     property int seenRevision:-1
     property var cells:[]
     property var detailInfo:({entries:[]})
+    property string detailDate:""
+    property int detailRevision:-1
+    readonly property var selectedCell:cells.find(c=>c.day===day)||({})
     property bool revealRequested:false
     property bool monthOnly:false
     readonly property bool detailsOpen:visible&&(revealRequested||(wide&&!monthOnly))
@@ -24,26 +27,36 @@ Item {
     signal summary(string value)
     signal jump(string kind,string key)
 
-    function refresh(force) {
+    function syncDetail(){
+        if(!visible||!detailsOpen||!day)return
+        const revision=backend.tools.reviewRevision()
+        if(detailDate===day&&detailRevision===revision)return
+        detailInfo=backend.tools.reviewDay(day)
+        detailDate=day;detailRevision=revision
+    }
+    function clearDetail(){
+        detailTimer.stop();detailInfo=({entries:[]});detailDate="";detailRevision=-1
+    }
+    function refresh(force,deferDetail=false) {
         if(!visible||!month)return
         let revision=backend.tools.reviewRevision()
         let now=backend.dateOffset(0)
         if(force||revision!==seenRevision||now!==todayKey){
             todayKey=now
             cells=backend.tools.reviewMonth(month)
-            if(detailsOpen)detailInfo=backend.tools.reviewDay(day)
+            if(detailsOpen){if(deferDetail)detailTimer.start();else syncDetail()}
             seenRevision=revision
         }
     }
     function start(){
         if(!month){day=backend.dateOffset(0);month=day.slice(0,7)+"-01";zodiacChoice=backend.tools.readPlacement("review:zodiac-choice").sign||""}
-        revealRequested=false;monthOnly=false;refresh(true)
+        revealRequested=false;monthOnly=false;refresh(true,true)
     }
     // The wide default is a binding to actual layout width, not a timer
     // guessing when ColumnLayout has assigned the viewport's geometry.
     onDetailsOpenChanged:{
-        if(detailsOpen&&day)detailInfo=backend.tools.reviewDay(day)
-        else if(!detailsOpen)detailInfo=({entries:[]})
+        if(detailsOpen&&day)detailTimer.start()
+        else if(!detailsOpen)clearDetail()
     }
     function changeMonth(value){
         if(!value||value===month)return
@@ -58,9 +71,9 @@ Item {
         day=value;revealRequested=true;monthOnly=false
         if(day.slice(0,7)!==month.slice(0,7)){
             month=day.slice(0,7)+"-01";refresh(true)
-        }else detailInfo=backend.tools.reviewDay(day)
+        }else syncDetail()
     }
-    function closeDetail(){monthOnly=true;revealRequested=false;detailInfo=({entries:[]})}
+    function closeDetail(){monthOnly=true;revealRequested=false;clearDetail()}
     function placement(){
         if(detailLoader.item&&detailLoader.item.dayPanel)return detailLoader.item.dayPanel.placement()
         // Keep the original free-layout entry for today's/last-selected actual
@@ -77,10 +90,11 @@ Item {
     }
     onVisibleChanged:{
         if(visible)start()
-        else {revealRequested=false;monthOnly=false;cells=[];detailInfo=({entries:[]});seenRevision=-1;if(backend&&backend.tools)backend.tools.clearReview()}
+        else {revealRequested=false;monthOnly=false;cells=[];clearDetail();seenRevision=-1;if(backend&&backend.tools)backend.tools.clearReview()}
     }
     Component.onCompleted:if(visible)start()
     Connections{target:backend;function onChanged(){review.refresh(false)}}
+    Timer{id:detailTimer;interval:0;repeat:false;onTriggered:review.syncDetail()}
     Timer{interval:30000;repeat:true;running:review.visible;onTriggered:review.refresh(false)}
     RowLayout{
         anchors.fill:parent;spacing:10
@@ -106,18 +120,29 @@ Item {
                 Flickable{
                     id:dayScroll;objectName:"reviewStarDayScroll"
                     readonly property alias dayPanel:dayDetail
-                    clip:true;contentWidth:width;contentHeight:Math.max(height,430)
+                    clip:true;contentWidth:Math.max(1,width-(interactive?9:0));contentHeight:Math.max(height,width<380?620:560)
                     boundsBehavior:Flickable.StopAtBounds;interactive:contentHeight>height
-                    ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded}
+                    ScrollBar.vertical:ScrollBar{policy:dayScroll.interactive?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff}
                     onContentHeightChanged:if(contentY>Math.max(0,contentHeight-height))contentY=Math.max(0,contentHeight-height)
+                    Connections{target:review;function onDayChanged(){dayScroll.contentY=0}}
+                    GlassButton{
+                        parent:dayScroll;objectName:"reviewStickyBack"
+                        visible:dayScroll.interactive&&dayScroll.contentY>92
+                        anchors.top:parent.top;anchors.left:parent.left;anchors.margins:4
+                        z:5;text:"‹ 月历";implicitHeight:30
+                        Accessible.name:"返回月历"
+                        onClicked:review.closeDetail()
+                    }
                     ColumnLayout{
-                        width:dayScroll.width;height:dayScroll.contentHeight;spacing:7
-                        StarDateHero{day:review.day;dayInfo:review.detailInfo}
+                        width:dayScroll.contentWidth;height:dayScroll.contentHeight;spacing:7
+                        StarDateHero{day:review.day;dayInfo:review.detailDate===review.day?review.detailInfo:review.selectedCell}
                         Item{
                             Layout.fillWidth:true;Layout.fillHeight:true
                             DailyDetail{
                                 id:dayDetail;anchors.fill:parent
-                                day:review.day;info:review.detailInfo;selectedSign:review.zodiacChoice
+                                day:review.day;info:review.detailDate===review.day?review.detailInfo:({entries:[]});selectedSign:review.zodiacChoice
+                                loading:review.detailDate!==review.day
+                                spaciousInfo:dayScroll.interactive
                                 showStars:review.starsFirst
                                 onShowStarsChanged:review.starsFirst=showStars
                                 onSignSelected:sign=>review.setZodiacChoice(sign)

@@ -9,9 +9,12 @@ ColumnLayout{
     property var localOrder:[]
     property string category:""
     property bool showStars:false
+    property bool loading:false
+    property bool spaciousInfo:false
     property string selectedSign:""
     signal signSelected(string sign)
     readonly property var entries:info.entries||[]
+    readonly property var totals:entries.reduce((a,e)=>{a[e.kind]=(a[e.kind]||0)+1;return a},{})
     signal summary(string value)
     signal jump(string kind,string key)
     signal backRequested()
@@ -48,7 +51,7 @@ ColumnLayout{
     SheetSurface{
         Layout.fillWidth:true;radius:12
         Layout.preferredHeight:Math.max(90,Math.min(270,(review.showStars?starScroll.contentHeight:almanac.contentHeight)+14))
-        Layout.maximumHeight:Math.max(92,review.height*.44)
+        Layout.maximumHeight:review.spaciousInfo?270:Math.max(92,review.height*.44)
         Flickable{
             id:almanac;objectName:"reviewAlmanacScroll";visible:!review.showStars
             anchors.fill:parent;anchors.margins:7;clip:true
@@ -58,7 +61,7 @@ ColumnLayout{
             ColumnLayout{
                 id:almanacBody;width:almanac.width;spacing:5
                 Label{
-                    objectName:"reviewLunar";Layout.fillWidth:true;text:review.info.hasLunar?review.info.lunar:"该日期农历资料未收录"
+                    objectName:"reviewLunar";Layout.fillWidth:true;text:review.loading?"正在读取当天农历":review.info.hasLunar?review.info.lunar:"该日期农历资料未收录"
                     font.pixelSize:15;font.weight:Font.DemiBold;color:Theme.ink;wrapMode:Text.Wrap
                 }
                 Label{
@@ -112,7 +115,7 @@ ColumnLayout{
                 Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:34
                 property bool chosen:review.category===modelData
                 property color tone:modelData==="已完成"?Theme.success:modelData==="待办"?Theme.warning:Theme.accent
-                text:review.entries.filter(e=>e.kind===modelData).length+"  "+modelData
+                text:(review.totals[modelData]||0)+"  "+modelData
                 Accessible.name:text+"，点击筛选，再次点击查看全部"
                 hoverEnabled:true;onClicked:review.category=chosen?"":modelData
                 background:Rectangle{radius:9;color:metric.chosen?Theme.highlight:metric.hovered?Theme.hover:Theme.card;border.color:metric.chosen||metric.visualFocus?metric.tone:Theme.stroke}
@@ -126,6 +129,7 @@ ColumnLayout{
             id:timeline;objectName:"dayEntries";anchors.fill:parent;anchors.margins:8;clip:true
             property var orderBoard:HoldOrder{host:timeline}
             model:{
+                if(!review.category&&!review.localOrder.length)return review.entries
                 let a=review.category?review.entries.filter(e=>e.kind===review.category):review.entries.slice()
                 if(!review.localOrder.length)return a
                 let rank=new Map(review.localOrder.map((k,i)=>[k,i]))
@@ -133,7 +137,7 @@ ColumnLayout{
             }
             onModelChanged:positionViewAtBeginning()
             ScrollBar.vertical:ScrollBar{}
-            Label{visible:!timeline.count;anchors.centerIn:parent;text:review.category?"当天没有这类内容":"当天没有记录或待办";color:Theme.secondary}
+            Label{visible:!timeline.count;anchors.centerIn:parent;text:review.loading?"正在读取当天记录":review.category?"当天没有这类内容":"当天没有记录或待办";color:Theme.secondary}
             delegate:Rectangle{
                 id:eventRow
                 z:dayRail.moving?10:1

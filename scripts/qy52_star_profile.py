@@ -12,10 +12,32 @@ from PySide6.QtTest import QTest
 from clipmini_qt.store import Store,Workspace
 from clipmini_qt.controller import Controller
 from clipmini_qt.diagnostics import configure
-from scripts.qy46_source_profile import find,point,private_ws
+from scripts.qy46_source_profile import find,point,private_ws as linux_private_ws
 from scripts.qy47_nav_profile import seed
 
 ROUTES=("workspace","workspace","clips","每日回顾","全局搜索","灵机一动","备忘录","恢复中心","格式转换")
+def private_ws():
+    if sys.platform!="win32":return linux_private_ws()
+    # Microsoft PROCESS_MEMORY_COUNTERS_EX2, not committed/private bytes.
+    # Windows Server 2025 supports the private resident working set field and
+    # avoids repeated external WMI/PowerShell process queries during profiling.
+    import ctypes as C
+    from ctypes import wintypes as W
+    class Counters(C.Structure):
+        _fields_=[("cb",W.DWORD),("PageFaultCount",W.DWORD)]+[(name,C.c_size_t) for name in
+           ("PeakWorkingSetSize","WorkingSetSize","QuotaPeakPagedPoolUsage","QuotaPagedPoolUsage",
+            "QuotaPeakNonPagedPoolUsage","QuotaNonPagedPoolUsage","PagefileUsage","PeakPagefileUsage",
+            "PrivateUsage","PrivateWorkingSetSize")]+[("SharedCommitUsage",C.c_uint64)]
+    getproc=C.windll.kernel32.GetCurrentProcess;getproc.restype=W.HANDLE
+    query=C.windll.psapi.GetProcessMemoryInfo
+    query.argtypes=[W.HANDLE,C.POINTER(Counters),W.DWORD];query.restype=W.BOOL
+    values=Counters();values.cb=C.sizeof(values)
+    if query(getproc(),C.byref(values),values.cb) and values.PrivateWorkingSetSize:
+        return values.PrivateWorkingSetSize/(1024**2)
+    import subprocess
+    cmd=f"$p=Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object IDProcess -eq {os.getpid()}; if(!$p){{throw 'Missing source process'}}; [string]$p.WorkingSetPrivate"
+    return int(subprocess.check_output(["powershell","-NoProfile","-NonInteractive","-Command",cmd],text=True,timeout=35).strip())/(1024**2)
+
 def stats(values):
     a=sorted(values)
     if not a:return {"n":0}
@@ -36,7 +58,7 @@ def main():
         if sys.platform=="win32":assert "Direct3D11" in renderer,renderer
         positions=[point(find(w,"sideNav"+str(i))) for i in range(9)]
         neutral=QPoint(w.width()-35,54);QTest.mouseMove(w,neutral);QTest.qWait(700)
-        cold=statistics.median([private_ws() for _ in range(3)])
+        cold=statistics.median([private_ws() for _ in range(3)]);print("PROFILE ready/cold",candidate,renderer,cold,flush=True)
         frames=[]
         w.frameSwapped.connect(lambda:frames.append(time.perf_counter()),Qt.DirectConnection)
         frames.clear();a=time.process_time();t=time.perf_counter();QTest.qWait(1400)
@@ -44,7 +66,7 @@ def main():
         groups={}
         for label,sequence,wait in (("warm",list(range(1,9))+[0]+list(range(1,9))+[0],210),
                                     ("rapid",[1,7,8,2,5,6,3,4,0]*2,85)):
-            inputs=[];first=[];gaps=[];cpu=time.process_time();wall=time.perf_counter()
+            inputs=[];first=[];gaps=[];by_route=[];cpu=time.process_time();wall=time.perf_counter()
             for i in sequence:
                 frames.clear();before=time.perf_counter()
                 QTest.mouseClick(w,Qt.LeftButton,Qt.NoModifier,positions[i]);returned=time.perf_counter()
@@ -55,10 +77,12 @@ def main():
                     assert find(w,"reviewMonthView").isVisible()
                     if candidate:assert find(w,"reviewStarDateHero").isVisible()
                 inputs.append((returned-before)*1000)
+                by_route.append({"route":i,"input_ms":round(inputs[-1],3),"first_frame_ms":round((frames[0]-before)*1000,3) if frames else None})
                 if frames:first.append((frames[0]-before)*1000)
                 gaps.extend((y-x)*1000 for x,y in zip(frames,frames[1:]))
             groups[label]={"input":stats(inputs),"first_frame":stats(first),"frame_gaps":stats(gaps),
-                           "cpu_s":time.process_time()-cpu,"wall_s":time.perf_counter()-wall}
+                           "cpu_s":time.process_time()-cpu,"wall_s":time.perf_counter()-wall,"routes":by_route}
+            print("PROFILE phase",label,groups[label]["input"],groups[label]["frame_gaps"],flush=True)
         # Cold and returned memory use identical synthetic profile and same host.
         QTest.mouseMove(w,neutral);QTest.qWait(5400)
         warm=statistics.median([private_ws() for _ in range(3)])
@@ -78,7 +102,13 @@ def main():
                 "groups":groups}
         Path(sys.argv[1]).resolve().write_text(json.dumps(result,indent=2),encoding="utf8")
         print(json.dumps(result,ensure_ascii=False),flush=True)
-        b.conversion.stop();b.services.stop();b.desktop.stop();b.desktopPins.beginShutdown();b.stopCleanup()
-        b.clipboard.dataChanged.disconnect(b.capture);e.deleteLater();QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)
-        QTest.qWait(100);store.close()
+        b.conversion.stop();b.services.stop();b.desktop.stop();b.desktopPins.beginShutdown()
+        b.poll.stop();b.draftTimer.stop();b.stopCleanup()
+        b.clipboard.dataChanged.disconnect(b.capture)
+        e.deleteLater();QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete);QTest.qWait(80)
+        b.tools._temp.cleanup();store.close()
+        for handler in b.log.handlers[:]:
+            handler.close();b.log.removeHandler(handler)
+        b.deleteLater();QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete);QTest.qWait(20)
+        print("PROFILE clean exit",flush=True)
 if __name__=="__main__":main()

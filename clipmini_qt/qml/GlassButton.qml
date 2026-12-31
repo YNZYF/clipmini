@@ -53,7 +53,8 @@ Button {
         scale:control.artScale;visible:!!control.glyph&&!control.confirmed&&!control.customGlyph;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
         width:20;height:20
         property color ink:control.navSurface?control.labelInk:control.accent?"white":Theme.accent
-        onInkChanged:requestPaint()
+        onInkChanged:if(visible)requestPaint()
+        onVisibleChanged:if(visible)requestPaint()
         onPaint:{
             let c=getContext("2d")
             c.reset();c.strokeStyle=ink;c.lineWidth=1.55;c.lineCap="round";c.lineJoin="round"

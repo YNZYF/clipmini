@@ -31,6 +31,8 @@ ColumnLayout {
         }
         GlassChoice{
             objectName:"reviewZodiacChoice"
+            readonly property bool menuOpen:popup.visible
+            onVisibleChanged:if(!visible&&popup)popup.close()
             Layout.preferredWidth:Math.min(compact?125:153,Math.max(82,stars.width*.40));implicitHeight:31
             model:stars.choices
             currentIndex:Math.max(0,stars.choices.indexOf(stars.selectedSign))

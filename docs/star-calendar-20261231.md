@@ -10,3 +10,5 @@
 - Windows 验收使用合成记录、原锁定依赖以及原 FFmpeg/HEIF/7-Zip。源码测试及审计只发生在本次明确授权的独立 `verify/qy52-star-*` 分支。不动主线、不发布、不打包、不传个人资料。
 
 性能验收以同一 Windows 主机的 AB/BA 配对、真实 Qt 点击、私有驻留工作集（[Microsoft EX2](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex2)）和已停止的持续悬停为准，不将 Linux 软件渲染或单次结果冒充实际用户的硬件表现。
+
+- 快速页面切换期间复用已创建的月历与当日详情；隐藏 4 秒后释放场景和本地投影。数据修订号变化会重新读取，菜单在离开页面时立即关闭。

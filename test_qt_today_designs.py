@@ -138,7 +138,9 @@ class TodayDesigns(unittest.TestCase):
         self.shot("02-星笺-浅色农历.png")
         # The selected day, user-chosen tab, and actual saved sign stay useful
         # when moving between ordinary software pages.
+        reads=day_reads.call_count
         self.click("sideNav0");self.click("sideNav3")
+        self.assertEqual(day_reads.call_count,reads,"a quick unchanged revisit should reuse the existing date projection")
         self.assertEqual(month.property("day"),"2027-02-06")
         self.assertTrue(self.visual(self.main,"reviewAlmanacScroll").isVisible())
         self.click("reviewShowStars")
@@ -167,6 +169,34 @@ class TodayDesigns(unittest.TestCase):
         self.main.setProperty("width",1240);self.main.setProperty("height",820);QTest.qWait(140)
         self.click("reviewToday")
         self.assertTrue(month.property("detailsOpen"));self.assertEqual(month.property("day"),self.b.dateOffset(0))
+        # Changes while the calendar is hidden still invalidate its snapshot.
+        self.click("sideNav0");self.b.editNote(self.b.noteText+"\n快速切页新增的合成记录");self.assertTrue(self.b.flush())
+        QTest.qWait(180);reads=day_reads.call_count
+        self.click("sideNav3")
+        self.assertGreater(day_reads.call_count,reads)
+        self.assertIn("快速切页新增的合成记录",self.b.tools.reviewMaterial(self.b.dateOffset(0)))
+        # A command-driven page switch must not leave the cached date picker
+        # or sign popup covering the destination. They are real Qt overlays.
+        self.click("reviewMonthJump")
+        month_popup=self.main.findChild(QObject,"reviewMonthPicker")
+        self.assertTrue(month_popup.property("visible"))
+        self.main.setProperty("section","workspace");QTest.qWait(180)
+        self.assertFalse(month_popup.property("visible"))
+        self.click("sideNav3")
+        self.click("reviewShowStars")
+        self.click("reviewZodiacChoice")
+        sign_choice=self.visual(self.main,"reviewZodiacChoice")
+        self.assertTrue(sign_choice.property("menuOpen"))
+        self.main.setProperty("section","workspace");QTest.qWait(180)
+        self.assertFalse(sign_choice.property("menuOpen"))
+        # Retention has a bounded lifetime, never a new permanent hidden view.
+        self.assertTrue(month.property("keepViews"))
+        QTest.qWait(4300)
+        self.assertFalse(month.property("keepViews"))
+        cells=month.property("cells")
+        self.assertEqual(len(cells.toVariant() if hasattr(cells,"toVariant") else cells),0)
+        self.assertFalse(self.main.findChild(QObject,"reviewMonthLoader").property("active"))
+        self.assertFalse(self.main.findChild(QObject,"reviewDetailLoader").property("active"))
         print("STAR FINAL PASS actual default editorial split, no alternative selector, day/year context, old data, empty day, personal sign, almanac, return and high zoom",flush=True)
 
 if __name__=="__main__":unittest.main()

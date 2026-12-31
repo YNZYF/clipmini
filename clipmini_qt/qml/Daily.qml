@@ -16,6 +16,9 @@ Item {
     readonly property var selectedCell:cells.find(c=>c.day===day)||({})
     property bool revealRequested:false
     property bool monthOnly:false
+    // Keep the already-built, invisible scene only during short page hopping.
+    // An idle visit releases the views and the local projection.
+    property bool keepViews:false
     readonly property bool detailsOpen:visible&&(revealRequested||(wide&&!monthOnly))
     // The user selected 星笺: production has one layout, adaptive at smaller widths.
     property bool starsFirst:true
@@ -44,19 +47,25 @@ Item {
         if(force||revision!==seenRevision||now!==todayKey){
             todayKey=now
             cells=backend.tools.reviewMonth(month)
-            if(detailsOpen){if(deferDetail)detailTimer.start();else syncDetail()}
+            if(detailsOpen){
+                if(deferDetail){
+                    if(detailRevision!==revision){detailDate=""}
+                    detailTimer.start()
+                }else syncDetail()
+            }
             seenRevision=revision
         }
     }
     function start(){
         if(!month){day=backend.dateOffset(0);month=day.slice(0,7)+"-01";zodiacChoice=backend.tools.readPlacement("review:zodiac-choice").sign||""}
-        revealRequested=false;monthOnly=false;refresh(true,true)
+        releaseTimer.stop();keepViews=true
+        revealRequested=false;monthOnly=false;refresh(!cells.length,true)
     }
     // The wide default is a binding to actual layout width, not a timer
     // guessing when ColumnLayout has assigned the viewport's geometry.
     onDetailsOpenChanged:{
         if(detailsOpen&&day)detailTimer.start()
-        else if(!detailsOpen)clearDetail()
+        else if(visible&&!detailsOpen)clearDetail()
     }
     function changeMonth(value){
         if(!value||value===month)return
@@ -90,16 +99,27 @@ Item {
     }
     onVisibleChanged:{
         if(visible)start()
-        else {revealRequested=false;monthOnly=false;cells=[];clearDetail();seenRevision=-1;if(backend&&backend.tools)backend.tools.clearReview()}
+        else if(keepViews){detailTimer.stop();releaseTimer.restart()}
     }
     Component.onCompleted:if(visible)start()
     Connections{target:backend;function onChanged(){review.refresh(false)}}
     Timer{id:detailTimer;interval:0;repeat:false;onTriggered:review.syncDetail()}
+    Timer{id:releaseTimer;interval:4000;repeat:false;onTriggered:{
+        if(review.visible)return
+        review.keepViews=false;review.revealRequested=false;review.monthOnly=false
+        review.cells=[];review.clearDetail();review.seenRevision=-1
+        if(backend&&backend.tools)backend.tools.clearReview()
+    }}
     Timer{interval:30000;repeat:true;running:review.visible;onTriggered:review.refresh(false)}
     RowLayout{
         anchors.fill:parent;spacing:10
         Loader{
-            id:monthLoader;visible:review.visible&&(!review.detailsOpen||review.wide);active:visible
+            id:monthLoader;objectName:"reviewMonthLoader"
+            property bool cached:false
+            visible:review.visible&&(!review.detailsOpen||review.wide)
+            active:visible||(review.keepViews&&cached)
+            onLoaded:cached=true
+            onActiveChanged:if(!active)cached=false
             Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0
             Layout.preferredWidth:review.detailsOpen&&review.wide?review.width*.51:review.width
             sourceComponent:Component{
@@ -113,7 +133,11 @@ Item {
         }
         Loader{
             id:detailLoader;objectName:"reviewDetailLoader"
-            visible:review.visible&&review.detailsOpen;active:visible
+            property bool cached:false
+            visible:review.visible&&review.detailsOpen
+            active:visible||(review.keepViews&&cached)
+            onLoaded:cached=true
+            onActiveChanged:if(!active)cached=false
             Layout.fillHeight:true;Layout.fillWidth:true;Layout.minimumWidth:0
             Layout.preferredWidth:review.wide?review.width*.49:review.width
             sourceComponent:Component{

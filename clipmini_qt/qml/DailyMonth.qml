@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ColumnLayout{
     id:monthView
+    onVisibleChanged:if(!visible&&jumpMonth)jumpMonth.close()
     objectName:"reviewMonthView"
     spacing:8
     required property string month

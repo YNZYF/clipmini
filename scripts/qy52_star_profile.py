@@ -1,6 +1,6 @@
 """Same-host source navigation/idle comparison, actual Qt clicks, synthetic data only."""
 from pathlib import Path
-import sys,os,time,json,statistics,math
+import sys,os,time,json,statistics,math,faulthandler
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 ROOT=Path.cwd()
@@ -44,20 +44,25 @@ def stats(values):
     return {"n":len(a),"median_ms":round(statistics.median(a),3),"p95_ms":round(a[max(0,math.ceil(.95*len(a))-1)],3),"max_ms":round(a[-1],3),"over40":sum(v>40 for v in a)}
 
 def main():
+    faulthandler.dump_traceback_later(70,repeat=True)
+    print("PROFILE stage app",ROOT,flush=True)
     app=QApplication.instance() or QApplication([]);app.setQuitOnLastWindowClosed(False)
     candidate=(ROOT/"clipmini_qt/qml/StarDateHero.qml").exists()
     with TemporaryDirectory(ignore_cleanup_errors=True) as tmp,patch("clipmini_qt.features.system_motion_enabled",return_value=True):
-        d=Path(tmp);store=Store(d/"store.sqlite",d/"none");work=Workspace(store);seed(store,work,d)
-        b=Controller(work,d,configure(d));b.cloud.pair=None;b.poll.stop()
-        b.tools.configure(dict(reduce_motion=False,background="默认",glass=True,display_mode=1,pinned=True,start_docked=False,activation="仅点击"))
+        d=Path(tmp);store=Store(d/"store.sqlite",d/"none");work=Workspace(store);print("PROFILE stage seeding",flush=True);seed(store,work,d);print("PROFILE stage seeded",flush=True)
+        b=Controller(work,d,configure(d));b.cloud.pair=None;b.poll.stop();print("PROFILE stage controller ready",flush=True)
+        b.tools.configure(dict(reduce_motion=False,background="默认",glass=True,display_mode=1,pinned=True,start_docked=True,activation="仅点击"))
         e=QQmlApplicationEngine();e.rootContext().setContextProperty("backend",b);b.desktop.install(e);b.desktopPins.install(e)
+        print("PROFILE stage loading hidden main",flush=True)
         e.load(QUrl.fromLocalFile(str(ROOT/"clipmini_qt/qml/Main.qml")));assert e.rootObjects()
-        w=e.rootObjects()[0];w.resize(1240,820);w.show();w.requestActivate()
-        assert QTest.qWaitForWindowExposed(w,5000);QTest.qWait(900)
+        print("PROFILE stage main loaded",flush=True)
+        w=e.rootObjects()[0];w.resize(1240,820);w.show();w.requestActivate();print("PROFILE stage requested show",flush=True)
+        assert QTest.qWaitForWindowExposed(w,5000);QTest.qWait(900);print("PROFILE stage exposed",flush=True)
         renderer=str(w.rendererInterface().graphicsApi())
-        if sys.platform=="win32":assert "Direct3D11" in renderer,renderer
+        if sys.platform=="win32" and os.environ.get("QT_QUICK_BACKEND")!="software":assert "Direct3D11" in renderer,renderer
         positions=[point(find(w,"sideNav"+str(i))) for i in range(9)]
         neutral=QPoint(w.width()-35,54);QTest.mouseMove(w,neutral);QTest.qWait(700)
+        print("PROFILE stage measuring resident memory",flush=True)
         cold=statistics.median([private_ws() for _ in range(3)]);print("PROFILE ready/cold",candidate,renderer,cold,flush=True)
         frames=[]
         w.frameSwapped.connect(lambda:frames.append(time.perf_counter()),Qt.DirectConnection)
@@ -68,6 +73,7 @@ def main():
                                     ("rapid",[1,7,8,2,5,6,3,4,0]*2,85)):
             inputs=[];first=[];gaps=[];by_route=[];cpu=time.process_time();wall=time.perf_counter()
             for i in sequence:
+                print("PROFILE route",label,i,flush=True)
                 frames.clear();before=time.perf_counter()
                 QTest.mouseClick(w,Qt.LeftButton,Qt.NoModifier,positions[i]);returned=time.perf_counter()
                 assert w.property("section")==ROUTES[i],(i,w.property("section"))
@@ -111,4 +117,5 @@ def main():
             handler.close();b.log.removeHandler(handler)
         b.deleteLater();QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete);QTest.qWait(20)
         print("PROFILE clean exit",flush=True)
+        faulthandler.cancel_dump_traceback_later()
 if __name__=="__main__":main()

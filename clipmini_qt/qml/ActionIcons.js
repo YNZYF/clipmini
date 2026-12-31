@@ -2,10 +2,10 @@
 
 // One visual language, while keeping semantic labels as the source of truth.
 var symbols={"+":"add","＋":"add","×":"close","‹":"back","›":"next","←":"back","→":"next","↑":"up","↓":"down","…":"more","⋯":"more","−":"minus","↗":"pin","↻":"refresh","⠿":"grip","⌄":"down","✕":"close","⏸":"pause","▶":"play","✓":"save"}
-var explicit={clip:"clip",chat:"ai",check:"check",search:"search",history:"restore",report:"report",settings:"settings",note:"record",convert:"convert"}
+var explicit={clip:"clip",chat:"ai",check:"check",search:"search",history:"restore",report:"report",settings:"settings",note:"record",review:"review",idea:"idea",memo:"memo",convert:"convert"}
 var exact={
  "新增":"add","添加":"add","新建":"add","更多":"more","工具":"more","系统":"window","详情":"open",
- "记录":"record","今日记录":"record","待办事项":"check","历史记录":"restore","记忆窗格":"clip","常用语":"clip",
+ "记录":"record","今日记录":"record","待办事项":"check","今时今日":"review","每日回顾":"review","灵机一动":"idea","备忘录":"memo","历史记录":"restore","记忆窗格":"clip","常用语":"clip",
  "日历":"calendar","周":"calendar","月":"calendar","今天":"calendar","明天":"calendar","月历":"calendar",
  "查找":"search","搜索":"search","快捷指令":"search","指令":"search","报表":"report","看板":"report","用量":"report",
  "AI":"ai","编辑":"edit","修改":"edit","返回":"back","刷新":"refresh","重置":"refresh","撤回":"restore","撤销":"restore",

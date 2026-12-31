@@ -74,6 +74,12 @@ class ColorActions(unittest.TestCase):
         self.click("sideNav8");self.badge(self.visual(self.main,"formatChoose"),"open")
         self.badge(self.visual(self.main,"formatClipboard"),"clip")
         self.shot(self.main,"06-格式转换彩色按钮.png")
+        self.main.openPanel();QTest.qWait(230)
+        for key,kind in (("miniNotes","record"),("miniTasks","check"),("miniMemo","memo"),("miniClips","clip")):
+            self.badge(self.visual(self.panel,key),kind)
+        self.click("miniMemo",self.panel);self.assertTrue(self.panel.property("writing"))
+        self.shot(self.panel,"08-迷你四种彩色入口.png")
+        self.click("miniNotes",self.panel);self.assertFalse(self.panel.property("writing"))
 
     def test_synthetic_capture_controls_keep_actions(self):
         pins=self.b.desktopPins

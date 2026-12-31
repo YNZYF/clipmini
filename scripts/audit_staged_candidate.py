@@ -166,6 +166,23 @@ for exe,tag in (("clipmini.exe","app"),("QingyanMigration.exe","migration")):
                 code=pyz.extract(member,raw=True)
                 if code is not None and code!=b"":
                     i+=1;save(tag,member+".pyc",code,i)
+# Prove the data and MIT license are inside the exact frozen executable,
+# not just present in the checkout or beside the installer.
+calendar_data={}
+calendar_expected={
+    "clipmini_qt/qml/calendar-data.zip":"76ba5788b3c8748e4d1cc6e33916e9a5cf024b88e0b708bce75f10b1e6d07234",
+    "clipmini_qt/qml/calendar-data-LICENSE.txt":"a9d04f47f0615c0ce48bdbe2ff58d5c174279d9f20f044ef29249632302a4ab3",
+}
+by_member={member_key(r["member"]):r for r in records if r["group"]=="app"}
+for name,expected in calendar_expected.items():
+    assert digest(ROOT/name)==expected,("calendar source bytes",name)
+    item=by_member[member_key(name)]
+    assert item["sha256"]==expected and item["bytes"]==(ROOT/name).stat().st_size,("calendar frozen bytes",name)
+    calendar_data[name]=item
+with zipfile.ZipFile(ROOT/"clipmini_qt/qml/calendar-data.zip") as z:
+    assert z.testzip() is None and len(z.namelist())==201
+    assert sum(len(json.loads(z.read(f"{y}.json"))) for y in range(1901,2101))==73049
+print("Frozen exact offline calendar + MIT license confirmed",calendar_data,flush=True)
 for p in files(payload/"conversion_deps"):
     assert_safe(p)
     if native(p.name):origin(p.relative_to(payload).as_posix(),digest(p),"conversion_deps",p)
@@ -204,7 +221,7 @@ $result | ConvertTo-Json -Depth 4 -Compress
     assert len(signed)==len(host_sources)
 report=dict(version=version,commit=git("rev-parse","HEAD"),tree=git("rev-parse","HEAD^{tree}"),
             python=sys.version,pip=pipdist.version,compiler=json.loads((ROOT/"build"/"compiler-provenance.json").read_text(encoding="utf-8-sig")),wheels=wheel_report,engine_report=engine_report,
-            embedded_entries=records,native_origins=origins,host_native_inputs=host_sources,launcher_checks=launcher_checks,unmatched_native=unknown,
+            embedded_entries=records,calendar_data=calendar_data,native_origins=origins,host_native_inputs=host_sources,launcher_checks=launcher_checks,unmatched_native=unknown,
             setup_sha256=digest(payload/f"Qingyan-v{version}-Setup.exe"))
 (OUT/"provenance.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 print("Locked wheels:",len(wheel_report),"archive entries:",len(records),"native origins:",len(origins),"unknown:",len(unknown),flush=True)

@@ -13,7 +13,7 @@ REPO = "YNZYF/clipmini"
 API = "https://api.github.com/repos/" + REPO
 RELEASE = "https://github.com/" + REPO + "/releases"
 MIRROR = "https://clipmini-updates.amberlynnlester058.workers.dev"
-DESCRIPTION = "轻延（Qingyan）— Windows 本地效率工具：剪贴板悬浮板与表格直贴、记忆窗格、迷你速记、待办提醒、截图和离线格式转换。"
+DESCRIPTION = "轻延（Qingyan）— Windows 本地效率工具：剪贴板悬浮板与表格直贴、记忆窗格、迷你速记、待办提醒、月历回顾、截图和离线格式转换。"
 
 def require(condition, message):
     if not condition:

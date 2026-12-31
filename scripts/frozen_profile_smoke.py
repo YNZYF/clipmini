@@ -55,7 +55,7 @@ def main():
             q=root/"source-doc";q.mkdir();doc=q/"source.DOCX";doc.write_bytes(a.read_bytes())
             proc=sp.Popen([str(exe),"--data-dir",str(data)])
             try:
-                hwnd=until(lambda:win("轻延 · 3.0.50"),60,"installed application")
+                hwnd=until(lambda:win("轻延 · 3.0.51"),60,"installed application")
                 import ctypes as C
                 U.SendMessageTimeoutW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM,W.UINT,W.UINT,C.POINTER(C.c_size_t)];U.SendMessageTimeoutW.restype=C.c_ssize_t
                 result=C.c_size_t();until(lambda:U.SendMessageTimeoutW(W.HWND(hwnd),0,0,0,3,500,C.byref(result)),20,"installed message loop")

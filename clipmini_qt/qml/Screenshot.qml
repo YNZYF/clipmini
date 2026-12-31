@@ -227,7 +227,7 @@ Window {
         onTextChanged:if(length>500)remove(500,length)
     }
     component ToolKey:GlassButton{
-        quiet:!accent;implicitHeight:32;leftPadding:8;rightPadding:8;font.pixelSize:13
+        quiet:!accent;implicitHeight:32;leftPadding:hasBadge?(quiet?25:28):8;rightPadding:5;font.pixelSize:13
     }
     Rectangle{
         id:toolbar;objectName:"captureTools";visible:shot.selected
@@ -244,7 +244,7 @@ Window {
                 Layout.fillWidth:true;spacing:3
                 Rectangle{
                     width:34;height:32;radius:9;color:Theme.field
-                    Label{anchors.centerIn:parent;text:"⠿";font.pixelSize:19;color:Theme.secondary}
+                    ActionBadge{anchors.centerIn:parent;kind:"grip";width:20;height:20}
                     MouseArea{
                         anchors.fill:parent;cursorShape:Qt.SizeAllCursor
                         property point grab

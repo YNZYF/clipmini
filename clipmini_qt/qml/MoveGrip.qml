@@ -34,12 +34,9 @@ Rectangle {
     ToolTip.visible:mouse.containsMouse&&!mouse.pressed
     ToolTip.delay:420
     ToolTip.text:"单击展开操作 · 长按拖动排序"
-    Grid{
-        anchors.centerIn:parent
-        columns:2;rowSpacing:3;columnSpacing:3
-        Repeater{model:6
-            Rectangle{width:3;height:3;radius:1.5;color:grip.taking||mouse.containsMouse?Theme.accent:Theme.secondary}
-        }
+    ActionBadge{
+        objectName:"moveGripBadge";anchors.centerIn:parent;kind:"grip";width:18;height:18
+        opacity:grip.taking||mouse.containsMouse?1:.82
     }
     Timer{
         id:hold;interval:340

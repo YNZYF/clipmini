@@ -39,9 +39,9 @@ ComboBox {
         color:control.down?Theme.hover:Theme.button
         border.color:control.visualFocus?Theme.ring:Theme.outline
     }
-    indicator:Text{
-        x:control.width-24;anchors.verticalCenter:parent.verticalCenter
-        text:"⌄";color:Theme.accent;font.pixelSize:17
+    indicator:ActionBadge{
+        x:control.width-25;anchors.verticalCenter:parent.verticalCenter
+        width:17;height:17;kind:"down";available:control.enabled
         rotation:control.popup.visible?180:0
         Behavior on rotation {enabled:Theme.motion;NumberAnimation{duration:Theme.duration}}
     }

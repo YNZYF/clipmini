@@ -14,7 +14,7 @@ GlassButton {
     dragArtwork:raised
     actionEffects:false
     customGlyph:!nav.horizontal&&!!glyph
-    leftPadding:customGlyph?(width<120?32:43):padding
+    leftPadding:customGlyph?(width<120?32:43):hasBadge?28:padding
     Loader{
         id:navGlyph
         active:key.customGlyph;visible:active&&!key.confirmed

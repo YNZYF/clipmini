@@ -33,8 +33,8 @@ def system_motion_enabled():
 
 DEFAULTS = dict(sidebar_order=[], quick_order=[], memory_order=[], report_time="", edge="right", hover_ms=350, hide_ms=1250, appearance="浅色",
                 activation="悬停或点击", mini_leave_ms=120, opacity=100, glass=True, desktop=False, strength=16,
-                nag_minutes=0, sensitive_filter=True, tab_opacity=100, dock_face="cloud", dock_size=100, journal_size=17, journal_gap=158, mini_size=15, mini_gap=138,
-                journal_space=8, mini_space=7, journal_numbers=True, mini_numbers=True, journal_rules=True, mini_rules=True, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
+                nag_minutes=0, sensitive_filter=True, tab_opacity=100, dock_face="cloud", dock_size=100, journal_size=17, journal_gap=122, mini_size=15, mini_gap=118,
+                journal_space=12, mini_space=9, journal_numbers=True, mini_numbers=True, journal_rules=True, mini_rules=True, translation_key=True, usage_detail=False, ai_history=True, ai_stream=True, image_bar=True, text_bar=False,
                 spark_hotkey="Ctrl+Alt+I", clip_hotkey="Alt+V", screenshot_hotkey="Ctrl+Alt+S", clip_width=392, clip_height=472, clip_pinned=False, clip_grid=False, clip_paste_mode="standard", fold_pins=False,
                 mini_width=380, mini_height=302, background="液态", flow_strength=1, flow_effect=0, wallpaper="", veil=48,
                 mini_hotkey="Ctrl+Alt+M", display_mode=0, hotkey_panel=False, start_docked=False, reduce_motion=False, width=424, height=560, offset=85, enabled=True, screen="", pinned=False)

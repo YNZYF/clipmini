@@ -240,7 +240,7 @@ ColumnLayout {
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
                 persistentSelection: true
-                background: null
+                background: RecordTimeline{targetEditor:editor}
                 onTextChanged: if (!view.syncingNote && !spacingBusy && activeFocus && text !== backend.noteText) {view.quickEdited();backend.editNote(text)}
             }
         }
@@ -382,9 +382,12 @@ ColumnLayout {
             if(backend.toggleTask(row.id))releaseRows.restart()
             else syncRows()
         }
-        delegate: Rectangle {
+        delegate: TaskPaperRow {
             id:tile
             required property int index
+            objectName:"taskPaperRow"+modelData.id
+            rowIndex:index;done:!!modelData.completed
+            selected:view.selecting&&view.selectedIds.includes(modelData.id);hovered:taskHover.hovered
             z:taskRail.moving?15:1
             transform:OrderShift{rail:taskRail}
             required property var modelData
@@ -404,8 +407,6 @@ ColumnLayout {
             enabled:!finishing
             border.color: taskRail.moving||view.flashKey===modelData.id?Theme.ring:"transparent"
             border.width: 2
-            radius: 15
-            color:view.selecting && view.selectedIds.includes(modelData.id)?Theme.highlight:taskHover.hovered?Theme.hover:Theme.card
             HoverHandler{id:taskHover}
             SwipeRail{
                 id:taskRail

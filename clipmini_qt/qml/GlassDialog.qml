@@ -26,7 +26,7 @@ Dialog{
         delegate:GlassButton{
             accent:DialogButtonBox.buttonRole===DialogButtonBox.AcceptRole && !dialog.title.includes("删除")
             destructive:DialogButtonBox.buttonRole===DialogButtonBox.AcceptRole && dialog.title.includes("删除")
-            implicitWidth:Math.max(72,contentItem.implicitWidth+24)
+            implicitWidth:Math.max(82,contentItem.implicitWidth+leftPadding+rightPadding+3)
         }
     }
     onAboutToShow:{

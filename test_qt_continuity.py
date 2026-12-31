@@ -3881,7 +3881,7 @@ class Continuity(unittest.TestCase):
         self.assertEqual(find("mainEditor").property("font").pixelSize(),21)
         self.assertEqual(self.panel.findChild(QObject,"floatingEditor").property("gapPercent"),126)
         QMetaObject.invokeMethod(find("journalReset"),"clicked")
-        self.assertEqual(self.b.tools.prefs["journal_gap"],158)
+        self.assertEqual(self.b.tools.prefs["journal_gap"],122)
         self.assertEqual(self.b.tools.prefs["mini_gap"],126)
         QMetaObject.invokeMethod(find("group键盘快捷键"),"clicked")
         QTest.qWait(100)

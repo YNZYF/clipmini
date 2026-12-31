@@ -428,7 +428,7 @@ ColumnLayout {
                     Row{
                         anchors.top:parent.top;anchors.right:parent.right;anchors.margins:4
                         MoveGrip{rail:cardRail;permitted:!desk.collecting;objectName:"paperActionGrip"+tileCard.index;width:24;height:26}
-                        GlassButton{objectName:"editSpark";text:desk.collecting?"插入":"编辑";font.pixelSize:11;height:26;quiet:true;leftPadding:5;rightPadding:5;onClicked:desk.collecting?desk.include(tileCard.modelData,0):desk.inspect(tileCard.modelData)}
+                        GlassButton{objectName:"editSpark";text:desk.collecting?"插入":"编辑";font.pixelSize:11;height:26;quiet:true;leftPadding:hasBadge?26:5;rightPadding:5;onClicked:desk.collecting?desk.include(tileCard.modelData,0):desk.inspect(tileCard.modelData)}
                     }
                 }
             }

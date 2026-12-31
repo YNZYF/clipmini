@@ -1,10 +1,17 @@
 import QtQuick
 import QtQuick.Controls
+import "ActionIcons.js" as ActionIcons
 MenuItem{
     id:actionRow
     implicitHeight:38
     topInset:2;bottomInset:2
-    horizontalPadding:12
+    readonly property string badgeKind:ActionIcons.kindFor(text,"",false)
+    leftPadding:badgeKind?38:12;rightPadding:12
+    ActionBadge{kind:actionRow.badgeKind;available:actionRow.enabled;visible:!!kind
+        width:20;height:20;anchors.left:parent.left;anchors.leftMargin:10;anchors.verticalCenter:parent.verticalCenter
+        opacity:(available?1:.43)*(.46+.54*actionRow.rowPhase)
+        transform:Translate{x:Theme.motion?10*(1-actionRow.rowPhase):0}
+    }
     readonly property bool shared:!!menu&&menu.slidingHighlight===true
     readonly property real rowPhase:shared?Math.max(0,Math.min(1,menu.entrance*1.9-Math.min(7,menu.rowNumber(actionRow))*.105)):1
     contentItem:Text{

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "ActionIcons.js" as ActionIcons
 
 Button {
     id: control
@@ -47,34 +48,30 @@ Button {
     property bool destructive:false
     property string glyph:""
     property bool customGlyph:false
-    leftPadding:glyph?42:padding
-    Canvas{
-        antialiasing:true
-        scale:control.artScale;visible:!!control.glyph&&!control.confirmed&&!control.customGlyph;anchors.left:parent.left;anchors.leftMargin:14;anchors.verticalCenter:parent.verticalCenter
-        width:20;height:20
-        property color ink:control.navSurface?control.labelInk:control.accent?"white":Theme.accent
-        onInkChanged:if(visible)requestPaint()
-        onVisibleChanged:if(visible)requestPaint()
-        onPaint:{
-            let c=getContext("2d")
-            c.reset();c.strokeStyle=ink;c.lineWidth=1.55;c.lineCap="round";c.lineJoin="round"
-            function line(a,b,x,y){c.moveTo(a,b);c.lineTo(x,y)}
-            function box(x,y,w,h){c.roundedRect(x,y,w,h,3,3)}
-            c.beginPath()
-            switch(control.glyph){
-            case "check":c.arc(10,10,7.5,0,Math.PI*2);line(6,10,9,13);c.lineTo(14,7);break
-            case "search":c.arc(8,8,5.8,0,Math.PI*2);line(12.5,12.5,17,17);break
-            case "history":c.arc(10,10,7,3.8,Math.PI*3);line(10,6,10,10);c.lineTo(13,12);line(3,13,3,10);c.lineTo(6,11);break
-            case "clip":box(3,4,14,14);box(7,2,6,4);line(7,10,13,10);line(7,14,11,14);break
-            case "chat":box(2,3,16,12);line(6,15,6,18);c.lineTo(10,15);line(6,9,14,9);break
-            case "report":line(3,17,17,17);line(5,13,5,9);line(10,13,10,4);line(15,13,15,7);break
-            case "settings":line(3,6,17,6);line(3,14,17,14);line(7,3,7,9);line(13,11,13,17);break
-            case "convert":line(3,6,16,6);line(12,2,16,6);c.lineTo(12,10);line(17,14,4,14);line(8,10,4,14);c.lineTo(8,18);break
-            case "note":box(3,2,14,16);line(6,7,14,7);line(6,11,12,11);break
-            }
-            c.stroke()
-        }
+    readonly property string badgeKind:ActionIcons.kindFor(text,glyph,destructive)
+    readonly property bool hasBadge:!customGlyph&&!!badgeKind
+    readonly property bool bareSymbol:ActionIcons.symbol(text)
+    // Keep the label's natural width and paddings independent from the
+    // compact presentation. A fixed narrow rail can display the same badge
+    // with a full accessible name/tooltip, without creating a sizing loop.
+    readonly property bool badgeOnly:hasBadge&&(bareSymbol||
+        (width>0&&contentItem&&width<contentItem.implicitWidth+leftPadding+rightPadding-1))
+    leftPadding:customGlyph?42:hasBadge&&!bareSymbol?Math.max(28,padding+18):padding
+    rightPadding:hasBadge&&!bareSymbol?Math.max(7,padding):padding
+    ActionBadge{
+        objectName:"actionBadge";kind:control.hasBadge?control.badgeKind:"";available:control.enabled
+        visible:control.hasBadge&&!control.confirmed&&control.width>=14&&control.height>=14
+        width:Math.max(0,Math.min(control.quiet?19:21,control.width-4,control.height-4));height:width
+        anchors.left:control.badgeOnly?undefined:parent.left
+        anchors.leftMargin:control.quiet?4:6
+        anchors.horizontalCenter:control.badgeOnly?parent.horizontalCenter:undefined
+        anchors.verticalCenter:parent.verticalCenter
+        scale:control.artScale
     }
+    Accessible.name:control.text
+    ToolTip.visible:badgeOnly&&hovered&&enabled
+    ToolTip.delay:450
+    ToolTip.text:control.text
     // Animate the artwork, keeping the hit rectangle stable at its edges.
     property real pressure: 0
     readonly property real artScale: dragArtwork?Theme.dragLift:1 - pressure * (1 - Theme.press)
@@ -116,9 +113,9 @@ Button {
         scale: control.artScale
         textFormat:Text.PlainText
         text: control.text
-        opacity:control.confirmed?0:1
+        opacity:control.confirmed||control.badgeOnly?0:1
         color: control.labelInk
-        horizontalAlignment: control.glyph?Text.AlignLeft:Text.AlignHCenter
+        horizontalAlignment: control.hasBadge&&!control.badgeOnly||control.customGlyph?Text.AlignLeft:Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         font: control.font
         elide: Text.ElideRight

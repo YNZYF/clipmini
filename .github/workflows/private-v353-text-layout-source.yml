@@ -1,0 +1,212 @@
+name: Qingyan selected text layout and complete Windows source evidence
+on:
+  push:
+    branches: ['verify/qy53-text-layout-*']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qy53-text-layout-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  data:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - name: Retain exact offline calendar and MIT license; deterministic zodiac dates and old data
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' '76ba5788b3c8748e4d1cc6e33916e9a5cf024b88e0b708bce75f10b1e6d07234  clipmini_qt/qml/calendar-data.zip' 'a9d04f47f0615c0ce48bdbe2ff58d5c174279d9f20f044ef29249632302a4ab3  clipmini_qt/qml/calendar-data-LICENSE.txt' | sha256sum -c
+          python -u -m unittest -v test_review_calendar test_review_zodiac
+  calendar-native:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: '1'
+            backend: ''
+            name: d3d11-100
+            frames: qy54-nav-frames
+          - scale: '1.25'
+            backend: software
+            name: qt-125
+            frames: ''
+          - scale: '1.5'
+            backend: software
+            name: qt-150
+            frames: ''
+    env:
+      PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ${{ matrix.backend }}
+      QT_SCALE_FACTOR: ${{ matrix.scale }}
+      QSG_RHI_BACKEND: d3d11
+      QY_UI_PREVIEW: qy54-calendar-evidence
+      QY_TODAY_PREVIEW: qy54-star-evidence
+      QY_LEAN_PREVIEW: qy55-search-recovery-evidence
+      QY_TEXT_LAYOUT_PREVIEW: qy55-text-layout-evidence
+      QY_COLOR_ACTIONS_PREVIEW: qy55-color-actions-evidence
+      QY_NAV_FRAMES: ${{ matrix.frames }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - name: Actual Windows entry, one-shot icon hover and click, sustained-hover stillness, theme and compact 星笺
+        run: python -u -m unittest -v test_qt_today_designs test_qt_review_calendar test_review_zodiac test_qt_lean test_qt_consolidated test_qt_redesign test_qt_text_layout test_qt_color_actions
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qy55-ui-${{ matrix.name }}
+          path: |
+            qy54-star-evidence/
+            qy54-calendar-evidence/
+            qy54-nav-frames/
+            qy55-search-recovery-evidence/
+            qy55-text-layout-evidence/
+            qy55-color-actions-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  paired-performance:
+    runs-on: windows-2025
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - order: AB
+            backend: software
+            mode: qt-ab
+          - order: BA
+            backend: software
+            mode: qt-ba
+          - order: AB
+            backend: ''
+            mode: d3d11-ab
+    env:
+      PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ${{ matrix.backend }}
+      QT_SCALE_FACTOR: '1'
+      QSG_RHI_BACKEND: d3d11
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, path: current}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 0d671fb3ce4583b530458500b4a8722395e86039
+          path: official
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r current/requirements-qt-win.lock -r current/requirements-conversion-win.lock
+      - name: Actual same-host prior accepted source comparisons, 1200-record scroll, task input and private resident memory
+        shell: pwsh
+        run: |
+          $root=(Get-Location).Path
+          $benchmark="$root/current/scripts/qy53_lean_profile.py"
+          $output="$root/qy55-performance"
+          New-Item -ItemType Directory -Force $output | Out-Null
+          $order=if ('${{ matrix.order }}' -eq 'AB') { @('official','current') } else { @('current','official') }
+          foreach ($variant in $order) {
+            Push-Location "$root/$variant"
+            python -u $benchmark "$output/$variant.json"
+            if ($LASTEXITCODE -ne 0) { throw "Profile failed $variant" }
+            python -u "$root/current/scripts/qy54_text_layout_profile.py" "$output/$variant-search.json"
+            if ($LASTEXITCODE -ne 0) { throw "Focused text layout profile failed $variant" }
+            Pop-Location
+          }
+          python -c "import json,pathlib; p=pathlib.Path('qy55-performance'); rows={k:json.loads((p/(k+'.json')).read_text()) for k in ('official','current')}; assert all(v['lean'] for v in rows.values()); print('SUMMARY',json.dumps({k:{f:v[f] for f in ('renderer','construct_ms','cold_private_ws_mib','returned_private_ws_mib','stable_12s_private_ws_mib','post_mini_mib','groups')} for k,v in rows.items()})); extra={k:json.loads((p/(k+'-search.json')).read_text()) for k in ('official','current')}; assert not extra['official']['timeline'] and extra['current']['timeline'] and all(v['max_visible_marks']<80 for v in extra.values()); print('TEXT_LAYOUT',json.dumps(extra))"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: 'qy55-performance-${{ matrix.mode }}', path: qy55-performance/, if-no-files-found: warn, retention-days: 14}
+  regression:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      PYTHONFAULTHANDLER: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      QY_MEDIA_TEST: '1'
+      QY_7ZIP_TEST: '1'
+      QY_EXPANDED_MEDIA_TEST: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy50-offline-lgpl-expanded-media-win64
+          path: conversion_tools/ffmpeg
+          run-id: 52731551473
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-heif-readonly-win64
+          path: conversion_tools/heif
+          run-id: 52465888908
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-official-7zip-engine
+          path: conversion_tools/7zip
+          run-id: 52465485581
+          github-token: ${{ github.token }}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python scripts/release.py check
+      - run: python -m unittest discover -s installer -p test_migrate.py
+      - run: python -m unittest discover -s scripts -p test_release.py
+      - name: All original source regression plus selected calendar, zodiac and icon tests
+        shell: python
+        run: |
+          import subprocess,sys
+          for suite in ("test_qt_store","test_qt_ui","test_journal","test_productivity","test_qt_phase2","test_qt_continuity","test_qt_motion","test_updater","test_clip_target","test_clip_native_transaction","test_conversion","test_conversion_batch","test_conversion_extensions","test_conversion_formats","test_conversion_profiles","test_conversion_shell","test_qt_conversion","test_qt_conversion_workbench","test_ring_geometry","test_conversion_profile_expansion","test_qt_auto_profiles","test_review_calendar","test_review_zodiac","test_qt_review_calendar","test_qt_today_designs","test_qt_lean","test_qt_consolidated","test_qt_redesign","test_qt_text_layout","test_qt_color_actions"):
+              subprocess.run([sys.executable,"-u","-m","unittest","-v",suite],check=True)
+          subprocess.run([sys.executable,"test_clipmini.py"],check=True)
+  native-clipboard:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - name: Real Chrome and Edge native clipboard entry with synthetic inputs
+        run: python -u -m scripts.real_sheet_smoke --source --browser-only
+  native-ole:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+      QT_SCALE_FACTOR: '1.25'
+      QY_UI_PREVIEW: qy54-ring-evidence
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - name: Existing real Explorer-to-OLE drag/drop kept working
+        run: python -u -m scripts.ole_ring_smoke
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy55-original-ring, path: qy54-ring-evidence/, if-no-files-found: warn}

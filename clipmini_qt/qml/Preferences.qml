@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "ActionIcons.js" as ActionIcons
 ScrollView {
     id:root
     objectName:"preferencesPage"
@@ -22,7 +23,7 @@ ScrollView {
         required property bool mini
         readonly property string prefix:mini?"mini":"journal"
         readonly property int defaultSize:mini?15:17
-        readonly property int defaultGap:mini?138:158
+        readonly property int defaultGap:mini?118:122
         Layout.fillWidth:true;Layout.preferredWidth:280;Layout.minimumWidth:0
         implicitHeight:stack.implicitHeight+24
         color:Theme.card;radius:16;border.color:Theme.stroke
@@ -35,7 +36,7 @@ ScrollView {
             RowLayout{
                 Label{text:card.mini?"迷你速记":"今日记录";font.bold:true;font.pixelSize:15;color:Theme.ink;Layout.fillWidth:true}
                 GlassButton{quiet:true;text:"恢复默认";objectName:card.prefix+"Reset"
-                    onClicked:{let d={};d[card.prefix+"_size"]=card.defaultSize;d[card.prefix+"_gap"]=card.defaultGap;d[card.prefix+"_space"]=card.mini?7:8;d[card.prefix+"_numbers"]=true;d[card.prefix+"_rules"]=true;backend.tools.configure(d)}}
+                    onClicked:{let d={};d[card.prefix+"_size"]=card.defaultSize;d[card.prefix+"_gap"]=card.defaultGap;d[card.prefix+"_space"]=card.mini?9:12;d[card.prefix+"_numbers"]=true;d[card.prefix+"_rules"]=true;backend.tools.configure(d)}}
             }
             RowLayout{
                 Label{text:"字号";color:Theme.secondary}
@@ -71,14 +72,15 @@ ScrollView {
                 Label{text:"序号";color:Theme.ink}
                 GlassSwitch{id:numbers;objectName:card.prefix+"_numbers";checked:root.prefs[objectName];onClicked:{let d={};d[objectName]=checked;backend.tools.configure(d)}}
                 Item{Layout.fillWidth:true}
-                Label{text:"分隔线";color:Theme.ink}
+                Label{text:"横向分隔线";color:Theme.ink}
                 GlassSwitch{id:rules;objectName:card.prefix+"_rules";checked:root.prefs[objectName];onClicked:{let d={};d[objectName]=checked;backend.tools.configure(d)}}
             }
             Rectangle{
                 Layout.fillWidth:true;implicitHeight:Math.max(138,preview.contentHeight+36);color:Theme.paper;radius:12;clip:true
                 RecordArea{
                     id:preview;objectName:card.prefix+"Preview";anchors.fill:parent;viewport:null;readOnly:true;activeFocusOnPress:false
-                    snippets:true;compactPage:card.mini;background:null;wrapMode:TextEdit.Wrap
+                    snippets:true;compactPage:card.mini;indexStamp:card.mini;wrapMode:TextEdit.Wrap
+                    background:RecordTimeline{targetEditor:preview}
                     font.pixelSize:Math.round(sizeBar.value);gapPercent:Math.round(gapBar.value)
                     entrySpace:Math.round(spaceBar.value);showNumbers:numbers.checked;showRules:rules.checked
                     text:"整理今天的选品清单，确认供应商发货时间\n跟进样品进度"
@@ -138,7 +140,8 @@ ScrollView {
             background:Rectangle{radius:15;color:parent.hovered||sectionCard.unfolded?Theme.hoverTint:"transparent"}
             contentItem:RowLayout{
                 spacing:12
-                Label{text:sectionCard.title;leftPadding:10;font.pixelSize:15;font.bold:true;color:Theme.ink}
+                ActionBadge{objectName:"settingsSectionBadge"+sectionCard.title;Layout.preferredWidth:25;Layout.preferredHeight:25;Layout.leftMargin:8;kind:ActionIcons.sectionKind(sectionCard.title)}
+                Label{text:sectionCard.title;font.pixelSize:15;font.bold:true;color:Theme.ink}
                 Label{text:sectionCard.hint;Layout.fillWidth:true;elide:Text.ElideRight;color:Theme.secondary;font.pixelSize:12}
                 Label{text:"›";font.pixelSize:23;color:Theme.accent;rotation:sectionCard.unfolded?90:0;Layout.rightMargin:12
                     Behavior on rotation{NumberAnimation{duration:Theme.duration;easing.type:Easing.BezierSpline;easing.bezierCurve:Theme.enterCurve}}}

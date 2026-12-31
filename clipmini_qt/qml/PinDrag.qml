@@ -15,7 +15,7 @@ Rectangle {
     Accessible.role:Accessible.Button
     Accessible.name:"钉到桌面"
     Accessible.onPressAction:handle.drop()
-    Label {anchors.centerIn:parent;text:"↗";font.pixelSize:16;color:Theme.secondary}
+    ActionBadge{objectName:"pinBadge";anchors.centerIn:parent;kind:"pin";width:19;height:19}
     function drop(){
         let a=backend.tools.clipArea()
         let ok=pinKind==="task"?backend.desktopPins.pinTask(key,a.cx,a.cy)

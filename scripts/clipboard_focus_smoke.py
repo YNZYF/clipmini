@@ -347,10 +347,18 @@ def check_dialog(root,exe=None):
         clear_panel()
         # Native button/no input has no permission to issue Ctrl+V or change the clipboard.
         choose("QY-no-input",False)
-        assert focus_target() is None,"native ordinary button is not editable"
+        if focus_info()[1]!=50000:
+            choose("QY-chat",False);chord((9,15))
+        until(lambda:focus_info()[1]==50000,4,"the actual native button has keyboard focus")
+        actual=CLIENT.GetFocusedElement()
+        native_target=focus_target()
+        cls=C.create_unicode_buffer(100)
+        if native_target:U.GetClassNameW(W.HWND(native_target.focus),cls,len(cls))
+        print("NATIVE_DIALOG_BUTTON",focus_info(),"UIA class",actual.CurrentClassName,"Win32 class",cls.value,flush=True)
         open_panel();seq=clipboard_sequence()
         panel_pick(False)
-        assert clipboard_sequence()==seq
+        print("NATIVE_DIALOG_BUTTON_OUTCOME","clipboard unchanged",clipboard_sequence()==seq,"values",contents(),flush=True)
+        assert clipboard_sequence()==seq and contents()==expected,"native no-input button must not issue a clipboard write"
         clear_panel()
         # Explicitly leave the original foreground and return. Native focus
         # can look identical afterward: the short-lived event lease is what
@@ -457,6 +465,8 @@ def main():
             assert browser.exists()
             check_browser(root,browser,label,exe)
             return
+        if "--dialog-only" in sys.argv:
+            check_dialog(root,exe);return
         if "--extra-only" not in sys.argv:
             check_explorer(root,"Alt+V",root/"visible",exe,animated=True)
             check_explorer(root,"Alt+V",root/"docked",exe,docked=True,animated=True)

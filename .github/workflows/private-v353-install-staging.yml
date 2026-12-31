@@ -325,6 +325,59 @@ jobs:
         run: python -u -m scripts.real_sheet_smoke "$env:QY_INSTALLED/clipmini.exe" --native-stress --browser-only --${{ matrix.browser }}-only
       - if: matrix.browser == 'calc'
         run: python -u -m scripts.real_sheet_smoke "$env:QY_INSTALLED/clipmini.exe" --native-stress --calc-only
+      - name: Actual installed virtual text inputs and safe same-window focus
+        if: matrix.browser != 'calc'
+        run: |
+          $label=if ('${{ matrix.browser }}' -eq 'chrome') {'Chrome'} else {'Edge'}
+          python -u -m scripts.clipboard_focus_smoke --installed "$env:QY_INSTALLED/clipmini.exe" --browser $label
+          if ($LASTEXITCODE -ne 0) { throw 'Installed virtual input focus regression' }
+  frozen-clipboard-focus:
+    name: frozen-clipboard-focus (${{ matrix.scale }})
+    needs: [scan, source-regression]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: '1'
+            backend: ''
+            extra: 'yes'
+          - scale: '1.25'
+            backend: software
+            extra: 'no'
+          - scale: '1.5'
+            backend: software
+            extra: 'no'
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ${{ matrix.backend }}
+      QT_SCALE_FACTOR: ${{ matrix.scale }}
+      QSG_RHI_BACKEND: d3d11
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy53-install-verification-artifact, path: staged}
+      - name: Install the same exact scanned complete installer
+        run: |
+          python scripts/verify_staged_payload.py staged
+          if ($LASTEXITCODE -ne 0) { throw 'Exact scanned payload digest mismatch' }
+          $setup=(Resolve-Path staged/payload/Qingyan-v3.0.53-Setup.exe).Path
+          $dest=Join-Path $env:RUNNER_TEMP 'QY-Installed-Focus'
+          $p=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dest`" /FRESH=1 /PRIVACY=offline /TASKS=`"`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Installation failed' }
+          if ((Get-FileHash "$dest/clipmini.exe").Hash -ne (Get-FileHash staged/payload/clipmini.exe).Hash){throw 'Installed binary differs'}
+          "QY_INSTALLED=$dest" >> $env:GITHUB_ENV
+      - name: Actual installed new folder, file and folder rename at this DPI
+        run: python -u -m scripts.clipboard_focus_smoke --installed "$env:QY_INSTALLED/clipmini.exe" --rename-only
+      - if: matrix.extra == 'yes'
+        name: Actual installed Explorer address/search, Notepad and native dialogs
+        run: python -u -m scripts.clipboard_focus_smoke --installed "$env:QY_INSTALLED/clipmini.exe" --extra-only
   frozen-conversion:
     needs: [scan, source-regression]
     runs-on: windows-2025

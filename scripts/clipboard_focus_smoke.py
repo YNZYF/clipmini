@@ -44,7 +44,7 @@ def start_app(data,shortcut,exe=None,docked=False,animated=False,pinned=False):
     data.mkdir();s=Store(data/"clipmini-v3.sqlite",data/"unused.json")
     s.capture(VALUE,[])
     d=dict(s.data);d["privacy_mode"]="offline";d["auto_update"]=False
-    d["floating"]={**d.get("floating",{}),"clip_hotkey":shortcut,"clip_pinned":pinned,
+    d["floating"]={**d.get("floating",{}),"clip_hotkey":shortcut,"clip_pinned":pinned,"clip_width":392,
         "reduce_motion":not animated,"start_docked":False,"translation_key":False,"text_bar":False,"image_bar":False}
     s.commit(d);s.db.close()
     p=sp.Popen(([str(exe)] if exe else [sys.executable,str(ROOT/"run_qt.py")])+["--data-dir",str(data)])
@@ -118,7 +118,8 @@ def panel_pick(closes=True):
     panel=until(lambda:window(PANEL),7,"visible clipboard panel")
     U.GetWindowLongPtrW.restype=C.c_ssize_t
     assert U.GetWindowLongPtrW(W.HWND(panel),-20)&0x08000000,"native quick panel must not accept activation"
-    scale=U.GetDpiForWindow(W.HWND(panel))/96.0
+    bounds=rect(panel)
+    scale=(bounds.right-bounds.left)/392.0
     click(panel,int(100*scale),int(83*scale))
     if closes:until(lambda:not window(PANEL),6,"one native paste and panel closes")
     else:time.sleep(.6)

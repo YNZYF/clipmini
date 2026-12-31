@@ -1,0 +1,100 @@
+name: Qingyan v3.0.53 same scanned installer clipboard fixture recheck
+on:
+  push:
+    branches: ['verify/qy53-clipboard-frozen-recheck-*']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qy53-exact-focus-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  focus-exact:
+    name: focus-exact (${{ matrix.scale }})
+    runs-on: windows-2025
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: '1'
+            backend: ''
+            extra: 'yes'
+          - scale: '1.25'
+            backend: software
+            extra: 'no'
+          - scale: '1.5'
+            backend: software
+            extra: 'no'
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ${{ matrix.backend }}
+      QT_SCALE_FACTOR: ${{ matrix.scale }}
+      QSG_RHI_BACKEND: d3d11
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      QY_STAGE_RUN: '52929878472'
+      QY_STAGE_SOURCE: '5e77b4b8468e831c08647ba6231c1e425718057d'
+      QY_STAGE_TREE: '44ba853dcb15a59cf12034e463428495ab6a6785'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - name: Prove only test fixture changed and already scanned artifact
+        run: |
+          git merge-base --is-ancestor $env:QY_STAGE_SOURCE HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Stage source ancestry mismatch' }
+          $paths=@(git diff --name-only $env:QY_STAGE_SOURCE HEAD)
+          foreach ($path in $paths) {
+            if ($path -notin @('scripts/clipboard_focus_smoke.py','.github/workflows/private-v353-clipboard-source.yml','.github/workflows/private-v353-clipboard-frozen-recheck.yml')) {throw "Unexpected production source change: $path"}
+          }
+          $remote=(gh api "repos/$env:GH_REPO/actions/runs/$env:QY_STAGE_RUN" | ConvertFrom-Json)
+          if ($remote.head_sha -ne $env:QY_STAGE_SOURCE) { throw 'Wrong staging commit' }
+          $jobs=(gh api "repos/$env:GH_REPO/actions/runs/$env:QY_STAGE_RUN/jobs?per_page=100" | ConvertFrom-Json).jobs
+          if (($jobs|Where-Object {$_.name -eq 'scan'}).conclusion -ne 'success') { throw 'Expected exact scan success' }
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy53-install-verification-artifact
+          path: staged
+          run-id: 52929878472
+          github-token: ${{ github.token }}
+      - name: Verify and install the same exact scanned setup
+        run: |
+          python scripts/verify_staged_payload.py staged
+          if ($LASTEXITCODE -ne 0) { throw 'Exact scanned payload digest mismatch' }
+          $manifest=Get-Content staged/provenance.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($manifest.commit -ne $env:QY_STAGE_SOURCE -or $manifest.tree -ne $env:QY_STAGE_TREE) { throw 'Exact stage provenance mismatch' }
+          $setup=(Resolve-Path staged/payload/Qingyan-v3.0.53-Setup.exe).Path
+          $dest=Join-Path $env:RUNNER_TEMP 'QY-Installed-Focus-Recheck'
+          $p=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dest`" /FRESH=1 /PRIVACY=offline /TASKS=`"`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Installation failed' }
+          if ((Get-FileHash "$dest/clipmini.exe").Hash -ne (Get-FileHash staged/payload/clipmini.exe).Hash){throw 'Installed binary differs'}
+          "QY_INSTALLED=$dest" >> $env:GITHUB_ENV
+      - name: Actual installed Explorer rename at this DPI
+        run: python -u -m scripts.clipboard_focus_smoke --installed "$env:QY_INSTALLED/clipmini.exe" --rename-only
+      - name: Actual installed Explorer address/search, Notepad and native dialogs
+        if: matrix.extra == 'yes'
+        run: python -u -m scripts.clipboard_focus_smoke --installed "$env:QY_INSTALLED/clipmini.exe" --extra-only
+      - name: Record exact same installed binary acceptance identity
+        run: |
+          $manifest=Get-Content staged/provenance.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          New-Item focus-evidence -ItemType Directory | Out-Null
+          @{
+            build_run=$env:QY_STAGE_RUN
+            stage_commit=$manifest.commit
+            stage_tree=$manifest.tree
+            setup_sha256=$manifest.setup_sha256
+            installed_sha256=(Get-FileHash "$env:QY_INSTALLED/clipmini.exe").Hash.ToLower()
+            test_commit=$env:GITHUB_SHA
+            scale='${{ matrix.scale }}'
+            real_rename_pass=$true
+            extra_pass=('${{ matrix.extra }}' -eq 'yes')
+          } | ConvertTo-Json | Set-Content focus-evidence/identity.json -Encoding utf8
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qy53-focus-exact-${{ matrix.scale }}
+          path: focus-evidence/
+          if-no-files-found: error

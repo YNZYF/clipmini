@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   focus-native:
-    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') }}
+    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') && !contains(github.ref_name, 'frozen-recheck') }}
     runs-on: windows-2025
     timeout-minutes: 14
     strategy:
@@ -34,7 +34,7 @@ jobs:
       - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
       - run: python -u -m scripts.clipboard_focus_smoke
   core-native:
-    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') }}
+    if: ${{ !contains(github.ref_name, 'virtual-only') && !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') && !contains(github.ref_name, 'frozen-recheck') }}
     runs-on: windows-2025
     timeout-minutes: 14
     env:
@@ -72,7 +72,7 @@ jobs:
           CHECK_DESKTOP: '1'
         run: python -u -m unittest -v test_qt_desktop.Compositor.test_clip_panel_pastes_into_focused_editor
   virtual-inputs:
-    if: ${{ !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') }}
+    if: ${{ !contains(github.ref_name, 'prior-baseline') && !contains(github.ref_name, 'native-extra') && !contains(github.ref_name, 'frozen-recheck') }}
     runs-on: windows-2025
     timeout-minutes: 10
     strategy:

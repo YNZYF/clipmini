@@ -310,7 +310,17 @@ def check_dialog(root,exe=None):
                 return q if q.right-q.left>10 and q.bottom-q.top>5 else None
             q=until(bounds,7,"actual native dialog "+name)
             r=rect(h);click(h,int((q.left+q.right)/2-r.left),int((q.top+q.bottom)/2-r.top))
-            if select:chord((17,29),(65,30))
+            if select:
+                # Classic WinForms Edit does not universally implement
+                # Ctrl+A. Use actual Home/End selection and verify the
+                # standard native Edit selection before opening the panel.
+                chord((17,29),(36,71));chord((17,29),(16,42),(35,79))
+                t=focus_target();assert t
+                selected_range=C.c_size_t()
+                U.SendMessageTimeoutW.restype=W.LPARAM
+                assert U.SendMessageTimeoutW(W.HWND(t.focus),0x00b0,0,0,2,1000,C.byref(selected_range))
+                expect=len(value(h).encode("utf-16-le"))//2
+                assert (selected_range.value&0xffff,selected_range.value>>16)==(0,expect),"native fixture did not select the full original Edit text"
         choose("QY-first")
         before=focus_target();assert before and focus_info()[1]==50004
         open_panel();assert focus_target()==before

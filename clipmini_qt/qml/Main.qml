@@ -38,7 +38,24 @@ ApplicationWindow {
     }
     LazySurface{id:knowledge;owner:main;property int lastRange:1;factory:Component{Knowledge{dateRange:knowledge.lastRange;onAsk:value=>desk.launch(value,false,12)}}
         onReleasing:surface=>knowledge.lastRange=surface.dateRange}
-    function openKnowledge(){if(backend.flush())knowledge.open()}
+    function openKnowledge(){
+        if(!backend.flush())return
+        main.navigate("全局搜索")
+        Qt.callLater(()=>knowledge.call("openSearch",searchPage.searchText))
+    }
+    function openReports(){
+        if(!backend.flush())return
+        main.navigate("每日回顾")
+        Qt.callLater(()=>dayPage.openReport())
+    }
+    function openResult(kind,value){
+        if(kind==="备忘录"||kind==="灵机一动"){
+            if(!papers.save()||!backend.flush())return
+            main.section=kind;papers.openSearch(value);return
+        }
+        backend.tools.jump(kind,value)
+        if(!["常用","剪贴板"].includes(kind)){main.section="workspace";main.focusEditor(kind,value)}
+    }
     function openScreenshot(){screenshot.begin()}
     function openFocus(){clockPanel.begin("")}
     function openPins(){pinManager.open()}
@@ -46,7 +63,7 @@ ApplicationWindow {
     Shortcut{sequence:"Ctrl+Shift+F";onActivated:main.openKnowledge()}
     width: 960; height: 660
     minimumWidth: 650; minimumHeight: 564
-    title: "轻延 · 3.0.51"
+    title: "轻延 · 3.0.52"
     color:"transparent"
     WindowCorners{host:main;radius:Theme.mainCorner}
     function openPanel(){
@@ -79,7 +96,8 @@ ApplicationWindow {
     property var memoTarget:null
     readonly property bool narrow:width<825
     property string section: "workspace"
-    function navigate(target){if(backend.flush())main.section=target}
+    function navigate(target){if(target==="工作报表"){openReports();return}if(backend.flush())main.section=target}
+    onSectionChanged:if(section==="工作报表")openReports()
     onClosing: function(close) {
         close.accepted=false
         if(backend.flush()){main.hide();floating.startDocked();floating.settle()}
@@ -204,22 +222,20 @@ ApplicationWindow {
                     quiet:true;accent:true;implicitHeight:30;font.pixelSize:12
                     onClicked:main.openFocus()
                 }
+                GlassButton{objectName:"quickCommands";text:main.narrow?"指令":"快捷指令";glyph:main.narrow?"":"search";font.pixelSize:12;implicitHeight:30;onClicked:main.openCommands();ToolTip.visible:hovered;ToolTip.text:"快捷指令 · Ctrl+K"}
+                ActionShelf{id:mainTools;objectName:"mainTools";text:opened?"收起":"更多";label:"布局、AI、专注与日程";cell:125
                 GlassButton{
                     objectName:"layoutMain"
                     visible:["workspace","clips","每日回顾","全局搜索","灵机一动","备忘录","恢复中心"].includes(main.section)&&
                             !(main.section==="workspace"&&editor.taskFormOpen)&&!(papers.visible&&papers.detail)&&!(recoveryPage.visible&&recoveryPage.item)
-                    text:main.narrow?"排布":"自由排布";font.pixelSize:12;implicitHeight:30; padding:6
+                    text:"自由排布";font.pixelSize:12;implicitHeight:30; padding:6
                     ToolTip.visible:hovered;ToolTip.text:"把当前页的内容拖到任意位置"
                     onClicked:board.present(main.section==="workspace"?editor:main.section==="clips"?historyPage:
                         main.section==="每日回顾"?dayPage:main.section==="全局搜索"?searchPage:main.section==="恢复中心"?recoveryPage:papers)
                 }
-                GlassButton{objectName:"quickCommands";text:main.narrow?"指令":"快捷指令";glyph:main.narrow?"":"search";font.pixelSize:12;implicitHeight:30;onClicked:main.openCommands();ToolTip.visible:hovered;ToolTip.text:"快捷指令 · Ctrl+K"}
-                ActionShelf{id:mainTools;objectName:"mainTools";text:opened?"收起":"更多";label:"知识库、AI、专注与日程";cell:125
-                GlassButton{text:"知识库";onClicked:main.openKnowledge()}
                 GlassButton{text:"AI 对话";onClicked:main.openDesk()}
                 GlassButton{objectName:"focusEntry";visible:!backend.focusClock.state.active;text:backend.focusClock.state.display;onClicked:main.openFocus()}
                 ReminderBell {}
-                GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"工作报表";onClicked:main.navigate("工作报表")}
                 GlassButton{visible:main.section==="workspace"&&backend.kind==="notes";text:"复制日报";onClicked:main.copyDaily()}
                 }
             }
@@ -284,11 +300,10 @@ ApplicationWindow {
                 }
                 Recovery { id:recoveryPage;visible:main.section==="恢复中心";Layout.fillWidth:true;Layout.fillHeight:true }
                 PaperDesk{id:papers;host:main;visible:main.section==="灵机一动"||main.section==="备忘录";Layout.fillWidth:true;Layout.fillHeight:true}
-                Organizer { id:searchPage;section:main.section;visible:["常用语","工作报表","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:main.section="workspace" }
+                Organizer { id:searchPage;section:main.section;visible:["常用语","全局搜索"].includes(section);Layout.fillWidth:true;Layout.fillHeight:true;onNavigate:(kind,key)=>main.openResult(kind,key);onKnowledgeRequested:main.openKnowledge() }
             }
             RowLayout {
                 Layout.fillWidth:true
-                GlassButton{visible:main.section==="工作报表";text:"返回今日记录";onClicked:if(backend.tools.switchSpace(backend.tools.space,"notes"))main.section="workspace"}
                 GlassButton{visible:main.section==="常用语";text:"返回灵机一动";onClicked:main.section="灵机一动"}
                 Label { Layout.maximumWidth:240;elide:Text.ElideRight;text:backend.status; color:Theme.secondary; font.pixelSize:12 }
                 Item { Layout.fillWidth:true }

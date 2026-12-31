@@ -84,6 +84,13 @@ class Features(QObject):
     orderChanged = Signal()
 
     @Slot(QObject)
+    def releaseHiddenScene(self,window):
+        if isinstance(window,QQuickWindow) and not window.isVisible():
+            window.setPersistentSceneGraph(False)
+            window.setPersistentGraphics(False)
+            window.releaseResources()
+
+    @Slot(QObject)
     def registerZoomPane(self,pane):
         if not isinstance(pane,QQuickItem):return
         key=id(pane)
@@ -192,6 +199,7 @@ class Features(QObject):
     @Slot(str,str,result=str)
     def resultText(self,kind,key):
         if kind=="剪贴板":return key
+        if kind in ("备忘录","灵机一动"):return self.host.notebook.row(key).get("body","")
         rows=self.snippets if kind=="常用" else self.data["tasks" if kind=="待办" else "notes"]
         return next((r["text"] for r in rows if r["id"]==key),"")
 
@@ -625,12 +633,25 @@ class Features(QObject):
         return parse(text)
 
     @Slot(str,result="QVariantList")
-    def search(self,query):
+    @Slot(str,str,result="QVariantList")
+    def search(self,query,scope="全部"):
         d=self.data
-        clips=[(s,k=="pinned") for k in ("pinned","history") for s in d[k]]
-        result=search_center.search(query,d["notes"],d["tasks"],clips,
-            lambda t:d.get("clip_tags",{}).get(t,[]),pages=d["pages"],snippets=prod.snippets(d.get("snippets")))
-        return [dict(vars(row),sortKey=self.layoutId(row.kind+'|'+str(row.value))) for row in result]
+        clips=[(s,k=="pinned") for k in ("pinned","history") for s in d[k]] if scope in ("全部","剪贴板") else []
+        if scope in ("备忘录","灵机一动"):
+            result=self.host.notebook.search_results(query,scope,200)
+        else:
+            kinds=("记录","待办","常用","剪贴板") if scope=="全部" else (scope,)
+            result=[]
+            for kind in kinds:
+                result.extend(search_center.search(query,d["notes"],d["tasks"],clips,
+                    lambda t:d.get("clip_tags",{}).get(t,[]),limit=50 if scope=="全部" else 200,
+                    pages=d["pages"],snippets=prod.snippets(d.get("snippets")),kind=kind))
+            if scope=="全部" and query.strip():
+                # Both kinds remain independently visible even when a record
+                # query returns hundreds of matches. No notebook I/O on empty search.
+                for kind in ("备忘录","灵机一动"):
+                    result.extend(self.host.notebook.search_results(query,kind,40))
+        return [dict(vars(row),title=row.title[:240],sortKey=self.layoutId(row.kind+'|'+str(row.value))) for row in result]
 
     @Slot(str,str)
     def jump(self,kind,key):
@@ -975,9 +996,10 @@ class Features(QObject):
         self.host.mutate("calendar.select",lambda:setattr(self.host.work,"day",date.fromisoformat(day).isoformat()),False)
 
     @Slot(str,result=str)
-    def report(self,mode):
-        self.host.flush()
-        day=date.fromisoformat(self.host.day)
+    @Slot(str,str,result=str)
+    def report(self,mode,selected=""):
+        if not self.host.flush():return ""
+        day=date.fromisoformat(selected or self.host.day)
         start=day-timedelta(days=day.weekday()) if mode=="周报" else day.replace(day=1) if mode=="月报" else day
         end=start+timedelta(days=6) if mode=="周报" else (start+timedelta(days=32)).replace(day=1)-timedelta(days=1) if mode=="月报" else day
         a,b=map(str,(start,end))

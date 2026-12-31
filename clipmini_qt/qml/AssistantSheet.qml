@@ -178,7 +178,13 @@ Popup {
         anchors.fill:parent;spacing:7
         RowLayout{
             Label{elide:Text.ElideRight;text:sheet.setup?"API 设置":sheet.preview?(sheet.reporting?(sheet.service.chat.label||sheet.action)+" · 预览":"确认内容"):"AI 助手";font.bold:true;font.pixelSize:18;Layout.fillWidth:true}
-            GlassButton{visible:!sheet.preview && !sheet.waiting;text:"用量";onClicked:usagePanel.open()}
+            ActionShelf{objectName:"assistantAdvanced";visible:!sheet.preview&&!sheet.waiting&&!sheet.setup;text:"更多";label:"高级 AI 操作";cell:115
+                GlassButton{objectName:"assistantApi";text:"API 设置";onClicked:sheet.configureApi()}
+                GlassButton{objectName:"assistantUsage";text:"用量";onClicked:usagePanel.open()}
+                GlassButton{objectName:"assistantCompare";visible:mode.currentIndex!==2&&sheet.service.models.length>1&&sheet.reporting&&!sheet.visual
+                    text:"多选对比";enabled:!!source.text.trim()&&source.length<=12000
+                    onClicked:comparison.begin(source.text,sheet.action,sheet.action==="对话"?"":request.text)}
+            }
             GlassButton{visible:!sheet.preview && !sheet.waiting;text:"历史";onClicked:history.open()}
             GlassButton{visible:sheet.preview && !sheet.waiting && sheet.reporting && sheet.service.chat.messages.length>0
                 text:"上下文";objectName:"showContext";onClicked:history.inspect(sheet.service.chat.preview(result.text))}
@@ -260,7 +266,7 @@ Popup {
             Layout.fillWidth:true;Layout.fillHeight:true;spacing:6
             RowLayout{
                 GlassChoice{id:mode;objectName:sheet.detached?"deskAiMode":sheet.fromClips?"clipAiMode":sheet.compact?"floatAiMode":"mainAiMode";onActivated:{sheet.error="";request.clear();if(!sheet.visual)sheet.vision.clear()} model:["提取待办","整理日报","离线拆行","生成周报","会议纪要","提炼要点","润色文字","译为智利西语","译为简体中文","自定义指令","图片识别","截图提取文字","直接对话"];Layout.fillWidth:true}
-                GlassButton{text:sheet.service.saved?"API · 已保存":"API 设置";onClicked:sheet.configureApi()}
+
             }
             RowLayout{
                 visible:mode.currentIndex!==2 && sheet.service.models.length>1;Layout.fillWidth:true
@@ -268,11 +274,7 @@ Popup {
                     objectName:"aiModels";Layout.fillWidth:true;model:sheet.service.models;currentIndex:sheet.service.modelIndex
                     onActivated:{sheet.error=sheet.service.switchModel(currentIndex);currentIndex=Qt.binding(()=>sheet.service.modelIndex)}
                 }
-                GlassButton{
-                    visible:sheet.reporting && !sheet.visual
-                    text:"多选对比";enabled:!!source.text.trim() && source.length<=12000
-                    onClicked:comparison.begin(source.text,sheet.action,sheet.action==="对话"?"":request.text)
-                }
+
             }
             Label{
                 Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:12;color:Theme.secondary;textFormat:Text.PlainText

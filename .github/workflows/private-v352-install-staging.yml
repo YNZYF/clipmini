@@ -1,0 +1,475 @@
+name: Qingyan 3.0.52 clean install candidate (verify only, no public release)
+on:
+  push:
+    branches: ['verify/qy52-install-staging-*']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: qy52-install-staging-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-regression:
+    runs-on: windows-2025
+    timeout-minutes: 28
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+      QY_MEDIA_TEST: '1'
+      QY_7ZIP_TEST: '1'
+      QY_EXPANDED_MEDIA_TEST: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy50-offline-lgpl-expanded-media-win64
+          path: conversion_tools/ffmpeg
+          run-id: 52731551473
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-heif-readonly-win64
+          path: conversion_tools/heif
+          run-id: 52465888908
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-official-7zip-engine
+          path: conversion_tools/7zip
+          run-id: 52465485581
+          github-token: ${{ github.token }}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - run: python scripts/release.py check
+      - run: python -m unittest discover -s installer -p test_migrate.py
+      - run: python -m unittest discover -s scripts -p test_release.py
+      - name: Exact version metadata and full source regression
+        shell: python
+        run: |
+          import subprocess,sys
+          for suite in ("test_qt_store","test_qt_ui","test_journal","test_productivity","test_qt_phase2","test_qt_continuity","test_qt_motion","test_updater","test_clip_target","test_clip_native_transaction","test_conversion","test_conversion_batch","test_conversion_extensions","test_conversion_formats","test_conversion_profiles","test_conversion_shell","test_qt_conversion","test_qt_conversion_workbench","test_ring_geometry","test_conversion_profile_expansion","test_qt_auto_profiles","test_review_calendar","test_qt_review_calendar","test_review_zodiac","test_qt_today_designs","test_qt_lean","test_qt_consolidated"):
+              subprocess.run([sys.executable,"-u","-m","unittest","-v",suite],check=True)
+          subprocess.run([sys.executable,"test_clipmini.py"],check=True)
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 22
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy50-offline-lgpl-expanded-media-win64
+          path: conversion_tools/ffmpeg
+          run-id: 52731551473
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-heif-readonly-win64
+          path: conversion_tools/heif
+          run-id: 52465888908
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qy38-official-7zip-engine
+          path: conversion_tools/7zip
+          run-id: 52465485581
+          github-token: ${{ github.token }}
+      - name: Download and install only exact reviewed wheel hashes
+        run: |
+          if ((Get-FileHash conversion_tools/ffmpeg/manifest.json).Hash.ToLower() -ne '026f778130eeba7c89dc4a63fccd1d47a507aa13acbaf9af86c2c8cf11733211') { throw 'Expanded engine immutable manifest mismatch' }
+          python scripts/release.py check
+          python -m pip download --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock --dest build/wheels
+          if ($LASTEXITCODE -ne 0) { throw 'Locked wheel download failed' }
+          python -m pip install --no-index --find-links build/wheels --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+          if ($LASTEXITCODE -ne 0) { throw 'Locked wheel installation failed' }
+          python -m pip check
+      - name: Build same established PyInstaller application and migration helper
+        run: |
+          $env:PIP_NO_INDEX='1'; $env:PIP_FIND_LINKS=(Resolve-Path build/wheels).Path
+          python scripts/prepare_conversion_sidecars.py
+          if ($LASTEXITCODE -ne 0) { throw 'Conversion sidecar seal failed' }
+          python scripts/windows_version.py
+          if ($LASTEXITCODE -ne 0) { throw 'Metadata failed' }
+          python -m PyInstaller --version-file build/version.txt --clean --noconfirm --onefile --windowed --name clipmini --icon icon.ico --add-data "icon.ico;." --add-data "clipmini_qt/qml;clipmini_qt/qml" --add-data "build/conversion-deps-manifest.json;." --add-data "build/conversion-engine-seal.json;." --hidden-import PySide6.QtSvg --collect-submodules xml.dom --hidden-import html.parser --hidden-import optparse --hidden-import cProfile --hidden-import pstats --exclude-module pypdf --exclude-module pypdfium2 --exclude-module pypdfium2_raw --exclude-module markdown --exclude-module bs4 --exclude-module soupsieve --exclude-module openpyxl --exclude-module et_xmlfile --exclude-module yaml --exclude-module tomli_w --exclude-module markdownify --exclude-module defusedxml --exclude-module pillow_heif --exclude-module pysubs2 --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtQuick --collect-submodules comtypes run_qt.py
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen app failed' }
+          python -m PyInstaller --paths . --onefile --windowed --name QingyanMigration --icon icon.ico --noconfirm installer/migrate.py
+          if ($LASTEXITCODE -ne 0) { throw 'Migration build failed' }
+      - name: Compile exact installer, verify product metadata and compiler provenance
+        run: |
+          $official=Join-Path $env:RUNNER_TEMP 'verified-innosetup-6.7.0.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_0/innosetup-6.7.0.exe' -OutFile $official
+          $officialDigest=(Get-FileHash $official -Algorithm SHA256).Hash.ToLower()
+          if ($officialDigest -ne 'f45c7d68d1e660cf13877ec36738a5179ce72a33414f9959d35e99b68c52a697') { throw 'Official immutable compiler installer digest mismatch' }
+          $officialSignature=Get-AuthenticodeSignature $official
+          if ($officialSignature.Status -ne 'Valid') { throw 'Official compiler installer signature not verified' }
+          $compilerDir=Join-Path $env:RUNNER_TEMP 'QY-Inno-Compiler'
+          $result=Start-Process $official -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$compilerDir`"" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw 'Verified Inno compiler install failed' }
+          $iscc=Join-Path $compilerDir 'ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw 'Verified Inno compiler missing' }
+          $info=(Get-Item $iscc).VersionInfo
+          $compilerResource="$($info.ProductVersion) / $($info.FileVersion)"
+          Write-Host "Verified official Inno installer; extracted compiler resource versions: $compilerResource"
+          $compilerInfo=@{official_installer_sha256=$officialDigest;official_installer_signature=[string]$officialSignature.Status;official_publisher=$officialSignature.SignerCertificate.Subject;official_signer_thumbprint=$officialSignature.SignerCertificate.Thumbprint;compiler_version=$compilerResource;compiler_sha256=(Get-FileHash $iscc).Hash;compiler_signature=[string](Get-AuthenticodeSignature $iscc).Status}
+          $v=(Get-Content VERSION -Raw).Trim()
+          $out=(Resolve-Path dist).Path
+          & $iscc "/DMyAppVersion=$v" "/O$out" installer/qingyan.iss | Tee-Object -FilePath build/inno-compiler-log.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compile failed' }
+          $compilerLog=Get-Content build/inno-compiler-log.txt -Raw
+          if (($compilerResource + $compilerLog) -notmatch '(?<!\d)6\.7\.0(?!\d)') { throw 'Expected immutable Inno 6.7.0 version not found in verified compiler metadata and actual compile log' }
+          $compilerInfo['compiler_banner']=($compilerLog -split "`n" | Select-Object -First 12) -join "`n"
+          $compilerInfo | ConvertTo-Json | Set-Content -Encoding utf8 build/compiler-provenance.json
+          $app=Get-Item dist/clipmini.exe
+          if ($app.VersionInfo.ProductVersion -ne $v -or $app.VersionInfo.ProductName -ne '轻延') { throw 'Version metadata mismatch' }
+          $setup=Get-Item "dist/Qingyan-v$v-Setup.exe"
+          Write-Host "Candidate signatures: setup $((Get-AuthenticodeSignature $setup).Status), app $((Get-AuthenticodeSignature $app).Status)"
+          python scripts/audit_staged_candidate.py
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate provenance audit failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qy52-install-verification-artifact
+          path: staged/
+          if-no-files-found: error
+          compression-level: 3
+          retention-days: 7
+  scan:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy52-install-verification-artifact, path: staged}
+      - name: Validate all bytes, load official local ClamAV signatures and test engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd staged
+          sha256sum -c --quiet SHA256SUMS.txt
+          mkdir -p ../scan-report
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --stdout || sudo freshclam --stdout
+          clamscan --version | tee ../scan-report/engine.txt
+          printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > "$RUNNER_TEMP/eicar.com"
+          set +e
+          clamscan --infected "$RUNNER_TEMP/eicar.com" | tee ../scan-report/eicar.txt
+          code=${PIPESTATUS[0]}
+          set -e
+          rm -f "$RUNNER_TEMP/eicar.com"
+          test "$code" -eq 1
+          echo "EICAR recognized; local signature engine active"
+          clamscan --recursive --infected --max-filesize=512M --max-scansize=2G --max-files=100000 payload scan | tee ../scan-report/clamav.txt
+          sha256sum payload/Qingyan-v3.0.52-Setup.exe payload/clipmini.exe payload/QingyanMigration.exe payload/Qingyan-v3.0.52-Windows-x64.zip | tee ../scan-report/verified-sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy52-local-scan-evidence, path: scan-report, if-no-files-found: warn}
+  installer-acceptance:
+    needs: [scan, source-regression]
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy52-install-verification-artifact, path: staged}
+      - name: Verify scan-approved bytes and locally verify install, upgrade, migration, uninstall
+        run: |
+          python scripts/verify_staged_payload.py staged
+          if ($LASTEXITCODE -ne 0) { throw 'Exact scanned payload digest mismatch' }
+          Copy-Item staged/payload dist -Recurse
+          ./installer/test-install.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Installer upgrade/migration failed' }
+          $hash=(Get-FileHash dist/Qingyan-v3.0.52-Setup.exe).Hash
+          Write-Host "Verified scanned installer with SHA256 $hash"
+      - name: Verify actual prior official v3.0.51 upgrade and retain synthetic old preferences
+        run: |
+          $old=Join-Path $env:RUNNER_TEMP 'Qingyan-Previously-Verified-v3.0.51.exe'
+          Invoke-WebRequest 'https://github.com/YNZYF/clipmini/releases/download/v3.0.51/Qingyan-v3.0.51-Setup.exe' -OutFile $old
+          if ((Get-FileHash $old).Hash.ToLower() -ne '4a2901e28341aa49957b04f840df2a406dd15098689b7ddf9928a1da75b8f4d9') { throw 'Previously verified released v3.0.51 digest mismatch' }
+          $dest=Join-Path $env:RUNNER_TEMP 'QY-Real-351-Upgrade'
+          $common="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dest`" /PRIVACY=offline /TASKS=`"`""
+          $p=Start-Process $old -ArgumentList "$common /FRESH=1" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Prior official installer failed' }
+          if ((Get-Item "$dest/clipmini.exe").VersionInfo.ProductVersion -ne '3.0.51') { throw 'Prior version mismatch' }
+          $seed=@'
+          import sys
+          from pathlib import Path
+          from clipmini_qt.store import Store
+          root=Path(sys.argv[1])
+          db=Store(root/'clipmini-v3.sqlite',root/'clipmini.json')
+          d=dict(db.data)
+          from test_review_calendar import fixture
+          calendar=fixture()
+          for k in ('notes','tasks','pages','task_options'):d[k]=calendar[k]
+          d['history']=['QY-SYNTHETIC-UPGRADE-中文']
+          d['pinned']=['QY-SYNTHETIC-PIN']
+          d['conversion_settings']={'modifier':'Alt','ring_profiles':{'图片':{'front':['webp'],'back':['qoi']},'数据':{'front':['json'],'back':['xlsx']}},'ring_schema':1}
+          db.commit(d);db.close()
+          import json
+          nb=root/'qingyan-notebook';nb.mkdir(exist_ok=True)
+          row=dict(uid='old-rich-memo',book=True,title='旧版合成',body='原长文'*1200,rich='<p>原长文</p>',star=True,trash=False,stamp=1,group='旧分组',tags='旧标签',kind='笔记',links=[],floats=[],hue=1)
+          (nb/'old-rich-memo.json').write_text(json.dumps(row,ensure_ascii=False),encoding='utf8')
+          '@
+          # UTF-8 synthetic fixture only; no real clipboard or user profile.
+          $env:PYTHONIOENCODING='utf-8'
+          $OutputEncoding=[System.Text.UTF8Encoding]::new($false)
+          $seed | python - "$dest"
+          if ($LASTEXITCODE -ne 0) { throw 'Old settings fixture failed' }
+          $setup=(Resolve-Path dist/Qingyan-v3.0.52-Setup.exe).Path
+          $p=Start-Process $setup -ArgumentList $common -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Exact new installer upgrade failed' }
+          if ((Get-Item "$dest/clipmini.exe").VersionInfo.ProductVersion -ne '3.0.52') { throw 'New version mismatch' }
+          if ((Get-FileHash "$dest/clipmini.exe").Hash -ne (Get-FileHash dist/clipmini.exe).Hash) { throw 'Upgraded runtime hash mismatch' }
+          if ((Start-Process "$dest/clipmini.exe" -ArgumentList "--smoke --data-dir `"$dest`"" -Wait -PassThru).ExitCode) { throw 'Upgraded actual launch failed' }
+          $verify=@'
+          import sys,json,sqlite3
+          from pathlib import Path
+          p=Path(sys.argv[1])/'clipmini-v3.sqlite'
+          with sqlite3.connect(p.as_uri()+'?mode=ro',uri=True) as db:
+              d={k:json.loads(v) for k,v in db.execute('SELECT name,body FROM fields')}
+          assert d['history']==['QY-SYNTHETIC-UPGRADE-中文'] and d['pinned']==['QY-SYNTHETIC-PIN']
+          assert d['conversion_settings']['modifier']=='Alt'
+          assert d['conversion_settings']['ring_profiles']['图片']=={'front':['webp'],'back':['qoi']}
+          assert d['conversion_settings']['ring_profiles']['数据']=={'front':['json'],'back':['xlsx']}
+          assert d['privacy_mode']=='offline'
+          assert {(n['id'],n['date'],n['text']) for n in d['notes']}=={('n1','2027-02-06','春节记录甲'),('n2','2027-02-06','春节记录乙'),('n3','2027-02-05','除夕记录'),('n4','2027-01-31','跨月记录')}
+          assert len(d['tasks'])==6
+          assert {t['id']:(t['due'],t['completed']) for t in d['tasks']}=={'t1':('2027-02-06',''),'t2':('2027-02-06','2027-02-06'),'t3':('2027-02-05','2027-02-06'),'t4':('',''),'t5':('2027-02-06','2027-02-08'),'t6':('2027-01-31','')}
+          memo=json.loads((p.parent/'qingyan-notebook'/'old-rich-memo.json').read_text(encoding='utf8'))
+          assert memo["body"]=="原长文"*1200 and memo["rich"]=="<p>原长文</p>" and memo["star"] and memo["group"]=="旧分组"
+          print('Actual prior v3.0.51 to exact scanned v3.0.52 upgrade: real launch, original synthetic historical notes, pending/completed tasks, clipboard and custom ring preferences preserved.')
+          '@
+          $verify | python - "$dest"
+          if ($LASTEXITCODE -ne 0) { throw 'Old custom profile or data changed on upgrade' }
+  installed-clipboard:
+    needs: [scan, source-regression]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, edge, calc]
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy52-install-verification-artifact, path: staged}
+      - name: Actual install of the exact scanned setup in disposable profile
+        run: |
+          python scripts/verify_staged_payload.py staged
+          if ($LASTEXITCODE -ne 0) { throw 'Exact scanned payload digest mismatch' }
+          $setup=(Resolve-Path staged/payload/Qingyan-v3.0.52-Setup.exe).Path
+          $manifest=Get-Content staged/provenance.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ((Get-FileHash $setup).Hash.ToLower() -ne $manifest.setup_sha256) { throw 'Setup digest mismatch' }
+          $dest=Join-Path $env:RUNNER_TEMP 'QY-Installed-Synthetic'
+          $p=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dest`" /FRESH=1 /TASKS=`"`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Fresh installer failed $($p.ExitCode)" }
+          if ((Get-FileHash "$dest/clipmini.exe").Hash -ne (Get-FileHash staged/payload/clipmini.exe).Hash){throw 'Installed binary differs'}
+          foreach ($group in @('conversion_deps','conversion_tools')) {
+            $origin=(Resolve-Path "staged/payload/$group").Path
+            foreach ($file in (Get-ChildItem $origin -Recurse -File)) {
+              $relative=$file.FullName.Substring($origin.Length+1)
+              $installed=Join-Path (Join-Path $dest $group) $relative
+              if (!(Test-Path -LiteralPath $installed) -or ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $installed).Hash)) { throw "Sidecar mismatch $relative" }
+            }
+          }
+          "QY_INSTALLED=$dest" >> $env:GITHUB_ENV
+      - if: matrix.browser == 'calc'
+        run: |
+          if (!(Test-Path "$env:ProgramFiles/LibreOffice/program/soffice.exe")) {
+            choco install libreoffice-fresh --version 26.8.3 --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Calc fixture failed' }
+          }
+      - if: matrix.browser != 'calc'
+        run: python -u -m scripts.real_sheet_smoke "$env:QY_INSTALLED/clipmini.exe" --native-stress --browser-only --${{ matrix.browser }}-only
+      - if: matrix.browser == 'calc'
+        run: python -u -m scripts.real_sheet_smoke "$env:QY_INSTALLED/clipmini.exe" --native-stress --calc-only
+  frozen-conversion:
+    needs: [scan, source-regression]
+    runs-on: windows-2025
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [image-doc, media-archive, expanded-media]
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+      QY_FROZEN_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy52-install-verification-artifact, path: staged}
+      - run: python scripts/verify_staged_payload.py staged
+      - run: python -m scripts.frozen_conversion_smoke staged/payload/clipmini.exe
+  frozen-ole:
+    name: frozen-ole (${{ matrix.scale }})
+    needs: [scan, source-regression]
+    runs-on: windows-2025
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scale: '1'
+            backend: ''
+          - scale: '1.25'
+            backend: software
+          - scale: '1.5'
+            backend: software
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: ${{ matrix.backend }}
+      QT_SCALE_FACTOR: ${{ matrix.scale }}
+      QSG_RHI_BACKEND: d3d11
+      QY_UI_PREVIEW: qy52-frozen-ring-evidence
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy52-install-verification-artifact, path: staged}
+      - name: Install the exact scan-approved complete installer in a disposable profile
+        run: |
+          python scripts/verify_staged_payload.py staged
+          if ($LASTEXITCODE -ne 0) { throw 'Exact scanned payload digest mismatch' }
+          $setup=(Resolve-Path staged/payload/Qingyan-v3.0.52-Setup.exe).Path
+          $dest=Join-Path $env:RUNNER_TEMP 'QY-Installed-Ring'
+          $p=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dest`" /FRESH=1 /TASKS=`"`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Fresh installer failed $($p.ExitCode)" }
+          if ((Get-FileHash "$dest/clipmini.exe").Hash -ne (Get-FileHash staged/payload/clipmini.exe).Hash){throw 'Installed binary differs'}
+          foreach ($group in @('conversion_deps','conversion_tools')) {
+            $origin=(Resolve-Path "staged/payload/$group").Path
+            foreach ($file in (Get-ChildItem $origin -Recurse -File)) {
+              $relative=$file.FullName.Substring($origin.Length+1)
+              $installed=Join-Path (Join-Path $dest $group) $relative
+              if (!(Test-Path -LiteralPath $installed) -or ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $installed).Hash)) { throw "Sidecar mismatch $relative" }
+            }
+          }
+          "QY_INSTALLED=$dest" >> $env:GITHUB_ENV
+      - name: Actual frozen monthly calendar native pointer acceptance in the installed app
+        env:
+          QY_UI_PREVIEW: qy52-installed-calendar-evidence
+        run: python -u -m scripts.frozen_calendar_smoke "$env:QY_INSTALLED/clipmini.exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qy52-installed-calendar-${{ matrix.scale }}
+          path: qy52-installed-calendar-evidence/
+          if-no-files-found: warn
+      - name: Real OLE conversion interaction in the installed app
+        run: python -u -m scripts.ole_ring_smoke "$env:QY_INSTALLED/clipmini.exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: qy52-installed-ring-${{ matrix.scale }}
+          path: qy52-frozen-ring-evidence/
+          if-no-files-found: warn
+  frozen-profile:
+    needs: [scan, source-regression]
+    runs-on: windows-2025
+    timeout-minutes: 28
+    env:
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: windows
+      QT_QUICK_BACKEND: software
+      QT_SCALE_FACTOR: '1.25'
+      QY_UI_PREVIEW: qy52-installed-profile-evidence
+      RHWP_WEBFONT_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12.10'}
+      - run: python -m pip install --only-binary=":all:" --require-hashes -r requirements-qt-win.lock -r requirements-conversion-win.lock
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: qy52-install-verification-artifact, path: staged}
+      - name: Install the exact scan-approved complete installer in a disposable profile
+        run: |
+          python scripts/verify_staged_payload.py staged
+          if ($LASTEXITCODE -ne 0) { throw 'Exact scanned payload digest mismatch' }
+          $setup=(Resolve-Path staged/payload/Qingyan-v3.0.52-Setup.exe).Path
+          $dest=Join-Path $env:RUNNER_TEMP 'QY-Installed-Ring'
+          $p=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$dest`" /FRESH=1 /TASKS=`"`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Fresh installer failed $($p.ExitCode)" }
+          if ((Get-FileHash "$dest/clipmini.exe").Hash -ne (Get-FileHash staged/payload/clipmini.exe).Hash){throw 'Installed binary differs'}
+          foreach ($group in @('conversion_deps','conversion_tools')) {
+            $origin=(Resolve-Path "staged/payload/$group").Path
+            foreach ($file in (Get-ChildItem $origin -Recurse -File)) {
+              $relative=$file.FullName.Substring($origin.Length+1)
+              $installed=Join-Path (Join-Path $dest $group) $relative
+              if (!(Test-Path -LiteralPath $installed) -or ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $installed).Hash)) { throw "Sidecar mismatch $relative" }
+            }
+          }
+          "QY_INSTALLED=$dest" >> $env:GITHUB_ENV
+      - name: Exact installed no-engine capability and legacy Data profile migration
+        run: python -u -m scripts.frozen_profile_smoke "$env:QY_INSTALLED/clipmini.exe" missing
+      - name: Install actual official optional engines solely on disposable test host
+        run: |
+          if (!(Test-Path "$env:ProgramFiles/LibreOffice/program/soffice.exe")) {
+            choco install libreoffice-fresh --version 26.8.3 --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'LibreOffice fixture install failed' }
+          }
+          $zip=Join-Path $env:RUNNER_TEMP 'rhwp-official-093.zip'
+          Invoke-WebRequest 'https://github.com/edwardkim/rhwp/releases/download/v0.9.3/rhwp-v0.9.3-windows-x86_64.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash.ToLower() -ne '07054649e84507c05bd412fac9c95a45b002b36c6403e2b5efdb53df30b9ae8c') { throw 'Official rhwp archive SHA mismatch' }
+          $dir=Join-Path $env:RUNNER_TEMP 'rhwp'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          $rhwp=(Get-ChildItem $dir -Recurse -Filter rhwp.exe | Select-Object -First 1).FullName
+          if ((Get-FileHash $rhwp).Hash.ToLower() -ne '2dbc20c86fdf8aa2f7b1309fa197eab79d226c55a30ba8f414955a06cb67c0e7') { throw 'Official rhwp executable SHA mismatch' }
+          "QY_RHWP_TEST=$rhwp" >> $env:GITHUB_ENV
+      - name: Exact installed app sequential real file type matching and mixed selection
+        run: python -u -m scripts.profile_ole_smoke "$env:QY_INSTALLED/clipmini.exe"
+      - name: Exact installed frozen office worker and actual HWP/HWPX directions
+        run: python -u -m scripts.frozen_profile_smoke "$env:QY_INSTALLED/clipmini.exe" present
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: {name: qy52-installed-profile-evidence, path: qy52-installed-profile-evidence, if-no-files-found: warn}
+  third-party-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Preserve exact already-verified unchanged corresponding source and MIT calendar license
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/old-source" source-release
+          gh release download v3.0.51 --pattern Qingyan-v3.0.51-ThirdParty-Source.zip --dir "$RUNNER_TEMP/old-source"
+          cp "$RUNNER_TEMP/old-source/Qingyan-v3.0.51-ThirdParty-Source.zip" source-release/Qingyan-v3.0.52-ThirdParty-Source.zip
+          (cd source-release; printf '%s  %s\n' '4a33b11bc258c3d3069b2e9cfbcf4632ad0800b90fde2a147a10f94db8b1721e' Qingyan-v3.0.52-ThirdParty-Source.zip | sha256sum -c; sha256sum Qingyan-v3.0.52-ThirdParty-Source.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: qy52-corresponding-source-release, path: source-release/, if-no-files-found: error, retention-days: 7}

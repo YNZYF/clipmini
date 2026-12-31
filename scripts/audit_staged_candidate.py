@@ -183,6 +183,10 @@ with zipfile.ZipFile(ROOT/"clipmini_qt/qml/calendar-data.zip") as z:
     assert z.testzip() is None and len(z.namelist())==201
     assert sum(len(json.loads(z.read(f"{y}.json"))) for y in range(1901,2101))==73049
 print("Frozen exact offline calendar + MIT license confirmed",calendar_data,flush=True)
+for name in ("WorkReport.qml","LazySurface.qml","LazyAssistant.qml","LazyFocus.qml","StarDateHero.qml","ZodiacPanel.qml","Knowledge.qml","Organizer.qml"):
+    path="clipmini_qt/qml/"+name
+    assert by_member[member_key(path)]["sha256"]==digest(ROOT/path),("frozen QML source mismatch",name)
+print("Exact requested new and migrated QML modules confirmed in the frozen application",flush=True)
 for p in files(payload/"conversion_deps"):
     assert_safe(p)
     if native(p.name):origin(p.relative_to(payload).as_posix(),digest(p),"conversion_deps",p)

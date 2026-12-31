@@ -449,7 +449,9 @@ ScrollView {
             Label{text:"跨应用选词翻译  Ctrl+Alt+T";Layout.fillWidth:true}
             GlassSwitch{enabled:!backend.offline;checked:!backend.offline && root.service.translationActive;onClicked:root.service.setTranslation(checked)}
         }
+        GlassButton{objectName:"aiAdvancedPrefs";text:aiDetails.visible?"收起高级 AI 设置":"高级 AI 设置";quiet:true;onClicked:aiDetails.visible=!aiDetails.visible}
         RowLayout{
+            id:aiDetails;visible:false
             Label{text:"向兼容接口请求流式 Token 用量";Layout.fillWidth:true}
             GlassSwitch{checked:root.prefs.usage_detail;onClicked:backend.tools.configure({usage_detail:checked})}
         }

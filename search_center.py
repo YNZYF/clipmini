@@ -26,7 +26,7 @@ class Result:
     value: object
 
 
-def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=()):
+def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=(), kind=""):
     day=date.today()
     terms=query.casefold().split()
     dates=set()
@@ -44,24 +44,24 @@ def search(query, notes, tasks, clips, tags_for, limit=200, pages=(), snippets=(
         folded=value.casefold()
         return all(t in folded for t in terms)
     result=[]
-    for n in sorted(notes,key=lambda n:(n["date"],n["time"]),reverse=True):
+    for n in sorted(notes,key=lambda n:(n["date"],n["time"]),reverse=True) if kind in ("","记录") else ():
         tags=" ".join("#"+t for t in n["tags"])
         page=page_names.get(n.get("page",""),"今日记录")
         detail=f'{n["date"]}  {page}  {tags}'
         if match(n["text"]+" "+detail,n["date"]):
             result.append(Result("记录",n["text"],detail,n["id"]))
             if limit>=0 and len(result)>=limit:return result[:limit]
-    for t in tasks:
+    for t in tasks if kind in ("","待办") else ():
         detail=(("已完成  " + t["completed"]) if t["completed"] else ("待处理  "+ t["due"]))
         if match(t["text"]+" "+detail+" "+page_names.get(t.get("page",""),""), t["completed"] or t["created"]):
             result.append(Result("待办",t["text"],detail,t["id"]))
             if limit>=0 and len(result)>=limit:return result[:limit]
-    for item in snippets:
+    for item in snippets if kind in ("","常用") else ():
         detail = item["group"] or "未分类"
         if match(item["title"]+" "+item["text"]+" "+detail):
             result.append(Result("常用",item["title"],detail,item["id"]))
             if limit>=0 and len(result)>=limit:return result[:limit]
-    for text,pinned in clips:
+    for text,pinned in clips if kind in ("","剪贴板") else ():
         detail=("收藏  " if pinned else "")+clip_kind(text)+" "+" ".join("#"+t for t in tags_for(text))
         if match(text+" "+detail):
             result.append(Result("剪贴板",text,detail,text))

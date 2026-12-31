@@ -19,38 +19,48 @@ class Notebook(QObject):
         self._items=None
         self._catalog=None
 
+    @staticmethod
+    def _index(row):
+        # Retain only the searchable plain text and compact wall metadata.
+        # The rich document and image positions stay in their original file.
+        defaults=dict(uid="",hue=-1,book=False,star=False,trash=False,title="",group="",tags="",kind="文字",links=[],stamp=0)
+        return dict({k:row.get(k,v) for k,v in defaults.items()},body=row.get("body") or "",
+                    hasPictures=bool(row.get("floats") or "<img" in row.get("rich","")))
+
+    def _read(self,p):
+        try:
+            row=json.loads(p.read_text("utf-8"))
+            if row["uid"]==p.stem:return row
+        except (OSError,ValueError,KeyError,TypeError):
+            self.host.log.warning("Unreadable notebook item")
+        return {}
+
     @property
     def items(self):
-        # Loading every rich document on startup is unnecessary for notes,
-        # clipboard and screenshot users. Keep the same local source of truth.
         if self._items is None:
             rows={}
             for p in self.base.glob("*.json"):
-                try:
-                    row=json.loads(p.read_text("utf-8"))
-                    if row["uid"]==p.stem:rows[p.stem]=row
-                except (OSError,ValueError,KeyError,TypeError):
-                    self.host.log.warning("Unreadable notebook item")
+                row=self._read(p)
+                if row:rows[p.stem]=self._index(row)
             self._items=rows
         return self._items
 
     @Property("QVariantList",notify=changed)
     def rows(self):
-        return sorted(self.items.values(),key=lambda r:(r["star"],r["stamp"]),reverse=True)
+        # Compatibility for full-record consumers; normal wall uses catalog.
+        return [r for p in self.catalog if (r:=self.row(p["uid"]))]
 
     @Property("QVariantList",notify=changed)
     def catalog(self):
-        # The wall only needs a bounded preview. Do not copy full rich HTML,
-        # floating-image coordinates and long bodies into both QML desks.
-        defaults=dict(uid="",hue=-1,book=False,star=False,trash=False,title="",group="",tags="",kind="文字",links=[],stamp=0)
         if self._catalog is None:
-            self._catalog=[dict({k:r.get(k,v) for k,v in defaults.items()},body=(r.get("body") or "")[:192],
-                                hasPictures=bool(r.get("floats") or "<img" in r.get("rich",""))) for r in self.rows]
+            rows=sorted(self.items.values(),key=lambda r:(r["star"],r["stamp"]),reverse=True)
+            self._catalog=[dict(r,body=r["body"][:192]) for r in rows]
         return self._catalog
 
     @Slot(str,result="QVariantMap")
     def row(self,uid):
-        return self.items.get(uid,{})
+        if uid not in self.items:return {}
+        return self._read(self.base/(uid+".json"))
 
     @Slot(str,bool,result="QStringList")
     def matchingIds(self,query,basic=False):
@@ -62,9 +72,35 @@ class Notebook(QObject):
             return " ".join(fields).lower()
         return [r["uid"] for r in self.items.values() if needle in text(r)]
 
+    def search_results(self,query,kind="",limit=40):
+        if not query.strip():return []
+        from datetime import date,datetime,timedelta
+        from search_center import Result
+        terms=query.casefold().split();days=set()
+        today=date.today()
+        for token,day in (("今天",today),("昨天",today-timedelta(days=1))):
+            if token in terms:terms.remove(token);days.add(day.isoformat())
+        if "本周" in terms:
+            terms.remove("本周");days.update((today-timedelta(days=i)).isoformat() for i in range(today.weekday()+1))
+        result=[]
+        for r in sorted(self.items.values(),key=lambda r:r["stamp"],reverse=True):
+            if r["trash"]:continue
+            category="备忘录" if r["book"] else "灵机一动"
+            if kind and kind!=category:continue
+            try:day=datetime.fromtimestamp(r["stamp"]/1000).date().isoformat()
+            except (ValueError,OSError,OverflowError):day=""
+            if days and day not in days:continue
+            names=" ".join(l.get("name","") for l in r.get("links",[]))
+            combined=" ".join((r["title"],r["body"],r["group"],r["tags"],names,day)).casefold()
+            if not all(t in combined for t in terms):continue
+            result.append(Result(category,(r["title"] or r["body"] or names or "未命名")[:192],
+                                 " · ".join(x for x in (day,r["group"],r["body"][:144]) if x),r["uid"]))
+            if len(result)>=limit:break
+        return result
+
     @Slot(str,"QVariantMap",result=bool)
     def patch(self,uid,changes):
-        prior=self.items.get(uid)
+        prior=self.row(uid)
         return bool(prior and self.put(dict(prior,**changes)))
 
     @Slot("QVariantMap",result=str)
@@ -82,7 +118,7 @@ class Notebook(QObject):
         except (OSError,ValueError,TypeError):
             self.notice.emit("保存失败，请检查本机磁盘")
             return ""
-        self.items[uid]=row
+        self.items[uid]=self._index(row)
         self._catalog=None
         self.changed.emit()
         return uid

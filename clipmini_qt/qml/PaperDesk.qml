@@ -79,6 +79,8 @@ ColumnLayout {
     property bool meta:false
     property var dragRow:null
     property var pending:null
+    property string pendingSearch:""
+    function openSearch(uid){pendingSearch=uid;reloadDesk.restart()}
     property var photos:[]
     property int picked:-1
     property int density:0
@@ -216,7 +218,7 @@ ColumnLayout {
     }
     function choose(row){
         if(!save())return
-        if(row.uid)row=db.row(row.uid)
+        if(row.uid&&row.rich===undefined)row=db.row(row.uid)
         loading=true
         picked=-1;meta=false;photos=[];fitted=[];bottomEdge=0;floats=row.floats||[]
         current=row
@@ -238,7 +240,10 @@ ColumnLayout {
     function refresh(){
         if(!visible || !save())return
         collecting=false;expanded=false;detail=false;search.clear();scope.currentIndex=0;groups.currentIndex=0
-        if(memo&&pending){
+        if(pendingSearch){
+            let key=pendingSearch;pendingSearch="";let row=db.row(key)
+            if(row.uid&&!row.trash&&row.book===memo)inspect(row)
+        }else if(memo&&pending){
             let row=pending;pending=null;create();include(row,0)
         }else if(current.uid)choose({})
     }

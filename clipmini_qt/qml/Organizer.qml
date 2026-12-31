@@ -12,61 +12,56 @@ ColumnLayout {
     function openPlaced(uid){
         let row=results.find(t=>t.sortKey===uid)
         if(!row)return
-        tools.jump(row.kind,row.value)
-        if(!["常用","剪贴板"].includes(row.kind))navigate()
+        navigate(row.kind,row.value)
     }
     property string section
-    signal navigate()
+    signal navigate(string kind,string key)
+    signal knowledgeRequested()
+    readonly property string searchText:query.text
+    objectName:"globalSearchPage"
     property var tools:backend.tools
     property string snippetId:""
     property bool library:section==="常用语"
-    property bool reporting:section==="工作报表"
     property var results:[]
     function refresh(){
-        if(section==="全局搜索"){
-            let rows=tools.search(query.text)
+        if(visible&&section==="全局搜索"){
+            let rows=tools.search(query.text,scope)
             let rank=new Map((tools.readPlacement("search-order:"+query.text.trim()).order||[]).map((k,i)=>[k,i]))
             if(rank.size)rows.sort((a,b)=>(rank.get(a.sortKey)??999999)-(rank.get(b.sortKey)??999999))
             results=rows
         }
-        if(reporting) report.text=tools.report(period.currentText)
     }
     onSectionChanged:{
         if(section!=="全局搜索"){results=[];scope="全部"}
         Qt.callLater(refresh)
     }
+    onScopeChanged:if(visible)Qt.callLater(refresh)
+    onVisibleChanged:if(!visible){delay.stop();results=[]}else Qt.callLater(refresh)
     Connections {target:backend;function onChanged(){if(root.visible)root.refresh()}}
+    Connections {target:backend.notebook;function onChanged(){if(root.visible&&root.section==="全局搜索")root.refresh()}}
     RowLayout {
-        visible: !root.reporting
-        GlassField { id:query;Layout.fillWidth:true;placeholderText:root.library?"搜索标题、分类和正文":"搜索记录、待办、标签、常用语和剪贴板";onTextChanged:delay.restart()
+        GlassField { id:query;objectName:"globalSearchInput";Accessible.name:"全局搜索输入";Layout.fillWidth:true;placeholderText:root.library?"搜索标题、分类和正文":"搜索记录、待办、剪贴板、灵感与笔记";onTextChanged:delay.restart()
             Timer{id:delay;interval:160;onTriggered:root.refresh()}
         }
+        GlassButton{objectName:"knowledgeEntry";visible:!root.library;text:"资料问答";onClicked:root.knowledgeRequested()}
         GlassButton {visible:root.library;text:"新建";accent:true;onClicked:{root.snippetId="";name.clear();alias.clear();aliasError.text="";group.clear();body.clear();edit.open()}}
     }
     RowLayout{
         visible:root.section==="全局搜索"
         spacing:6
-        Repeater{
-            model:["全部","记录","待办","剪贴板","常用"]
-            GlassButton{
-                required property string modelData
-                text:modelData;quiet:true;accent:root.scope===modelData
-                leftPadding:9;rightPadding:9
-                onClicked:root.scope=modelData
-            }
-        }
+        GlassChoice{objectName:"searchCategory";model:["全部","记录","待办","剪贴板","常用","灵机一动","备忘录"];currentIndex:model.indexOf(root.scope);Layout.preferredWidth:122;onActivated:root.scope=currentText}
         Item{Layout.fillWidth:true}
         Label{text:matches.count+" 条结果";color:Theme.secondary;font.pixelSize:12}
     }
     property string scope:"全部"
     ListView {
-        id:matches
+        id:matches;objectName:"globalSearchResults"
         property var orderBoard:HoldOrder{host:matches}
         ScrollBar.vertical:ScrollBar{}
         Label{visible:root.section==="全局搜索" && !matches.count;anchors.centerIn:parent;color:Theme.secondary;text:query.text.trim()?"没有匹配结果，试试其他关键词或分类":"输入关键词查找内容"}
         onModelChanged:positionViewAtBeginning()
-        visible:!root.reporting; Layout.fillWidth:true; Layout.fillHeight:true;spacing:7;clip:true
-        model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):(root.scope==="全部"?root.results:root.results.filter(r=>r.kind===root.scope))
+        Layout.fillWidth:true; Layout.fillHeight:true;spacing:7;clip:true
+        model:root.library?root.tools.snippets.filter(r=>(r.title+r.group+r.text).toLowerCase().includes(query.text.toLowerCase())):root.results
         delegate:Rectangle {
             required property var modelData
             id:resultRow
@@ -88,7 +83,7 @@ ColumnLayout {
                 tools:resultRow.modelData.kind==="剪贴板"?["复制","收藏","贴桌面"]:["打开","复制","转记录","转待办","贴桌面"].filter(t=>!(resultRow.modelData.kind==="待办"&&t==="转待办")&&!(resultRow.modelData.kind==="记录"&&t==="转记录")&&!(resultRow.modelData.kind==="常用"&&t==="打开"))
                 onAction:label=>{
                     let r=resultRow.modelData,v=root.tools.resultText(r.kind,r.value)
-                    if(label==="打开"){root.tools.jump(r.kind,r.value);root.navigate()}
+                    if(label==="打开"){root.navigate(r.kind,r.value)}
                     else if(label==="复制")backend.copyClip(v)
                     else if(label==="收藏")backend.memory.collect(v)
                     else if(label==="贴桌面"){let a=root.tools.clipArea();backend.desktopPins.pinClip(v,"",a.cx,a.cy)}
@@ -108,28 +103,15 @@ ColumnLayout {
                 MoveGrip{rail:searchActions;objectName:"searchActionGrip"+resultRow.index}
                 GlassButton {visible:root.library;text:"编辑";onClicked:{root.snippetId=modelData.id;name.text=modelData.title;alias.text=root.tools.aliases[modelData.id]||"";aliasError.text="";group.text=modelData.group;body.text=modelData.text;edit.open()}}
                 GlassButton {
-                    quiet:!root.library;accent:!root.library;text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
+                    objectName:"searchOpen"+resultRow.index;quiet:!root.library;accent:!root.library;text:root.library||["常用","剪贴板"].includes(modelData.kind)?"复制":"打开"
                     onClicked:{
                         if(root.library) backend.copyClip(modelData.text)
-                        else {let openRow=text==="打开";root.tools.jump(modelData.kind,modelData.value);if(openRow)root.navigate()}
+                        else root.navigate(modelData.kind,modelData.value)
                     }
                 }
             }
         }
     }
-    RowLayout {
-        visible:root.reporting
-        GlassChoice {id:period;model:["日报","周报","月报"];onActivated:root.refresh()}
-        Item {Layout.fillWidth:true}
-ActionShelf{label:"报表操作"
-        GlassButton {text:"复制";onClicked:backend.copyClip(report.text)}
-        GlassButton {text:"导出";accent:true;onClicked:save.open()}
-}
-    }
-    ScrollView {id:entryScroll;visible:root.reporting;Layout.fillWidth:true;Layout.fillHeight:true
-        RecordArea{viewport:entryScroll.contentItem;id:report;wrapMode:TextEdit.Wrap;selectByMouse:true;textFormat:TextEdit.PlainText;padding:16;font.pixelSize:16;background:Rectangle{radius:18;color:Theme.card}}
-    }
-    FileDialog {id:save;fileMode:FileDialog.SaveFile;defaultSuffix:"txt";onAccepted:root.tools.exportReport(selectedFile,report.text)}
     GlassDialog {
         id:edit;parent:Overlay.overlay;anchors.centerIn:parent;width:Math.min(440,parent.width-36);title:"常用语";modal:true
         ColumnLayout {

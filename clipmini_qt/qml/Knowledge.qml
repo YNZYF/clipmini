@@ -14,16 +14,17 @@ Popup{
         picked=[]
         hits=backend.tools.references(query.text,[7,30,90,0][range.currentIndex])
     }
+    function openSearch(text){query.text=text;open()}
     onOpened:{query.forceActiveFocus();search()}
     onClosed:{hits=[];picked=[];question.clear();query.clear()}
     ColumnLayout{
         anchors.fill:parent;spacing:9
         RowLayout{
-            Label{text:(backend.tools.space||"默认空间")+" · 知识库";Layout.fillWidth:true;font.bold:true;font.pixelSize:18;color:Theme.ink;elide:Text.ElideRight;textFormat:Text.PlainText}
-            GlassButton{text:"关闭";onClicked:panel.close()}
+            Label{text:(backend.tools.space||"默认空间")+" · 资料问答（本地知识库）";Layout.fillWidth:true;font.bold:true;font.pixelSize:18;color:Theme.ink;elide:Text.ElideRight;textFormat:Text.PlainText}
+            GlassButton{text:"关闭";Accessible.name:"关闭资料问答";onClicked:panel.close()}
         }
         RowLayout{
-            GlassField{id:query;Layout.fillWidth:true;placeholderText:"输入关键词，空格分隔";maximumLength:100;onAccepted:panel.search();onTextChanged:{panel.hits=[];panel.picked=[]}}
+            GlassField{id:query;objectName:"knowledgeQuery";Layout.fillWidth:true;placeholderText:"输入关键词，空格分隔";maximumLength:100;onAccepted:panel.search();onTextChanged:{panel.hits=[];panel.picked=[]}}
             GlassChoice{id:range;model:["近七天","近 30 天","近 90 天","全部历史"];currentIndex:1;Layout.preferredWidth:122;onActivated:panel.search()}
             GlassButton{text:"检索";onClicked:panel.search()}
         }

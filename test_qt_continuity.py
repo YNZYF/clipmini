@@ -2275,8 +2275,11 @@ class Continuity(unittest.TestCase):
             obj=self.visual(w,key)
             QTest.mouseClick(w,Qt.LeftButton,Qt.NoModifier,obj.mapToScene(QPoint(12,12)).toPoint())
             QTest.qWait(170)
-        def drag(w,key):
+        def open_layout(w,key):
+            click(w,"mainTools" if key=="layoutMain" else "switchMode")
             click(w,key)
+        def drag(w,key):
+            open_layout(w,key)
             tile=self.visual(w,"placedCard0")
             x,y=tile.x(),tile.y()
             p=tile.mapToScene(QPoint(28,28)).toPoint()
@@ -2288,7 +2291,7 @@ class Continuity(unittest.TestCase):
             self.assertAlmostEqual(tile.x(),x+62,delta=3)
             self.assertAlmostEqual(tile.y(),y+47,delta=3)
             click(w,"returnBoard")
-            click(w,key)
+            open_layout(w,key)
             tile=self.visual(w,"placedCard0")
             self.assertAlmostEqual(tile.x(),x+62,delta=3)
             self.assertAlmostEqual(tile.y(),y+47,delta=3)
@@ -2298,7 +2301,7 @@ class Continuity(unittest.TestCase):
         for section in ("clips","每日回顾","灵机一动","备忘录"):
             self.main.setProperty("section",section)
             QTest.qWait(180)
-            click(self.main,"layoutMain")
+            open_layout(self.main,"layoutMain")
             self.visual(self.main,"placedCard0")
             click(self.main,"returnBoard")
         self.main.setProperty("section","workspace")

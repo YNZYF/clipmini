@@ -6,7 +6,7 @@ from pathlib import Path
 from clipmini_qt.store import Store
 from clipmini_qt.review_calendar import date_info
 from test_review_calendar import fixture
-from scripts.ole_ring_smoke import U,W,win,until,activate,rect,snap
+from scripts.ole_ring_smoke import U,W,win,until,activate,rect,snap,key
 from scripts.frozen_workbench_smoke import click,find_control
 
 if os.getenv("RUNNER_ENVIRONMENT")!="github-hosted" or sys.platform!="win32":
@@ -31,6 +31,10 @@ def main():
         d=dict(db.data);d.update(fixture());d.update(privacy_mode="offline",auto_update=False,qt_sync_enabled=False)
         d["floating"]={**d.get("floating",{}),"reduce_motion":True,"start_docked":False,"appearance":THEME}
         db.commit(d);db.close();before=fields(dbpath)
+        nb=data/"qingyan-notebook";nb.mkdir()
+        original=dict(uid="synthetic-frozen-memo",title="冻结完整笔记",body="完整合成正文"*600+" QYSEARCHTOKEN",rich="<p>"+"完整合成正文"*600+" QYSEARCHTOKEN</p>",book=True,star=False,trash=False,stamp=1798675200000,group="冻结验收",tags="",kind="笔记",links=[],floats=[],hue=-1)
+        memo=nb/(original["uid"]+".json")
+        memo.write_text(json.dumps(original,ensure_ascii=False),encoding="utf8");memo_before=memo.read_bytes()
         p=sp.Popen([str(exe),"--data-dir",str(data)],env={**os.environ,"QT_ACCESSIBILITY":"1"})
         hwnd=0
         try:
@@ -64,6 +68,10 @@ def main():
             exists(hwnd,details["yi"]);exists(hwnd,details["ji"])
             exists(hwnd,"春节记录甲");exists(hwnd,"春节记录乙")
             snap(hwnd,"02-installed-day-detail.png")
+            click(hwnd,"报表",kind=0)
+            exists(hwnd,"工作报表 · 2027-02-06")
+            snap(hwnd,"04-installed-report.png")
+            click(hwnd,"关闭工作报表",kind=0)
             click(hwnd,"‹ 月历",kind=0)
             click(hwnd,empty,kind=0)
             exists(hwnd,"2月7日");exists(hwnd,"当天没有记录或待办")
@@ -71,6 +79,18 @@ def main():
             click(hwnd,"‹ 月历",kind=0)
             click(hwnd,"回到今天所在月份",kind=0)
             exists(hwnd,day_name(now.isoformat(),sum(n["date"]==now.isoformat() for n in fixture()["notes"]),len([t for t in fixture()["tasks"] if now.isoformat() in {t["due"] or t["created"],t["completed"]}])))
+            click(hwnd,"全局搜索")
+            click(hwnd,"全局搜索输入",kind=0)
+            for c in "QYSEARCHTOKEN":key(ord(c),True);key(ord(c),False)
+            exists(hwnd,"冻结完整笔记")
+            snap(hwnd,"05-installed-search.png")
+            click(hwnd,"资料问答",kind=0)
+            exists(hwnd,"默认空间 · 资料问答（本地知识库）")
+            click(hwnd,"关闭资料问答",kind=0)
+            click(hwnd,"打开",kind=0)
+            exists(hwnd,"保存并关闭")
+            snap(hwnd,"06-installed-notebook.png")
+            assert memo.read_bytes()==memo_before,"Opening result altered original document"
             assert fields(dbpath)==before,"Calendar browse changed existing record/task fields"
             print("FROZEN CALENDAR PASS actual native navigation, dual indicators, official Spring Festival leave, exact lunar/yi/ji, historical records, empty date, today, unchanged data",flush=True)
         except Exception:

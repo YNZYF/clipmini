@@ -1,0 +1,113 @@
+name: Publish v3.0.51 exact verified manual installation
+on:
+  push:
+    branches: ['publish/qy51-manual-20261231']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: clipmini-stable
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'YNZYF/clipmini' && github.ref == 'refs/heads/publish/qy51-manual-20261231'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+      TAG: v3.0.51
+      CANDIDATE: 7a5c0117d8133401405dcfa6c2c84398317b7bc3
+      SOURCE_RUN: '52875377256'
+      OLD_MAIN: 7fe0c6df4e807418bde4cab46add96138995be7a
+      SETUP_HASH: 4a2901e28341aa49957b04f840df2a406dd15098689b7ddf9928a1da75b8f4d9
+      PORTABLE_HASH: 483949a9e9d31b7100928ae6c0d21fc227ca94fa8e753e0f1f195a851914ab01
+      THIRD_PARTY_HASH: 4a33b11bc258c3d3069b2e9cfbcf4632ad0800b90fde2a147a10f94db8b1721e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Require the exact successful candidate, release-only edits, old-channel integrity and no collision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$CANDIDATE"
+          git merge-base --is-ancestor "$OLD_MAIN" HEAD
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$OLD_MAIN"
+          test -z "$(git ls-remote origin refs/tags/$TAG)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v3.0.38
+          git ls-remote origin refs/heads/v3-qml > "$RUNNER_TEMP/old-v3-qml"
+          test -s "$RUNNER_TEMP/old-v3-qml"
+          git diff --name-only "$CANDIDATE" HEAD | while IFS= read -r p; do
+            case "$p" in
+              README.md|CHANGELOG.md|cloud/README.md|docs/releases/v3.0.51-candidate.md|.github/workflows/publish-v351-manual.yml) ;;
+              *) echo "Unexpected non-documentation change: $p"; exit 1;;
+            esac
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > "$RUNNER_TEMP/source-run.json"
+          jq -e --arg sha "$CANDIDATE" '.head_sha==$sha and .status=="completed" and .conclusion=="success" and .event=="push"' "$RUNNER_TEMP/source-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100" > "$RUNNER_TEMP/source-jobs.json"
+          jq -e '.total_count==15 and ([.jobs[].name]|sort)==(["build","source-regression","scan","installer-acceptance","installed-clipboard (chrome)","installed-clipboard (edge)","installed-clipboard (calc)","frozen-conversion (image-doc)","frozen-conversion (media-archive)","frozen-conversion (expanded-media)","frozen-profile","third-party-source","frozen-ole (1)","frozen-ole (1.25)","frozen-ole (1.5)"]|sort) and all(.jobs[]; .conclusion=="success")' "$RUNNER_TEMP/source-jobs.json"
+          python scripts/release.py check
+          python -m unittest discover -s scripts -p test_release.py
+      - name: Reuse only the exact scanned binary and matching corresponding-source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$SOURCE_RUN" --name qy51-install-verification-artifact --dir "$RUNNER_TEMP/staged"
+          gh run download "$SOURCE_RUN" --name qy51-local-scan-evidence --dir "$RUNNER_TEMP/scan"
+          (cd "$RUNNER_TEMP/staged"; sha256sum -c --quiet SHA256SUMS.txt)
+          jq -e --arg sha "$CANDIDATE" --arg hash "$SETUP_HASH" '.version=="3.0.51" and .commit==$sha and .tree=="cac921e565ee6914e6af3d78ccb361ec47ce34a0" and .setup_sha256==$hash and (.wheels|length)==33 and (.embedded_entries|length)==4078 and (.native_origins|length)==320 and (.unmatched_native|length)==0 and .engine_report.ffmpeg.manifest_sha256=="026f778130eeba7c89dc4a63fccd1d47a507aa13acbaf9af86c2c8cf11733211" and .calendar_data["clipmini_qt/qml/calendar-data.zip"].sha256=="76ba5788b3c8748e4d1cc6e33916e9a5cf024b88e0b708bce75f10b1e6d07234" and .calendar_data["clipmini_qt/qml/calendar-data-LICENSE.txt"].sha256=="a9d04f47f0615c0ce48bdbe2ff58d5c174279d9f20f044ef29249632302a4ab3"' "$RUNNER_TEMP/staged/provenance.json"
+          grep -Fx 'ClamAV 1.5.5/28226/Wed Dec 30 06:25:04 2026' "$RUNNER_TEMP/scan/engine.txt"
+          grep -Fx 'Scanned files: 4640' "$RUNNER_TEMP/scan/clamav.txt"
+          grep -Fx 'Infected files: 0' "$RUNNER_TEMP/scan/clamav.txt"
+          grep -F 'Eicar-Test-Signature FOUND' "$RUNNER_TEMP/scan/eicar.txt"
+          grep -Fx "$SETUP_HASH  payload/Qingyan-$TAG-Setup.exe" "$RUNNER_TEMP/scan/verified-sha256.txt"
+          grep -Fx "$PORTABLE_HASH  payload/Qingyan-$TAG-Windows-x64.zip" "$RUNNER_TEMP/scan/verified-sha256.txt"
+          mkdir "$RUNNER_TEMP/release-assets" "$RUNNER_TEMP/source-asset"
+          cd "$RUNNER_TEMP/release-assets"
+          cp "$RUNNER_TEMP/staged/payload/Qingyan-$TAG-Setup.exe" .
+          cp "$RUNNER_TEMP/staged/payload/Qingyan-$TAG-Windows-x64.zip" .
+          test "$(stat -c %s "Qingyan-$TAG-Setup.exe")" = 111979587
+          printf '%s  %s\n%s  %s\n' "$SETUP_HASH" "Qingyan-$TAG-Setup.exe" "$PORTABLE_HASH" "Qingyan-$TAG-Windows-x64.zip" | sha256sum -c
+          gh run download "$SOURCE_RUN" --name qy51-corresponding-source-release --dir "$RUNNER_TEMP/source-asset"
+          (cd "$RUNNER_TEMP/source-asset"; sha256sum -c SHA256SUMS.txt)
+          cp "$RUNNER_TEMP/source-asset/Qingyan-$TAG-ThirdParty-Source.zip" "Qingyan-$TAG-ThirdParty-Source.zip"
+          printf '%s  %s\n' "$THIRD_PARTY_HASH" "Qingyan-$TAG-ThirdParty-Source.zip" | sha256sum -c
+          python -c 'import zipfile,hashlib; z=zipfile.ZipFile("Qingyan-v3.0.51-ThirdParty-Source.zip"); assert z.testzip() is None; assert hashlib.sha256(z.read("media-source.zip")).hexdigest()=="6123140f799a67e2d345e3b8775706e4429558c1ac6e34c021e1238b38515c8b"; t=z.read("README.md").decode(); assert "52731551473" in t and "52465888908" in t and "7z2606-src.tar.xz" in z.namelist(); assert hashlib.sha256(z.read("lunar-python-1.5.0.tar.gz")).hexdigest()=="5a6a11bbadf8a8f9cdfcbc5825422dfd27520aeb4b1e58df2bf01bff38531cd6"; assert hashlib.sha256(z.read("calendar-data-LICENSE.txt")).hexdigest()=="a9d04f47f0615c0ce48bdbe2ff58d5c174279d9f20f044ef29249632302a4ab3"'
+          sha256sum Qingyan-"$TAG"-*.zip Qingyan-"$TAG"-Setup.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Draft, atomically fast-forward main and tag, then publish without moving Latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$OLD_MAIN"
+          test -z "$(git ls-remote origin refs/tags/$TAG)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v3.0.38
+          # The draft holds the original, scanned complete files. No loose executable or update manifest.
+          gh release create "$TAG" "$RUNNER_TEMP/release-assets/"* --draft --latest=false --target "$GITHUB_SHA" --title "轻延 $TAG · 完整手动安装版" --notes-file docs/releases/v3.0.51-candidate.md
+          gh auth setup-git
+          git tag "$TAG" "$GITHUB_SHA"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+          gh release edit "$TAG" --draft=false --prerelease=false --latest=false
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v3.0.38
+          git ls-remote origin refs/heads/v3-qml | cmp - "$RUNNER_TEMP/old-v3-qml"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "refs/tags/$TAG" | cut -f1)" = "$GITHUB_SHA"
+      - name: Verify actual public release assets, full GitHub and Cloudflare download bytes, and legacy update source
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/release.json"
+          jq -e --arg tag "$TAG" '.tag_name==$tag and .draft==false and .prerelease==false and (.assets|length)==4' "$RUNNER_TEMP/release.json"
+          mkdir "$RUNNER_TEMP/public-download"
+          gh release download "$TAG" --pattern '*' --dir "$RUNNER_TEMP/public-download"
+          cmp "$RUNNER_TEMP/public-download/SHA256SUMS.txt" "$RUNNER_TEMP/release-assets/SHA256SUMS.txt"
+          (cd "$RUNNER_TEMP/public-download"; sha256sum -c SHA256SUMS.txt)
+          python scripts/check_public_release.py --verify-download
+          # This token cannot edit repository Administration metadata. Report, do not bypass.
+          gh api "repos/$GITHUB_REPOSITORY" --jq '{description,homepage}'
+          echo "Public release and complete binary channels verified. If About/Website warns, the owner must use repository Administration permissions."

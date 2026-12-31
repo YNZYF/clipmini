@@ -311,23 +311,18 @@ def check_dialog(root,exe=None):
             q=until(bounds,7,"actual native dialog "+name)
             r=rect(h);click(h,int((q.left+q.right)/2-r.left),int((q.top+q.bottom)/2-r.top))
             if select:
-                # Classic WinForms Edit does not universally implement
-                # Ctrl+A. Use actual Home/End selection and verify the
-                # standard native Edit selection before opening the panel.
-                chord((17,29),(36,71));chord((17,29),(16,42),(35,79))
-                t=focus_target();assert t
-                selected_range=C.c_size_t()
-                U.SendMessageTimeoutW.restype=W.LPARAM
-                assert U.SendMessageTimeoutW(W.HWND(t.focus),0x00b0,0,0,2,1000,C.byref(selected_range))
-                expect=len(value(h).encode("utf-16-le"))//2
-                assert (selected_range.value&0xffff,selected_range.value>>16)==(0,expect),"native fixture did not select the full original Edit text"
+                # Native WinForms single-line Edit does not implement all
+                # standard select-all gestures. Test actual insertion at
+                # the explicit end caret, independently of F2 selection
+                # replacement and the browser select-all tests.
+                chord((35,79))
         choose("QY-first")
         before=focus_target();assert before and focus_info()[1]==50004
         open_panel();assert focus_target()==before
         panel_pick(False)
         print("NATIVE_DIALOG_FIRST",contents(),"state",state.read_text(encoding="utf8"),flush=True)
         shot("NATIVE_DIALOG_FIRST focus",h)
-        until(lambda:contents()==VALUE+"|QY-neighbor",5,"native single-line text")
+        until(lambda:contents()=="QY-original"+VALUE+"|QY-neighbor",5,"native single-line text at original caret")
         assert focus_target()==before
         clear_panel()
         choose("QY-chat")
@@ -335,7 +330,8 @@ def check_dialog(root,exe=None):
         open_panel();assert focus_target()==before
         panel_pick(False)
         print("NATIVE_DIALOG_SECOND",contents(),"state",state.read_text(encoding="utf8"),flush=True)
-        until(lambda:contents()==VALUE+"|"+VALUE,5,"native multiline chat edit")
+        expected="QY-original"+VALUE+"|QY-neighbor"+VALUE
+        until(lambda:contents()==expected,5,"native multiline chat edit at original caret")
         assert focus_target()==before
         clear_panel()
         # Switch focus to a different edit in the same modal dialog while
@@ -347,7 +343,7 @@ def check_dialog(root,exe=None):
         from clipmini_qt.clip_target import clipboard_sequence
         seq=clipboard_sequence()
         panel_pick(False)
-        assert contents()==VALUE+"|"+VALUE and clipboard_sequence()==seq
+        assert contents()==expected and clipboard_sequence()==seq
         clear_panel()
         # Native button/no input has no permission to issue Ctrl+V or change the clipboard.
         choose("QY-no-input",False)
@@ -367,7 +363,7 @@ def check_dialog(root,exe=None):
             own(dh);time.sleep(.2);own(h);choose("QY-first")
             assert focus_target()==original
             seq=clipboard_sequence();panel_pick(False)
-            assert clipboard_sequence()==seq and contents()==VALUE+"|"+VALUE
+            assert clipboard_sequence()==seq and contents()==expected
             assert decoy_file.read_text(encoding="utf8")=="untouched"
         finally:
             close_explorer(dh);terminate(decoy)

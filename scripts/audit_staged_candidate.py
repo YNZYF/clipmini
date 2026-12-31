@@ -183,10 +183,25 @@ with zipfile.ZipFile(ROOT/"clipmini_qt/qml/calendar-data.zip") as z:
     assert z.testzip() is None and len(z.namelist())==201
     assert sum(len(json.loads(z.read(f"{y}.json"))) for y in range(1901,2101))==73049
 print("Frozen exact offline calendar + MIT license confirmed",calendar_data,flush=True)
-for name in ("WorkReport.qml","LazySurface.qml","LazyAssistant.qml","LazyFocus.qml","StarDateHero.qml","ZodiacPanel.qml","Knowledge.qml","Organizer.qml"):
+for name in ("WorkReport.qml","LazySurface.qml","LazyAssistant.qml","LazyFocus.qml","StarDateHero.qml",
+             "ZodiacPanel.qml","Knowledge.qml","Organizer.qml","Recovery.qml","SearchMark.qml","SearchPreview.qml",
+             "Editor.qml","RecordArea.qml","RecordTimeline.qml","RecordTrackMark.qml","TaskPaperRow.qml","PageWindow.qml",
+             "ActionBadge.qml","ActionIcons.js","GlassButton.qml","GlassMenuItem.qml","GlassChoice.qml","GlassDialog.qml",
+             "MoveGrip.qml","PinDrag.qml","Preferences.qml","Screenshot.qml","NavKey.qml","FocusPanel.qml","FloatingWindow.qml"):
     path="clipmini_qt/qml/"+name
     assert by_member[member_key(path)]["sha256"]==digest(ROOT/path),("frozen QML source mismatch",name)
 print("Exact requested new and migrated QML modules confirmed in the frozen application",flush=True)
+color_assets={}
+svg_paths=sorted((ROOT/"clipmini_qt/qml/action-icons").glob("*.svg"))
+assert len(svg_paths)==57,("exact approved semantic SVG count",len(svg_paths))
+for svg in svg_paths:
+    name=svg.relative_to(ROOT).as_posix()
+    item=by_member[member_key(name)]
+    assert item["sha256"]==digest(svg) and item["bytes"]==svg.stat().st_size,("frozen SVG bytes",name)
+    color_assets[name]=item
+assert sum(x["bytes"] for x in color_assets.values())<70000
+print("57 exact approved local-color SVG assets verified, bytes:",sum(x["bytes"] for x in color_assets.values()),flush=True)
+
 for p in files(payload/"conversion_deps"):
     assert_safe(p)
     if native(p.name):origin(p.relative_to(payload).as_posix(),digest(p),"conversion_deps",p)
@@ -225,7 +240,7 @@ $result | ConvertTo-Json -Depth 4 -Compress
     assert len(signed)==len(host_sources)
 report=dict(version=version,commit=git("rev-parse","HEAD"),tree=git("rev-parse","HEAD^{tree}"),
             python=sys.version,pip=pipdist.version,compiler=json.loads((ROOT/"build"/"compiler-provenance.json").read_text(encoding="utf-8-sig")),wheels=wheel_report,engine_report=engine_report,
-            embedded_entries=records,calendar_data=calendar_data,native_origins=origins,host_native_inputs=host_sources,launcher_checks=launcher_checks,unmatched_native=unknown,
+            embedded_entries=records,calendar_data=calendar_data,color_assets=color_assets,native_origins=origins,host_native_inputs=host_sources,launcher_checks=launcher_checks,unmatched_native=unknown,
             setup_sha256=digest(payload/f"Qingyan-v{version}-Setup.exe"))
 (OUT/"provenance.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
 print("Locked wheels:",len(wheel_report),"archive entries:",len(records),"native origins:",len(origins),"unknown:",len(unknown),flush=True)

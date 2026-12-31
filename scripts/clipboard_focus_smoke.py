@@ -73,8 +73,8 @@ def make_explorer(folder,name,is_file=False,new=False):
         chord((17,29),(16,42),(78,49))
         f=until(lambda:next(iter(set(folder.iterdir())-existing),None),5,"actual new folder created")
     else:chord((113,60))
-    before=until(lambda:value(h),5,"Explorer inline naming field")
-    assert (f.stem if f.is_file() else f.name) in before,(f.name,before)
+    expected=f.stem if f.is_file() else f.name
+    before=until(lambda:v if (v:=value(h)) and expected in v else None,7,"actual Explorer inline naming field for "+expected)
     return h,f,another,before
 
 def close_explorer(h):
@@ -272,10 +272,10 @@ Add-Type -AssemblyName System.Drawing
 $form=[Windows.Forms.Form]::new()
 $form.Text='QY_NATIVE_EDIT_DIALOG'; $form.Size=[Drawing.Size]::new(560,340)
 $a=[Windows.Forms.TextBox]::new(); $a.Name='QY-first'; $a.AccessibleName='QY-first'; $a.Text='QY-original'
-$a.Location=[Drawing.Point]::new(30,40); $a.Width=380
+$a.Location=[Drawing.Point]::new(30,40); $a.Width=380; $a.TabIndex=0
 $b=[Windows.Forms.TextBox]::new(); $b.Name='QY-chat'; $b.AccessibleName='QY-chat'; $b.Multiline=$true; $b.Text='QY-neighbor'
-$b.Location=[Drawing.Point]::new(30,90); $b.Size=[Drawing.Size]::new(380,100)
-$c=[Windows.Forms.Button]::new(); $c.Text='QY-no-input'; $c.Location=[Drawing.Point]::new(30,210)
+$b.Location=[Drawing.Point]::new(30,90); $b.Size=[Drawing.Size]::new(380,100); $b.TabIndex=1
+$c=[Windows.Forms.Button]::new(); $c.Text='QY-no-input'; $c.Location=[Drawing.Point]::new(30,210); $c.TabIndex=2
 $form.Controls.AddRange(@($a,$b,$c))
 function Save-Values { [IO.File]::WriteAllText('__STATE__', $a.Text+'|'+$b.Text,[Text.UTF8Encoding]::new($false)) }
 $a.add_TextChanged({Save-Values});$b.add_TextChanged({Save-Values})
@@ -310,12 +310,14 @@ def check_dialog(root,exe=None):
                 return q if q.right-q.left>10 and q.bottom-q.top>5 else None
             q=until(bounds,7,"actual native dialog "+name)
             r=rect(h);click(h,int((q.left+q.right)/2-r.left),int((q.top+q.bottom)/2-r.top))
+            until(lambda:CLIENT.CompareElements(CLIENT.GetFocusedElement(),field(name)),4,"actual focused native dialog "+name)
             if select:
                 # Native WinForms single-line Edit does not implement all
                 # standard select-all gestures. Test actual insertion at
                 # the explicit end caret, independently of F2 selection
                 # replacement and the browser select-all tests.
                 chord((35,79))
+            time.sleep(.18)
         choose("QY-first")
         before=focus_target();assert before and focus_info()[1]==50004
         open_panel();assert focus_target()==before
@@ -338,17 +340,16 @@ def check_dialog(root,exe=None):
         # the pinned panel is open, then return to the original. No paste.
         choose("QY-first")
         open_panel()
-        chord((9,15));time.sleep(.25)
-        chord((16,42),(9,15));time.sleep(.25)
+        chord((9,15));until(lambda:CLIENT.CompareElements(CLIENT.GetFocusedElement(),field("QY-chat")),4,"genuine same-window changed edit")
+        chord((16,42),(9,15));until(lambda:CLIENT.CompareElements(CLIENT.GetFocusedElement(),field("QY-first")),4,"genuine native original edit returned")
+        time.sleep(.25)
         from clipmini_qt.clip_target import clipboard_sequence
         seq=clipboard_sequence()
         panel_pick(False)
         assert contents()==expected and clipboard_sequence()==seq
         clear_panel()
         # Native button/no input has no permission to issue Ctrl+V or change the clipboard.
-        choose("QY-no-input",False)
-        if focus_info()[1]!=50000:
-            choose("QY-chat",False);chord((9,15))
+        choose("QY-chat",False);chord((9,15))
         until(lambda:focus_info()[1]==50000,4,"the actual native button has keyboard focus")
         actual=CLIENT.GetFocusedElement()
         native_target=focus_target()

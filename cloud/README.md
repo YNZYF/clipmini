@@ -5,7 +5,7 @@
 | 当前完整正式版（手动升级） | **v3.0.53** | [Cloudflare 完整安装包](https://clipmini-updates.amberlynnlester058.workers.dev/v3.0.53/setup.exe) · [GitHub Release](https://github.com/YNZYF/clipmini/releases/tag/v3.0.53) · [完整便携 ZIP](https://github.com/YNZYF/clipmini/releases/download/v3.0.53/Qingyan-v3.0.53-Windows-x64.zip) |
 | 旧单 EXE 自动更新频道 | v3.0.38 | [兼容频道清单](https://clipmini-updates.amberlynnlester058.workers.dev/latest) · [兼容频道默认安装包](https://clipmini-updates.amberlynnlester058.workers.dev/download) |
 
-v3.0.53 的 GitHub 正式完整包与 Cloudflare 按版本代理必须对应同一份经扫描并验收的安装包，确切安装器大小和SHA-256待同包验收通过后填入。这是既有 Worker 的版本路由，不需要另行部署或上传 R2。现有 Worker 没有便携 ZIP 路由，使用 GitHub 便携包。
+v3.0.53 的 GitHub 正式完整包与 Cloudflare 按版本代理必须对应同一份经扫描并验收的安装包，确切安装器 **112,030,830 字节**，SHA-256 为 `ab11a9b0d996ed6932d32cc4a9c26ef5769b3bf184e7e4fa8ecdd0cd02dcd337`。这是既有 Worker 的版本路由，不需要另行部署或上传 R2。现有 Worker 没有便携 ZIP 路由，使用 GitHub 便携包。
 
 `current.json` 是兼容旧单 EXE 自动更新器的渠道清单，**不等同于当前完整正式版本号**。旧 v3.0.38 程序直接解析 GitHub Latest 的裸 EXE；在没有完整包兼容更新器之前，不能把 v3.0.53 错标为自动更新版。旧 Worker、旧标签、旧下载内容保持不变。
 
